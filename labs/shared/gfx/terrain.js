@@ -2500,26 +2500,32 @@ const windUniforms = { uWindTime: wind.uWindTime, uWindStrength: wind.uWindStren
  *   balanço = y²·0,0011·força·(sin(0,83t + φ) + 0,4)        φ = fase pela posição da instância
  *   folhas:  Δx = (sin(1,3t + φ + 0,25y)·0,22 + sin(3,1t + 2φ + 1,7z)·0,05)·aWind·força
  */
+const GLSL_TREE_WIND_PARS = 'attribute float aWind;\nuniform float uWindTime;\nuniform float uWindStrength;';
+
+/** Balanço do tronco (cresce com a altura²) e tremor das pontas (atributo aWind) sobre `transformed`. */
+const GLSL_TREE_WIND = /* glsl */ `
+    #ifdef USE_INSTANCING
+        vec3 gIP = instanceMatrix[3].xyz;
+    #else
+        vec3 gIP = modelMatrix[3].xyz;
+    #endif
+    float gPh = gIP.x * 0.37 + gIP.z * 0.23;
+    float gSw = transformed.y * transformed.y * 0.0011 * uWindStrength;
+    transformed.x += (sin(uWindTime * 0.83 + gPh) + 0.4) * gSw;
+    transformed.z += cos(uWindTime * 0.67 + gPh * 1.4) * gSw * 0.7;
+    float gWd = aWind * uWindStrength;
+    transformed.x += (sin(uWindTime * 1.3 + gPh + transformed.y * 0.25) * 0.22
+        + sin(uWindTime * 3.1 + gPh * 2.0 + transformed.z * 1.7) * 0.05) * gWd;
+    transformed.z += cos(uWindTime * 1.1 + gPh * 1.3 + transformed.x * 0.3) * 0.16 * gWd;
+    transformed.y -= abs(sin(uWindTime * 1.3 + gPh)) * 0.06 * gWd;
+`;
+
 function treeShader(material, { soft = false, trans = 0, mipAlpha = false } = {}) {
     material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, windUniforms);
         shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute float aWind;\nuniform float uWindTime;\nuniform float uWindStrength;')
-            .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
-                #ifdef USE_INSTANCING
-                    vec3 gIP = instanceMatrix[3].xyz;
-                #else
-                    vec3 gIP = modelMatrix[3].xyz;
-                #endif
-                float gPh = gIP.x * 0.37 + gIP.z * 0.23;
-                float gSw = transformed.y * transformed.y * 0.0011 * uWindStrength;
-                transformed.x += (sin(uWindTime * 0.83 + gPh) + 0.4) * gSw;
-                transformed.z += cos(uWindTime * 0.67 + gPh * 1.4) * gSw * 0.7;
-                float gWd = aWind * uWindStrength;
-                transformed.x += (sin(uWindTime * 1.3 + gPh + transformed.y * 0.25) * 0.22
-                    + sin(uWindTime * 3.1 + gPh * 2.0 + transformed.z * 1.7) * 0.05) * gWd;
-                transformed.z += cos(uWindTime * 1.1 + gPh * 1.3 + transformed.x * 0.3) * 0.16 * gWd;
-                transformed.y -= abs(sin(uWindTime * 1.3 + gPh)) * 0.06 * gWd;`);
+            .replace('#include <common>', '#include <common>\n' + GLSL_TREE_WIND_PARS)
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + GLSL_TREE_WIND);
         let fs = shader.fragmentShader;
         if (soft) fs = fs.replace('#include <normal_fragment_begin>', GLSL_SOFT_NORMAL);
         if (trans > 0) fs = fs.replace('#include <lights_fragment_end>', glslTranslucency(trans));
@@ -2605,125 +2611,276 @@ function kitReady(kit) {
     return true;
 }
 
+/** Folga da moldura de cada vista: impede que o mipmap misture vistas vizinhas. */
+const IMP_PAD = 1.06;
+const IMP_TILT = Math.PI / 4;
+
+/** RG: normal no referencial da vista (direita, cima). B: profundidade em direção à câmera, −1 a 1 em `depth` metros. */
+function impostorNormalMaterial(src, cy, depth) {
+    return new THREE.ShaderMaterial({
+        side: THREE.DoubleSide, toneMapped: false,
+        defines: src.alphaTest ? { CUTOUT: '' } : {},
+        uniforms: { map: { value: src.map }, uR: { value: V3() }, uU: { value: V3() }, uF: { value: V3() }, uMid: { value: new THREE.Vector2(cy, 1 / depth) } },
+        vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vP; void main() { vUv = uv; vN = normal; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: /* glsl */ `
+            uniform sampler2D map;
+            uniform vec3 uR, uU, uF;
+            uniform vec2 uMid;
+            varying vec2 vUv;
+            varying vec3 vN;
+            varying vec3 vP;
+            void main() {
+                #ifdef CUTOUT
+                    if (texture2D(map, vUv).a < 0.3) discard;
+                #endif
+                vec3 n = normalize(vN);
+                gl_FragColor = vec4(vec3(dot(n, uR), dot(n, uU), dot(vP - vec3(0.0, uMid.x, 0.0), uF) * uMid.y) * 0.5 + 0.5, 1.0);
+            }`
+    });
+}
+
+const IMP_VERT_PARS = /* glsl */ `
+attribute vec3 aCorner;
+uniform vec4 uImpSize;
+uniform float uImpRow;
+varying vec2 vImpA;
+varying vec2 vImpB;
+varying vec3 vImpMix;
+varying vec3 vImpR;
+varying vec3 vImpU;
+varying vec2 vImpFade;
+varying vec3 vImpStep;
+vec2 impCell(float i, float views, float row) {
+    float k = mod(i, views);
+    float back = step(3.5, k);
+    float x = mix(aCorner.x, -aCorner.x, back) * 0.5 + 0.5;
+    float y = aCorner.y * 0.5 + 0.5;
+    return vec2((k - back * 4.0 + x) * 0.25, mix(y * uImpRow, uImpRow + y * (1.0 - uImpRow), row));
+}
+`;
+
+const IMP_VERT = /* glsl */ `
+#ifdef USE_INSTANCING
+    mat4 impM = modelMatrix * instanceMatrix;
+#else
+    mat4 impM = modelMatrix;
+#endif
+vec3 impD = normalize(transpose(mat3(impM)) * (cameraPosition - (impM * vec4(0.0, uImpSize.w, 0.0, 1.0)).xyz));
+float impAz = atan(impD.x, impD.z);
+float impTurn = 0.38 + 0.14 * fract(impM[3].x * 0.317 + impM[3].z * 0.731);
+float impK = smoothstep(impTurn - 0.012, impTurn + 0.012, asin(clamp(impD.y, -1.0, 1.0)));
+float impRow = aCorner.z;
+float impViews = mix(8.0, 4.0, impRow);
+float impAt = impAz / 6.2831853 * impViews + impViews;
+vec3 impR = vec3(cos(impAz), 0.0, -sin(impAz));
+vec3 impU = mix(vec3(0.0, 1.0, 0.0), vec3(-sin(impAz), 1.0, -cos(impAz)) * 0.70710678, impRow);
+float impOn = impRow > 0.5 ? step(0.004, impK) : step(impK, 0.996);
+vec3 transformed = vec3(0.0, uImpSize.w, 0.0)
+    + (impR * aCorner.x * uImpSize.x + impU * aCorner.y * mix(uImpSize.y, uImpSize.z, impRow)) * impOn;
+vImpA = impCell(floor(impAt), impViews, impRow);
+vImpB = impCell(floor(impAt) + 1.0, impViews, impRow);
+vImpMix = vec3(smoothstep(0.3, 0.7, fract(impAt)),
+    1.0 - 2.0 * step(3.5, mod(floor(impAt), impViews)), 1.0 - 2.0 * step(3.5, mod(floor(impAt) + 1.0, impViews)));
+vImpR = normalMatrix * (mat3(impM) * impR);
+vImpU = normalMatrix * (mat3(impM) * impU);
+vImpFade = vec2(impRow, impK);
+// UV por metro na vista mais próxima, para andar no atlas em direção à luz.
+vImpStep = vec3(0.125 / uImpSize.x, mix(uImpRow / uImpSize.y, (1.0 - uImpRow) / uImpSize.z, impRow) * 0.5, length(uImpSize.xy));
+`;
+
+const IMP_FRAG_PARS = /* glsl */ `
+uniform sampler2D uImpNormal;
+varying vec3 vImpStep;
+varying vec2 vImpA;
+varying vec2 vImpB;
+varying vec3 vImpMix;
+varying vec3 vImpR;
+varying vec3 vImpU;
+varying vec2 vImpFade;
+`;
+
+const IMP_FRAG_MAP = /* glsl */ `
+float impDither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+if ((impDither < vImpFade.y) != (vImpFade.x > 0.5)) discard;
+vec4 impTex = mix(texture2D(map, vImpA), texture2D(map, vImpB), vImpMix.x);
+// O mipmap afina galhos e folhas isoladas: devolve cobertura conforme a redução.
+vec2 impTs = vImpA * vec2(textureSize(map, 0));
+float impMip = max(0.0, 0.5 * log2(max(dot(dFdx(impTs), dFdx(impTs)), dot(dFdy(impTs), dFdy(impTs))) + 1e-8));
+// 0,8: luz que a malha perde entre camadas de folhas e o cartão não tem.
+diffuseColor.rgb *= impTex.rgb / max(impTex.a, 0.02) * 0.8;
+diffuseColor.a *= impTex.a * (1.0 + impMip * 0.35);
+`;
+
+const IMP_FRAG_NORMAL = /* glsl */ `
+float faceDirection = 1.0;
+vec4 impNa = texture2D(uImpNormal, vImpA);
+vec4 impNb = texture2D(uImpNormal, vImpB);
+vec2 impA = (impNa.xy * 2.0 - impNa.a) * vec2(vImpMix.y, 1.0);
+vec2 impB = (impNb.xy * 2.0 - impNb.a) * vec2(vImpMix.z, 1.0);
+vec2 impN = mix(impA, impB, vImpMix.x) / max(mix(impNa.a, impNb.a, vImpMix.x), 0.02);
+vec3 impRv = normalize(vImpR);
+vec3 impUv = normalize(vImpU);
+vec3 impFv = cross(impRv, impUv);
+vec3 normal = normalize(impRv * impN.x + impUv * impN.y + impFv * sqrt(max(0.02, 1.0 - dot(impN, impN))));
+vec3 nonPerturbedNormal = normal;
+`;
+
+/** Sombra da copa em si mesma: anda no atlas em direção à luz e compara a profundidade assada. */
+const IMP_FRAG_SHADE = /* glsl */ `
+#if NUM_DIR_LIGHTS > 0
+{
+    vec3 impL = directionalLights[0].direction;
+    impL = vec3(dot(impL, impRv), dot(impL, impUv), dot(impL, impFv));
+    bool impNear = vImpMix.x < 0.5;
+    vec2 impAt = impNear ? vImpA : vImpB;
+    vec4 impHere = impNear ? impNa : impNb;
+    vec2 impGo = vec2(impL.x * (impNear ? vImpMix.y : vImpMix.z), impL.y) * vImpStep.xy;
+    float impZ = impHere.z / max(impHere.a, 0.02) * 2.0 - 1.0;
+    float impOcc = 0.0;
+    for (int i = 0; i < 4; i++) {
+        float t = (float(i) + 0.35 + impDither * 0.6) * vImpStep.z * 0.07;
+        vec4 q = texture2D(uImpNormal, impAt + impGo * t);
+        float over = ((q.z / max(q.a, 0.02) * 2.0 - 1.0) - impZ) * vImpStep.z - impL.z * t;
+        impOcc += smoothstep(0.05, 0.6, over) * smoothstep(0.3, 0.8, q.a);
+    }
+    reflectedLight.directDiffuse *= 1.0 - 0.9 * min(1.0, impOcc * 0.5);
+    reflectedLight.indirectDiffuse *= 1.0 - 0.25 * min(1.0, impOcc * 0.5);
+}
+#endif
+`;
+
 /**
- * Assa o kit em um atlas de 3 vistas (frente | lado | topo) com materiais sem luz
- * (albedo × AO de vértice) e devolve a malha de impostor: dois cartões cruzados
- * + um cartão deitado (o que se vê de cima, em câmeras aéreas). A luz do
- * impostor vem do material padrão com normais arredondadas, então ele acompanha
- * a hora do dia como a malha de perto.
- *   vista 0: câmera em +Z olhando −Z  (direita = +X)            → u ∈ [0, ⅓)
- *   vista 1: câmera em +X olhando −X  (direita = −Z)            → u ∈ [⅓, ⅔)
- *   vista 2: câmera em +Y olhando −Y  (direita = +X, cima = −Z) → u ∈ [⅔, 1)
+ * Assa o kit em um atlas 4 × 2 de albedo × AO e outro de normais (metade da resolução).
+ * O impostor é um cartão que gira com a câmera e mistura as duas vistas vizinhas:
+ *   fileira 0  câmera na horizontal em 0°, 45°, 90° e 135°. A silhueta ortográfica do lado
+ *              oposto é a mesma espelhada, então 4 vistas cobrem 8 azimutes.
+ *   fileira 1  câmera 45° acima, em 0°, 90°, 180° e 270°, para vistas aéreas.
+ *   troca de fileira: entre 22° e 30°, em altura diferente para cada árvore.
+ * As normais ficam no referencial da vista e giram com o cartão, e a profundidade assada faz a
+ * copa sombrear a si mesma: sol, lua e céu iluminam a árvore como na malha de perto. RGB pré-multiplicado por alfa evita halo escuro no recorte.
+ * `position` e `uv` guardam dois cartões cruzados fixos, usados só pela sombra.
  */
 function bakeImpostor(renderer, kit, res) {
     const box = new THREE.Box3();
-    for (const p of kit.parts) box.union(p.geometry.boundingBox);
-    const W = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z)) * 2;
-    const y0 = box.min.y;
-    const y1 = box.max.y;
-    const float = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
-    const rt = new THREE.WebGLRenderTarget(res * 3, res * 2, {
-        type: float ? THREE.HalfFloatType : THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: true,
-        generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter
-    });
-    rt.texture.anisotropy = 4;
-    const scene = new THREE.Scene();
-    const mats = [];
+    let R = 0;
     for (const p of kit.parts) {
-        const src = p.material;
-        const m = new THREE.MeshBasicMaterial({
-            map: src.map, color: src.color, alphaTest: src.alphaTest ? 0.3 : 0, side: THREE.DoubleSide,
-            vertexColors: !!src.vertexColors, toneMapped: false
+        box.union(p.geometry.boundingBox);
+        const { array } = p.geometry.attributes.position;
+        for (let i = 0; i < array.length; i += 3) R = Math.max(R, Math.hypot(array[i], array[i + 2]));
+    }
+    const cy = (box.min.y + box.max.y) / 2;
+    const half = (box.max.y - box.min.y) / 2;
+    const depth = Math.hypot(R, half) * IMP_PAD;
+    const w = R * IMP_PAD;
+    const h0 = half * IMP_PAD;
+    const h1 = (half * Math.cos(IMP_TILT) + R * Math.sin(IMP_TILT)) * IMP_PAD;
+    const rows = [h0, h1].map((h) => Math.round(res * clamp(h / w, 0.75, 2) / 4) * 4);
+    const height = rows[0] + rows[1];
+    const makeTarget = (k, colorSpace) => {
+        const rt = new THREE.WebGLRenderTarget(res * 4 * k, height * k, {
+            colorSpace, depthBuffer: true, generateMipmaps: true,
+            minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter
         });
-        mats.push(m);
-        scene.add(new THREE.Mesh(p.geometry, m));
-    }
-    const side = new THREE.OrthographicCamera(-W / 2, W / 2, y1, y0, 0.1, W * 2 + 2);
-    const topCam = new THREE.OrthographicCamera(-W / 2, W / 2, W / 2, -W / 2, 0.1, y1 - y0 + 2);
-    const prevRT = renderer.getRenderTarget();
-    const prevColor = renderer.getClearColor(new THREE.Color());
-    const prevAlpha = renderer.getClearAlpha();
-    const prevAuto = renderer.autoClear;
-    const prevShadow = renderer.shadowMap.autoUpdate;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.autoClear = false;
-    renderer.setClearColor(0x1c2610, 0);
-    rt.scissorTest = false;
-    rt.viewport.set(0, 0, res * 3, res * 2);
-    renderer.setRenderTarget(rt);
-    renderer.clear(true, true, false);
-    for (let v = 0; v < 3; v++) {
-        rt.viewport.set(v * res, 0, res, res * 2);
-        rt.scissor.set(v * res, 0, res, res * 2);
-        rt.scissorTest = true;
-        renderer.setRenderTarget(rt);
-        let cam = side;
-        if (v === 0) cam.position.set(0, 0, W + 1);
-        else if (v === 1) cam.position.set(W + 1, 0, 0);
-        else {
-            cam = topCam;
-            cam.position.set(0, y1 + 1, 0);
-            cam.up.set(0, 0, -1);
+        rt.texture.anisotropy = 4;
+        return rt;
+    };
+    const color = makeTarget(1, THREE.SRGBColorSpace);
+    const normal = makeTarget(0.5, THREE.NoColorSpace);
+
+    /** Redesenha os dois atlas. Também repõe o conteúdo depois de uma perda de contexto. */
+    function draw() {
+        const scene = new THREE.Scene();
+        const passes = [color, normal].map((rt) => ({
+            rt,
+            mats: kit.parts.map(({ material: src }) => rt === normal ? impostorNormalMaterial(src, cy, depth) : new THREE.MeshBasicMaterial({
+                map: src.map, color: src.color, alphaTest: src.alphaTest ? 0.3 : 0, side: THREE.DoubleSide,
+                vertexColors: !!src.vertexColors, toneMapped: false
+            }))
+        }));
+        const meshes = kit.parts.map((p) => new THREE.Mesh(p.geometry));
+        scene.add(...meshes);
+        const cam = new THREE.OrthographicCamera(-w, w, 1, -1, 0.1, (R + half) * 4);
+        const prevRT = renderer.getRenderTarget();
+        const prevColor = renderer.getClearColor(new THREE.Color());
+        const prevAlpha = renderer.getClearAlpha();
+        const prevAuto = renderer.autoClear;
+        const prevShadow = renderer.shadowMap.autoUpdate;
+        renderer.shadowMap.autoUpdate = false;
+        renderer.autoClear = false;
+        renderer.setClearColor(0x000000, 0);
+        for (const { rt, mats } of passes) {
+            meshes.forEach((m, i) => { m.material = mats[i]; });
+            const k = rt.width / (res * 4);
+            rt.scissorTest = false;
+            rt.viewport.set(0, 0, rt.width, rt.height);
+            renderer.setRenderTarget(rt);
+            renderer.clear(true, true, false);
+            rt.scissorTest = true;
+            for (let v = 0; v < 8; v++) {
+                const row = v >> 2;
+                const az = (v & 3) * (row ? Math.PI / 2 : Math.PI / 4);
+                const el = row * IMP_TILT;
+                const cell = [(v & 3) * res * k, row * rows[0] * k, res * k, rows[row] * k];
+                rt.viewport.set(...cell);
+                rt.scissor.set(...cell);
+                renderer.setRenderTarget(rt);
+                cam.top = row ? h1 : h0;
+                cam.bottom = -cam.top;
+                cam.updateProjectionMatrix();
+                cam.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar((R + half) * 2);
+                cam.position.y += cy;
+                cam.lookAt(0, cy, 0);
+                cam.updateMatrixWorld();
+                if (rt === normal) for (const { uniforms: u } of mats) cam.matrixWorld.extractBasis(u.uR.value, u.uU.value, u.uF.value);
+                renderer.render(scene, cam);
+            }
+            rt.scissorTest = false;
+            rt.viewport.set(0, 0, rt.width, rt.height);
+            mats.forEach((m) => m.dispose());
         }
-        cam.lookAt(v === 2 ? cam.position.x : 0, v === 2 ? 0 : cam.position.y, 0);
-        cam.updateMatrixWorld();
-        renderer.render(scene, cam);
+        renderer.setRenderTarget(prevRT);
+        renderer.setClearColor(prevColor, prevAlpha);
+        renderer.autoClear = prevAuto;
+        renderer.shadowMap.autoUpdate = prevShadow;
     }
-    rt.scissorTest = false;
-    rt.viewport.set(0, 0, res * 3, res * 2);
-    renderer.setRenderTarget(prevRT);
-    renderer.setClearColor(prevColor, prevAlpha);
-    renderer.autoClear = prevAuto;
-    renderer.shadowMap.autoUpdate = prevShadow;
-    mats.forEach((m) => m.dispose());
+    draw();
 
     const buf = new GeoBuf();
-    const h = y1 - y0;
-    const cy = (y0 + y1) / 2;
-    const nx = 3;
-    const ny = 3;
-    // cartões cruzados: normais arredondadas (como um cilindro) e levemente para cima
-    for (let v = 0; v < 2; v++) {
-        const o = buf.count;
-        for (let j = 0; j <= ny; j++) {
-            for (let i = 0; i <= nx; i++) {
-                const a = i / nx - 0.5;
-                const t = j / ny;
-                const x = v === 0 ? a * W : 0;
-                const z = v === 0 ? 0 : -a * W;
-                const y = y0 + t * h;
-                buf.pos.push(x, y, z);
-                _v.set(x / (W * 0.5), ((y - cy) / (h * 0.5)) * 0.55 + 0.45, z / (W * 0.5)).normalize();
-                buf.nor.push(_v.x, _v.y, _v.z);
-                buf.uv.push(((a + 0.5) + v) / 3, t);
-                buf.wind.push(t * 0.45);
-                buf.col.push(1, 1, 1);
-            }
+    const corner = [];
+    const split = rows[0] / height;
+    for (let q = 0; q < 2; q++) {
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+            buf.pos.push(q ? 0 : sx * w, cy + sy * h0, q ? -sx * w : 0);
+            buf.nor.push(0, 1, 0);
+            buf.uv.push((q * 2 + sx * 0.5 + 0.5) / 4, (sy * 0.5 + 0.5) * split);
+            buf.wind.push(sy > 0 ? 0.45 : 0);
+            corner.push(sx, sy, q);
         }
-        for (let j = 0; j < ny; j++) {
-            for (let i = 0; i < nx; i++) {
-                const p0 = o + j * (nx + 1) + i;
-                buf.idx.push(p0, p0 + 1, p0 + nx + 1, p0 + 1, p0 + nx + 2, p0 + nx + 1);
-            }
-        }
+        buf.idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3);
     }
-    // cartão deitado na altura do "ombro" da copa
-    const o = buf.count;
-    const yq = y0 + h * 0.5;
-    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        buf.pos.push(sx * W * 0.5, yq, sz * W * 0.5);
-        _v.set(sx * 0.35, 1, sz * 0.35).normalize();
-        buf.nor.push(_v.x, _v.y, _v.z);
-        buf.uv.push((2 + (sx * 0.5 + 0.5)) / 3, 0.5 - sz * 0.5);
-        buf.wind.push(0.25);
-        buf.col.push(1, 1, 1);
-    }
-    buf.idx.push(o, o + 2, o + 1, o, o + 3, o + 2);
-    const material = treeShader(new THREE.MeshStandardMaterial({
-        map: rt.texture, color: 0xd4d4d4, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.95, metalness: 0, envMapIntensity: 0.45
-    }), { soft: true, trans: 0.12 });
+    const geometry = buf.build(false);
+    geometry.setAttribute('aCorner', new THREE.Float32BufferAttribute(corner, 3));
+
+    const uniforms = {
+        uImpSize: { value: new THREE.Vector4(w, h0, h1, cy) }, uImpRow: { value: split }, uImpNormal: { value: normal.texture }
+    };
+    const material = new THREE.MeshStandardMaterial({
+        map: color.texture, alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8, metalness: 0
+    });
     material.name = 'gfxImpostor';
-    return { geometry: buf.build(false), material, target: rt };
+    material.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, windUniforms, uniforms);
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\n' + GLSL_TREE_WIND_PARS + IMP_VERT_PARS)
+            .replace('#include <begin_vertex>', IMP_VERT + GLSL_TREE_WIND);
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\n' + IMP_FRAG_PARS)
+            .replace('#include <map_fragment>', IMP_FRAG_MAP)
+            .replace('#include <normal_fragment_begin>', IMP_FRAG_NORMAL)
+            .replace('#include <lights_fragment_end>', glslTranslucency(0.4).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + IMP_FRAG_SHADE));
+    };
+    material.customProgramCacheKey = () => 'gfxImpostor';
+    return { geometry, material, draw, target: { dispose() { color.dispose(); normal.dispose(); } } };
 }
 
 const _frustum = new THREE.Frustum();
@@ -2906,6 +3063,8 @@ export function createForest({
     }
 
     let baked = !renderer;
+    const redraw = () => { for (const kit of kits) kit.impostor?.draw(); };
+    renderer?.domElement.addEventListener('webglcontextrestored', redraw);
     let resolveReady;
     const ready = new Promise((r) => { resolveReady = r; });
     if (baked) resolveReady();
@@ -2963,6 +3122,7 @@ export function createForest({
             return { trees: list.length, near, far };
         },
         dispose() {
+            renderer?.domElement.removeEventListener('webglcontextrestored', redraw);
             for (const kit of kits) {
                 for (const p of kit.parts) p.geometry.dispose();
                 kit.impostor?.geometry.dispose();

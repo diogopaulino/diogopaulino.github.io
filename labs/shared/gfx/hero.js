@@ -2544,9 +2544,10 @@ function heroMaterial(slot, o) {
         }), false);
     } else if (slot === 'hair') {
         const st = strandTextures();
+        // Sem anisotropia: na borda dos fios a tangente degenera e o brilho estoura em pontos brancos.
         m = patch(new THREE.MeshPhysicalMaterial({
             vertexColors: true, roughness: 1, metalness: 1, map: st.albedo, normalMap: st.normal,
-            normalScale: new THREE.Vector2(0.75, 0.75), anisotropy: 0.25, anisotropyRotation: PI / 2, side: THREE.DoubleSide,
+            normalScale: new THREE.Vector2(0.75, 0.75), side: THREE.DoubleSide,
             envMapIntensity: 0.3, specularIntensity: 0.3
         }), false);
     } else if (slot === 'fabric' && !armored && o.fabricTex === 'weave') {
