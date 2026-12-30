@@ -115,7 +115,8 @@ function criaTerreno(sol) {
         const k = j * n + i;
         xs[k] = x;
         const naPonte = Math.abs(u) < 2.6 && z > PONTE.z0 - 1 && z < PONTE.z1 + 1;
-        alt[k] = altura(x, z) - (naPonte ? 0.6 : 0);
+        // a terra socada enche a junta: só o tampo das pedras fica de fora
+        alt[k] = altura(x, z) - (naPonte ? 0.6 : 0) + (Math.abs(u) < 2.2 && !naPonte ? 0.028 : 0);
     }));
     const mat = materialChao(sol);
     const grupo = new THREE.Group();
