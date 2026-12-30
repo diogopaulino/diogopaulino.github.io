@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createDetailedHero } from './cast-detail.js?v=44';
-import { ChapterWorld, addAmbient, addFire, lightShaft, makePage, own } from './world.js?v=43';
+import { ChapterWorld, addAmbient, addFire, lightShaft, makePage, own } from './world.js?v=44';
 import { Batch, addBrazier, arch, block, column, trs } from './build.js?v=41';
-import { Extra, GoblinAI, makeGoblin, makeWizard } from './actors.js?v=43';
-import { makeStaff } from './ch-shire.js?v=43';
-import { Duel } from './duel.js?v=43';
+import { Extra, GoblinAI, makeGoblin, makeWizard } from './actors.js?v=44';
+import { makeStaff } from './ch-shire.js?v=44';
+import { Duel } from './duel.js?v=44';
 
 const TOMB_Z = 12.6;
 const DOOR_Z = 33.4;

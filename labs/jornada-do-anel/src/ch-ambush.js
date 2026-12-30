@@ -1,12 +1,12 @@
 /** Amon Hen. Legolas segura a primeira linha enquanto os hobbits se dispersam. */
 import * as THREE from 'three';
 import { createDetailedHero } from './cast-detail.js?v=44';
-import { addAmbient, lightShaft, makePage, own } from './world.js?v=43';
-import { makeHuman, makeDwarf, GoblinAI } from './actors.js?v=43';
-import { addAlly } from './ally.js?v=43';
-import { Arrows, makeBow, poseBow } from './archery.js?v=43';
-import { createAmonHen } from './amon-hen.js?v=43';
-import { makeBoromir, makeUruk } from './amon-cast.js?v=43';
+import { addAmbient, lightShaft, makePage, own } from './world.js?v=44';
+import { makeHuman, makeDwarf, GoblinAI } from './actors.js?v=44';
+import { addAlly } from './ally.js?v=44';
+import { Arrows, makeBow, poseBow } from './archery.js?v=44';
+import { createAmonHen } from './amon-hen.js?v=44';
+import { makeBoromir, makeUruk } from './amon-cast.js?v=44';
 
 const BOROMIR = { x: -8.9, z: 5.5 };
 const CAPTAIN = { x: 6.4, z: 9.7 };

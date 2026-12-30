@@ -83,11 +83,11 @@ import { wind, createPalmKit } from './flora.js';
  */
 export const TERRAIN_TIERS = {
     low: {
-        segments: 128, splat: 256, tex: 512, antiTile: false, wMin: 0.12, grassDensity: 50, grassRange: 28, grassNear: 6,
+        segments: 128, splat: 256, tex: 512, antiTile: false, wMin: 0.12, grassDensity: 110, grassRange: 28, grassNear: 6,
         flowerRange: 18, treeLod: 34, treeDetail: 0, impostor: 256, variants: 1, modelTris: 1400
     },
     medium: {
-        segments: 192, splat: 512, tex: 1024, antiTile: true, wMin: 0.004, grassDensity: 70, grassRange: 55, grassNear: 12,
+        segments: 192, splat: 512, tex: 1024, antiTile: true, wMin: 0.004, grassDensity: 110, grassRange: 55, grassNear: 12,
         flowerRange: 32, treeLod: 46, treeDetail: 1, impostor: 256, variants: 2, modelTris: 5000
     },
     high: {
@@ -1622,7 +1622,7 @@ const glslTranslucency = (amount, weight = '1.0') => /* glsl */ `
  * @param {{minX,maxX,minZ,maxZ}} [o.area]            limite (padrão: o terreno todo)
  * @param {(x,z,h,slope)=>number} [o.maskFn]          0..1: probabilidade e altura relativa da lâmina.
  *        Padrão: onde a camada 0 (grama) domina e não há umidade/água — caminhos e margens pintados ficam limpos.
- * @param {number} [o.density]       tufos por m² perto da câmera (padrão por tier: 150 / 70 / 50)
+ * @param {number} [o.density]       tufos por m² perto da câmera (padrão por tier: 150 / 110 / 110)
  * @param {number} [o.range]         alcance de desenho (m)
  * @param {number} [o.bladeHeight]   altura média (m)        [o.bladeWidth] largura na base (m)
  * @param {boolean} [o.cover]        tinge a camada 0 do terreno com a cor da grama (sob as lâminas e além do alcance)

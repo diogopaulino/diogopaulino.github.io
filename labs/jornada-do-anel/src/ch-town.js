@@ -1,8 +1,8 @@
 /** Uma corrida pelas ruas molhadas. Cada carroça fecha só metade da rua. */
 import * as THREE from 'three';
 import { Batch, trs, block } from './build.js?v=41';
-import { ChapterWorld, own, makePage, addFire, halo } from './world.js?v=43';
-import { Extra, makeBlackHorse, makeDarkRider, makeHuman, mount, Rider } from './actors.js?v=43';
+import { ChapterWorld, own, makePage, addFire, halo } from './world.js?v=44';
+import { Extra, makeBlackHorse, makeDarkRider, makeHuman, mount, Rider } from './actors.js?v=44';
 
 function innSign(world) {
     const canvas = document.createElement('canvas');

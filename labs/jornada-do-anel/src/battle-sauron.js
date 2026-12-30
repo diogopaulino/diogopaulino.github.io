@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { pbrMaterial } from '../../shared/gfx/assets.js';
 import { Batch, trs, turned } from './build.js?v=42';
-import { addAmbient, halo, makeRing, own } from './world.js?v=43';
-import { turnTo } from './actors.js?v=43';
+import { addAmbient, halo, makeRing, own } from './world.js?v=44';
+import { turnTo } from './actors.js?v=44';
 
 const clamp = THREE.MathUtils.clamp;
 const ease = (t) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };

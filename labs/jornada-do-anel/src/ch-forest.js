@@ -9,9 +9,9 @@
 import * as THREE from 'three';
 import { fbm2, smoothstep, lerp } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createGrass, createForest, createWater, createPath, scatter, scatterModel } from '../../shared/gfx/terrain.js';
-import { ChapterWorld, own, makePage, halo, lightShaft, addAmbient } from './world.js?v=43';
+import { ChapterWorld, own, makePage, halo, lightShaft, addAmbient } from './world.js?v=44';
 import { Batch, trs, turned } from './build.js?v=41';
-import { makeDarkRider, makeBlackHorse, mount, Rider, makeVillager, Extra } from './actors.js?v=43';
+import { makeDarkRider, makeBlackHorse, mount, Rider, makeVillager, Extra } from './actors.js?v=44';
 
 export function buildForest(ctx) {
     const world = new ChapterWorld(ctx);

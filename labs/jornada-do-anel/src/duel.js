@@ -1,6 +1,6 @@
 /** Inimigo pesado que prepara um golpe radial contra o piso. */
 import * as THREE from 'three';
-import { GoblinAI, turnTo } from './actors.js?v=43';
+import { GoblinAI, turnTo } from './actors.js?v=44';
 
 const RADIUS = 2.65;
 const WINDUP = 1.3;

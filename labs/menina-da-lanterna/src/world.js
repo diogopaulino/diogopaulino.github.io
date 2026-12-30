@@ -239,7 +239,6 @@ export async function createValley(stage, q, progress = () => {}) {
     scene.add(water.object);
     // grama: no tier high o padrão do kit (150 lâminas/m², 80 m) passa de 600 mil triângulos sozinho
     const grass = createGrass({ terrain, tier, ...(tier === 'high' ? { density: 105, range: 58 } : {}) });
-    if (tier === 'low') grass.setDensity(0.55);
     scene.add(grass.object);
     progress(0.42, 'Plantando a floresta…');
     await nextFrame();
