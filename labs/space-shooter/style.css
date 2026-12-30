@@ -211,7 +211,7 @@ canvas {
 .eyebrow {
     margin-bottom: clamp(16px, 3vh, 26px);
     color: var(--neon-blue);
-    font-size: clamp(6px, .85vw, 9px);
+    font-size: clamp(9px, .85vw, 11px);
     line-height: 1.6;
     letter-spacing: .16em;
 }
@@ -376,7 +376,7 @@ kbd {
     display: block;
     margin-bottom: 10px;
     color: rgba(255,255,255,.42);
-    font-size: 7px;
+    font-size: 10px;
     text-transform: uppercase;
 }
 
