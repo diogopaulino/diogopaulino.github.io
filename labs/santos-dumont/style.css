@@ -54,8 +54,9 @@ footer.lab-foot { margin: 0; padding: 0; border: 0; font-size: .74rem; color: va
 
 .objetivo {
     position: absolute; top: calc(3.6rem + var(--safe-top)); left: calc(var(--edge) + var(--safe-left));
-    max-width: min(19rem, 46vw); display: grid; gap: .1rem; text-shadow: 0 1px 10px rgb(27 20 11 / .95), 0 0 2px rgb(27 20 11 / .8);
+    isolation: isolate; max-width: min(19rem, 46vw); display: grid; gap: .1rem; text-shadow: 0 1px 10px rgb(27 20 11 / .95), 0 0 2px rgb(27 20 11 / .8);
 }
+.objetivo::before { content: ""; position: absolute; z-index: -1; inset: -.9rem -2.4rem -1.1rem -1.4rem; background: radial-gradient(closest-side, rgb(27 20 11 / .62), rgb(27 20 11 / .4) 55%, transparent); pointer-events: none; }
 .objetivo b { font: 600 clamp(1.15rem, 2.3vw, 1.5rem)/1.12 var(--display); }
 .objetivo span { font-size: .95rem; line-height: 1.35; }
 
@@ -234,7 +235,7 @@ body[data-fim] :is(.painel, .comandos, .manche, .objetivo) { opacity: 0; pointer
     .painel { left: calc(var(--edge) + var(--safe-left)); transform: none; }
     .relogio { width: 6.6rem; }
     .relogio.grande { width: 8.2rem; }
-    .legenda { left: 24.5rem; right: 13.5rem; bottom: 1.1rem; margin-inline: auto; max-width: 42rem; transform: none; }
+    .legenda { left: 24.5rem; right: 13.5rem; bottom: 1.1rem; margin-inline: auto; width: fit-content; max-width: 42rem; transform: none; }
     .largar { bottom: 6.2rem; }
     .pane { left: var(--edge); top: auto; bottom: 10.4rem; transform: none; width: 22rem; }
 }

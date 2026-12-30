@@ -311,6 +311,11 @@ header.lab-topo :is(.back-link, .lab-icon-btn) { background: rgba(14, 17, 13, .6
 @media (min-width: 1500px) { #painel { width: 440px; } }
 
 /* Celular e tablet em pé: painel vira gaveta */
+/* Entre o tablet e o desktop o título encostava nos marcadores da ilha. */
+@media (min-width: 769px) and (max-width: 1439px) and (min-aspect-ratio: 1/1) and (min-height: 521px) {
+    .boas :is(.olho, h2 + p), #app .boas .rever { display: none; }
+    .boas h2 { font-size: 2.3rem; white-space: nowrap; }
+}
 @media (max-width: 768px) {
     :root { --topo: 60px; --nav: 58px; }
     header.lab-topo { padding-inline: max(10px, var(--safe-left)) max(10px, var(--safe-right)); }
