@@ -2,7 +2,32 @@
 
 O catálogo tem 46 apps. Esta revisão concentra as mudanças em 21 jogos e simulações e no kit gráfico compartilhado. As imagens comparam a [base `da7add9`](https://github.com/diogopaulino/diogopaulino.github.io/tree/da7add9420ca4a5dac6ffa045210b08809c1dc92) com capturas feitas durante a revisão.
 
-[Rodada mais recente](#rodada-de-dezembro-de-2026--florestas-elenco-e-fumaça) · [Ver as cenas](#cenas) · [Comparar os modelos](#modelos-em-estúdio) · [Reproduzir os testes](#como-testar)
+[Gladiador no celular](#gladiador-no-celular) · [Florestas, elenco e fumaça](#rodada-de-dezembro-de-2026--florestas-elenco-e-fumaça) · [Ver as cenas](#cenas) · [Comparar os modelos](#modelos-em-estúdio) · [Reproduzir os testes](#como-testar)
+
+## Gladiador no celular
+
+Base das capturas: `98a3e57`. O antes usa o perfil leve, que todo celular recebia. O depois usa o médio, que os aparelhos recentes passam a receber.
+
+| Antes | Depois |
+| --- | --- |
+| ![Arena, parada e história antes, 390 × 844](../.github/comparativos/labs-3d/gladiador-celular-antes.webp) | ![Arena, parada e história depois, 390 × 844](../.github/comparativos/labs-3d/gladiador-celular-depois.webp) |
+| ![Parada deitada antes, 667 × 375](../.github/comparativos/labs-3d/gladiador-deitado-antes.webp) | ![Parada deitada depois, 667 × 375](../.github/comparativos/labs-3d/gladiador-deitado-depois.webp) |
+
+- **Imagem.** O quadro tinha 351 × 759 px numa tela 390 × 844 3×. Agora tem 780 × 1688 no médio e 585 × 1266 no leve, com antisserrilhado.
+- **Controles.** O direcional nasce sob o polegar e corre além do aro. A barra de cinco controles virou um painel de ajustes.
+- **Paradas.** O cartão cobria Aulo e, com o celular deitado, cortava o botão Seguir. A câmera agora procura o assunto do cartão e leva Aulo para a parte livre.
+- **Aulo.** O clipe parado deslocava o corpo 74 cm para o lado. O desvio foi retirado da trilha do quadril. O cabelo perdeu os pontos brancos.
+- **Estrada.** Mais luz do céu no lado da sombra e lucernas acesas na porta da pousada.
+- **Entrada.** Barra de progresso, e os shaders são compilados antes do primeiro quadro.
+
+| Um quadro, 390 × 844 | Desenhos antes | Desenhos depois | Triângulos antes | Triângulos depois, médio |
+| --- | ---: | ---: | ---: | ---: |
+| Arena | 81 | 88 | 653.127 | 843.169 |
+| Estrada, 30 m | 89 | 113 | 677.403 | 1.318.045 |
+
+O médio custa mais e desce sozinho se o quadro atrasar. As medidas vêm do SwiftShader com toque emulado; falta medir FPS, calor e memória em aparelho físico.
+
+`node tests/gladiador-toque.mjs 390 844` repete o percurso com toque real no Chrome da suíte. Rode uma instância por vez.
 
 ## Rodada de dezembro de 2026 · florestas, elenco e fumaça
 

@@ -104,6 +104,7 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
         };
         const nota = $('fichaNota');
         const texto = e.nota + (ajuda[estado] || '');
+        ficha.classList.toggle('aguarda', Boolean(ajuda[estado]));
         if (nota.textContent !== texto) nota.textContent = texto;
     }
 
@@ -240,6 +241,13 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
         funde.classList.add('some');
     }
 
+    function detalha(v) {
+        ficha.classList.toggle('aberta', v);
+        $('fichaMais').setAttribute('aria-expanded', String(v));
+        $('fichaMais').textContent = v ? 'Ver menos' : 'Sobre a reconstrução';
+    }
+    $('fichaMais').addEventListener('click', () => detalha(!ficha.classList.contains('aberta')));
+
     function vai(i, primeira = false) {
         if (i < 0 || i >= EPOCAS.length || (!primeira && i === est.i)) return;
         if (!primeira) congela();
@@ -249,6 +257,7 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
         $('fichaNome').textContent = e.nome;
         $('fichaTexto').textContent = e.texto;
         $('ficha').scrollTop = 0;
+        detalha(false);
         [...lista.children].forEach((li, k) => {
             if (k === i) li.firstChild.setAttribute('aria-current', 'step');
             else li.firstChild.removeAttribute('aria-current');

@@ -55,7 +55,7 @@ export function criaCamera(stage, canvas) {
     let terreno = ESTRADA;
     let voo = null;
     const cam = stage.camera;
-    const s = { guiando: false, modo: 'seguir', yaw: 0.16, pitch: 0.10, dist: 4.3, distA: 4.3, parado: 9, plano: 0, t: 0, corte: true, fov: 42, reto: 0, mao: 0 };
+    const s = { guiando: false, modo: 'seguir', yaw: 0.16, pitch: 0.10, dist: 4.3, distA: 4.3, parado: 9, plano: 0, t: 0, corte: true, fov: 42, reto: 0, mao: 0, coberto: 0, cobertoLado: 0, mira: null };
     const alvo = new THREE.Vector3();
     const pos = new THREE.Vector3();
     const foco = new THREE.Vector3();
@@ -80,6 +80,8 @@ export function criaCamera(stage, canvas) {
     let distanciaAtual = 0;
     let campoAtual = 3.8;
     let voltaOrbita = 0;
+    let ergue = 0;
+    let afasta = 0;
 
     const mexe = () => { voo = null; s.parado = 0; if (s.modo === 'cinema') api.define('seguir'); };
     function medePinca() {
@@ -281,6 +283,13 @@ export function criaCamera(stage, canvas) {
                     s.yaw = damp(s.yaw, s.mao ? s.mao * 0.48 : terreno.balanco, s.mao ? 1.0 : 0.65, dt);
                     s.pitch = damp(s.pitch, s.mao ? 0.15 : terreno.pitch, 0.5, dt);
                 }
+                // Nas paradas a câmera procura o que o cartão conta e deixa Aulo ao lado do assunto.
+                if (s.mira && !s.guiando && s.parado > 4) {
+                    const rumoMira = angulo(Math.atan2(s.mira.x - p.x, s.mira.z - p.z) - s.reto);
+                    const vira = angulo(rumoMira + Math.sign(rumoMira || 1) * (estreito || s.cobertoLado ? -0.13 : -0.26) - s.yaw);
+                    s.yaw = angulo(s.yaw + vira * (reduzir ? 1 : 1 - Math.exp(-1.5 * dt)));
+                    s.pitch = damp(s.pitch, 0.09, reduzir ? 60 : 1.2, dt);
+                }
                 if (!s.guiando) {
                     const giro = angulo(aulo.rotation.y - s.reto);
                     s.reto += giro * (1 - Math.exp(-(reduzir ? 0.8 : 2.2) * dt));
@@ -288,7 +297,7 @@ export function criaCamera(stage, canvas) {
                 // A mesma rolagem muda a distância na mesma proporção, perto ou longe.
                 s.distA = reduzir ? s.dist : s.distA * Math.exp(damp(0, Math.log(s.dist / s.distA), 7, dt));
                 const a = s.reto + Math.PI + s.yaw;
-                const d = s.distA * (estreito ? 1.22 : 1);
+                const d = s.distA * (estreito ? 1.42 : 1);
                 const perto = smoothstep(3.2, 1.6, s.distA);
                 foco.set(p.x, p.y + lerp(1.28, 1.6, perto), p.z);
                 // terço: Aulo um pouco fora do centro quando há largura
@@ -342,6 +351,12 @@ export function criaCamera(stage, canvas) {
                 cam.fov = s.fov;
                 cam.updateProjectionMatrix();
             }
+            // Um cartão aberto cobre a base ou a direita da tela: a lente gira e leva Aulo para a parte livre.
+            const meiaLente = Math.tan(THREE.MathUtils.degToRad(cam.fov) * 0.5);
+            afasta = corte || reduzir ? s.cobertoLado : damp(afasta, s.cobertoLado, 4.2, dt);
+            if (afasta > 0.002) cam.rotateY(-Math.atan(afasta * meiaLente * cam.aspect));
+            ergue = corte || reduzir ? s.coberto : damp(ergue, s.coberto, 4.2, dt);
+            if (ergue > 0.002) cam.rotateX(-Math.atan(ergue * meiaLente));
             atualizaLente(dt, aulo, plano, vel, corte);
         },
         /** Enquadramento fixo, usado na abertura e nas prévias. */
