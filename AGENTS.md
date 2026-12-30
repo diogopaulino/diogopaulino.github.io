@@ -49,7 +49,7 @@ Slug do lab = pasta = card da galeria = README = `sitemap.xml`. Ao **criar, move
 - README: descrição da linha e seção da tabela
 - Galeria: texto do card, tags, `data-groups` (todo lab com objetivo de jogo leva `game`) e seção. A seção do README acompanha a da galeria
 - Página do lab: `description`, Open Graph, Twitter e JSON-LD
-- Prévias, se o visual mudou: `labs/previews/<slug>.webp`, `labs/previews/full/<slug>.jpg` e os textos `alt`
+- Prévias, se o visual mudou: `labs/previews/<slug>.webp` (512×328), `<slug>@2x.webp` (1024×656), `labs/previews/full/<slug>.jpg` (1280×800) e os textos `alt`. A miniatura mostra um assunto só, grande e nítido, sem HUD nem painel cortado: o melhor quadro do lab ou uma arte feita com a tela real dele
 
 Correção interna que não altera nada do que esses textos dizem não exige edição, só a conferência.
 

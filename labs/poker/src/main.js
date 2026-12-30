@@ -830,7 +830,7 @@ async function loadTable() {
     try {
         const plate = $('#plate');
         const [{ Table }] = await Promise.all([
-            import('./table.js?v=2'),
+            import('./table.js?v=3'),
             document.fonts.load('600 80px Outfit').catch(() => {}),
             plate.decode().catch(() => {})
         ]);

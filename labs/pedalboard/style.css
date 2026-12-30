@@ -75,7 +75,7 @@ main p, dialog p { margin: 0; line-height: 1.5; }
 .bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px) minmax(0, 1fr); align-items: center; gap: .75rem; }
 .bar .segmented { width: max-content; max-width: 100%; }
 .bar .actions { justify-content: flex-end; }
-.tone-pick { display: grid; grid-template-columns: var(--h) minmax(0, 1fr) var(--h); gap: .4rem; }
+.tone-pick { display: grid; grid-template-columns: var(--h) minmax(0, 1fr) var(--h); gap: .5rem; }
 .tone-button { display: grid; place-content: center; padding: .15rem .75rem; text-align: center; min-width: 0; }
 .tone-button strong { font-size: 1.08rem; line-height: 1.15; }
 .tone-button small { font-size: .82rem; color: var(--text-secondary); font-weight: 500; }
@@ -595,7 +595,7 @@ kbd { font: inherit; font-weight: 700; color: var(--text-primary); padding: 0 .3
     .bar .segmented { padding: 0; border-radius: 10px; }
     #save { width: 44px; padding: 0; }
     #save span:not(.icon) { display: none; }
-    .tone-pick { position: absolute; top: 0; left: 50px; right: var(--acts); gap: .25rem; }
+    .tone-pick { position: absolute; top: 0; left: 50px; right: var(--acts); gap: .4rem; }
     .tone-button { padding: 0 .3rem; }
     .welcome { order: 1; gap: .4rem; }
     .welcome button { min-height: 44px; padding: .25rem .5rem; align-content: center; text-align: center; border-radius: 10px; }

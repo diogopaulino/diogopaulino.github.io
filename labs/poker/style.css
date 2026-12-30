@@ -387,9 +387,11 @@ dialog::backdrop { background: rgb(6 4 3 / .62); }
 #intro::backdrop { background: linear-gradient(90deg, transparent, rgb(6 4 3 / .4)); }
 .intro h2 { font-size: clamp(1.875rem, 7vw, 2.375rem); font-weight: 700; line-height: 1.08; }
 .intro p { font-size: 1.1875rem; color: var(--soft); text-wrap: balance; }
-.intro .act { min-height: 64px; font-size: 1.5rem; }
+.intro .act { min-height: 64px; margin-top: 6px; font-size: 1.5rem; }
 
-.link { min-height: 44px; border: 0; background: none; color: var(--brass); font-size: 1.125rem; font-weight: 500; text-decoration: underline; text-underline-offset: .25em; }
+.intro > a.link { grid-column: 1 / -1; justify-self: center; }
+
+.link { display: inline-grid; place-items: center; min-height: 44px; border: 0; background: none; color: var(--brass); font-size: 1.125rem; font-weight: 500; text-decoration: underline; text-underline-offset: .25em; }
 
 .choice { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; min-width: 0; border: 0; text-align: center; }
 .choice legend { margin-bottom: 6px; font-size: 1.125rem; font-weight: 600; text-align: left; }
@@ -640,7 +642,7 @@ dialog::backdrop { background: rgb(6 4 3 / .62); }
     .confirm .act--raise { font-size: 1.0625rem; }
 
     .intro { width: min(41rem, 100vw - 24px); padding: 14px 22px; }
-    #intro[open] { grid-template-columns: 1fr 1fr; gap: 8px 20px; align-items: center; }
+    #intro[open] { grid-template-columns: 1fr 1fr; gap: 10px 20px; align-items: center; }
     #intro :is(h2, p) { grid-column: 1 / -1; }
     .intro h2 { font-size: 1.625rem; }
     .intro p { font-size: 1.0625rem; }

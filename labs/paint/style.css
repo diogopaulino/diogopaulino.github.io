@@ -1016,6 +1016,7 @@ kbd {
     .brush-library button { padding-inline: 2px; font-size: .74rem; }
     .panel-section .switch-field { min-height: 34px; }
     .property-group { margin: 0; }
+    .property-group:has(#brushSize) label { margin-bottom: 5px; }
     .property-group:not(:has(#brushSize)) {
         display: grid;
         grid-template-columns: 5.4rem minmax(0, 1fr) 2.8rem;

@@ -7,6 +7,7 @@
  * 1/20 s é cortado, então aba travada não vira teletransporte.
  */
 
+import { sharpRatio, ratioFloor } from '../../shared/gfx/resolution.js';
 import { DIFFICULTY, QUALITY, STATIONS, loadSettings, saveSettings } from './config.js?v=30';
 import { GameAudio } from './audio.js?v=30';
 import { Hud } from './hud.js?v=30';
@@ -335,8 +336,8 @@ class Game {
     resize(redraw = false) {
         const w = window.innerWidth, h = window.innerHeight;
         const budget = { low: 0.95e6, medium: 1.9e6, high: 3.7e6 }[this.quality.id];
-        const ratio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio, Math.sqrt(budget / (w * h)));
-        this.view.resize(w, h, ratio * this.scale);
+        const ratio = Math.max(Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio, Math.sqrt(budget / (w * h))), sharpRatio(w, h, 1.1e6));
+        this.view.resize(w, h, Math.max(ratio * this.scale, ratioFloor(w, h, ratio)));
         if (redraw && this.state === 'paused') this.draw(0);
     }
 

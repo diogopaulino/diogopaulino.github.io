@@ -330,6 +330,10 @@ a:focus-visible {
     image-rendering: pixelated;
 }
 
+.has-dense-skin .is-uneven :is(.wa-window, .wa-window *:not(canvas)) {
+    image-rendering: auto;
+}
+
 .wa-window :is(button, input) {
     min-width: 0;
     min-height: 0;

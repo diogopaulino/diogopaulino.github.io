@@ -40,6 +40,28 @@ const _v = new THREE.Vector3();
 const TOBLER0 = Math.exp(-3.5 * 0.05);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/**
+ * A chama fica a centímetros do corpo e o decaimento físico (1/d^1,7) estourava rosto e vestido em branco.
+ * Teto de luz pontual só nos materiais dos personagens; o chão e o vale recebem a lanterna inteira.
+ */
+const NEAR_LIGHT_MAX = 0.95;
+const POINT_LIGHT_LINE = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
+
+function capNearLight(material) {
+    if (material.userData.nearLightCap) return;
+    material.userData.nearLightCap = true;
+    const compile = material.onBeforeCompile;
+    const key = material.customProgramCacheKey();
+    material.onBeforeCompile = function (shader, renderer) {
+        compile.call(this, shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>',
+            THREE.ShaderChunk.lights_fragment_begin.replace(POINT_LIGHT_LINE, `${POINT_LIGHT_LINE}
+        directLight.color *= min(1.0, ${NEAR_LIGHT_MAX.toFixed(2)} / max(max(directLight.color.r, max(directLight.color.g, directLight.color.b)), 0.001));`));
+    };
+    material.customProgramCacheKey = () => `${key}:nearCap`;
+    material.needsUpdate = true;
+}
+
 function blocksCamera(world, x, y, z) {
     return y < world.heightAt(x, z) + 0.35 || world.blocked(x, z, 0.25, y);
 }
@@ -54,6 +76,7 @@ export class Player {
         this.hero = createHero({ preset: 'redHood', detail: q.detail ?? 2 });
         this.root = this.hero.object;
         this.root.userData.lanternCaster = true;
+        this.root.traverse((o) => { for (const m of [o.material ?? []].flat()) if (m.isMeshStandardMaterial) capNearLight(m); });
         scene.add(this.root);
         this.pose = { mode: 'idle', speed: 0, upper: 'hold', upperAmount: 0, smile: 0, brow: 0, blend: 0.2 };
 

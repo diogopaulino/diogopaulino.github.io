@@ -154,7 +154,7 @@ body:is([data-screen="arena-screen"], [data-screen="versus-screen"]) footer { di
 .result-actions button:is(:hover, :focus-visible) { transform: translateX(6px); color: #151216; background: white; }
 .hero-actions .secondary-cta, .result-actions .secondary-cta { background: #231f26; border-block: 2px solid #928888; }
 .hero-actions span { font: 900 .75em system-ui; }
-.modes { display: flex; gap: 5px; margin-top: 12px; }
+.modes { display: flex; gap: 8px; margin-top: 12px; }
 .modes button {
   display: flex;
   align-items: center;
@@ -187,18 +187,18 @@ body:is([data-screen="arena-screen"], [data-screen="versus-screen"]) footer { di
     background-image: linear-gradient(transparent 55%, #120e11), url("assets/legends.webp");
     background-position: right top;
   }
-  .hero-inner { width: min(99%, 54dvh); margin: auto; padding-block: min(38dvh, 86vw) max(2dvh, env(safe-area-inset-bottom)); }
-  .hero-actions, .modes { width: 89%; margin-top: 10px; }
+  .hero-inner { width: min(99%, 54dvh); margin: auto; padding-block: min(36dvh, 86vw) max(20px, env(safe-area-inset-bottom)); }
+  .hero-actions, .modes { width: 89%; margin-top: 12px; }
   .hero-actions button { min-height: clamp(46px, 7dvh, 74px); font-size: clamp(20px, 3dvh, 32px); }
 }
 /* iPhone SE com as barras do navegador: Turnê, Treino e Duelo também cabem. */
 @media (max-aspect-ratio: 6/5) and (max-height: 620px) {
-  .hero-inner { padding-block: 29dvh 8px; }
+  .hero-inner { padding-block: 26dvh 16px; }
   .hero-actions button { padding-inline: 5%; font-size: 17px; }
 }
 @media (min-aspect-ratio: 6/5) and (max-width: 980px), (orientation: landscape) and (max-height: 520px) {
-  .hero-inner { margin-left: var(--safe-x); width: max(270px, min(44vw, 70dvh)); padding-block: 8px; }
-  .hero-actions, .modes { width: 96%; margin-top: 7px; gap: 5px; }
+  .hero-inner { margin-left: var(--safe-x); width: max(270px, min(40vw, 62dvh)); padding-block: 8px 14px; }
+  .hero-actions, .modes { width: 96%; margin-top: 10px; gap: 9px; }
   .hero-actions button { min-height: 44px; font-size: 18px; }
   .modes button { gap: 3px; font-size: 11px; }
   .hero h1 img { max-height: 36dvh; }
@@ -893,7 +893,7 @@ dialog h2 { margin-bottom: 16px; font: italic 900 clamp(28px, 5vw, 46px)/1 var(-
   color:#38231e; border-bottom:3px solid var(--venue-light); font:700 .74rem/1.4 monospace;
 }
 .setlist b { display:block; text-transform:uppercase; font:italic 900 1rem/1.3 var(--heading); }
-@media (max-height:530px) { .ticket-line { display:none; } }
+@media (max-height:700px) { .ticket-line { display:none; } }
 
 /* Celular deitado: a luta ocupa a altura inteira da tela. Placar, comandos e
    cabeçalho ficam por cima, nos cantos, e a imagem dobra de tamanho. */

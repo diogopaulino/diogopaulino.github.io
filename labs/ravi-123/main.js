@@ -15,6 +15,8 @@ import { paintAhead } from './places.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('screen');
+const lens = $('lens');
+const sharp = lens.getContext('2d', { alpha: false });
 const app = $('app');
 const pad = $('number-pad');
 const counter = $('counter');
@@ -37,6 +39,7 @@ function begin() {
   if (S.ready) return;
   S.ready = true;
   $('start').hidden = true;
+  fit();
 }
 $('start').addEventListener('click', begin);
 
@@ -115,6 +118,7 @@ function arrange() {
 }
 
 const hooks = {
+  painted: magnify,
   caption(text) {
     $('line').textContent = text;
     $('announcer').textContent = text;
@@ -277,6 +281,12 @@ function setupMenu() {
    Tamanho: múltiplo inteiro de pixel quando cabe, senão ocupa o espaço todo
    -------------------------------------------------------------------------- */
 
+function magnify() {
+  if (lens.hidden) return;
+  sharp.imageSmoothingEnabled = false;
+  sharp.drawImage(canvas, 0, 0, lens.width, lens.height);
+}
+
 function fit() {
   const side = innerWidth > innerHeight && innerHeight < 520;
   root.dataset.fit = side ? 'side' : 'stack';
@@ -287,6 +297,17 @@ function fit() {
   const max = Math.min(w / canvas.width, h / canvas.height), dpr = devicePixelRatio || 1;
   const whole = Math.floor(max * dpr) / dpr;
   const k = whole / max > 0.9 ? whole : max;
+  /* Com fração, uns pixels sairiam maiores que os vizinhos. A cena vai para uma
+     cópia no múltiplo inteiro de cima e o navegador só reduz essa cópia. */
+  lens.hidden = k === whole;
+  if (!lens.hidden) {
+    const n = Math.min(6, Math.ceil(k * dpr));
+    if (lens.width !== canvas.width * n) {
+      lens.width = canvas.width * n;
+      lens.height = canvas.height * n;
+    }
+    magnify();
+  }
   root.style.setProperty('--sw', `${canvas.width * k}px`);
   root.style.setProperty('--sh', `${canvas.height * k}px`);
   Object.assign(area, { w: pad.clientWidth, h: pad.clientHeight });

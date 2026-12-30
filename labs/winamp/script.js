@@ -1,7 +1,7 @@
 import { cover } from "./art.js";
 import { THEMES, paintSkin, readWsz, textCell } from "./skin.js";
 import { openMenu, isMenuOpen } from "./menu.js";
-import { createWindows, track } from "./windows.js";
+import { createWindows, track } from "./windows.js?v=2";
 
 /**
  * Winamp 2.91 — recriação 100% vanilla (HTML + CSS + Web Audio API).
@@ -1847,16 +1847,34 @@ const TILES = {
     "pl-side-r": [31, 42, 20, 29], "pl-foot": [179, 0, 25, 38], "pl-strip": [72, 57, 25, 14]
 };
 
+/* As folhas vão para o CSS com cada pixel já em 4×4. Em escala quebrada
+   (celular) o navegador reduz essa cópia, e os pixels saem todos do mesmo
+   tamanho em vez de alternar entre finos e grossos. */
+const DENSE = 4;
+const imageSet = ["image-set", "-webkit-image-set"].find((name) => CSS.supports("background-image", `${name}(url("a.png") ${DENSE}x)`));
+
+function cssImage(sheet) {
+    if (!imageSet) return `url(${sheet.toDataURL()})`;
+    const dense = document.createElement("canvas");
+    dense.width = sheet.width * DENSE;
+    dense.height = sheet.height * DENSE;
+    const g = dense.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.drawImage(sheet, 0, 0, dense.width, dense.height);
+    return `${imageSet}(url(${dense.toDataURL()}) ${DENSE}x)`;
+}
+
 function wearSkin(next) {
     skin = next;
     const style = ui.desktop.style;
-    for (const [name, sheet] of Object.entries(skin.sheets)) style.setProperty(`--sk-${name}`, `url(${sheet.toDataURL()})`);
+    ui.desktop.classList.toggle("has-dense-skin", Boolean(imageSet));
+    for (const [name, sheet] of Object.entries(skin.sheets)) style.setProperty(`--sk-${name}`, cssImage(sheet));
     const tile = document.createElement("canvas");
     for (const [name, [x, y, w, h]] of Object.entries(TILES)) {
         tile.width = w;
         tile.height = h;
         tile.getContext("2d").drawImage(skin.sheets.pledit, x, y, w, h, 0, 0, w, h);
-        style.setProperty(`--sk-${name}`, `url(${tile.toDataURL()})`);
+        style.setProperty(`--sk-${name}`, cssImage(tile));
     }
     style.setProperty("--pl-normal", skin.playlist.normal);
     style.setProperty("--pl-current", skin.playlist.current);

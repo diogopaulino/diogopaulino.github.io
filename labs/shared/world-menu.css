@@ -204,13 +204,13 @@
     [data-scene] .menu-card .menu-head .lede, [data-scene] .intro-card .lede { font-size: .95rem; margin-bottom: .85rem; }
     [data-scene] .menu-card .primary-button, [data-scene] .intro-card .primary-button { width: 100%; justify-content: center; }
     [data-scene] .menu-card .menu-foot { margin-block: .7rem; }
-    [data-scene] .intro-card .card-actions { gap: .55rem; }
+    [data-scene] .intro-card .card-actions { gap: .7rem; }
     .overlay[data-scene]:has(details[open]) { background-color: rgb(var(--veil) / .74); }
 }
 @media (max-height: 520px) and (orientation: landscape) {
     .overlay[data-scene]:not([hidden]) {
         align-items: start;
-        padding-top: calc(3.4rem + var(--safe-top));
+        padding-top: calc(3.7rem + var(--safe-top));
         padding-bottom: calc(.35rem + var(--safe-bottom));
         background: rgb(var(--veil) / .83);
     }

@@ -252,7 +252,7 @@ canvas {
     gap: 10px 18px;
     margin-top: clamp(18px, 3.5vh, 30px);
     color: rgba(255,255,255,.48);
-    font-size: clamp(6px, .78vw, 8px);
+    font-size: clamp(9px, .8vw, 10px);
     line-height: 2;
 }
 
@@ -267,8 +267,7 @@ kbd {
     border-radius: 6px;
     color: rgba(255,255,255,.88);
     background: rgba(255,255,255,.07);
-    font: 700 .72rem/1 system-ui, sans-serif;
-    font: inherit;
+    font: 700 .75rem/1 system-ui, sans-serif;
 }
 
 .primary-action {
@@ -283,7 +282,7 @@ kbd {
     border-radius: 14px;
     color: #fff;
     background:
-        linear-gradient(120deg, rgba(183,255,74,.13), rgba(183,255,74,.035)),
+        linear-gradient(120deg, rgba(183,255,74,.3), rgba(183,255,74,.12)),
         rgba(5,7,12,.88);
     font-family: 'Press Start 2P', cursive;
     cursor: pointer;
@@ -297,7 +296,7 @@ kbd {
     transform: translateY(-2px);
     border-color: var(--neon-green);
     background:
-        linear-gradient(120deg, rgba(183,255,74,.2), rgba(183,255,74,.07)),
+        linear-gradient(120deg, rgba(183,255,74,.42), rgba(183,255,74,.2)),
         rgba(5,7,12,.9);
     box-shadow: 0 10px 36px rgba(183,255,74,.16);
 }
@@ -311,7 +310,7 @@ kbd {
     border-radius: 10px;
     color: #071003;
     background: var(--neon-green);
-    font-size: 10px;
+    font-size: 16px;
     box-shadow: 0 0 18px rgba(183,255,74,.22);
 }
 
@@ -325,14 +324,14 @@ kbd {
 }
 
 .action-copy small {
-    color: rgba(255,255,255,.38);
-    font-size: 5px;
-    letter-spacing: .15em;
+    color: rgba(255,255,255,.72);
+    font-size: 9px;
+    letter-spacing: .08em;
 }
 
 .action-copy strong {
     color: #fff;
-    font-size: clamp(8px, .85vw, 10px);
+    font-size: clamp(13px, 1.1vw, 15px);
     letter-spacing: .02em;
 }
 
@@ -340,9 +339,9 @@ kbd {
     padding: 8px 7px;
     border: 1px solid rgba(255,255,255,.1);
     border-radius: 7px;
-    color: rgba(255,255,255,.42);
-    background: rgba(255,255,255,.04);
-    font-size: 5px;
+    color: rgba(255,255,255,.72);
+    background: rgba(255,255,255,.08);
+    font-size: 9px;
 }
 
 .game-over-overlay .action-icon {
@@ -1126,7 +1125,7 @@ footer a {
 }
 @media (max-width: 480px) {
     header[data-lab-header] .app-logo { font-size: clamp(9px, 2.8vw, 12px); }
-    header[data-lab-header] .header-actions { gap: 4px; }
+    header[data-lab-header] .header-actions { gap: 6px; }
 }
 
 /* As artes laterais ocupam a folga do gabinete, fora da área de tiro. */

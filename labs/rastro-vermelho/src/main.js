@@ -45,6 +45,7 @@ import * as THREE from 'three';
 import { createPipeline } from '../../shared/gfx/post.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
 import { detectSoftwareGL } from '../../shared/gfx/core.js';
+import { sharpRatio, ratioFloor } from '../../shared/gfx/resolution.js';
 import { clamp, damp, lerp, angleDelta, terrainHeight, roadX, biomeAt, LANDMARKS, HORSE, freshPlayer, stepRiding, reins, trailHeading, worldClock, loadSettings, saveSettings, loadJourney, saveJourney } from './simulation.js?v=17';
 import { World, PROFILES } from './world.js?v=19';
 import { loadKits } from './assets.js?v=14';
@@ -81,7 +82,7 @@ class RastroVermelho {
         this.profile = this.pickQuality();
         // Na rasterização por CPU, ¾ da resolução por eixo mantém o HUD
         // nativo e poupa 44% dos pixels de cena em uma tela de densidade 1.
-        this.maxPr = Math.min(devicePixelRatio || 1, this.software ? .75 : this.profile.pr);
+        this.maxPr = this.software ? .75 : Math.max(Math.min(devicePixelRatio || 1, this.profile.pr), sharpRatio(innerWidth, innerHeight));
         this.pr = this.maxPr;
         this.renderer.setPixelRatio(this.pr);
         this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -389,7 +390,7 @@ class RastroVermelho {
             this.fps = this._frames / this._acc; this._acc = 0; this._frames = 0;
             if (this.state === 'play' && this.settings.quality === 'auto' && !this.software && !this.world.queue.length) {
                 let next = this.pr;
-                if (this.fps < 48) next = Math.max(this.maxPr * .6, this.pr * .9); else if (this.fps > 57) next = Math.min(this.maxPr, this.pr * 1.05);
+                if (this.fps < 48) next = Math.max(this.maxPr * .6, ratioFloor(innerWidth, innerHeight, this.maxPr), this.pr * .9); else if (this.fps > 57) next = Math.min(this.maxPr, this.pr * 1.05);
                 if (Math.abs(next - this.pr) >= .03) { this.pr = next; this.resize(); }
             }
         }

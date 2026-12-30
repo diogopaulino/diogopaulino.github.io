@@ -154,7 +154,12 @@ kbd {
 }
 
 .privacy-note .icon {
+    flex: none;
     color: var(--ok);
+}
+
+@media (pointer: coarse) {
+    .paste-hint { display: none; }
 }
 
 .when-filled {
@@ -1227,4 +1232,9 @@ select {
     .app-container:not([data-state="filled"]) .upload-icon { margin-block: .5rem .25rem; }
     .app-container:not([data-state="filled"]) .upload-text { text-align: left; }
     .app-container:not([data-state="filled"]) .supported-formats { flex: 0 0 auto; margin-inline: 25%; }
+}
+
+/* Sem imagens, a entrada respira no meio da primeira dobra em vez de subir toda para o topo. */
+@media (min-width: 901px) and (min-height: 640px) {
+    .app-container:not([data-state="filled"]) { min-height: calc(100dvh - 14rem); justify-content: center; gap: 1.5rem; }
 }

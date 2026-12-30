@@ -205,21 +205,13 @@ body[data-state="intro"] .letterbox {
 }
 
 footer.lab-foot {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: calc(0.35rem + var(--safe-bottom));
-    z-index: 30;
-    margin: 0;
-    padding: 0.4rem;
-    border: 0;
-    font-size: 0.72rem;
-    color: var(--text-dim);
-    opacity: 0.45;
-    pointer-events: none;
-    justify-content: flex-end;
+    flex: 0 0 auto;
     max-width: none;
-    padding-right: calc(1rem + var(--safe-right));
+    margin: 0;
+    padding: 0.35rem 0 0;
+    border: 0;
+    font-size: 0.8rem;
+    color: var(--text-dim);
 }
 
 .lab-foot a {

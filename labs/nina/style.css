@@ -176,14 +176,14 @@ button {
     50% { transform: translateY(-3px) scale(1.08); }
 }
 
-.lab-foot {
-    position: absolute;
-    bottom: calc(0.4rem + var(--safe-bottom));
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 8;
-    pointer-events: none;
-    opacity: 0.45;
+footer.lab-foot {
+    flex: 0 0 auto;
+    max-width: none;
+    margin: 0;
+    padding: 0.35rem 0 0;
+    border: 0;
+    font-size: 0.8rem;
+    color: var(--text-dim);
 }
 
 body[data-state="play"] .lab-foot {

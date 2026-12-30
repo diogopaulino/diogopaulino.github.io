@@ -24,13 +24,32 @@ assert.deepEqual(
 );
 const urls = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]).sort();
 assert.deepEqual(urls, ['/', '/labs/', ...paths].map(path => base + path).sort());
+// Tamanho lido do cabeçalho: VP8 (com perda), VP8L (sem perda) e VP8X (estendido).
+const webpSize = (data, name) => {
+    assert.equal(data.toString('ascii', 8, 12), 'WEBP', name);
+    const kind = data.toString('ascii', 12, 16);
+    if (kind === 'VP8 ') return [data.readUInt16LE(26) & 0x3fff, data.readUInt16LE(28) & 0x3fff];
+    if (kind === 'VP8X') return [data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1];
+    const bits = data.readUInt32LE(21);
+    return [(bits & 0x3fff) + 1, (bits >> 14 & 0x3fff) + 1];
+};
+const jpegSize = data => {
+    for (let i = 2; i < data.length; i += 2 + data.readUInt16BE(i + 2)) {
+        const marker = data[i + 1];
+        if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return [data.readUInt16BE(i + 7), data.readUInt16BE(i + 5)];
+    }
+    return null;
+};
 for (const [index, [card, path, title]] of cards.entries()) {
     const slug = path.split('/')[2];
     assert.ok(readme.includes('](' + base + path + ')'), slug + ' no README');
     assert.ok(card.includes('./previews/' + slug + '.webp'), slug);
     assert.ok(gallery.includes('class="lab-mark" src="./marks/' + slug + '.svg"'), slug + ' sem emblema no card');
-    const preview = await readFile(file('labs/previews/' + slug + '.webp'));
-    assert.equal(preview.toString('ascii', 8, 12), 'WEBP', slug);
+    const version = card.match(new RegExp('src="\\./previews/' + slug + '\\.webp((?:\\?v=\\d+)?)"'))?.[1];
+    assert.ok(card.includes('srcset="./previews/' + slug + '.webp' + version + ' 512w, ./previews/' + slug + '@2x.webp' + version + ' 1024w"'), slug + ' sem srcset padrão');
+    assert.deepEqual(webpSize(await readFile(file('labs/previews/' + slug + '.webp')), slug), [512, 328], slug);
+    assert.deepEqual(webpSize(await readFile(file('labs/previews/' + slug + '@2x.webp')), slug), [1024, 656], slug + '@2x');
+    assert.deepEqual(jpegSize(await readFile(file('labs/previews/full/' + slug + '.jpg'))), [1280, 800], slug + ' prévia grande');
     assert.deepEqual(list.itemListElement[index], { '@type': 'ListItem', url: base + path, name: title, position: index + 1 });
 }
 

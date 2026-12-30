@@ -576,7 +576,7 @@ body[data-state="boot"] .game-shell > header { opacity: 1; }
     .intro-card h2 { font-size: clamp(2.8rem, 15.2vw, 6rem); }
     .intro-card .lede { margin-bottom: 1rem; }
     .primary.big { width: 100%; }
-    .intro-more { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .8rem; }
+    .intro-more { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin-top: .8rem; }
     .intro-more img { aspect-ratio: 2; }
     .intro-more span { padding: 2rem .6rem .6rem; font-size: .92rem; }
     .link-button { margin-top: .4rem; }
