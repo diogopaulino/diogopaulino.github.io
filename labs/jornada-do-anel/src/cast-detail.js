@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createHero } from '../../shared/gfx/hero.js';
 
 const asset = path => new URL(path, import.meta.url).href;
-const viaCassia = file => asset('../../via-cassia/assets/' + file);
+const gladiador = file => asset('../../gladiador/assets/' + file);
 const quimera = file => asset('../../quimera/assets/' + file);
 const loader = new GLTFLoader();
 const maps = new THREE.TextureLoader();
@@ -31,18 +31,32 @@ async function texture(url, color = false, repeat = 1) {
     return map;
 }
 
+/** O olho do MakeHuman traz por cima uma córnea transparente, com UV no canto
+ * vazio do atlas. Opaca, ela cobre a íris de preto; o brilho vem do verniz do material. */
+function withoutCornea(geometry) {
+    const { uv } = geometry.attributes;
+    const { array } = geometry.index;
+    const kept = [];
+    for (let i = 0; i < array.length; i += 3) {
+        if (uv.getX(array[i]) > .86 && uv.getY(array[i]) > .86) continue;
+        kept.push(array[i], array[i + 1], array[i + 2]);
+    }
+    geometry.setIndex(kept);
+    return geometry;
+}
+
 async function loadFace() {
     const [gltf, skin, pores, eyes, lashes] = await Promise.all([
         loader.loadAsync(asset('../assets/elenco/rosto.glb')),
-        texture(viaCassia('pele.webp'), true),
-        texture(viaCassia('pele_n.webp')),
-        texture(viaCassia('olho.webp'), true),
-        texture(viaCassia('cilios.webp'))
+        texture(gladiador('pele.webp'), true),
+        texture(gladiador('pele_n.webp')),
+        texture(gladiador('olho.webp'), true),
+        texture(gladiador('cilios.webp'))
     ]);
     const mesh = name => gltf.scene.getObjectByName(name).geometry;
     face = {
         skin: mesh('pele'),
-        eyes: mesh('olhos'),
+        eyes: withoutCornea(mesh('olhos')),
         lashes: mesh('cilios'),
         skinMaps: { map: skin, normalMap: pores },
         eyeMap: eyes,
@@ -53,13 +67,11 @@ async function loadFace() {
 }
 
 async function loadTextiles() {
-    const [wool, weave, linen, thread] = await Promise.all([
-        texture(viaCassia('wool_boucle/diff.webp'), true, 2.4),
-        texture(viaCassia('wool_boucle/nor.webp'), false, 2.4),
-        texture(viaCassia('rough_linen/diff.webp'), true, 2.7),
-        texture(viaCassia('rough_linen/nor.webp'), false, 2.7)
+    const [wool, linen] = await Promise.all([
+        texture(gladiador('wool_boucle/nor.webp'), false, 2.4),
+        texture(gladiador('rough_linen/nor.webp'), false, 2.7)
     ]);
-    textiles = { wool, weave, linen, thread };
+    textiles = { wool, linen };
 }
 
 /** Une as costuras de UV só para identificar as peças da armadura.
@@ -126,6 +138,8 @@ async function loadArmor(id) {
         normalMatrix.getNormalMatrix(part.matrixWorld);
         for (let i = 0; i < source.index.count; i += 3) {
             if (!include.has(ids[source.index.getX(i)])) continue;
+            // Quem usa a couraça usa capa: o dorso da placa ficaria por cima do pano.
+            if (id === 'knight' && [0, 1, 2].every(j => points[source.index.getX(i + j)].z < -.02)) continue;
             for (let j = 0; j < 3; j++) {
                 const index = source.index.getX(i + j);
                 if (!remapped.has(index)) {
@@ -145,6 +159,9 @@ async function loadArmor(id) {
         geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         geometry.setIndex(triangles);
         const material = part.material.clone();
+        // Na emissão do GLB vai a máscara de tintura do Quimera, não luz.
+        material.emissiveMap = null;
+        material.emissive.set(0);
         material.roughness = id === 'knight' ? .86 : .93;
         material.envMapIntensity = .8;
         material.metalness = id === 'knight' ? .75 : .42;
@@ -174,15 +191,14 @@ export function prepareCast(id) {
     return Promise.all([common, ...armorRequests.values()]);
 }
 
+/** O relevo vem do tecido escaneado; a cor continua sendo a do figurino de cada personagem. */
 function textileMaterial(base, kind) {
     let variants = clothMaterials.get(base);
     if (!variants) clothMaterials.set(base, variants = {});
     if (variants[kind]) return variants[kind];
     const material = base.clone();
-    const wool = kind === 'wool';
-    material.map = wool ? textiles.wool : textiles.linen;
-    material.normalMap = wool ? textiles.weave : textiles.thread;
-    material.normalScale.setScalar(wool ? .89 : .73);
+    material.normalMap = textiles[kind];
+    material.normalScale.setScalar(kind === 'wool' ? .89 : .73);
     material.onBeforeCompile = base.onBeforeCompile;
     material.customProgramCacheKey = base.customProgramCacheKey;
     return variants[kind] = material;
@@ -227,6 +243,8 @@ function expressionShape(geometry, hero) {
     const cheek = orc ? 1.17 : (F.cheek + 2) / 3;
     const mouth = F.mouthW || 1;
     const depth = orc ? .88 : sex === 'f' ? .88 : .95;
+    // Barbas de volume foram moldadas para o rosto antigo. O queixo recua para não atravessá-las.
+    const tuck = ['full', 'long', 'braided'].includes(hero.opts.beard) ? .34 : 0;
     const scale = P.head;
     const copy = geometry.clone();
     const p = copy.getAttribute('position');
@@ -238,9 +256,10 @@ function expressionShape(geometry, hero) {
         const lips = smooth(z, .059, .113) * (1 - smooth(Math.abs(y - .019), .007, .027));
         const scalp = smooth(y, .098, .173);
         const cap = hero.opts.hairStyle === 'bald' ? 0 : scalp * .13;
-        const headWidth = cheek + (width - cheek) * jaw - cap;
+        const chin = 1 - tuck * (1 - smooth(y, -.02, .014)) * smooth(z, -.01, .05);
+        const headWidth = (cheek + (width - cheek) * jaw - cap) * chin;
         p.setXYZ(i, x * (headWidth + (mouth - 1) * lips * .4) * scale,
-            (y * 1.055 - .018) * scale, (z * (depth - cap * .72) - (orc ? .022 * nose : 0)) * scale);
+            (y * 1.055 - .018) * scale, (z * (depth - cap * .72) * chin - (orc ? .022 * nose : 0)) * scale);
     }
     // Os vértices estão separados na emenda do UV. Preserve as normais lisas da malha-base.
     copy.computeBoundingSphere();
@@ -250,7 +269,10 @@ function expressionShape(geometry, hero) {
 function addFace(hero, warpaint) {
     const { skin, species, eyeColor } = hero.opts;
     const enemy = ['orc', 'ogre', 'goblin'].includes(species);
-    const complexion = new THREE.Color(skin).lerp(new THREE.Color(0xffffff), enemy ? .19 : .67);
+    // A foto da pele já tem cor. Dividir pela média do rosto leva parte do tom do corpo para ele.
+    const tone = new THREE.Color(skin);
+    const complexion = tone.clone().lerp(new THREE.Color(0xffffff), enemy ? .19 : .67)
+        .lerp(tone.setRGB(tone.r / .386, tone.g / .141, tone.b / .065), .2);
     const material = new THREE.MeshPhysicalMaterial({
         ...face.skinMaps, color: complexion, roughness: enemy ? .77 : .56, normalScale: new THREE.Vector2(.47, .47),
         sheen: .18, sheenColor: new THREE.Color(enemy ? 0x7f654c : 0xc08066),
@@ -308,7 +330,9 @@ export function createDetailedHero(options) {
     if (plate) {
         const worn = plate.clone(true);
         const bulk = hero.opts.P.bulk;
-        worn.scale.set(hero.opts.P.shoulders * .91, hero.opts.P.torso * .98, Math.max(1, bulk) * .86);
+        // A couraça fecha por cima da túnica. A correia do viking já nasce por fora do corpo.
+        const [wide, deep] = armorScan === 'knight' ? [1.08, 1.12] : [.96, .97];
+        worn.scale.set(hero.opts.P.shoulders * wide, hero.opts.P.torso * .98, Math.max(1, bulk) * deep);
         worn.position.z = .006 + Math.max(0, bulk - 1) * .036;
         hero.bones.chest.add(worn);
     }

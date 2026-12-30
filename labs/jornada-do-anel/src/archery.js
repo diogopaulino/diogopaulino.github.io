@@ -1,6 +1,6 @@
 /** Arco, assistência de mira e flechas com trajetória balística. */
 import * as THREE from 'three';
-import { createDetailedHero } from './cast-detail.js?v=43';
+import { createDetailedHero } from './cast-detail.js?v=44';
 
 const GRAVITY = 9.81;
 const RANGE = 24;

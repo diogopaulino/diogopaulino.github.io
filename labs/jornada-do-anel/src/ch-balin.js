@@ -1,7 +1,7 @@
 /** Câmara de Mazarbul: defesa do túmulo, duelo contra o troll e saída leste. */
 import * as THREE from 'three';
 import { seeded, smoothstep } from '../../shared/gfx/core.js';
-import { createDetailedHero } from './cast-detail.js?v=43';
+import { createDetailedHero } from './cast-detail.js?v=44';
 import { ChapterWorld, addAmbient, addFire, lightShaft, makePage, own } from './world.js?v=43';
 import { Batch, addBrazier, arch, block, column, trs } from './build.js?v=41';
 import { Extra, GoblinAI, makeGoblin, makeWizard } from './actors.js?v=43';

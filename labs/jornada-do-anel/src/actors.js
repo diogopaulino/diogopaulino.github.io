@@ -24,7 +24,7 @@
 
 import * as THREE from 'three';
 import { createCreature } from '../../shared/gfx/creature.js';
-import { createDetailedHero } from './cast-detail.js?v=43';
+import { createDetailedHero } from './cast-detail.js?v=44';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
