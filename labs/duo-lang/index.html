@@ -31,7 +31,7 @@
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
     <link rel="stylesheet" href="/assets/fonts/nunito/font.css">
-    <link rel="stylesheet" href="style.css?v=17">
+    <link rel="stylesheet" href="style.css?v=19">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -99,12 +99,12 @@
                     <button type="button" class="hero-toco" id="hero-toco" aria-label="Cumprimentar o Toco"><span></span><i class="hero-say" id="hero-say" aria-hidden="true"></i></button>
                     <div class="hero-text">
                         <h2 id="home-title">Do primeiro oi à conversa de verdade</h2>
-                        <p id="home-lead">Aulas curtas, revisão na hora certa e a história de um caderno perdido para usar tudo o que aprender.</p>
+                        <p id="home-lead">Aulas curtas e uma história para viver.</p>
                         <button type="button" id="practice-again" class="btn" hidden></button>
-                        <div class="daily" id="daily" hidden></div>
                     </div>
                 </div>
                 <div class="start">
+                    <div id="daily" hidden></div>
                     <h3 class="question" id="level-title" aria-live="polite"></h3>
                     <div class="levels" id="levels" role="group" aria-labelledby="level-title"></div>
                     <h3 class="question" id="cards-title"></h3>
@@ -114,10 +114,7 @@
 
             <section id="trail" class="trail" aria-label="Trilha do idioma" hidden>
                 <aside class="ticket" id="ticket"></aside>
-                <div class="course">
-                    <div class="level-tabs" id="level-tabs" role="group" aria-label="Nível"></div>
-                    <div class="path" id="path"></div>
-                </div>
+                <div class="path" id="path"></div>
             </section>
 
             <section id="lesson" class="play" aria-label="Lição" hidden>
@@ -145,7 +142,7 @@
                     <div class="sheet-in">
                         <span class="sheet-icon"></span>
                         <div class="sheet-text">
-                            <strong id="feedback-title"></strong>
+                            <div class="sheet-top"><strong id="feedback-title"></strong><span id="feedback-xp"></span></div>
                             <p id="feedback-message"></p>
                             <p id="feedback-example"></p>
                         </div>
@@ -182,7 +179,7 @@
     <dialog id="leave" class="modal small" aria-labelledby="leave-title">
         <div class="modal-toco"></div>
         <h2 id="leave-title">Já vai?</h2>
-        <p>O que você acertou fica salvo, mas este passo só conta se você terminar.</p>
+        <p>Este passo só conta se você terminar.</p>
         <button type="button" class="btn" data-stay>Continuar aqui</button>
         <button type="button" class="btn ghost" data-leave>Sair</button>
     </dialog>
@@ -213,7 +210,7 @@
 
     <div id="toasts" class="toasts" role="status"></div>
     <script src="/labs/shared.js?v=22" defer></script>
-    <script type="module" src="app.js?v=19"></script>
+    <script type="module" src="app.js?v=20"></script>
 </body>
 
 </html>

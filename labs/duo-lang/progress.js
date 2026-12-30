@@ -11,26 +11,29 @@ const STORAGE_KEY = 'talk-data-v1';
  *   meet  palavra nova: 'show' apresenta e monta; 'guess' pede para deduzir pelo contexto
  */
 export const PROFILES = {
-    basico: { name: 'Básico', text: 'Do zero à primeira viagem', mood: 'idle', lift: 0, meet: 'show' },
-    intermediario: { name: 'Intermediário', text: 'Conversar e contar histórias', mood: 'happy', lift: 0, meet: 'guess' },
-    expert: { name: 'Expert', text: 'Argumentar e negociar', mood: 'cool', lift: 1, meet: 'guess' }
+    basico: { name: 'Básico', mood: 'idle', lift: 0, meet: 'show' },
+    intermediario: { name: 'Intermediário', mood: 'happy', lift: 0, meet: 'guess' },
+    expert: { name: 'Expert', mood: 'cool', lift: 1, meet: 'guess' }
 };
 
+const langs = (d) => Object.values(d.languages);
+const passed = (d, test) => Number(langs(d).some((l) => Object.keys(l.nodes || {}).some(test)));
+/** `have` devolve quanto a pessoa já tem de `need`: é o anel de cada conquista. */
 export const ACHIEVEMENTS = [
-    { id: 'streak-3', art: 'flame', title: 'Pegando fogo', desc: 'Pratique 3 dias seguidos', check: (d) => getEffectiveStreak(d) >= 3 },
-    { id: 'streak-7', art: 'flame', title: 'Semana cheia', desc: 'Pratique 7 dias seguidos', check: (d) => getEffectiveStreak(d) >= 7 },
-    { id: 'streak-30', art: 'flame', title: 'Mês inteiro', desc: 'Pratique 30 dias seguidos', check: (d) => getEffectiveStreak(d) >= 30 },
-    { id: 'xp-100', art: 'star', title: 'Primeiros 100', desc: 'Some 100 XP', check: (d) => getTotalXp(d) >= 100 },
-    { id: 'xp-500', art: 'trophy', title: 'Meio milhar', desc: 'Some 500 XP', check: (d) => getTotalXp(d) >= 500 },
-    { id: 'xp-1000', art: 'gem', title: 'Mestre do XP', desc: 'Some 1.000 XP', check: (d) => getTotalXp(d) >= 1000 },
-    { id: 'perfect', art: 'target', title: 'Sem tropeço', desc: 'Termine uma aula sem errar', check: (d, ctx) => !!ctx.perfect },
-    { id: 'combo-10', art: 'flame', title: 'Imparável', desc: 'Acerte 10 seguidas', check: (d, ctx) => (ctx.combo || 0) >= 10 },
-    { id: 'chat-1', art: 'friends', title: 'Bom de papo', desc: 'Converse com alguém da história', check: (d) => Object.values(d.languages).some((l) => Object.keys(l.nodes || {}).some((n) => n.endsWith('-story'))) },
-    { id: 'story-end', art: 'book', title: 'Última página', desc: 'Devolva o caderno ao dono', check: (d) => Object.values(d.languages).some((l) => l.nodes?.['mundo-story']) },
-    { id: 'exam', art: 'cap', title: 'Diploma', desc: 'Passe na prova final de um nível', check: (d) => Object.values(d.languages).some((l) => LEVEL_IDS.some((id) => l.nodes?.[`${id}-exam`])) },
-    { id: 'burst-150', art: 'bubbles', title: 'Dedo rápido', desc: 'Faça 150 pontos no Estouro', check: (d) => Object.values(d.languages).some((l) => (l.burstBest || 0) >= 150) },
-    { id: 'polyglot-3', art: 'chat', title: 'Poliglota', desc: 'Pratique 3 idiomas', check: (d) => Object.values(d.languages).filter((l) => l.xp > 0).length >= 3 },
-    { id: 'polyglot-5', art: 'globe', title: 'Volta ao mundo', desc: 'Pratique os 5 idiomas', check: (d) => Object.keys(LANGUAGES).every((id) => d.languages[id]?.xp > 0) }
+    { id: 'streak-3', art: 'flame', title: 'Pegando fogo', desc: '3 dias seguidos', need: 3, have: getEffectiveStreak },
+    { id: 'streak-7', art: 'flame', title: 'Semana cheia', desc: '7 dias seguidos', need: 7, have: getEffectiveStreak },
+    { id: 'streak-30', art: 'flame', title: 'Mês inteiro', desc: '30 dias seguidos', need: 30, have: getEffectiveStreak },
+    { id: 'xp-100', art: 'star', title: 'Primeiros 100', desc: '100 XP', need: 100, have: getTotalXp },
+    { id: 'xp-500', art: 'trophy', title: 'Meio milhar', desc: '500 XP', need: 500, have: getTotalXp },
+    { id: 'xp-1000', art: 'gem', title: 'Mestre do XP', desc: '1.000 XP', need: 1000, have: getTotalXp },
+    { id: 'perfect', art: 'target', title: 'Sem tropeço', desc: 'Aula sem errar', need: 1, have: (d, ctx) => Number(!!ctx.perfect) },
+    { id: 'combo-10', art: 'flame', title: 'Imparável', desc: '10 acertos seguidos', need: 10, have: (d, ctx) => Math.max(ctx.combo || 0, ...langs(d).map((l) => l.bestStreak || 0)) },
+    { id: 'chat-1', art: 'friends', title: 'Bom de papo', desc: 'Primeira conversa', need: 1, have: (d) => passed(d, (n) => n.endsWith('-story')) },
+    { id: 'story-end', art: 'book', title: 'Última página', desc: 'Caderno devolvido', need: 1, have: (d) => passed(d, (n) => n === 'mundo-story') },
+    { id: 'exam', art: 'cap', title: 'Diploma', desc: 'Prova final', need: 1, have: (d) => passed(d, (n) => LEVEL_IDS.some((id) => n === `${id}-exam`)) },
+    { id: 'burst-150', art: 'bubbles', title: 'Dedo rápido', desc: '150 no Estouro', need: 150, have: (d) => Math.max(0, ...langs(d).map((l) => l.burstBest || 0)) },
+    { id: 'polyglot-3', art: 'chat', title: 'Poliglota', desc: '3 idiomas', need: 3, have: (d) => langs(d).filter((l) => l.xp > 0).length },
+    { id: 'polyglot-5', art: 'globe', title: 'Volta ao mundo', desc: '5 idiomas', need: 5, have: (d) => Object.keys(LANGUAGES).filter((id) => d.languages[id]?.xp > 0).length }
 ];
 
 function loadData() {
@@ -126,7 +129,7 @@ export function addXp(langCode, amount, combo = 0) {
 
 /** Devolve as conquistas recém-liberadas. */
 export function unlockAchievements(ctx = {}) {
-    const fresh = ACHIEVEMENTS.filter((a) => !appData.achievements.includes(a.id) && a.check(appData, ctx));
+    const fresh = ACHIEVEMENTS.filter((a) => !appData.achievements.includes(a.id) && a.have(appData, ctx) >= a.need);
     if (fresh.length) {
         appData.achievements.push(...fresh.map((a) => a.id));
         saveData();

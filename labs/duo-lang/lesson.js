@@ -146,7 +146,7 @@ function targetToken({ fillAnswer, sentenceWords }) {
 }
 
 const TAGS = {
-    tip: 'Dica da aula', introduce: 'Palavra nova', guess: 'Descubra pelo contexto', translate: 'Como se diz?', context: 'O que quer dizer aqui?', findWord: 'Ache a palavra', reverse: 'O que significa?',
+    tip: 'Dica', introduce: 'Palavra nova', guess: 'Descubra pelo contexto', translate: 'Como se diz?', context: 'O que quer dizer aqui?', findWord: 'Ache a palavra', reverse: 'O que significa?',
     listenPick: 'O que você ouviu?', understand: 'O que a frase diz?', fillBlank: 'Complete a frase', typeGap: 'Escreva o que falta', writeWord: 'Escreva', orderWords: 'Monte a frase', listenBuild: 'Monte o que ouviu',
     listenWrite: 'Escreva o que ouviu', listenChoose: 'Escolha o que ouviu', reply: 'O que você responde?', matchPairs: 'Ligue os pares', speak: 'Fale em voz alta'
 };
@@ -154,14 +154,16 @@ const SENTENCE_TYPES = new Set(['fillBlank', 'typeGap', 'context', 'guess', 'und
 const LISTEN_TYPES = new Set(['listenPick', 'listenBuild', 'listenWrite', 'listenChoose']);
 // Nestes o som entregaria a resposta.
 const SILENT_TYPES = new Set(['tip', 'translate', 'writeWord', 'orderWords', 'fillBlank', 'typeGap', 'matchPairs']);
+// A frase aparece sem a tradução: ela vem na resposta.
+const UNTRANSLATED = new Set(['context', 'guess', 'findWord', 'listenBuild', 'listenWrite', 'listenChoose', 'reply']);
 const FREE_TYPES = new Set(['tip', 'introduce', 'guess']);
 
 const lessonTip = (lesson) => course(session.lang).tips.get(lesson.lesson);
 
 /** Dica de uma aula: a regra e, abaixo, as frases em que ela aparece. */
-export function tipCard({ tip, items }, lang) {
+export function tipCard({ tip, items }, lang, titled = true) {
     const card = make('div', 'tip-card');
-    card.append(make('strong', '', tip.title));
+    if (titled) card.append(make('strong', '', tip.title));
     const text = make('p');
     tip.text.split('**').forEach((part, i) => text.append(i % 2 ? make('b', '', part) : part));
     const list = make('ul');
@@ -193,7 +195,7 @@ $('hint').addEventListener('click', () => {
     const lesson = lessonTip(session.exercise.lesson);
     audio.click();
     // As frases da dica entregariam a questão: aqui só aparece a regra.
-    $('tip-title').textContent = 'Dica da aula';
+    $('tip-title').textContent = 'Dica';
     $('tip-body').replaceChildren(tipCard({ tip: lesson.tip, items: [] }, session.lang));
     $('tip').showModal();
 });
@@ -202,6 +204,7 @@ function nextExercise() {
     speech.stop();
     clearFx();
     sheet.hidden = true;
+    root.classList.remove('answered');
     sheet.className = 'sheet';
     session.locked = false;
     const item = session.queue.shift();
@@ -273,7 +276,7 @@ function renderTools(type) {
     tools.append(play, slow);
     if (!LISTEN_TYPES.has(type)) return;
     skipBtn.hidden = false;
-    skipBtn.textContent = 'Não consigo ouvir agora';
+    skipBtn.textContent = 'Não posso ouvir';
     skipBtn.onclick = () => swapType('listenOff');
     sayLater(text);
 }
@@ -299,9 +302,9 @@ function choices(options, correct) {
         btn.onclick = () => {
             if (session.locked) return;
             const ok = normalizeAnswer(opt.value) === normalizeAnswer(correct);
-            const quote = (text) => `“${text.replace(/[.。]$/, '')}”`;
-            const meaning = opt.means ? `${quote(opt.value)} é ${quote(opt.means)}` : '';
-            if (!ok && secondChance(meaning ? `${meaning}. Tente outra.` : `${quote(opt.value)} não é a certa. Tente outra.`)) {
+            // O erro ensina no lugar: a alternativa marcada mostra o que ela quer dizer.
+            if (!ok && opt.means) btn.append(make('small', '', opt.means));
+            if (!ok && secondChance('Tente outra', opt.means && `${opt.value} é ${opt.means}`)) {
                 btn.disabled = true;
                 btn.classList.add('wrong');
                 return;
@@ -311,7 +314,7 @@ function choices(options, correct) {
                 if (normalizeAnswer(b.dataset.value) === normalizeAnswer(correct)) b.classList.add('right');
                 else if (b === btn) b.classList.add('wrong');
             });
-            settle(ok, correct, { from: btn, note: ok ? '' : meaning });
+            settle(ok, correct, { from: btn });
         };
         answers.append(btn);
     });
@@ -380,7 +383,6 @@ function renderIntro(lesson) {
     const means = lesson.other ? `${lesson.translation}. ${LANGUAGES.en.there}: ${lesson.other}` : lesson.translation;
     promptPicture(lesson).append(foreign(word, session.lang), make('span', 'meaning', means));
     phraseLine(lesson);
-    $('prompt').append(make('span', 'meaning', lesson.sentenceTranslation));
     sayLater(word);
     if (parts.length < 2) {
         choices(withDistractors(lesson, 'word').map(wordOption), word);
@@ -527,7 +529,7 @@ function shake(el) {
 }
 
 /** Primeiro erro: mostra a dica e devolve a vez. Só vale uma vez por questão. */
-function secondChance(text) {
+function secondChance(text, detail) {
     const { exercise } = session;
     if (exercise.helped || session.strict || FREE_TYPES.has(exercise.type)) return false;
     exercise.helped = true;
@@ -535,6 +537,7 @@ function secondChance(text) {
     count(false);
     note(exercise.lesson, true);
     const hint = make('p', 'hint', text);
+    if (detail) hint.append(make('span', 'sr-only', `. ${detail}`));
     hint.setAttribute('role', 'status');
     ($('prompt').childElementCount ? $('prompt') : $('tools')).after(hint);
     audio.soft();
@@ -548,12 +551,12 @@ const RENDER = {
     introduce: renderIntro,
     tip(lesson, item) {
         const { items } = course(session.lang).tips.get(item.lessonId);
-        $('prompt').append(make('strong', '', session.step.title), make('span', 'meaning', 'Leia a regra e repare nas frases. Você vai usar as quatro.'));
-        answers.append(tipCard({ tip: item.tip, items }, session.lang));
+        $('prompt').append(make('strong', '', item.tip.title));
+        answers.append(tipCard({ tip: item.tip, items }, session.lang, false));
         answers.classList.add('reading');
         checkBtn.hidden = false;
         checkBtn.disabled = false;
-        checkBtn.textContent = 'Entendi, vamos praticar';
+        checkBtn.textContent = 'Praticar';
         checkBtn.onclick = () => { audio.click(); session.done++; nextExercise(); };
     },
     guess(lesson) {
@@ -716,13 +719,13 @@ function renderSpeak(lesson) {
     const btn = make('button', 'mic');
     btn.innerHTML = `${icon('mic', 40)}<i></i><i></i>`;
     btn.setAttribute('aria-label', 'Falar');
-    const INVITE = 'Toque no microfone e leia a frase';
+    const INVITE = 'Toque e leia a frase';
     const status = make('p', 'mic-status', INVITE);
     status.setAttribute('role', 'status');
     answers.classList.add('speak');
-    answers.append(btn, status, make('p', 'mic-note', 'Quem transcreve é o serviço de voz do seu navegador. O lab não guarda áudio.'));
+    answers.append(btn, status, make('p', 'mic-note', 'O serviço de voz do navegador transcreve. O lab não guarda áudio.'));
     skipBtn.hidden = false;
-    skipBtn.textContent = 'Não posso falar agora';
+    skipBtn.textContent = 'Não posso falar';
     skipBtn.onclick = () => {
         mic.stop();
         if (session.mode !== 'speak') { swapType('speakOff'); return; }
@@ -868,25 +871,31 @@ function updateBar(answered = false) {
     root.classList.toggle('on-fire', session.combo >= 5);
 }
 
+/** O painel não cobre a resposta: a questão sobe e só ficam a certa e o que foi marcado. */
+function makeRoom() {
+    const kept = [...answers.querySelectorAll('.right, .wrong')];
+    const before = kept.map((el) => el.getBoundingClientRect().top);
+    root.style.setProperty('--sheet', `${sheet.offsetHeight}px`);
+    root.classList.add('answered');
+    root.scrollTop = root.scrollHeight;
+    if (calm()) return;
+    kept.forEach((el, i) => el.animate([{ transform: `translateY(${before[i] - el.getBoundingClientRect().top}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1)' }));
+}
+
 function showSheet(ok, correct, remark, gained) {
     const { type, lesson } = session.exercise;
     skipBtn.hidden = checkBtn.hidden = true;
     sheet.classList.add(ok ? 'right' : 'wrong');
     sheet.querySelector('.sheet-icon').innerHTML = icon(ok ? 'check' : 'close', 28);
     $('feedback-title').textContent = !ok ? (session.exercise.type === 'guess' ? 'Agora você sabe' : session.mode === 'placement' ? 'Sem problema' : 'Quase!') : session.exercise.helped ? 'Agora sim!' : pick(session.combo >= 5 ? HOT_CHEERS : CHEERS);
-    $('feedback-message').textContent = ok ? [gained && `+${gained} XP`, remark].filter(Boolean).join(' · ') : [`Resposta: ${correct}`, remark].filter(Boolean).join('. ');
-    const sample = $('feedback-example');
-    sample.replaceChildren();
-    if (type !== 'matchPairs' && type !== 'understand') {
-        if (normalizeAnswer(correct) !== normalizeAnswer(lesson.sentence)) {
-            const phrase = make('b', '', lesson.sentence);
-            phrase.lang = LANGUAGES[session.lang].voice;
-            sample.append(phrase, ' ');
-        }
-        sample.append(lesson.sentenceTranslation);
-    }
+    $('feedback-xp').textContent = gained ? `+${gained} XP` : '';
+    // Só o que a tela ainda não mostra: o par certo depois do erro e a tradução da frase.
+    const pair = [shown(lesson), lesson.translation, lesson.fillAnswer].includes(correct) && !lesson.phrase;
+    $('feedback-message').textContent = [!ok && (pair ? `${shown(lesson)} = ${lesson.translation}` : correct), remark].filter(Boolean).join('. ');
+    $('feedback-example').textContent = UNTRANSLATED.has(type) ? lesson.sentenceTranslation : '';
     nextBtn.textContent = session.hearts <= 0 || (!session.queue.length && !(session.mode === 'placement' && canClimb())) ? 'Ver resultado' : 'Continuar';
     sheet.hidden = false;
+    makeRoom();
     // Ouve a forma certa depois de responder.
     if (type !== 'matchPairs' && type !== 'speak') say(SENTENCE_TYPES.has(type) ? lesson.sentence : shown(lesson));
     nextBtn.focus({ preventScroll: true });
