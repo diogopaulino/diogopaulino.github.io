@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { fbm2, ridged2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createCourse, createTerrain, createWater, createForest, scatter } from '../../shared/gfx/terrain.js';
 import { createHero, poseHero } from '../../shared/gfx/hero.js';
-import { ChapterWorld, addAmbient, lightShaft, makePage, own } from './world.js?v=43';
+import { ChapterWorld, addAmbient, lightShaft, makePage, own } from './world.js?v=44';
 import { Batch, block, trs, turned } from './build.js?v=41';
 
 const END = 210;

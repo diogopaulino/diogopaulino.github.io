@@ -15,7 +15,7 @@ import {
     createCourse, createTerrain, createGrass, createForest, createPath, scatter, scatterModel
 } from '../../shared/gfx/terrain.js';
 import { GLSL_SKY_LUT } from '../../shared/gfx/sky.js';
-import { createCastle, createStoneBridge, createHamlet } from './castle.js?v=7';
+import { createCastle, createStoneBridge, createHamlet } from './castle.js?v=8';
 import { moonTexture, waterNormalTexture } from './textures.js?v=7';
 
 export const WATER_LEVEL = 0;

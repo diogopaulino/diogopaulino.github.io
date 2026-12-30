@@ -1,6 +1,6 @@
 /** Horizontes fotográficos, atrás de todo relevo navegável e da geometria. */
 import * as THREE from 'three';
-import { own } from './world.js?v=43';
+import { own } from './world.js?v=44';
 
 const LANDSCAPES = {
     shire: ['condado', 1.12, .32, 1.01],

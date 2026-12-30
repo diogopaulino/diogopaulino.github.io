@@ -27,7 +27,7 @@
 
 import * as THREE from 'three';
 import { createHero } from '../../shared/gfx/hero.js';
-import { WALL as TOWERS } from './castle.js?v=7';
+import { WALL as TOWERS } from './castle.js?v=8';
 
 export const WALK = {
     run: 8.4, accel: 34, brake: 42, airAccel: 16, turn: 16,

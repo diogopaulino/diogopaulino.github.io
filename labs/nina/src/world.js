@@ -242,7 +242,7 @@ export class Valley {
         // capim alto com muitas flores do campo
         this.grass = createGrass({
             terrain, tier, bladeHeight: 0.36, dryness: 0.3, cell: 14,
-            density: { low: 20, medium: 60, high: 105 }[tier], range: { low: 24, medium: 44, high: 60 }[tier],
+            density: { low: 80, medium: 90, high: 105 }[tier], range: { low: 24, medium: 44, high: 60 }[tier],
             flowers: { density: 2.6, patch: 15, height: 0.4 }
         });
         this.root.add(this.grass.object);

@@ -1029,3 +1029,19 @@ body[data-state="dialogue"] .lab-foot { visibility: hidden; pointer-events: none
 @media (max-height: 520px) and (orientation: landscape) {
     .hud:has(.prompt:not([hidden])) .message { bottom: calc(6.9rem + var(--safe-bottom)); }
 }
+
+/* Celular em pé: vida e relíquias numa linha só; a cena aparece mais cedo na tela. */
+@media (max-width: 560px) {
+    .hud-top { align-items: center; }
+    .heart-panel, .score-panel { display: flex; align-items: center; min-height: 34px; padding-block: 0.25rem; }
+    .heart-panel { justify-self: start; }
+    .hearts { margin: 0; }
+    .score-panel { gap: 0.7rem; }
+    .score-row--sub { margin: 0; }
+    .relic-badge { display: none; }
+    .quest-panel { padding-block: 0.32rem 0.4rem; background: color-mix(in srgb, var(--panel) 82%, transparent); }
+    .objective { margin-top: 0.12rem; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .pad { min-height: 44px; }
+}

@@ -30,11 +30,11 @@ import { storyProp } from '../../shared/story-props.js';
 import { createStage } from '../../shared/gfx/stage.js';
 import { smoothstep } from '../../shared/gfx/core.js';
 import { Guide } from '../../shared/gfx/guide.js';
-import { createKingdom } from './world.js?v=8';
+import { createKingdom } from './world.js?v=9';
 import { Magic } from './effects.js?v=8';
 import { CineCamera, FollowCamera, INTRO_DURATION, FAIRY } from './camera.js?v=9';
 import { FanfareAudio } from './audio.js?v=8';
-import { WalkWorld, Walker, Shards, Companion } from './explore.js?v=9';
+import { WalkWorld, Walker, Shards, Companion } from './explore.js?v=10';
 import { NightRun, Track, KILL_TIME } from './run.js?v=1';
 import { Input } from './input.js?v=9';
 

@@ -1,11 +1,11 @@
 /** Aragorn enfrenta Lurtz entre a escadaria e o cais do Anduin. */
 import * as THREE from 'three';
 import { poseHero } from '../../shared/gfx/hero.js';
-import { addAmbient, addFire, lightShaft, makePage, own } from './world.js?v=43';
+import { addAmbient, addFire, lightShaft, makePage, own } from './world.js?v=44';
 import { addBrazier, block, column, trs } from './build.js?v=41';
-import { GoblinAI, turnTo } from './actors.js?v=43';
-import { addAnduinPier, createAmonHen } from './amon-hen.js?v=43';
-import { armCaptain, makeBoromir, makeUruk } from './amon-cast.js?v=43';
+import { GoblinAI, turnTo } from './actors.js?v=44';
+import { addAnduinPier, createAmonHen } from './amon-hen.js?v=44';
+import { armCaptain, makeBoromir, makeUruk } from './amon-cast.js?v=44';
 
 const ATTACKS = [
     { name: 'Corte diagonal', windup: .91, reach: 2.58, arc: .15, recovery: 1.46, lunge: .36 },

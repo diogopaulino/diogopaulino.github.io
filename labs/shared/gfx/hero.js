@@ -1253,7 +1253,7 @@ function buildGeometry(o) {
         }
     }
 
-    // ---- sobrancelhas em relevo (herói) ----
+    // ---- sobrancelhas em relevo (herói); a ponta afunda na têmpora, onde a malha do rosto corta a curva ----
     if (hi && o.brows > 0) {
         for (const side of [1, -1]) {
             bd.grid(6, 6, (V, s, t) => {
@@ -1261,7 +1261,7 @@ function buildGeometry(o) {
                 const y = browY(ax);
                 const w = 0.0037 * (0.6 + 0.4 * o.brows) * Math.pow(Math.sin(PI * clamp(t * 0.8 + 0.14)), 0.6) * (t <= 0 || t >= 1 ? 0 : 1);
                 const a = s * TAU;
-                V.p.set(side * ax, y + Math.sin(a) * w, faceZ(ax, y + Math.sin(a) * w) + Math.max(0, Math.cos(a)) * 0.0007 * (w > 0 ? 1 : 0) - 0.0002);
+                V.p.set(side * ax, y + Math.sin(a) * w, faceZ(ax, y + Math.sin(a) * w) + Math.max(0, Math.cos(a)) * 0.0007 * (w > 0 ? 1 : 0) - 0.0002 - 0.0024 * ss(0.45, 1, t));
                 HT(V.p);
                 V.c.copy(browC);
                 V.r = 0.95;

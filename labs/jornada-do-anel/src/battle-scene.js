@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { fbm2, seeded, smoothstep } from '../../shared/gfx/core.js';
 import { createTerrain, scatterModel } from '../../shared/gfx/terrain.js';
 import { instanceModel, pbrMaterial } from '../../shared/gfx/assets.js';
-import { addAmbient, addFire, emitter, own } from './world.js?v=43';
+import { addAmbient, addFire, emitter, own } from './world.js?v=44';
 import { Batch, block, trs } from './build.js?v=42';
-import { makeGoblin, makeHuman } from './actors.js?v=43';
+import { makeGoblin, makeHuman } from './actors.js?v=44';
 
 const CRATER_X = 15;
 const CRATER_Z = 112;

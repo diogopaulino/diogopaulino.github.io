@@ -24,7 +24,7 @@ import { storyProp } from '../../shared/story-props.js';
 import { chooseRoute } from '../../shared/storybook.js';
 import { createStage } from '../../shared/gfx/stage.js';
 import { pickTier } from '../../shared/gfx/core.js';
-import { Valley } from './world.js?v=25';
+import { Valley } from './world.js?v=26';
 import { Player } from './player.js?v=23';
 import { Effects } from './effects.js?v=23';
 import { Input } from './input.js?v=25';
