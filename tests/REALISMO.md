@@ -6,7 +6,7 @@ O catálogo tem 46 apps. Esta revisão concentra as mudanças em 21 jogos e simu
 
 ## Rodada de dezembro de 2026 · florestas, elenco e fumaça
 
-Base: `2679cf4`. As capturas usam relógio virtual de 60 Hz, `Math.random` com semente e o mesmo quadro nas duas versões.
+Base das capturas: `2679cf4`. As capturas usam relógio virtual de 60 Hz, `Math.random` com semente e o mesmo quadro nas duas versões.
 
 | Antes | Depois |
 | --- | --- |
