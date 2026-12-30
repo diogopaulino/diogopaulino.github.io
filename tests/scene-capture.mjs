@@ -6,7 +6,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 const actions = {
     'castelo-estelar': '#exploreStart',
     'guerreiro-castelo': '#btnNewGame',
-    lander: '#btnStart',
     'santos-orla-3d': '#startButton #skipIntroButton',
     'space-shooter': '#startBtn',
     'rock-kombat': '#quick-fight-button #versus-start',

@@ -252,16 +252,6 @@ Testei busca, carregamento sob demanda, favoritos após recarregar e os estados 
 
 ## Arcade
 
-### [Lunar Lander](../labs/lander/)
-
-Ilustração técnica do módulo lunar, novo painel de voo com horizonte artificial e jato que ilumina e levanta poeira no ponto de impacto com o relevo.
-
-O indicador calcula a potência necessária para sustentar a nave conforme a massa e o ângulo. Testei controle do motor, pausa, colisão, jato inclinado e três pousos por teclado automatizado.
-
-| Antes | Depois |
-|---|---|
-| [![Lunar Lander antes](../.github/comparativos/revisao-46/lander-antes.webp)](../.github/comparativos/revisao-46/lander-antes.webp) | [![Lunar Lander depois](../.github/comparativos/revisao-46/lander-depois.webp)](../.github/comparativos/revisao-46/lander-depois.webp) |
-
 ### Retro Snake
 
 Mata em camadas, console verde-menta e mascote de pixels. Os portais ou as faixas de perigo aparecem na aproximação das bordas conforme o modo.

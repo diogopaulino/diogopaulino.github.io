@@ -75,27 +75,6 @@ export async function checkActionControls(path, evaluate, send) {
             return [out, lives, enemies.length, score - before, pulseCharge, enemyBullets.length, enemies[0].charge];
         `), [false, 2, 32, 50, 0, 0, 0]);
     }
-    if (slug === 'lander') {
-        assert.deepEqual(await run(`
-            key('KeyN');
-            const started = gameState;
-            key('KeyP');
-            const pausedWithP = paused;
-            key('KeyC');
-            return [started, pausedWithP, paused];
-        `), ['PLAYING', true, false], 'Atalhos exibidos para começar, pausar e continuar');
-        assert.deepEqual(await run(`
-            document.getElementById('btnStart').click();
-            touch('btnThrust', 'down', 2);
-            touch('btnThrust', 'down', 3);
-            touch('btnThrust', 'up', 2);
-            handleInput();
-            const kept = lander.thrusting;
-            touch('btnThrust', 'cancel', 3);
-            handleInput();
-            return [kept, lander.thrusting];
-        `), [true, false]);
-    }
     if (slug === 'cupola-64') {
         assert.deepEqual(await run(`
             const g = __cupola64;

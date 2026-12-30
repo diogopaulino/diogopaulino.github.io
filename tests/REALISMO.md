@@ -51,14 +51,6 @@ Observe a grama perto da câmera e a área livre ao redor da missão. O direcion
 | --- | --- |
 | ![Nina antes](../.github/comparativos/realismo/nina-antes.webp) | ![Nina depois](../.github/comparativos/realismo/nina-depois.webp) |
 
-### Lunar Lander
-
-A Terra usa uma versão reduzida do mapa orbital. As encostas distantes dão profundidade ao terreno de pouso.
-
-| Antes | Depois |
-| --- | --- |
-| ![Lunar Lander antes](../.github/comparativos/realismo/lander-antes.webp) | ![Lunar Lander depois](../.github/comparativos/realismo/lander-depois.webp) |
-
 ### Neon Invaders
 
 Os inimigos ganharam contornos luminosos e poses pré-renderizadas. No horizonte, a atmosfera recorta o planeta.

@@ -21,7 +21,6 @@ const adventures = ['jornada-do-anel', 'joao-e-o-pe-de-feijao', 'menina-da-lante
 const touchTargets = {
     'game-boy': ['header button.acao, #som button', 4],
     tamagotchi: ['.side-key, .bottom-key', 5],
-    lander: ['#btnNewGame, #btnPause', 2],
     minesweeper: ['#noguess-toggle', 1]
 };
 
@@ -423,16 +422,6 @@ async function checkControls(path, evaluate, reload) {
         assert.match(await evaluate("document.querySelector('#result-score').textContent"), /KURT [0-2] × [0-2] AXL/);
         await evaluate("document.querySelector('#rematch-button').click()");
         await waitFor("window.__lab.match.round === 1 && document.querySelector('#arena-screen').classList.contains('is-active')");
-    }
-    if (lab === 'lander') {
-        await evaluate("document.querySelector('#btnStart').click()");
-        for (let level = 1; level <= 3; level++) {
-            const flight = await evaluate("import('/tests/lander-controls.mjs').then(m => m.flyMission())");
-            assert.equal(flight.state, 'LANDED');
-            assert.equal(flight.level, level);
-            assert.ok(flight.score > 0);
-            await evaluate("document.querySelector('#btnContinue').click()");
-        }
     }
     if (lab === 'jurassic') {
         const pronta = tela => waitFor(`document.querySelector('#app').dataset.pronta === '${tela}' && !document.querySelector('#veu').classList.contains('ativo')`);
