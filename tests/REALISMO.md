@@ -2,7 +2,42 @@
 
 O catálogo tem 46 apps. Esta revisão concentra as mudanças em 21 jogos e simulações e no kit gráfico compartilhado. As imagens comparam a [base `da7add9`](https://github.com/diogopaulino/diogopaulino.github.io/tree/da7add9420ca4a5dac6ffa045210b08809c1dc92) com capturas feitas durante a revisão.
 
-[Gladiador no celular](#gladiador-no-celular) · [Florestas, elenco e fumaça](#rodada-de-dezembro-de-2026--florestas-elenco-e-fumaça) · [Ver as cenas](#cenas) · [Comparar os modelos](#modelos-em-estúdio) · [Reproduzir os testes](#como-testar)
+[Pradaria, grama e aldeia](#pradaria-grama-e-aldeia) · [Gladiador no celular](#gladiador-no-celular) · [Florestas, elenco e fumaça](#rodada-de-dezembro-de-2026--florestas-elenco-e-fumaça) · [Ver as cenas](#cenas) · [Comparar os modelos](#modelos-em-estúdio) · [Reproduzir os testes](#como-testar)
+
+## Pradaria, grama e aldeia
+
+Base das capturas: `4092728`. O antes e o depois usam o mesmo quadro, com relógio virtual de 60 Hz e `Math.random` com semente. Celular em 390 × 844 no perfil leve; computador em 960 × 600 no perfil alto.
+
+| Antes | Depois |
+| --- | --- |
+| ![Rastro Vermelho antes](../.github/comparativos/labs-3d/pradaria-antes.webp) | ![Rastro Vermelho depois](../.github/comparativos/labs-3d/pradaria-depois.webp) |
+| ![Rastro, Nina, Menina e João no celular antes](../.github/comparativos/labs-3d/grama-celular-antes.webp) | ![Rastro, Nina, Menina e João no celular depois](../.github/comparativos/labs-3d/grama-celular-depois.webp) |
+| ![Aldeia do Castelo Estelar antes](../.github/comparativos/labs-3d/aldeia-antes.webp) | ![Aldeia do Castelo Estelar depois](../.github/comparativos/labs-3d/aldeia-depois.webp) |
+| ![Ilha do Jurassic em 1024 × 640 antes](../.github/comparativos/labs-3d/jurassic-antes.webp) | ![Ilha do Jurassic em 1024 × 640 depois](../.github/comparativos/labs-3d/jurassic-depois.webp) |
+
+- **Rastro Vermelho.** O capim passou a dois anéis: touceiras juntas em volta do cavalo e moitas maiores até o limite, com teto de cerca de 1 m. No cânion ele continua ralo. Poeira cobre as trincas do chão em manchas, a folhagem saiu do verde de jardim para oliva e as mesas ganharam cor. No celular, arma e botões de tiro só ganham peso com bandidos vivos.
+- **Grama no perfil leve (kit).** Nina, Menina, João e o Condado da Jornada usavam uma fração da densidade do perfil alto e mostravam lâminas soltas no chão.
+- **Castelo Estelar.** As casas da aldeia ganharam embasamento de pedra, escoras, empena de madeira, caixilhos, folhas de janela e porta com alpendre.
+- **João, no celular.** Vida e relíquias cabem numa linha, e a mãe deixou de ficar atrás da bússola. Deitado, os botões voltaram a ter 44 px.
+- **Jurassic.** Entre 769 e 1439 px de largura, o marcador Berçário caía sobre o título.
+- **Santos-Dumont.** Em 960 px a legenda saía pela direita, por baixo dos comandos; o objetivo ganhou fundo para ser lido sobre as nuvens.
+- **Rostos (kit).** A ponta da sobrancelha descolava da têmpora de perfil.
+
+| Um quadro | Desenhos | Triângulos antes | Triângulos depois |
+| --- | ---: | ---: | ---: |
+| Rastro Vermelho, alto | 347 → 348 | 1.862.222 | 2.021.822 |
+| Rastro Vermelho, celular | 245 → 246 | 843.294 | 902.294 |
+| Nina, celular | 109 | 301.459 | 443.248 |
+| Menina da Lanterna, celular | 181 | 320.431 | 454.246 |
+| João e o Pé de Feijão, celular | 108 | 227.179 | 293.535 |
+| Jornada do Anel (Condado), celular | 273 | 1.063.837 | 1.152.661 |
+| Castelo Estelar, alto | 135 → 137 | 403.551 | 516.639 |
+
+As contagens vêm do SwiftShader. FPS, calor e memória em aparelho físico não foram medidos.
+
+Cuidado ao capturar: pular desenhos entre quadros quebra o céu que se recalcula aos poucos. No Rastro isso apagava a névoa e escurecia as mesas, um defeito que o jogo não tem.
+
+Próximos passos: um rosto mais jovem para os elfos e a escolha automática de qualidade no celular, que depende de medir aparelhos físicos.
 
 ## Gladiador no celular
 
@@ -57,7 +92,6 @@ Base das capturas: `2679cf4`. As capturas usam relógio virtual de 60 Hz, `Math.
 
 A Jornada desenha mais porque o rosto detalhado voltou a carregar. As contagens vêm do SwiftShader com o perfil alto forçado; FPS e memória em aparelho físico não foram medidos.
 
-Próximos passos: tufos escuros na grama próxima de João, sobrancelhas do elenco afastadas da pele de perfil, um rosto mais jovem para os elfos e paredes lisas nas casas de Castelo Estelar.
 
 ## Medições
 
