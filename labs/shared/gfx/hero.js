@@ -1894,8 +1894,10 @@ function buildGeometry(o) {
         const tight = HS === 'bun' || HS === 'ponytail' || HS === 'braids';
         let T = HS === 'buzz' ? 0.0035 : tight ? 0.009 : HS === 'curly' ? 0.026 : HS === 'wild' ? 0.03 : HS === 'bob' || HS === 'long' ? 0.019 : 0.015;
         if (covered) T = Math.min(T, helmet ? (hi ? 0.004 : -0.003) : 0.012);
+        // Com capa, a ponta para na gola em vez de atravessar o pano nas costas.
+        const tips = o.cape === 'long' || o.cape === 'short' ? (o.age === 'elder' ? -0.045 : -0.085) : -0.2;
         let edge;
-        if (HS === 'long') edge = (th) => lerp(lerp(hl(th) + 0.004 - 0.034 * ss(0.08, 0.66, a_(th)), 0.0, ss(0.68, 1.0, a_(th))), -0.2, ss(1.2, 2.0, a_(th))) + 0.008 * jit(th) + 0.006 * jit(th, 5.5) * ss(1.0, 0.4, a_(th));
+        if (HS === 'long') edge = (th) => lerp(lerp(hl(th) + 0.004 - 0.034 * ss(0.08, 0.66, a_(th)), 0.0, ss(0.68, 1.0, a_(th))), tips, ss(1.2, 2.0, a_(th))) + 0.008 * jit(th) + 0.006 * jit(th, 5.5) * ss(1.0, 0.4, a_(th));
         else if (HS === 'bob') edge = (th) => lerp(hl(th) + 0.004 - 0.03 * ss(0.08, 0.66, a_(th)), 0.006, ss(0.68, 1.0, a_(th))) + 0.006 * jit(th);
         else if (HS === 'wild') edge = (th) => lerp(hl(th) - 0.012, -0.04, ss(1.25, 1.9, a_(th))) + 0.03 * jit(th, 4.5);
         else if (HS === 'buzz' || tight) edge = (th) => hl(th) + 0.002;
@@ -1948,7 +1950,7 @@ function buildGeometry(o) {
                 const r2 = rnd(k * 3.3 + 2);
                 if (HS === 'long' || HS === 'bob' || HS === 'wild') {
                     const th = (k % 2 ? 1 : -1) * lerp(0.82, 3.05, (k + r1) / n);
-                    lock(th, edge(th) + 0.05, 0.08 + 0.05 * r2, 0.03, (r1 - 0.5) * 0.14, 0.001);
+                    lock(th, edge(th) + 0.05, (0.08 + 0.05 * r2) * (tips > -0.2 ? 0.5 : 1), 0.03, (r1 - 0.5) * 0.14, 0.001);
                 } else if (!covered) {
                     if (k % 2) continue;
                     const th = lerp(-0.8, 0.75, (k + r1 * 1.4) / n);

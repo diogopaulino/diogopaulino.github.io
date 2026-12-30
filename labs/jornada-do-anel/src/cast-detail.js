@@ -301,8 +301,9 @@ function expressionShape(geometry, hero) {
         const jaw = (1 - smooth(y, .022, .094)) * smooth(y, -.059, -.01);
         const nose = smooth(z, .059, .129) * smooth(y, .019, .056) * (1 - smooth(y, .061, .099));
         const lips = smooth(z, .059, .113) * (1 - smooth(Math.abs(y - .019), .007, .027));
-        const scalp = Math.max(smooth(y, .098, .173), smooth(y, .015, .07) * (1 - smooth(z, -.045, -.005)));
-        const cap = hero.opts.hairStyle === 'bald' ? 0 : scalp * .13;
+        const occiput = smooth(y, -.02, .03) * (1 - smooth(z, -.045, -.005));
+        const scalp = Math.max(smooth(y, .098, .173), occiput);
+        const cap = hero.opts.hairStyle === 'bald' ? 0 : scalp * .13 + (longHair ? occiput * .11 : 0);
         // A base do pescoço e a nuca entram na gola e no cabelo em vez de atravessá-los.
         const nape = 1 - .46 * (1 - smooth(y, -.05, .008)) * (1 - smooth(z, .02, .07));
         const side = longHair ? 1 - .1 * smooth(Math.abs(x), .045, .062) * (1 - smooth(y, .03, .06)) : 1;
@@ -311,7 +312,7 @@ function expressionShape(geometry, hero) {
         const chin = nape * side * (1 - tuck * (1 - smooth(y, -.02, .014)) * smooth(z, -.01, .05));
         const headWidth = (cheek + (width - cheek) * jaw - cap) * chin;
         p.setXYZ(i, x * (headWidth + (mouth - 1) * lips * .4) * scale,
-            (y * 1.055 * crown - .018) * scale, (z * (depth - cap * .72) * chin - upper - (orc ? .022 * nose : 0)) * scale);
+            (y * 1.055 * crown - .018) * scale, (z * (depth - cap * (z < 0 ? 1 : .72)) * chin - upper - (orc ? .022 * nose : 0)) * scale);
     }
     // Os vértices estão separados na emenda do UV. Preserve as normais lisas da malha-base.
     copy.computeBoundingSphere();
