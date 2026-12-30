@@ -270,6 +270,21 @@ async function checkControls(path, evaluate, reload) {
             document.querySelector('#undoBtn').click();
             return before !== adjusted && sliders() === before;
         })()`));
+        // Clique com ponteiro em Cortar e Enter aplica o corte. Pelo teclado, Enter fica com o botão.
+        assert.deepEqual(await evaluate(`(() => {
+            const tab = document.querySelector('[data-tab=crop]');
+            const overlay = document.querySelector('#cropOverlay');
+            const enter = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+            const applied = [1, 0].map(detail => {
+                tab.focus();
+                tab.dispatchEvent(new MouseEvent('click', { detail, bubbles: true }));
+                enter();
+                const closed = document.querySelector('[data-tab=adjust]').classList.contains('active');
+                document.querySelector('#cropApplyBtn').click();
+                return closed;
+            });
+            return applied;
+        })()`), [true, false]);
         await evaluate("document.getElementById('changeImageBtn').click()");
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
     }
@@ -617,6 +632,18 @@ async function checkControls(path, evaluate, reload) {
         await press('prev');
         assert.equal(await current(), order.at(-2));
         await shuffle();
+        // "#" no começo do nome não transforma a música em comentário da lista.
+        assert.equal(await evaluate(`(async () => {
+            const sound = name => new File([new Uint8Array(64)], name, { type: 'audio/wav' });
+            const load = files => {
+                const data = new DataTransfer();
+                files.forEach(file => data.items.add(file));
+                window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+                return new Promise(resolve => setTimeout(resolve, 400));
+            };
+            await load([sound('#1 Hit.wav'), sound('Outra.wav'), new File(['#EXTM3U\\n#EXTINF:1,Hit\\n#1 Hit.wav\\nOutra.wav'], 'lista.m3u')]);
+            return document.querySelectorAll('.wa-pl-item').length;
+        })()`), 2);
     }
 }
 

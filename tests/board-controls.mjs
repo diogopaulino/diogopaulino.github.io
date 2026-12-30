@@ -55,7 +55,11 @@ export function minefield() {
             cells[first].click();
         } finally { Math.random = random; }
         if (win) cells.forEach((cell, i) => { if (!mines.includes(i)) cell.click(); });
-        else cells[1].click();
+        else {
+            for (const type of ['pointerdown', 'pointerup']) {
+                cells[1].dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 7, bubbles: true }));
+            }
+        }
         results.push(reset.querySelector('use').getAttribute('href'));
         if (!document.querySelector(win ? '.cell use[href="#flag"]' : '.cell use[href="#mine"]')) {
             throw Error('Faltou o ícone do campo ao terminar a partida');
@@ -65,6 +69,8 @@ export function minefield() {
         if (!document.querySelector('#result').hidden || !document.activeElement.matches('#board .cell[tabindex="0"]')) {
             throw Error('O foco deve voltar ao campo ao fechar o resultado');
         }
+        // O toque não move o foco: voltar ao canto tiraria a mina atingida da tela.
+        if (!win && document.activeElement !== cells[1]) throw Error('O foco deve voltar à última célula tocada');
     }
     if (noGuess && noGuess.checked !== noGuessWas) noGuess.click();
     return results;

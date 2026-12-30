@@ -49,8 +49,10 @@ alca.addEventListener('pointerup', (e) => {
     arraste = null;
     if (Math.abs(delta) < 24) return;
     arrastou = true;
-    const nivel = niveis.indexOf(painel.dataset.alto) + (delta < 0 ? 1 : -1);
-    altura(niveis[Math.max(0, Math.min(niveis.length - 1, nivel))]);
+    // Deitado, o painel já ocupa a lateral inteira: não existe nível "alto".
+    const maximo = paisagemCurta.matches ? 1 : 2;
+    const nivel = Math.min(niveis.indexOf(painel.dataset.alto), maximo) + (delta < 0 ? 1 : -1);
+    altura(niveis[Math.max(0, Math.min(maximo, nivel))]);
 });
 for (const tipo of ['pointercancel', 'lostpointercapture']) {
     alca.addEventListener(tipo, (e) => {

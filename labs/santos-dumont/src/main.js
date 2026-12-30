@@ -186,7 +186,7 @@ function pausa(p = !J.pausado) {
     if (!['voo', 'solo'].includes(J.estado)) return;
     J.pausado = p; audio.pausa(p); tela(p ? 'pausaOverlay' : null);
     solta();
-    $(p ? 'btContinua' : 'btPausa').focus({ preventScroll: true });
+    $(p ? 'btContinua' : 'scene').focus({ preventScroll: true }); // num botão, o Espaço seguinte repetiria a pausa
 }
 function som() { dados.mudo = !dados.mudo; guarda(); audio.mudo(dados.mudo); $('btSom').setAttribute('aria-pressed', String(!dados.mudo)); $('btSom').setAttribute('aria-label', dados.mudo ? 'Ligar o som' : 'Desligar o som'); }
 
@@ -602,6 +602,8 @@ $('hangarSai').onclick = menu;
 $('btLargar').onclick = largar;
 $('btPane').addEventListener('pointerdown', (e) => { e.preventDefault(); faisca(); });
 $('btPane').addEventListener('click', (e) => { if (!e.detail) faisca(); }); // Enter e leitor de tela
+// Depois do clique no HUD, Espaço volta a ser o comando de voo.
+$('hud').addEventListener('click', (e) => { if (e.detail && !J.pausado && e.target.closest('button')) $('scene').focus({ preventScroll: true }); });
 $('btPausa').onclick = () => pausa(); $('btContinua').onclick = () => pausa(false);
 $('btCamera').onclick = trocaCam; $('btFoto').onclick = cartaoPostal; $('btSom').onclick = som;
 $('btRecomeca').onclick = $('btDeNovo').onclick = () => { J.pausado = false; audio.pausa(false); comeca(J.modo); };

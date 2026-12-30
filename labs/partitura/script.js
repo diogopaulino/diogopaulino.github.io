@@ -1473,9 +1473,12 @@ function setupModalListeners() {
   const openButton = document.getElementById('btn-open-badges');
   const closeButton = document.getElementById('btn-close-badges');
   const resetButton = document.getElementById('btn-reset-data');
+  const toasts = document.getElementById('toast-container');
+  const toastsHome = toasts.parentElement;
   openButton.addEventListener('click', () => {
     gameManager.updateDashboardUI();
     renderBadgesModal();
+    modal.append(toasts); // fora do dialog, os avisos ficariam atrás do fundo desfocado
     modal.showModal();
     if (arcade.running) pauseArcade('Pausado.');
   });
@@ -1484,7 +1487,10 @@ function setupModalListeners() {
   modal.addEventListener('click', (e) => {
     if (e.target === modal) modal.close();
   });
-  modal.addEventListener('close', () => openButton.focus());
+  modal.addEventListener('close', () => {
+    toastsHome.append(toasts);
+    openButton.focus();
+  });
   modal.addEventListener('keydown', (e) => {
     if (e.key !== 'Tab') return;
     const boundary = e.shiftKey ? closeButton : resetButton;

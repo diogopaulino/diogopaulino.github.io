@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
 export async function checkTools(lab, evaluate, waitFor, reload) {
@@ -542,6 +543,37 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
             hit('redoBtn');
             return [blocked, merged - start, undo - start, count() - start];
         })()`), [true, 0, 1, 0]);
+        // Uma edição durante a codificação não pode cancelar a gravação em andamento.
+        const saved = await evaluate(`new Promise((resolve, reject) => {
+            const { toBlob } = HTMLCanvasElement.prototype;
+            const { put } = IDBObjectStore.prototype;
+            const add = document.querySelector('#layerAdd');
+            const count = () => document.querySelectorAll('.layer-row').length;
+            const expected = count() + 1;
+            const restore = () => {
+                HTMLCanvasElement.prototype.toBlob = toBlob;
+                IDBObjectStore.prototype.put = put;
+            };
+            const limit = setTimeout(() => { restore(); reject(Error('O autosave não gravou')); }, 6000);
+            let edited = false;
+            HTMLCanvasElement.prototype.toBlob = function (done, ...args) {
+                if (!edited) { edited = true; setTimeout(() => add.click()); }
+                toBlob.call(this, blob => setTimeout(() => done(blob), 300), ...args);
+            };
+            IDBObjectStore.prototype.put = function (data, key) {
+                clearTimeout(limit);
+                restore();
+                resolve([data.layers.length - expected, count() - expected]);
+                return put.call(this, data, key);
+            };
+            add.click();
+        })`);
+        assert.deepEqual(saved, [0, 1], 'Autosave durante a edição');
+        await delay(2500);
+        const layers = await evaluate("document.querySelectorAll('.layer-row').length");
+        await reload();
+        await waitFor("document.querySelector('#paintApp') && !document.querySelector('#paintApp').inert");
+        assert.equal(await evaluate("document.querySelectorAll('.layer-row').length"), layers, 'Desenho restaurado');
     }
     if (lab === 'piano') {
         const played = await evaluate(`(() => {
@@ -565,6 +597,14 @@ export async function checkTools(lab, evaluate, waitFor, reload) {
         })()`), ['true', 'false']);
     }
     if (lab === 'partitura') {
+        assert.ok(await evaluate(`(() => {
+            const modal = document.querySelector('#modal-badges');
+            const toasts = document.querySelector('#toast-container');
+            document.querySelector('#btn-open-badges').click();
+            const above = modal.contains(toasts);
+            document.querySelector('#btn-close-badges').click();
+            return new Promise(resolve => setTimeout(() => resolve(above && !modal.contains(toasts)), 50));
+        })()`), 'Avisos visíveis sobre as Conquistas');
         await evaluate(`document.querySelector('[data-mode=scales]').click();
             document.querySelector('#btn-play-scale-desc').click();
             document.querySelector('#scale-tempo').value = '90';

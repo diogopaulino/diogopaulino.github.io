@@ -1072,6 +1072,7 @@ async function importImage(file) {
         toast('Isso não é uma imagem');
         return;
     }
+    if (app.inert) return;
     if (layers.length >= MAX_LAYERS) {
         toast(`Limite de ${MAX_LAYERS} camadas`);
         return;
@@ -1161,8 +1162,9 @@ $('#saveBtn').addEventListener('click', saveImage);
    --------------------------------------------------------- */
 const DB_NAME = 'paint-lab';
 let autosaveTimer = 0;
-let editRevision = 0;
 let storageQueue = Promise.resolve();
+let saveTurn = 0;
+let savedTurn = 0;
 let dirty = false; // só grava desenho alterado: a folha em branco da abertura não apaga o salvo
 
 function openDb() {
@@ -1171,15 +1173,16 @@ function openDb() {
             reject(new Error('sem idb'));
             return;
         }
+        // A abertura espera o banco para liberar a tela: um banco travado não pode prender o lab.
+        const limit = setTimeout(() => reject(new Error('idb sem resposta')), 5000);
         const req = indexedDB.open(DB_NAME, 1);
         req.onupgradeneeded = () => req.result.createObjectStore('doc');
-        req.onsuccess = () => resolve(req.result);
+        req.onsuccess = () => { clearTimeout(limit); resolve(req.result); };
         req.onerror = () => reject(req.error);
     });
 }
 
 function scheduleAutosave() {
-    editRevision++;
     dirty = true;
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(autosave, 1500);
@@ -1214,7 +1217,7 @@ async function autosave() {
         return;
     }
     const current = layers;
-    const revision = editRevision;
+    const turn = ++saveTurn;
     dirty = false;
     const data = { w: doc.w, h: doc.h, active, savedAt: Date.now(), layers: [] };
     try {
@@ -1225,7 +1228,11 @@ async function autosave() {
                 if (blob) resolve({ name, visible, opacity, blob });
                 else reject(new Error('Não foi possível codificar a camada'));
             }, 'image/png'))));
-        if (layers !== current || editRevision !== revision) return;
+        // "Novo desenho" durante a gravação: o antigo não pode voltar depois de apagado.
+        // Traço novo não descarta este retrato: ele grava agora e o traço vai no próximo.
+        // Só um retrato mais recente, que codificou antes, dispensa este.
+        if (layers !== current || turn < savedTurn) return;
+        savedTurn = turn;
         await writeDocument(data);
     } catch {
         /* sem armazenamento: segue só em memória */
@@ -1234,8 +1241,6 @@ async function autosave() {
 }
 
 async function loadAutosave() {
-    const current = layers;
-    const revision = editRevision;
     try {
         const db = await openDb();
         const data = await new Promise((resolve, reject) => {
@@ -1246,6 +1251,7 @@ async function loadAutosave() {
         db.close();
         if (!data || !Array.isArray(data.layers) || !data.layers.length || !data.w || !data.h) return false;
         if (data.w * data.h > 8_000_000) return false;
+        toast('Restaurando o desenho anterior…', 60000);
         const restored = [];
         for (const item of data.layers.slice(0, MAX_LAYERS)) {
             const L = makeLayer(String(item.name || 'Camada').slice(0, 30), data);
@@ -1258,7 +1264,6 @@ async function loadAutosave() {
             }
             restored.push(L);
         }
-        if (layers !== current || editRevision !== revision || stroke) return false;
         doc.w = data.w;
         doc.h = data.h;
         layers = restored;
@@ -1600,6 +1605,7 @@ sheetQuery.addEventListener('change', () => closePanel());
 const KEY_TOOLS = { b: 'brush', e: 'eraser', g: 'fill', i: 'picker', l: 'line', r: 'rect', c: 'circle', o: 'circle', h: 'hand' };
 
 document.addEventListener('keydown', (e) => {
+    if (app.inert) return;
     const t = e.target;
     if (t && ((t.tagName === 'INPUT' && t.type !== 'range' && t.type !== 'checkbox') || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -1685,7 +1691,11 @@ setColor(prefs.color);
 renderRecent();
 setTool(prefs.tool);
 newDocument(docSizeForScreen());
+// Um traço antes de a restauração terminar gravaria a folha em branco sobre o desenho salvo.
+app.inert = true;
 loadAutosave().then((ok) => {
+    app.inert = false;
     if (ok) toast('Desenho anterior restaurado');
+    else toastEl.hidden = true;
 });
 window.addEventListener('pagehide', () => autosave());

@@ -365,6 +365,7 @@ header.lab-topo :is(.back-link, .lab-icon-btn) { background: rgba(14, 17, 13, .6
     #menu a { grid-auto-flow: column; flex: none; min-width: 48px; min-height: 44px; padding: 0 10px; } #menu a span { display: none; } #menu a[aria-current] span { display: inline; }
     #painel { inset: calc(var(--topo) + var(--safe-top)) max(8px, var(--safe-right)) calc(var(--nav) + var(--safe-bottom) + 6px) auto; width: min(320px, 43vw); height: auto !important; border-radius: 12px; border-width: 1px; }
     #painel[data-alto='baixo'] { top: auto; width: auto; max-width: 43vw; }
+    #app:has(#painel[data-alto='alto']:not([hidden])) #acoes { visibility: visible; }
     #painel[data-alto='baixo'] #painelConteudo { display: none; }
     #alca { display: flex; flex: none; flex-direction: row; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 12px; touch-action: none; }
     #alca i { width: 20px; height: 3px; border-radius: 2px; background: rgba(240, 230, 208, .4); flex: none; }

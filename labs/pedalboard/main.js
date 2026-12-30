@@ -350,7 +350,7 @@ function plug() {
     async function fill() {
         for (const [kind, box, base] of [['audioinput', devices, 'Entrada padrão'], ['audiooutput', outs, 'Saída padrão']]) {
             const all = (await listDevices(kind)).filter(d => d.label && d.deviceId && d.deviceId !== 'default');
-            const selected = kind === 'audioinput' ? audio.live?.deviceId || '' : box.value;
+            const selected = kind === 'audioinput' && audio.live ? audio.live.deviceId || '' : box.value;
             box.fill([['', base], ...all.map(d => [d.deviceId, d.label])], selected);
         }
     }

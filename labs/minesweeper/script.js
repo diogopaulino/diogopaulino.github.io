@@ -353,12 +353,12 @@ document.addEventListener('DOMContentLoaded', () => {
         cell.setAttribute('aria-label', `Linha ${Number(cell.dataset.r) + 1}, coluna ${Number(cell.dataset.c) + 1}, ${state}`);
     }
 
-    boardElement.addEventListener('focusin', event => {
-        const cell = event.target.closest('.cell');
+    function setTabStop(cell) {
         if (!cell || cell.tabIndex === 0) return;
         boardElement.querySelector('[tabindex="0"]').tabIndex = -1;
         cell.tabIndex = 0;
-    });
+    }
+    boardElement.addEventListener('focusin', event => setTabStop(event.target.closest('.cell')));
     boardElement.addEventListener('keydown', event => {
         const cell = event.target.closest('.cell');
         if (cell && (event.key === 'Home' || event.key === 'End')) {
@@ -413,6 +413,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!cell || gameOver || event.button !== 0 || press) return;
         const r = +cell.dataset.r, c = +cell.dataset.c;
         capturePointer(cell, event.pointerId);
+        setTabStop(cell); // o toque não move o foco
         press = { id: event.pointerId, r, c, x: event.clientX, y: event.clientY, held: false };
         setPixelIcon(resetBtn, 'opening');
         if (board[r][c].isRevealed) {
@@ -865,13 +866,13 @@ document.addEventListener('DOMContentLoaded', () => {
         renderBest();
         initGame();
     });
-    resultAgain.addEventListener('click', () => {
+    resultAgain.addEventListener('click', event => {
         initGame();
-        boardElement.querySelector('[tabindex="0"]').focus();
+        boardElement.querySelector('[tabindex="0"]').focus({ preventScroll: event.detail > 0 });
     });
     function lookAtBoard() {
         hideResult();
-        boardElement.querySelector('[tabindex="0"]').focus();
+        boardElement.querySelector('[tabindex="0"]').focus({ preventScroll: true });
     }
     resultLook.addEventListener('click', lookAtBoard);
     window.addEventListener('resize', updateCellSize);

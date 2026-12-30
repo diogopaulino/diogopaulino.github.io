@@ -1377,7 +1377,7 @@ function savePlaylist() {
     const lines = ["#EXTM3U"];
     for (const track of state.tracks) {
         lines.push(`#EXTINF:${Math.round(track.duration || -1)},${trackLabel(track)}`);
-        lines.push(track.song ? `demo:${SONGS.indexOf(track.song)}` : track.url || track.file.name);
+        lines.push(track.song ? `demo:${SONGS.indexOf(track.song)}` : track.url || track.file.name.replace(/^#/, "./#"));
     }
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([`${lines.join("\r\n")}\r\n`], { type: "audio/x-mpegurl" }));
@@ -1388,6 +1388,8 @@ function savePlaylist() {
 
 async function loadPlaylistFile(list, siblings = []) {
     const text = await list.text();
+    const local = new Map(siblings.map((file) => [file.name, file]));
+    const known = new Map(state.tracks.filter((track) => track.file).map((track) => [track.file.name, track.file]));
     let lines = text.split(/\r?\n/).map((line) => line.trim());
     if (/\.pls$/i.test(list.name) || /^\s*\[playlist\]/i.test(text)) {
         lines = lines.map((line) => line.match(/^File(\d+)\s*=\s*(.+)$/i))
@@ -1395,10 +1397,9 @@ async function loadPlaylistFile(list, siblings = []) {
             .sort((a, b) => Number(a[1]) - Number(b[1]))
             .map((entry) => entry[2]);
     } else {
-        lines = lines.filter((line) => line && !line.startsWith("#"));
+        // Listas antigas gravavam "#1 Hit.mp3" sem "./": só é comentário o que não é arquivo conhecido.
+        lines = lines.filter((line) => line && (!line.startsWith("#") || local.has(line) || known.has(line)));
     }
-    const local = new Map(siblings.map((file) => [file.name, file]));
-    const known = new Map(state.tracks.filter((track) => track.file).map((track) => [track.file.name, track.file]));
     let missing = 0;
     const tracks = [];
     for (const line of lines) {

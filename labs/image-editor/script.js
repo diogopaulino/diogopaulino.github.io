@@ -1033,6 +1033,10 @@ $('#cropApplyBtn').addEventListener('click', () => {
     tabs[0].focus({ preventScroll: true });
     toast('Corte aplicado');
 });
+// Depois do clique com ponteiro, Enter aplica o corte em vez de repetir o botão.
+$('#controlsArea').addEventListener('click', (e) => {
+    if (cropMode && e.detail && e.target.closest('button')) document.activeElement.blur();
+});
 $('#cropResetBtn').addEventListener('click', () => {
     if (!cropMode) enterCrop();
     aspect = 'free';
