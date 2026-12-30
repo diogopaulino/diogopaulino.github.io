@@ -883,7 +883,7 @@ body[data-state='error'] .hud {
     outline-offset: -10px;
 }
 .book-cover img { width: 100%; height: auto; }
-.book-cover h2 { font: 400 clamp(1.7rem, 4vw, 2.4rem) Georgia, serif; margin: 0; color: inherit; }
+.book-cover h2 { font: 500 clamp(1.7rem, 4vw, 2.4rem) 'Fraunces', Georgia, serif; margin: 0; color: inherit; }
 .book-cover p { font-size: .73rem; letter-spacing: .15em; text-transform: uppercase; margin: 0; }
 .chapter-list { padding: 3.5rem 1.4rem 1.25rem; }
 .chapter-list button {
@@ -901,7 +901,7 @@ body[data-state='error'] .hud {
     background: transparent;
     color: inherit;
 }
-.chapter-list strong { font: 600 1.05rem Georgia, serif; }
+.chapter-list strong { font: 600 1.05rem 'Fraunces', Georgia, serif; }
 .chapter-list span, .chapter-list time { color: #82451d; font: 500 .85rem monospace; }
 .chapter-list small { grid-column: 2 / -1; line-height: 1.4; color: #604c39; font-size: .81rem; }
 .chapter-list button[aria-current=true] { box-shadow: inset 3px 0 #8b4520; background: #9d581012; }
@@ -1032,7 +1032,7 @@ body[data-state='prologue'] .hud { display: none !important; }
 .pro-ship[hidden] { display: none; }
 .pro-body { min-height: 10.4rem; animation: lineIn .7s var(--ease) both; }
 .pro-when { margin: 0 0 .35rem; font-size: .9rem; font-weight: 600; color: #f6cc9b; }
-.pro-title { margin: 0 0 .55rem; font: 400 clamp(1.7rem, 3.6vw, 2.6rem)/1.1 Georgia, serif; text-wrap: balance; }
+.pro-title { margin: 0 0 .55rem; font: 500 clamp(1.7rem, 3.6vw, 2.6rem)/1.1 'Fraunces', Georgia, serif; text-wrap: balance; }
 .pro-text { margin: 0; max-width: 60ch; font-size: clamp(1.02rem, 1.4vw, 1.15rem); line-height: 1.5; color: #f3e7d5; text-wrap: pretty; }
 .pro-dots { display: flex; gap: 6px; }
 .pro-dots i { flex: 1; height: 3px; border-radius: 3px; background: #ffffff2e; overflow: hidden; }
@@ -1058,8 +1058,8 @@ body[data-state='prologue'] .hud { display: none !important; }
 .history[open] { display: block; width: min(46rem, 94vw); user-select: text; -webkit-user-select: text; }
 .history article { padding: clamp(1.4rem, 4vw, 3rem); font-size: 1.04rem; line-height: 1.6; }
 .history p { margin: 0 0 .9rem; max-width: 65ch; text-wrap: pretty; }
-.history h2 { margin: 0 2.6rem .8rem 0; font: 400 clamp(1.8rem, 5vw, 2.7rem)/1.1 Georgia, serif; text-wrap: balance; }
-.history h3 { margin: 1.9rem 0 .5rem; font: 600 1.3rem/1.25 Georgia, serif; color: #7a3b18; }
+.history h2 { margin: 0 2.6rem .8rem 0; font: 500 clamp(1.8rem, 5vw, 2.7rem)/1.1 'Fraunces', Georgia, serif; text-wrap: balance; }
+.history h3 { margin: 1.9rem 0 .5rem; font: 600 1.3rem/1.25 'Fraunces', Georgia, serif; color: #7a3b18; }
 .history .history-kicker { margin: 0 3rem .5rem 0; font-size: .92rem; font-weight: 600; color: #82451d; }
 .history .history-lede { font-size: 1.16rem; }
 .history-dates { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1.2rem; margin: 0; }
