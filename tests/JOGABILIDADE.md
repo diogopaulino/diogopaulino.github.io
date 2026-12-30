@@ -58,11 +58,8 @@ Os tempos são de sessões iniciadas diretamente em 1280 × 800. A coluna de car
 | River Knight | Concentrei os instrumentos no topo e deixei livre a linha de mira. O anel do canhão indica a recarga. Um toque até 120 ms antes do fim da recarga fica na fila. Pausar limpa a fila. | 570 → 569 | 16,8 → 16,7 |
 | Neon Rider | Passei a medir a distância entre as laterais durante toda a ultrapassagem. Uma passagem limpa a menos de 90 cm e acima de 80 km/h devolve 8% de nitro. Outra em até 3 s devolve 12% e as seguintes chegam a 16%. Uma colisão quebra a série. A pausa mostra o percurso e suspende o desenho da pista. | 235 → 231 | 16,8 → 16,7 |
 | Cúpola 64 | Separei teclas equivalentes e dedos de salto, agachamento e câmera. A pausa funciona mesmo com a tecla mantida. No controle, A pula, B agacha e LB e RB giram a câmera. | 47 → 43 | 16,7 → 16,7 |
-| Lunar Lander | Mantive a propulsão enquanto houver um dedo ou tecla pressionada. Acrescentei controle da atitude e do acelerador pelo gamepad. O piloto de teste pousou nos três níveis. | 43 → 36 | 16,7 → 16,7 |
 | Tetris 90s | Durante a animação da linha, a reserva e o último giro valem para a peça que vai entrar. A queda instantânea fica na peça anterior. Toque, teclado e gamepad compartilham a repetição lateral. | 33 → 37 | 16,7 → 16,8 |
 | Retro Snake | Liguei o direcional e o analógico à fila de curvas. Filtrei repetições do teclado para preservar a ordem das viradas e evitar uma segunda pausa. | 43 → 45 | 16,7 → 16,8 |
-| Jungle Run | Separei salto, corrida e escalada entre tela e controle físico. O toque no cenário também prepara o salto. O roteiro completou quatro fases e entrou na quinta. | 164 → 196 | 16,8 → 16,7 |
-| Claude Bros | Mantive movimento e salto enquanto ao menos um dedo segura o botão. Tratei a perda da captura do toque, inclusive quando o navegador recusa a captura inicial. | 317 → 323 | 16,8 → 16,7 |
 | Jurassic | Acrescentei direção e câmera analógicas, aceleração e freio proporcionais nos gatilhos, freio de mão, faróis e observação. O gesto do segundo dedo deixou de deslocar o primeiro. | 41 → 48 | 16,7 → 16,7 |
 | A Jornada do Anel | Separei os analógicos de movimento e câmera. A pula, B ataca e X interage. Durante um diálogo o botão avança a conversa sem preparar um salto. Nomeei os capítulos para leitores de tela. | 149 → 142 | 16,7 → 16,7 |
 | A Menina da Lanterna | A aciona a luz e X interage. Corrigi a corrida presa, limpei os comandos da pausa e ampliei os botões de som e pausa. Cada capítulo anuncia a ordem e o título. | 80 → 82 | 16,7 → 16,7 |
@@ -80,7 +77,7 @@ Os tempos são de sessões iniciadas diretamente em 1280 × 800. A coluna de car
 | Mediana do p95 de intervalo entre quadros | 16,7 ms | 16,7 ms |
 | Maior p95 | 16,8 ms | 16,8 ms |
 
-O custo adicional foi de 107.774 bytes somando as 17 sessões. O teste do Jungle Run foi de 164 para 196 ms. João e o Pé de Feijão foi de 674 para 181 ms. Uma coleta por versão não permite atribuir essas diferenças ao código. Coletei 49 intervalos por jogo, 833 por versão. O p95 inclui a espera pela atualização da tela. Não medi tempo de GPU ou FPS sustentado.
+O custo adicional foi de 107.774 bytes somando as 17 sessões. João e o Pé de Feijão foi de 674 para 181 ms. Uma coleta por versão não permite atribuir essas diferenças ao código. Coletei 49 intervalos por jogo, 833 por versão. O p95 inclui a espera pela atualização da tela. Não medi tempo de GPU ou FPS sustentado.
 
 O CSV reúne 17 jogos × 6 vistas × 2 versões. Na entrada, comecei em 375 × 667, passei por 390 × 844 e 667 × 375 e terminei em 1280 × 800 na mesma página. Os bytes dessa série são cumulativos. Para o tablet em 820 × 1180 e para a partida em desktop, abri páginas separadas. Durante a rodada, repeti as coletas afetadas pelos ajustes visuais e rodei a série de partidas com o código final. Usei Chrome 159 no macOS, sem cache, em perfis descartáveis.
 

@@ -13,19 +13,6 @@ export async function checkActionControls(path, evaluate, send) {
         ${code}
     })()`);
     const left = "key('ArrowLeft'); key('KeyA'); key('KeyA', 'keyup');";
-    if (['claude-bros', 'jungle-run'].includes(slug)) {
-        const button = slug === 'jungle-run' ? 'leftBtn' : 'btnLeft';
-        assert.deepEqual(await run(`
-            const id = '${button}';
-            const held = () => document.getElementById(id).classList.contains('is-active');
-            touch(id, 'down', 41);
-            touch(id, 'down', 42);
-            touch(id, 'up', 41);
-            const afterFirst = held();
-            touch(id, 'cancel', 42);
-            return [afterFirst, held()];
-        `), [true, false]);
-    }
     if (slug === 'game-boy') {
         assert.deepEqual(await run(`
             const s = gameBoy.sistema;
@@ -87,27 +74,6 @@ export async function checkActionControls(path, evaluate, send) {
             key('KeyX', 'keyup');
             return [out, lives, enemies.length, score - before, pulseCharge, enemyBullets.length, enemies[0].charge];
         `), [false, 2, 32, 50, 0, 0, 0]);
-    }
-    if (slug === 'lander') {
-        assert.deepEqual(await run(`
-            key('KeyN');
-            const started = gameState;
-            key('KeyP');
-            const pausedWithP = paused;
-            key('KeyC');
-            return [started, pausedWithP, paused];
-        `), ['PLAYING', true, false], 'Atalhos exibidos para começar, pausar e continuar');
-        assert.deepEqual(await run(`
-            document.getElementById('btnStart').click();
-            touch('btnThrust', 'down', 2);
-            touch('btnThrust', 'down', 3);
-            touch('btnThrust', 'up', 2);
-            handleInput();
-            const kept = lander.thrusting;
-            touch('btnThrust', 'cancel', 3);
-            handleInput();
-            return [kept, lander.thrusting];
-        `), [true, false]);
     }
     if (slug === 'cupola-64') {
         assert.deepEqual(await run(`

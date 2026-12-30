@@ -1,4 +1,4 @@
-"""Baixa em ph/ os modelos, texturas e ambientes da Poly Haven (CC0) do boteco e da locadora."""
+"""Baixa em ph/ os modelos, texturas e ambientes da Poly Haven (CC0) do boteco."""
 import json,subprocess,os,sys,urllib.request
 from concurrent.futures import ThreadPoolExecutor
 UA={'User-Agent':'asset-fetch/1.0'}

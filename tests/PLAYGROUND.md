@@ -18,9 +18,7 @@ Cada marca indica que abri a experiência nos quatro tamanhos. A prioridade comb
 | ✓ [beige-box](../labs/beige-box/) | M/M | Câmera, nitidez e luz do quarto | 1.41 | 824 | 7.8 | 16.7 |
 | ✓ [calculator](../labs/calculator/) | M/B | Cópia, histórico e alvos de toque | 0.19 | 38 | 1.1 | 16.7 |
 | ✓ [castelo-estelar](../labs/castelo-estelar/) | A/M | Texturas, sombra e contato dos pés | 21.48 | 716 | 11.6 | 16.7 |
-| ✓ [claude-bros](../labs/claude-bros/) | A/M | Texturas, sombras e resposta de áudio | 20.05 | 612 | 14.3 | 16.7 |
 | ✓ [cupola-64](../labs/cupola-64/) | M/B | Controles de qualidade e detalhe de água | 1.28 | 50 | 9.1 | 16.7 |
-| ✓ [cyberos](../labs/cyberos/) | M/B | Terminal em paisagem e atalhos | 0.21 | 32 | 1.1 | 16.7 |
 | ✓ [duo-lang](../labs/duo-lang/) | M/M | Acesso à escolha do idioma e hierarquia da lição | 0.30 | 16 | 1.1 | 16.7 |
 | ✓ gravity (hoje [universo](../labs/universo/)) | M/M | Avanço da simulação e leitura científica | 0.27 | 36 | 2.0 | 16.7 |
 | ✓ [guerreiro-castelo](../labs/guerreiro-castelo/) | A/M | Carga dos materiais e recuperação da cena | 45.60 | 352 | 12.6 | 16.7 |
@@ -28,9 +26,7 @@ Cada marca indica que abri a experiência nos quatro tamanhos. A prioridade comb
 | ✓ [image-optimizer](../labs/image-optimizer/) | M/M | Lote real e retorno sobre a compressão | 0.17 | 31 | 1.1 | 16.8 |
 | ✓ [joao-e-o-pe-de-feijao](../labs/joao-e-o-pe-de-feijao/) | A/M | Carga, apoio no terreno e capítulos | 43.06 | 322 | 35.7 | 16.7 |
 | ✓ [jornada-do-anel](../labs/jornada-do-anel/) | A/M | Carga, apoio no terreno e leitura da bússola | 32.36 | 158 | 39.6 | 16.8 |
-| ✓ [jungle-run](../labs/jungle-run/) | M/M | Navegação pelas fases e toque | 0.40 | 234 | 5.2 | 16.8 |
 | ✓ [jurassic](../labs/jurassic/) | A/M | Suspensão e controle do jipe | 18.77 | 45 | 66.8 | 16.7 |
-| ✓ [lander](../labs/lander/) | A/M | Instrumentos de pouso e menu em tela baixa | 0.16 | 33 | 1.5 | 16.8 |
 | ✓ [matrix](../labs/matrix/) | M/B | Entrada, pausa e saída do modo cinema | 0.15 | 45 | 1.7 | 16.7 |
 | ✓ [menina-da-lanterna](../labs/menina-da-lanterna/) | A/M | Apoio no relevo e orientação no escuro | 33.37 | 85 | 32.5 | 16.7 |
 | ✓ [minesweeper](../labs/minesweeper/) | A/M | Precisão na grade pequena | 0.12 | 35 | 1.1 | 16.7 |
@@ -98,9 +94,7 @@ As setas mostram o antes e o depois da navegação de teste iniciada em 375×667
 | [beige-box](../labs/beige-box/) <br>[Entrada 1280×800](../.github/comparativos/playground/beige-box.webp) | Ajuste do viés das sombras do quarto para reduzir artefatos de contato. | 1.41 | 824 → 1132 | 11.03 | 16.7 |
 | [calculator](../labs/calculator/) <br>[Entrada 375×667](../.github/comparativos/playground/calculator.webp) | Cópia do histórico inteiro com expressões e valores decimais, sem alterar o cálculo em andamento. | 0.19 | 38 → 30 | 1.07 | 16.8 |
 | [castelo-estelar](../labs/castelo-estelar/) <br>[Cena 1280×800](../.github/comparativos/playground/castelo-estelar.webp) | Pés apoiados na altura do terreno, ajuste da bússola e teste de recuperação do contexto WebGL. | 21.48 → 8.89 | 716 → 1089 | 15.61 | 16.7 |
-| [claude-bros](../labs/claude-bros/) <br>[Entrada 375×667](../.github/comparativos/playground/claude-bros.webp) | Gamepad padrão, teclas simultâneas e seleção de texturas pelo perfil de toque. | 20.05 → 10.69 | 612 → 676 | 11.19 | 16.7 |
 | [cupola-64](../labs/cupola-64/) <br>[Entrada 375×667](../.github/comparativos/playground/cupola-64.webp) | Área de toque dos ajustes de qualidade e volume, porcentagem anunciada e melhorias compartilhadas de pós-processamento. | 1.28 → 1.29 | 50 → 43 | 9.44 | 16.8 |
-| [cyberos](../labs/cyberos/) <br>[Entrada 667×375](../.github/comparativos/playground/cyberos.webp) | Histórico recupera o texto em edição, Tab libera o foco na linha vazia e Shift+Tab sai do terminal. | 0.21 | 32 → 29 | 1.15 | 16.8 |
 | [duo-lang](../labs/duo-lang/) <br>[Entrada 667×375](../.github/comparativos/playground/english-duo.webp) | Reprodução lenta quando há síntese de voz e escolha de idioma compacta em paisagem. | 0.30 | 16 → 41 | 1.11 | 16.7 |
 | gravity (hoje [universo](../labs/universo/)) <br>[Entrada 1280×800](../.github/comparativos/playground/gravity.webp) | Shift+N avança um passo físico do integrador, com indicação do tempo simulado. | 0.27 | 36 → 38 | 2.01 | 16.7 |
 | [guerreiro-castelo](../labs/guerreiro-castelo/) <br>[Cena 1280×800](../.github/comparativos/playground/guerreiro-castelo.webp) | Impacto dos passos por fase e postura, texturas por perfil de toque e tratamento de falhas na carga de materiais. | 45.60 → 33.27 | 352 → 350 | 17.02 | 16.7 |
@@ -108,9 +102,7 @@ As setas mostram o antes e o depois da navegação de teste iniciada em 375×667
 | [image-optimizer](../labs/image-optimizer/) <br>[Entrada 1280×800](../.github/comparativos/playground/image-optimizer.webp) | Recompressão ao soltar o controle, bloqueio de downloads desatualizados e economia de bytes por lote. | 0.17 | 31 → 23 | 1.10 | 16.8 |
 | [joao-e-o-pe-de-feijao](../labs/joao-e-o-pe-de-feijao/) <br>[Cena 1280×800](../.github/comparativos/playground/joao-e-o-pe-de-feijao.webp) | Pés adaptados ao relevo, passos sobre folhas, grama e pedra e impacto proporcional à queda. | 43.06 → 27.75 | 322 → 372 | 15.41 | 16.8 |
 | [jornada-do-anel](../labs/jornada-do-anel/) <br>[Cena 1280×800](../.github/comparativos/playground/jornada-do-anel.webp) | Apoio em rampas e pontes, som por piso e intensidade na corrida ou aterrissagem. | 32.36 → 18.34 | 158 → 147 | 19.53 | 16.8 |
-| [jungle-run](../labs/jungle-run/) <br>[Entrada 375×667](../.github/comparativos/playground/jungle-run.webp) | Navegação de fases pelo teclado e preservação da progressão. | 0.40 | 234 → 336 | 5.15 | 16.7 |
 | [jurassic](../labs/jurassic/) <br>[Cena 1280×800](../.github/comparativos/playground/jurassic.webp) | Subpassos de física na suspensão do jipe para estabilizar o safári em quadros longos. | 18.77 → 11.26 | 45 → 44 | 54.87 | 16.8 |
-| [lander](../labs/lander/) <br>[Entrada 375×667](../.github/comparativos/playground/lander.webp) | Aviso de frenagem com base na descida, gravidade, massa e empuxo disponíveis. | 0.16 | 33 → 37 | 1.51 | 16.8 |
 | [matrix](../labs/matrix/) <br>[Entrada 1280×800](../.github/comparativos/playground/matrix.webp) | Abertura cancelável com um único temporizador e halo em duas escalas para a chuva digital. | 0.15 | 45 → 43 | 1.60 | 16.8 |
 | [menina-da-lanterna](../labs/menina-da-lanterna/) <br>[Cena 1280×800](../.github/comparativos/playground/menina-da-lanterna.webp) | Pés no relevo e passos distintos na mata, nas tábuas da ponte e na grama. | 33.37 → 12.40 | 85 → 90 | 24.87 | 16.8 |
 | [minesweeper](../labs/minesweeper/) <br>[Entrada 375×667](../.github/comparativos/playground/minesweeper.webp) | Células de pelo menos 44 px no toque e rolagem interna para tabuleiros maiores. | 0.12 | 35 | 1.05 | 16.7 |

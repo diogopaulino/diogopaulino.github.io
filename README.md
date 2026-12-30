@@ -66,9 +66,7 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | ⚔️ **[River Knight](https://diogopaulino.com.br/labs/river-knight/)** | Aventura medieval — drakkar com leme, inércia e ritmo de remo realistas, canhões e o resgate no castelo |
 | 💍 **[A Jornada do Anel](https://diogopaulino.com.br/labs/jornada-do-anel/)** | Campanha 3D de 17 fases inspirada em A Sociedade do Anel. Jogue com Isildur, Frodo, Arwen, Gimli, Gandalf, Legolas e Aragorn entre Mordor, o Condado e Amon Hen |
 | 🌱 **[João e o Pé de Feijão](https://diogopaulino.com.br/labs/joao-e-o-pe-de-feijao/)** | Conto 3D completo — venda a vaca, suba o pé, fuja do gigante e corte o caule |
-| 📼 **[Locadora 1994](https://diogopaulino.com.br/labs/locadora-1994/)** | Um sábado no balcão da videolocadora — filmes inventados com capa e sinopse, fregueses com voz, fita para rebobinar, fiado e um único lançamento disputado |
 | 💻 **[Beige Box](https://diogopaulino.com.br/labs/beige-box/)** | Quarto de 2004: ligue o PC bege, disque para a internet, grave um CD, jogue na TV de tubo e mexa em tudo |
-| 🤖 **[Claude Bros](https://diogopaulino.com.br/labs/claude-bros/)** | Plataforma 3D em WebGL: colete faíscas, pule nos musgosos e alcance o estandarte |
 
 ### 🎮 Jogos 2D & Retrô
 
@@ -77,8 +75,6 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🎈 **[Ravi 1·2·3](https://diogopaulino.com.br/labs/ravi-123/)** | Aprender a contar brincando, a partir dos 3 anos, em pixel art com voz em português do Brasil — vista o Ravi de herói, conte ovelhas, faça compras e prepare a festa surpresa com a cachorrinha Nina |
 | 🥊 **[Rock Kombat](https://diogopaulino.com.br/labs/rock-kombat/)** | Luta arcade com Kurt Cobain, Axl Rose e John Lennon |
 | 🕹️ **[Videogame](https://diogopaulino.com.br/labs/videogame/)** | Emulador de Mega Drive e Super Nintendo com catálogo, saves, controle físico e filtro CRT |
-| 🚀 **[Lunar Lander](https://diogopaulino.com.br/labs/lander/)** | Pouse o Módulo Lunar da Apollo com física real — 1,62 m/s², motor de 45 kN e propelente em kg |
-| 🏃 **[Jungle Run](https://diogopaulino.com.br/labs/jungle-run/)** | Aventura à moda de Pitfall!: 255 telas, túneis e 32 tesouros |
 | 🌌 **[Neon Invaders](https://diogopaulino.com.br/labs/space-shooter/)** | Arcade cyberpunk neon |
 | 🎮 **[Game Boy](https://diogopaulino.com.br/labs/game-boy/)** | Réplica 3D do aparelho de 1989 com sete cartuchos para trocar: Tetris, Snake, Pula Zeca, Turbo GP, Come-Come, Tijolada e Invasores |
 | 💣 **[Campo Minado 95](https://diogopaulino.com.br/labs/minesweeper/)** | Visual Windows 95 autêntico |
@@ -88,7 +84,6 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 
 | Projeto | O que é? |
 | :--- | :--- |
-| 💻 **[CyberOS Terminal](https://diogopaulino.com.br/labs/cyberos/)** | Computador hacker dos anos 80: siga as pistas, decifre a mensagem, derrube o firewall e abra o cofre |
 | 🟢 **[Matrix](https://diogopaulino.com.br/labs/matrix/)** | Chuva digital com katakana vetorial, modo cinema e captura em PNG |
 | 🌌 **[Aurora Flow](https://diogopaulino.com.br/labs/aurora-flow/)** | Aurora boreal em WebGL2: cortinas que você arrasta, vento solar e um fiorde que reflete o céu |
 | 🎨 **[Paint Lab](https://diogopaulino.com.br/labs/paint/)** | Desenho digital com pressão de caneta, camadas, zoom e autossalvamento |

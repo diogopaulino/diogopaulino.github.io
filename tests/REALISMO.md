@@ -35,14 +35,6 @@ A Terra em 2 de novembro de 2026, às 15h UTC da simulação. Compare a costa da
 | --- | --- |
 | ![Orbis antes](../.github/comparativos/realismo/orbis-antes.webp) | ![Orbis depois](../.github/comparativos/realismo/orbis-depois.webp) |
 
-### Jungle Run
-
-A lua ilumina as silhuetas em camadas. Os pés do corredor acompanham o piso, e a sombra responde ao salto.
-
-| Antes | Depois |
-| --- | --- |
-| ![Jungle Run antes](../.github/comparativos/realismo/jungle-run-antes.webp) | ![Jungle Run depois](../.github/comparativos/realismo/jungle-run-depois.webp) |
-
 ### Neon Rider
 
 Reflexos no asfalto e faróis durante a contagem. Os carros foram posicionados nas mesmas faixas e distâncias para comparar a visibilidade.
@@ -58,14 +50,6 @@ Observe a grama perto da câmera e a área livre ao redor da missão. O direcion
 | Antes | Depois |
 | --- | --- |
 | ![Nina antes](../.github/comparativos/realismo/nina-antes.webp) | ![Nina depois](../.github/comparativos/realismo/nina-depois.webp) |
-
-### Lunar Lander
-
-A Terra usa uma versão reduzida do mapa orbital. As encostas distantes dão profundidade ao terreno de pouso.
-
-| Antes | Depois |
-| --- | --- |
-| ![Lunar Lander antes](../.github/comparativos/realismo/lander-antes.webp) | ![Lunar Lander depois](../.github/comparativos/realismo/lander-depois.webp) |
 
 ### Neon Invaders
 

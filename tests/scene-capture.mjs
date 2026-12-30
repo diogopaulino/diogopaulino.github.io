@@ -5,10 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Um lab por linha: PRs de labs diferentes não conflitam aqui.
 const actions = {
     'castelo-estelar': '#exploreStart',
-    'claude-bros': '#overlayButton',
     'guerreiro-castelo': '#btnNewGame',
-    'jungle-run': '#startBtn',
-    lander: '#btnStart',
     'santos-orla-3d': '#startButton #skipIntroButton',
     'space-shooter': '#startBtn',
     'rock-kombat': '#quick-fight-button #versus-start',
@@ -24,7 +21,6 @@ const actions = {
     poker: '#btnStart',
     xadrez: '#startButton',
     winamp: '[data-cmd=play]',
-    cyberos: '#bootSkip',
     pomodoro: '#btn-toggle',
     'aurora-flow': '#meteor',
     'beige-box': '#resetCamera',

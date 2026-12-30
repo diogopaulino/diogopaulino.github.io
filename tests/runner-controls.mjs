@@ -9,25 +9,6 @@ function keyboard() {
     };
 }
 
-// Atravessa telas do Jungle Run com o teclado, seguindo o piloto que planeja cada uma.
-export async function jungleTrail(lab, rooms) {
-    const { plan } = await import('/tests/jungle-pilot.mjs');
-    const codes = [[1, 'ArrowLeft'], [2, 'ArrowRight'], [4, 'ArrowUp'], [8, 'ArrowDown'], [16, 'Space']];
-    const press = keyboard();
-    lab.loop.stop();
-    while (lab.game.pose !== 'ground') lab.advance();
-    for (let i = 0; i < rooms; i++) {
-        for (const input of plan(lab.game, 'right') ?? []) {
-            press(codes.filter(([bit]) => input & bit).map(([, code]) => code));
-            lab.advance();
-        }
-    }
-    press([]);
-    lab.loop.start();
-    const { room, count, lives, score } = lab.game;
-    return { room: room.index, count, lives, score };
-}
-
 // No WebGL por software, o RAF concorreria com os passos de 1/60 s dos pilotos.
 // Primeiro exija um quadro real com simulação e desenho. Entre lotes, só o piloto
 // avança o relógio. O teclado continua ligado e o palco volta ao terminar ou falhar.

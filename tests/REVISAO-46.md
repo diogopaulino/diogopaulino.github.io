@@ -178,16 +178,6 @@ Este par compara a [revisão anterior do PR](https://github.com/diogopaulino/dio
 
 Cronometrei 150 intervalos de `requestAnimationFrame` por execução após 2,8 segundos de aquecimento, em 1280 × 800 e escala de tela 1. O teste usou o modo cinema e as configurações padrão de cada versão. Os resultados representam o intervalo entre quadros neste ambiente, com o piso desligado na configuração atual. Ainda falta medir em celulares físicos.
 
-### [CyberOS Terminal](../labs/cyberos/)
-
-Monitor com textura de gabinete, globo vetorial inclinado, órbita com sinal pulsante e cores que acompanham o fósforo.
-
-Testei pular a inicialização, abrir pastas pelos nomes no terminal, subir de diretório, trocar o fósforo e limpar a tela.
-
-| Antes | Depois |
-|---|---|
-| [![CyberOS Terminal antes](../.github/comparativos/revisao-46/cyberos-antes.webp)](../.github/comparativos/revisao-46/cyberos-antes.webp) | [![CyberOS Terminal depois](../.github/comparativos/revisao-46/cyberos-depois.webp)](../.github/comparativos/revisao-46/cyberos-depois.webp) |
-
 ## Ação e coleção
 
 ### [Jurassic](../labs/jurassic/)
@@ -251,36 +241,6 @@ Testei busca, carregamento sob demanda, favoritos após recarregar e os estados 
 | [![Videogame antes](../.github/comparativos/revisao-46/videogame-antes.webp)](../.github/comparativos/revisao-46/videogame-antes.webp) | [![Videogame depois](../.github/comparativos/revisao-46/videogame-depois.webp)](../.github/comparativos/revisao-46/videogame-depois.webp) |
 
 ## Arcade
-
-### [Claude Bros](../labs/claude-bros/)
-
-Modelei no Blender 4.3.2 o moinho, as pás móveis e o balão listrado em três malhas com cores de vértice. O cartão de abertura ilustra o vale e deixa o personagem visível.
-
-A barra marca onde Claude volta após uma queda. A pausa informa a ilha e permite reiniciar. Validei as três malhas no WebGL, pausa, reinício, vitória por teleporte de teste e 45 mil passos de simulação.
-
-| Antes | Depois |
-|---|---|
-| [![Claude Bros antes](../.github/comparativos/revisao-46/claude-bros-antes.webp)](../.github/comparativos/revisao-46/claude-bros-antes.webp) | [![Claude Bros depois](../.github/comparativos/revisao-46/claude-bros-depois.webp)](../.github/comparativos/revisao-46/claude-bros-depois.webp) |
-
-### [Jungle Run](../labs/jungle-run/)
-
-Cada fase ganhou um cartão ilustrado e uma paisagem em paralaxe, com passarela suspensa, ruínas, cascatas e templos em diferentes horas do dia.
-
-Pausa mostra percurso e coletas. O resultado inclui o percentual de itens e o recorde passou a incluir o bônus de vidas. Completei as quatro fases no teste automatizado e conferi a passagem para o modo infinito.
-
-| Antes | Depois |
-|---|---|
-| [![Jungle Run antes](../.github/comparativos/revisao-46/jungle-run-antes.webp)](../.github/comparativos/revisao-46/jungle-run-antes.webp) | [![Jungle Run depois](../.github/comparativos/revisao-46/jungle-run-depois.webp)](../.github/comparativos/revisao-46/jungle-run-depois.webp) |
-
-### [Lunar Lander](../labs/lander/)
-
-Ilustração técnica do módulo lunar, novo painel de voo com horizonte artificial e jato que ilumina e levanta poeira no ponto de impacto com o relevo.
-
-O indicador calcula a potência necessária para sustentar a nave conforme a massa e o ângulo. Testei controle do motor, pausa, colisão, jato inclinado e três pousos por teclado automatizado.
-
-| Antes | Depois |
-|---|---|
-| [![Lunar Lander antes](../.github/comparativos/revisao-46/lander-antes.webp)](../.github/comparativos/revisao-46/lander-antes.webp) | [![Lunar Lander depois](../.github/comparativos/revisao-46/lander-depois.webp)](../.github/comparativos/revisao-46/lander-depois.webp) |
 
 ### Retro Snake
 
