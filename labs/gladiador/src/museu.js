@@ -163,7 +163,7 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
         const [p, q] = dedos.values();
         return Math.hypot(p[0] - q[0], p[1] - q[1]);
     }
-    canvas.addEventListener('pointermove', ev => {
+    window.addEventListener('pointermove', ev => {
         const a = dedos.get(ev.pointerId);
         if (!a || !est.aberto) return;
         const dx = ev.clientX - a[0];
@@ -177,6 +177,11 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
         } else gira(-dx * 0.005, dy * 0.004);
     });
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(t, ev => { dedos.delete(ev.pointerId); pinca = 0; });
+    window.addEventListener('blur', () => {
+        dedos.clear();
+        pinca = 0;
+        est.puxa = null;
+    });
     canvas.addEventListener('wheel', ev => { if (est.aberto) { est.parado = 0; zoom(Math.exp(clamp(ev.deltaY, -80, 80) * 0.0018)); } }, { passive: true });
     canvas.addEventListener('keydown', ev => {
         if (!est.aberto || ev.altKey || ev.ctrlKey || ev.metaKey) return;
@@ -192,6 +197,7 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
     function enquadra(c, corta) {
         const estreito = canvas.clientWidth < canvas.clientHeight * 0.8;
         enquadramento = c;
+        est.sujo = true;
         orb.q.alvo.set(c.alvo[0], c.alvo[1], c.alvo[2] + CENTRO_Z);
         orb.q.raio = c.raio * (estreito ? (c.raio > 40 ? 1.5 : 1.35) : 1);
         orb.q.alto = c.alto;

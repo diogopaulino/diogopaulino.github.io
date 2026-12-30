@@ -92,7 +92,7 @@ export function criaCamera(stage, canvas) {
         pinca = medePinca();
         try { canvas.setPointerCapture(e.pointerId); } catch { /* toque já encerrado */ }
     });
-    canvas.addEventListener('pointermove', e => {
+    window.addEventListener('pointermove', e => {
         const a = dedos.get(e.pointerId);
         if (!a || api.bloqueiaEntrada?.()) return;
         const dx = e.clientX - a[0];
@@ -110,7 +110,7 @@ export function criaCamera(stage, canvas) {
         s.pitch = clamp(s.pitch + dy * 0.0042, -0.28, 1.15);
     });
     const solta = e => { if (dedos.delete(e.pointerId)) pinca = medePinca(); };
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(t, solta);
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(t, solta);
     window.addEventListener('blur', () => { dedos.clear(); pinca = 0; });
     canvas.addEventListener('wheel', e => {
         e.preventDefault();

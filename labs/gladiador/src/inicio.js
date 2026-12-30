@@ -39,7 +39,7 @@
             // Aguarda uma pintura do menu antes de importar e montar o 3D.
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             if (aborta.signal.aborted) return;
-            jogo ??= import('./main.js?v=8').then(m => m.inicia()).catch(erro => { jogo = null; throw erro; });
+            jogo ??= import('./main.js?v=9').then(m => m.inicia()).catch(erro => { jogo = null; throw erro; });
             const sessao = await jogo;
             if (aborta.signal.aborted) return;
             await sessao.abrir(modo, aborta.signal);

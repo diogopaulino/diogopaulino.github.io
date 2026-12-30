@@ -23,7 +23,7 @@ import { preparaTexturas } from './texturas.js';
 import { AZ, CENTRO_Z, SAIDA } from './medidas-arena.js';
 import { ALCANCE, criaVida, plantaColheita, RECEITA } from './vida.js';
 import { criaAulo, RITMO } from './aulo.js';
-import { criaCamera, terrenoArena } from './camera.js';
+import { criaCamera, terrenoArena } from './camera.js?v=2';
 import { criaSom } from './som.js';
 import { PARADAS } from './historia.js';
 
@@ -200,8 +200,9 @@ export function inicia() {
         try { alavanca.setPointerCapture(e.pointerId); } catch { /* toque já encerrado */ }
         leStick(e);
     });
-    alavanca.addEventListener('pointermove', e => { if (e.pointerId === stick.id) leStick(e); });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) alavanca.addEventListener(t, e => { if (e.pointerId === stick.id) soltaAlavanca(); });
+    // O arrasto termina mesmo quando o Safari libera a captura fora da alavanca.
+    window.addEventListener('pointermove', e => { if (e.pointerId === stick.id) leStick(e); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(t, e => { if (e.pointerId === stick.id) soltaAlavanca(); });
     alavanca.addEventListener('contextmenu', e => e.preventDefault());
 
     /* ---------------- atos */
@@ -317,7 +318,7 @@ export function inicia() {
     }
     camera.bloqueiaEntrada = () => museu.estado.aberto || jogo.troca;
     async function abreMuseu(sinal) {
-        const [, { criaMuseu }] = await Promise.all([carregaArena(), import('./museu.js')]);
+        const [, { criaMuseu }] = await Promise.all([carregaArena(), import('./museu.js?v=2')]);
         if (sinal?.aborted) throw new DOMException('Entrada cancelada', 'AbortError');
         if (!museu.abre) instalaMuseu(criaMuseu);
         return museu.abre();
@@ -713,7 +714,7 @@ export function inicia() {
         const foraVia = Math.abs(x - eixo(z)) > MEIA_PISTA + 0.2;
         const solo = areia ? 'sand' : !naArena && foraVia ? 'grass' : 'stone';
         const forca = clamp(0.22 + v * 0.24 + (contato?.forca ?? 0.6) * 0.33, 0.38, 1.24);
-        if (areia && contato) arena.registraPegada(x, z, p.r, forca);
+        if (areia && contato) arena.registraPegada?.(x, z, p.r, forca);
         if (!som.ligado) return;
         const estereo = panorama(x, z) * 0.65 + (lado === 'Left' ? -0.08 : 0.08);
         som.pisa(solo, forca, estereo);

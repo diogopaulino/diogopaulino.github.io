@@ -162,7 +162,7 @@ const VERT_AR = `
     #endif
     vAr = (modelMatrix * pAr).xyz - vec3(0.0, 0.0, ${CENTRO_Z.toFixed(1)});`;
 
-export function sobToldo(m, sol, chave, { cor = '', luz = '', topo = '', normal = '' } = {}) {
+export function sobToldo(m, sol, chave, { cor = '', luz = '', topo = '' } = {}) {
     m.onBeforeCompile = shader => {
         shader.uniforms.uSol = sol.direcao;
         shader.uniforms.uVelario = sol.velario;
@@ -172,7 +172,6 @@ export function sobToldo(m, sol, chave, { cor = '', luz = '', topo = '', normal 
         shader.fragmentShader = shader.fragmentShader
             .replace('#include <common>', `#include <common>\n${GLSL_NOISE}\n${GLSL_TOLDO}\n${topo}`)
             .replace('#include <color_fragment>', `#include <color_fragment>\n${cor}`)
-            .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`)
             .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
                 float passa = solNoToldo(vAr);
                 reflectedLight.directDiffuse *= mix(0.10, 1.0, passa);
@@ -1509,17 +1508,8 @@ export function criaArena(stage, tempo) {
             float vestigio = perto * smoothstep(0.73 - 0.24 * atividade, 0.94, gfxHash(ilha + 18.0));
             float pisada = (1.0 - smoothstep(0.59, 0.98, contorno)) * vestigio;
             float borda = smoothstep(0.68, 0.93, contorno) * (1.0 - smoothstep(0.97, 1.16, contorno)) * vestigio;
-            float areiaAltura = -0.008 * pisada + 0.004 * borda + 0.0008 * rastelo * perto;
             diffuseColor.rgb *= (0.89 + 0.19 * grande) * (1.0 + 0.025 * rastelo) * (1.0 - 0.12 * pisada + 0.057 * borda);
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.63, 0.56, 0.48), smoothstep(0.93, 1.0, raio) * 0.62);`,
-        normal: `
-            vec3 arDx = dFdx(-vViewPosition);
-            vec3 arDy = dFdy(-vViewPosition);
-            vec3 arRx = cross(arDy, nonPerturbedNormal);
-            vec3 arRy = cross(nonPerturbedNormal, arDx);
-            float arDet = dot(arDx, arRx);
-            vec3 arGrad = dFdx(areiaAltura) * arRx + dFdy(areiaAltura) * arRy;
-            normal = normalize(normal - sign(arDet) * arGrad / max(abs(arDet), 0.000001));`
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.63, 0.56, 0.48), smoothstep(0.93, 1.0, raio) * 0.62);`
     }));
     areia.receiveShadow = true;
     // tudo o que some quando a cena é de outra época

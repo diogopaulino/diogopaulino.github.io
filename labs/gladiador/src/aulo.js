@@ -462,12 +462,38 @@ export async function criaAulo(stage) {
     }
     // pé plantado: tornozelo e sola como no repouso, com o bico virado para a frente
     const plantado = {};
+    const couro = corpo.getObjectByName('couro');
+    // Contorno inferior da sandália e os dois lados da dobra dos dedos.
+    // Guardamos só os índices para acompanhar a deformação sem varrer a malha a cada quadro.
+    function amostraSola(alto, bico) {
+        if (!couro?.isSkinnedMesh) return [];
+        const rep = couro.geometry.attributes.aRepouso;
+        const borda = [];
+        for (let i = 0; i < rep.count; i++) {
+            if (rep.getY(i) < -0.015 && rep.getX(i) * alto.x > 0) borda.push(i);
+        }
+        const extremo = (dx, dz, dobra = false) => {
+            let melhor = -Infinity, indice;
+            for (const i of borda) {
+                if (dobra && Math.abs(rep.getZ(i) - alto.z - bico.z) > 0.01) continue;
+                const proj = dx * rep.getX(i) + dz * rep.getZ(i) - 1.5 * rep.getY(i);
+                if (proj > melhor) { melhor = proj; indice = i; }
+            }
+            return indice;
+        };
+        const sola = new Set();
+        for (let j = 0; j < 12; j++) sola.add(extremo(Math.cos(j * TAU / 12), Math.sin(j * TAU / 12)));
+        sola.add(extremo(1, 0, true));
+        sola.add(extremo(-1, 0, true));
+        sola.delete(undefined);
+        return [...sola];
+    }
     for (const nome of ['Left', 'Right']) {
         const o = ossos.get(`${nome}Foot`);
         const alto = o.getWorldPosition(new THREE.Vector3());
         const bico = ossos.get(`${nome}ToeBase`).getWorldPosition(new THREE.Vector3()).sub(alto);
         const q = o.getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(bico.x, bico.z)));
-        plantado[nome] = { alto: alto.y, q };
+        plantado[nome] = { alto: alto.y, q, sola: amostraSola(alto, bico) };
     }
     const local = nome => armadura.worldToLocal(ossos.get(nome).getWorldPosition(new THREE.Vector3()));
     const cap = (a, b, r, da = [0, 0, 0], db = da) => ({ na: a, nb: b, r, da: new THREE.Vector3(...da), db: new THREE.Vector3(...db), a0: local(a).add(new THREE.Vector3(...da)), b0: local(b).add(new THREE.Vector3(...db)), a: new THREE.Vector3(), b: new THREE.Vector3(), eixo: new THREE.Vector3(), invComprimento2: 1 });
@@ -685,6 +711,21 @@ export async function criaAulo(stage) {
         q2.premultiply(q1.setFromUnitVectors(eY, normalPiso));
     }
 
+    // Projeta a sola articulada na orientação proposta antes de dobrar o joelho.
+    function distanciaSola(L) {
+        L.pe.getWorldPosition(kW);
+        L.pe.getWorldQuaternion(q1).invert().premultiply(q2);
+        if (!L.plantado.sola.length) return 0;
+        let folga = Infinity;
+        for (const i of L.plantado.sola) {
+            couro.getVertexPosition(i, _t1).applyMatrix4(couro.matrixWorld);
+            _t1.sub(kW).applyQuaternion(q1).add(alvoM);
+            folga = Math.min(folga, _t1.y - chaoEm(_t1.x, _t1.z));
+        }
+        return folga;
+    }
+
+    let pisada = null;
     const NOS = [['parado', 0], ['calmo', CLIPES.calmo.vel], ['passo', CLIPES.passo.vel], ['trote', CLIPES.trote.vel]];
 
     return {
@@ -719,6 +760,7 @@ export async function criaAulo(stage) {
             manto.pronto = saia.pronto = false;
             bacia = giroV = 0;
             rAntes = null;
+            pisada = null;
             estado.fase = estado.vel = estado.olharK = estado.giroY = estado.giroX = 0;
             gesto.t = 0;
             gesto.altura = gesto.nivel = 1;
@@ -801,6 +843,11 @@ export async function criaAulo(stage) {
             const colhe = gesto.tipo === 'colhe' ? esq.peso - dir.peso : 0;
             const inclina = clamp(giroV * v * 0.045, -0.12, 0.12) + colhe * 0.07;
             if (Math.abs(inclina) > 0.002) giraMundo(tronco, frente, -inclina);
+            // A fase abre a janela de contato. No trote o pé ainda pode estar no ar.
+            if (v <= 0.15 || !this.aoPisar) pisada = null;
+            else if (estado.fase < antes) pisada = esq;
+            else if (antes < 0.5 && estado.fase >= 0.5) pisada = dir;
+            let tocou = !chaoEm;
             if (chaoEm) {
                 const e = assenta(esq, dt);
                 const d = assenta(dir, dt);
@@ -813,22 +860,25 @@ export async function criaAulo(stage) {
                     alvoM.y = lerp(alvoM.y + L.pisa - bacia, objeto.position.y + L.pisa + L.plantado.alto, estado.peso.parado);
                     const apoio = fixaApoio(L, v);
                     inclinaApoio(alvoM.x, alvoM.z, Math.max(estado.peso.parado, apoio));
+                    const folga = distanciaSola(L);
+                    // Só puxa o pé para baixo durante o apoio, preservando o voo do trote.
+                    const ajusta = clamp(-folga, -0.04 * apoio, 0.10);
+                    alvoM.y += ajusta;
                     // o joelho aponta para onde aponta o bico do pé
                     polo.copy(frente).addScaledVector(esquerda, L.s * 0.14);
                     dobra(L.coxa, L.perna, L.pe, alvoM, polo);
                     L.pe.parent.getWorldQuaternion(qp);
                     L.pe.quaternion.copy(qp.invert().multiply(q2));
                     L.pe.updateMatrixWorld(true);
+                    if (L === pisada) tocou = folga + ajusta + L.pe.getWorldPosition(kW).y - alvoM.y <= 0.004;
                 }
             }
-            if (dt > 0 && v > 0.15 && this.aoPisar) {
-                const apoio = estado.fase < antes ? esq : antes < 0.5 && estado.fase >= 0.5 ? dir : null;
-                if (apoio) {
-                    const ponto = apoio.pe.getWorldPosition(new THREE.Vector3());
-                    if (chaoEm) ponto.y = chaoEm(ponto.x, ponto.z);
-                    const forca = lerp(0.35, 1, smoothstep(0.15, RITMO.trote, v));
-                    this.aoPisar(apoio === esq ? 'Left' : 'Right', v, { ponto, forca });
-                }
+            if (dt > 0 && pisada && tocou) {
+                const ponto = pisada.pe.getWorldPosition(new THREE.Vector3());
+                if (chaoEm) ponto.y = chaoEm(ponto.x, ponto.z);
+                const forca = lerp(0.35, 1, smoothstep(0.15, RITMO.trote, v));
+                this.aoPisar(pisada === esq ? 'Left' : 'Right', v, { ponto, forca });
+                pisada = null;
             }
             braco(esq, dt, v);
             braco(dir, dt, v);

@@ -10,7 +10,7 @@ Despedida no Coliseu, caminhada pela Via Cássia na Etrúria e linha do tempo in
 | Travertino da fachada, das bancadas e do pórtico | [Travertine 009](https://ambientcg.com/a/Travertine009), ambientCG | CC0 |
 | Passo, trote e pose parada | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/). "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." | Uso livre, sem revenda dos dados |
 
-Túnica, manto, armadura, sandálias, cabelo, barba e o atlas de plantas foram modelados no Blender por script. Os cartões de cabelo e barba usam um atlas original gerado por `tests/blender/gladiador/fios.py`. O manto e a saia usam integração de Verlet em tempo real. O contato dos pés combina os clipes do CMU com cinemática inversa e acompanha o terreno. O som e a lira são sintetizados no navegador. A mixagem desloca a posição da água e dos passos e muda a reverberação ao atravessar a galeria.
+Túnica, manto, armadura, sandálias, cabelo, barba e o atlas de plantas foram modelados no Blender por script. Os cartões de cabelo e barba usam um atlas original gerado por `tests/blender/gladiador/fios.py`. O manto e a saia usam integração de Verlet em tempo real. O contato dos pés combina os clipes do CMU com cinemática inversa. O contorno da sola acompanha o terreno e confirma o instante do som e da pegada. O som e a lira são sintetizados no navegador. A mixagem desloca a posição da água e dos passos e muda a reverberação ao atravessar a galeria.
 
 O anfiteatro, a ruína e as outras épocas são gerados por código. Os duelos de demonstração usam cinemática inversa, molas e contato calculado pelo movimento das armas e dos escudos. O gesto de Aulo e as reações do público compartilham o mesmo evento de saudação.
 
@@ -41,3 +41,7 @@ Os perfis `?tier=low`, `?tier=medium` e `?tier=high` usam a infraestrutura WebGL
 - [Parco archeologico del Colosseo](https://colosseo.it/en/area/arch-of-constantine-and-meta-sudans/) e [Turismo Roma](https://www.turismoroma.it/en/places/meta-sudans) para a posição e a altura estimada da Meta Sudans.
 - [OpenStreetMap](https://www.openstreetmap.org/relation/1834818) para estimar a orientação do eixo maior pelo perímetro do Coliseu
 - [EUFORGEN](https://www.euforgen.org/species/salix-alba/) para o salgueiro branco de margem
+
+## Comparativos
+
+As capturas pareadas da revisão foram feitas no navegador. [Desktop](comparativos/desktop.webp) · [Celular](comparativos/celular.webp)
