@@ -241,12 +241,6 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://diogopaulino.com.br/labs/claude-bros/</loc>
-    <lastmod>2026-12-19</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://diogopaulino.com.br/labs/titanic/</loc>
     <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>

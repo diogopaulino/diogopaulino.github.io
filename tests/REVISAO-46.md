@@ -252,16 +252,6 @@ Testei busca, carregamento sob demanda, favoritos após recarregar e os estados 
 
 ## Arcade
 
-### [Claude Bros](../labs/claude-bros/)
-
-Modelei no Blender 4.3.2 o moinho, as pás móveis e o balão listrado em três malhas com cores de vértice. O cartão de abertura ilustra o vale e deixa o personagem visível.
-
-A barra marca onde Claude volta após uma queda. A pausa informa a ilha e permite reiniciar. Validei as três malhas no WebGL, pausa, reinício, vitória por teleporte de teste e 45 mil passos de simulação.
-
-| Antes | Depois |
-|---|---|
-| [![Claude Bros antes](../.github/comparativos/revisao-46/claude-bros-antes.webp)](../.github/comparativos/revisao-46/claude-bros-antes.webp) | [![Claude Bros depois](../.github/comparativos/revisao-46/claude-bros-depois.webp)](../.github/comparativos/revisao-46/claude-bros-depois.webp) |
-
 ### [Lunar Lander](../labs/lander/)
 
 Ilustração técnica do módulo lunar, novo painel de voo com horizonte artificial e jato que ilumina e levanta poeira no ponto de impacto com o relevo.

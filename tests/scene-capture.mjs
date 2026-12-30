@@ -5,7 +5,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Um lab por linha: PRs de labs diferentes não conflitam aqui.
 const actions = {
     'castelo-estelar': '#exploreStart',
-    'claude-bros': '#overlayButton',
     'guerreiro-castelo': '#btnNewGame',
     lander: '#btnStart',
     'santos-orla-3d': '#startButton #skipIntroButton',

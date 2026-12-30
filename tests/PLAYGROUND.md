@@ -18,7 +18,6 @@ Cada marca indica que abri a experiência nos quatro tamanhos. A prioridade comb
 | ✓ [beige-box](../labs/beige-box/) | M/M | Câmera, nitidez e luz do quarto | 1.41 | 824 | 7.8 | 16.7 |
 | ✓ [calculator](../labs/calculator/) | M/B | Cópia, histórico e alvos de toque | 0.19 | 38 | 1.1 | 16.7 |
 | ✓ [castelo-estelar](../labs/castelo-estelar/) | A/M | Texturas, sombra e contato dos pés | 21.48 | 716 | 11.6 | 16.7 |
-| ✓ [claude-bros](../labs/claude-bros/) | A/M | Texturas, sombras e resposta de áudio | 20.05 | 612 | 14.3 | 16.7 |
 | ✓ [cupola-64](../labs/cupola-64/) | M/B | Controles de qualidade e detalhe de água | 1.28 | 50 | 9.1 | 16.7 |
 | ✓ [cyberos](../labs/cyberos/) | M/B | Terminal em paisagem e atalhos | 0.21 | 32 | 1.1 | 16.7 |
 | ✓ [duo-lang](../labs/duo-lang/) | M/M | Acesso à escolha do idioma e hierarquia da lição | 0.30 | 16 | 1.1 | 16.7 |
@@ -97,7 +96,6 @@ As setas mostram o antes e o depois da navegação de teste iniciada em 375×667
 | [beige-box](../labs/beige-box/) <br>[Entrada 1280×800](../.github/comparativos/playground/beige-box.webp) | Ajuste do viés das sombras do quarto para reduzir artefatos de contato. | 1.41 | 824 → 1132 | 11.03 | 16.7 |
 | [calculator](../labs/calculator/) <br>[Entrada 375×667](../.github/comparativos/playground/calculator.webp) | Cópia do histórico inteiro com expressões e valores decimais, sem alterar o cálculo em andamento. | 0.19 | 38 → 30 | 1.07 | 16.8 |
 | [castelo-estelar](../labs/castelo-estelar/) <br>[Cena 1280×800](../.github/comparativos/playground/castelo-estelar.webp) | Pés apoiados na altura do terreno, ajuste da bússola e teste de recuperação do contexto WebGL. | 21.48 → 8.89 | 716 → 1089 | 15.61 | 16.7 |
-| [claude-bros](../labs/claude-bros/) <br>[Entrada 375×667](../.github/comparativos/playground/claude-bros.webp) | Gamepad padrão, teclas simultâneas e seleção de texturas pelo perfil de toque. | 20.05 → 10.69 | 612 → 676 | 11.19 | 16.7 |
 | [cupola-64](../labs/cupola-64/) <br>[Entrada 375×667](../.github/comparativos/playground/cupola-64.webp) | Área de toque dos ajustes de qualidade e volume, porcentagem anunciada e melhorias compartilhadas de pós-processamento. | 1.28 → 1.29 | 50 → 43 | 9.44 | 16.8 |
 | [cyberos](../labs/cyberos/) <br>[Entrada 667×375](../.github/comparativos/playground/cyberos.webp) | Histórico recupera o texto em edição, Tab libera o foco na linha vazia e Shift+Tab sai do terminal. | 0.21 | 32 → 29 | 1.15 | 16.8 |
 | [duo-lang](../labs/duo-lang/) <br>[Entrada 667×375](../.github/comparativos/playground/english-duo.webp) | Reprodução lenta quando há síntese de voz e escolha de idioma compacta em paisagem. | 0.30 | 16 → 41 | 1.11 | 16.7 |

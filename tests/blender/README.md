@@ -14,7 +14,6 @@ node tests/compact-models.mjs
 | [astrolabio.py](astrolabio.py) | Aros, graduações e ornamentos do Castelo Estelar. |
 | [driving.py](driving.py) | Bagageiro, alforjes e rosa dos ventos. |
 | [water-blender.py](water-blender.py) | Boias de salvamento em dois níveis de detalhe. |
-| [windmill.py](windmill.py) | Estrutura do moinho, rotor separado e balão. |
 | [pocket.py](pocket.py) | Frente e verso do Dino de Bolso em três acabamentos, mais as teclas em uma camada transparente. O visor e a estampa são aplicados pelo navegador. |
 | [room.py](../../labs/poker/tools/room.py) | Sala e mesa do Poker em Cycles, na paisagem e no retrato, e o mapa de luz das cartas e fichas. |
 | [weave-tray.py](../../labs/xadrez/tools/weave-tray.py) | Textura renderizada de veludo e bordado das bandejas do Xadrez. |

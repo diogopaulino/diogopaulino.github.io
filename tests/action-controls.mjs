@@ -13,18 +13,6 @@ export async function checkActionControls(path, evaluate, send) {
         ${code}
     })()`);
     const left = "key('ArrowLeft'); key('KeyA'); key('KeyA', 'keyup');";
-    if (slug === 'claude-bros') {
-        assert.deepEqual(await run(`
-            const id = 'btnLeft';
-            const held = () => document.getElementById(id).classList.contains('is-active');
-            touch(id, 'down', 41);
-            touch(id, 'down', 42);
-            touch(id, 'up', 41);
-            const afterFirst = held();
-            touch(id, 'cancel', 42);
-            return [afterFirst, held()];
-        `), [true, false]);
-    }
     if (slug === 'game-boy') {
         assert.deepEqual(await run(`
             const s = gameBoy.sistema;

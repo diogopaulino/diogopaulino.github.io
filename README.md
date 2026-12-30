@@ -68,7 +68,6 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | 🌱 **[João e o Pé de Feijão](https://diogopaulino.com.br/labs/joao-e-o-pe-de-feijao/)** | Conto 3D completo — venda a vaca, suba o pé, fuja do gigante e corte o caule |
 | 📼 **[Locadora 1994](https://diogopaulino.com.br/labs/locadora-1994/)** | Um sábado no balcão da videolocadora — filmes inventados com capa e sinopse, fregueses com voz, fita para rebobinar, fiado e um único lançamento disputado |
 | 💻 **[Beige Box](https://diogopaulino.com.br/labs/beige-box/)** | Quarto de 2004: ligue o PC bege, disque para a internet, grave um CD, jogue na TV de tubo e mexa em tudo |
-| 🤖 **[Claude Bros](https://diogopaulino.com.br/labs/claude-bros/)** | Plataforma 3D em WebGL: colete faíscas, pule nos musgosos e alcance o estandarte |
 
 ### 🎮 Jogos 2D & Retrô
 

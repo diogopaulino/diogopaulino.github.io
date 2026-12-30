@@ -94,7 +94,6 @@ As 25 rotas passaram na suíte de navegador do repositório. A suíte mede os qu
 | joao-e-o-pe-de-feijao | Passou | Os cinco capítulos na suíte e transição no celular |
 | locadora-1994 | Passou | Estante, capa, setas, som e reinício nos quatro perfis |
 | beige-box | Passou | Transição após ativação pelo DOM no celular |
-| claude-bros | Passou | Transição após ativação pelo DOM no celular |
 
 Os testes de física, regras e recursos dos mundos passaram 49 verificações. Os testes de Game Boy, gamepad e ciclo de entrada passaram 16 verificações, incluindo os cartuchos e a pausa.
 
