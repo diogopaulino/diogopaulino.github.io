@@ -15,7 +15,7 @@ import { createTreeKit, createShrubKit, updateWind } from '../../shared/gfx/flor
 import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
 import { pbr } from '../../shared/gfx/textures.js';
 import { hash, roadDistance, roadX, LANDMARKS, JUMPS, worldClock, clamp, lerp } from './simulation.js?v=17';
-import { CHUNK, hAt, biome, terrainMaterial, terrainGeometry, GrassRing } from './terrain.js?v=16';
+import { CHUNK, hAt, biome, terrainMaterial, terrainGeometry, GrassRing } from './terrain.js?v=17';
 import { variantMesh } from './assets.js?v=14';
 import { createMaterials, Batch, building, waterTower, windmill, fence, hitchingPost, wagon, tent, campfireLogs, watchtower, mineEntrance, cactusGeometry, mesaGeometry } from './props.js?v=14';
 import { createFolk, createTetheredHorse } from './actors.js?v=19';
@@ -24,9 +24,9 @@ export const CHUNK_SIZE = CHUNK;
 /** pr = teto do pixel ratio; radius = blocos em cada direção; grass = tufos do anel. */
 export const PROFILES = {
     // low: miúdos (pedras/troncos fotogramétricos, ~3,5 mil triângulos cada) em 40 % — era 60 %
-    low: { id: 'low', pr: 1.25, radius: 2, segments: 26, grass: 2200, shadowSize: 1024, shadowRadius: 34, scatter: 0.4, far: 1500 },
-    medium: { id: 'medium', pr: 1.5, radius: 2, segments: 40, grass: 4400, shadowSize: 2048, shadowRadius: 44, scatter: 1, far: 2600 },
-    high: { id: 'high', pr: 2, radius: 3, segments: 48, grass: 7500, shadowSize: 2048, shadowRadius: 48, scatter: 1, far: 3000 }
+    low: { id: 'low', pr: 1.25, radius: 2, segments: 26, grass: [2600, 26, 1500, 60], shadowSize: 1024, shadowRadius: 34, scatter: 0.4, far: 1500 },
+    medium: { id: 'medium', pr: 1.5, radius: 2, segments: 40, grass: [6000, 36, 2800, 84], shadowSize: 2048, shadowRadius: 44, scatter: 1, far: 2600 },
+    high: { id: 'high', pr: 2, radius: 3, segments: 48, grass: [9500, 42, 4600, 90], shadowSize: 2048, shadowRadius: 48, scatter: 1, far: 3000 }
 };
 
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler();
@@ -68,7 +68,12 @@ export class World {
         this.terrainMat = terrainMaterial(profile.id);
         this.createKits();
         this.createHorizon();
-        this.grass = new GrassRing(scene, profile.grass, profile.id === 'low' ? 60 : 84);
+        // Dois anéis: touceiras leves e juntas em volta do cavalo, e moitas maiores e espaçadas até o limite.
+        const [near, nearSize, wide, wideSize] = profile.grass;
+        this.grass = [
+            new GrassRing(scene, near, nearSize, { clumps: 2, blades: 7, scale: 1.3, seed: 4242 }),
+            new GrassRing(scene, wide, wideSize, { clumps: 4, blades: 6, rows: 3, scale: 1.6, seed: 911 })
+        ];
         // duas luzes de fogueira fixas: mudam de lugar, nunca de quantidade (não recompila shaders)
         this.fireLights = [0, 1].map(() => { const l = new THREE.PointLight(0xff8a3a, 0, 16, 1.8); scene.add(l); return l; });
     }
@@ -77,12 +82,16 @@ export class World {
         const k = this.kits;
         const cactusMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, envMapIntensity: 0.6 });
         const trees = [1, 2].map((seed) => createTreeKit({ kind: 'round', seed }));
+        const shrubs = [createShrubKit({ hue: 72, seed: 3, size: 0.9 }), createShrubKit({ hue: 96, seed: 5, size: 1.1 }), createShrubKit({ hue: 60, seed: 8, size: 0.7 })];
+        // folhagem de clima seco: o verde de jardim do kit puxa para oliva
+        trees[0].parts.at(-1).material.color.setRGB(5, 0.8, 0.5);
+        for (const s of shrubs) s.parts.at(-1).material.color.setRGB(1.9, 1.1, 0.6);
         this.scatterKits = {
             boulder: [k.boulder[0].parts],
             cliff: [k.cliff[0].parts],
             stone: k.stones.map((v) => v.parts),
             quiver: [k.quiver[0].parts],
-            bush: [createShrubKit({ hue: 72, seed: 3, size: 0.9 }), createShrubKit({ hue: 96, seed: 5, size: 1.1 }), createShrubKit({ hue: 60, seed: 8, size: 0.7 })].map((b) => b.parts),
+            bush: shrubs.map((b) => b.parts),
             trunk: [k.trunk[0].parts],
             cactus: [1, 2, 3].map((s) => [{ geometry: cactusGeometry(s), material: cactusMat }]),
             tree: trees.map((t) => t.parts)
@@ -100,7 +109,8 @@ export class World {
         for (let i = 0; i < 9; i++) { const z = 610 + (i / 8) * 260 + rnd.range(-12, 12), side = i % 2 ? 1 : -1; const r = rnd.range(34, 80); spots.push([roadX(z) + side * (r * 2.1 + rnd.range(30, 190)), z, r, rnd.range(40, 95)]); }
         for (let i = 0; i < 8; i++) spots.push([rnd.range(-1300, 1300), rnd.range(1150, 1750), rnd.range(90, 220), rnd.range(90, 190)]);
         for (let i = 0; i < 7; i++) { const side = i % 2 ? 1 : -1; spots.push([side * rnd.range(520, 1150), rnd.range(-200, 1000), rnd.range(70, 170), rnd.range(70, 150)]); }
-        const mat = pbr('rock', { color: 0xffffff, roughness: 1, vertexColors: true, normalScale: 2.2, envMapIntensity: 0.5 });
+        // A faixa de cor multiplica o albedo escuro da rocha: sem compensar, a mesa fica cinza-arroxeada.
+        const mat = pbr('rock', { color: new THREE.Color(2.9, 2.6, 2.4), roughness: 1, vertexColors: true, normalScale: 2.2, envMapIntensity: 0.5 });
         spots.forEach(([x, z, r, h], i) => {
             const g = mesaGeometry(i + 1, r, h);
             g.translate(x, hAt(x, -z), -z);
@@ -337,7 +347,7 @@ export class World {
         this.focus.set(x, hAt(x, -z), -z);
         this.rig.update(this.focus, this.profile.shadowRadius);
         updateWind(time, 0.9 + Math.sin(time * 0.13) * 0.25);
-        this.grass.update(x, -z);
+        for (const ring of this.grass) ring.update(x, -z);
         const vis = (this.profile.radius + 0.35) * CHUNK;
         for (let i = 0; i < this.places.length; i++) this.places[i].visible = Math.hypot(x - LANDMARKS[i].x, z - LANDMARKS[i].z) < vis;
         // fogueiras: partículas só por perto; as duas luzes vão para as duas mais próximas

@@ -86,6 +86,9 @@ export function terrainMaterial(tier) {
 
                     // terra seca em duas escalas (mata a repetição do azulejo)
                     vec3 d = texture2D(map, vMapUv).rgb * 0.62 + texture2D(map, vMapUv * 0.19 + 0.31).rgb * 0.5;
+                    // poeira solta cobre as trincas em manchas: o chão não vira leito de lago seco inteiro
+                    vec3 po = texture2D(map, vMapUv * 0.7 + 0.13, 4.0).rgb * (1.04 + 0.12 * fine);
+                    d = mix(d, po, 0.9 * smoothstep(0.26, 0.54, gfxFbm(p * 0.13 + 5.0) + (fine - 0.5) * 0.16));
                     vec3 prairie = d * mix(vec3(1.05, 0.9, 0.68), vec3(1.2, 1.0, 0.72), macro);
                     vec3 red = d * mix(vec3(1.5, 0.82, 0.5), vec3(1.72, 1.0, 0.6), mid);
                     vec3 soil = mix(prairie, red, vSplat.z);
@@ -95,7 +98,9 @@ export function terrainMaterial(tier) {
                     float gl = 0.3 + 1.9 * dot(g, vec3(0.3, 0.5, 0.2));
                     g = gl * mix(vec3(0.8, 0.6, 0.27), vec3(0.5, 0.5, 0.22), smoothstep(0.32, 0.68, macro + (mid - 0.5) * 0.3));
                     // touceiras escuras e falhas de terra aparecendo entre o capim
-                    g *= 0.6 + 0.6 * gfxNoise(p * 3.7 + 11.0);
+                    // de longe o grão fino vira camuflagem: some com a distância
+                    float gd = 1.0 - smoothstep(14.0, 46.0, length(vViewPosition));
+                    g *= mix(0.92, 0.6 + 0.6 * gfxNoise(p * 3.7 + 11.0), 0.25 + 0.75 * gd);
                     g = mix(g, d * vec3(0.98, 0.82, 0.58), 0.45 * smoothstep(0.42, 0.72, gfxNoise(p * 0.9 + 3.0)));
                     float gw = vSplat.x * smoothstep(0.22, 0.6, mid * 0.55 + fine * 0.45 + vSplat.x * 0.35);
 
@@ -191,10 +196,11 @@ export function terrainGeometry(x0, z0, size, segments, drop = 0) {
  * Densidade por bioma/trilha decide se o tufo aparece; a borda do anel some por escala.
  */
 export class GrassRing {
-    constructor(scene, count, size = 84) {
+    constructor(scene, count, size = 84, { clumps = 3, blades = 7, rows = 4, scale = 1, seed = 4242 } = {}) {
         this.count = count;
         this.L = size;
-        const rnd = seeded(4242);
+        this.scale = scale;
+        const rnd = seeded(seed);
         this.ox = new Float32Array(count);
         this.oz = new Float32Array(count);
         this.cx = new Int32Array(count).fill(1e9);
@@ -213,10 +219,17 @@ export class GrassRing {
                     attribute float aWind;
                     uniform float uWindTime, uWindStrength, uRadius;
                     uniform vec3 uCenter;`)
+                .replace('#include <color_vertex>', `#include <color_vertex>
+                    // manchas de pasto ainda verde entre o capim seco, e pé escuro onde a luz não entra
+                    vec2 rvC = instanceMatrix[3].xz;
+                    float rvM = 0.5 + 0.25 * sin(rvC.x * 0.13 + 1.7 * sin(rvC.y * 0.071)) + 0.25 * sin(rvC.y * 0.17 + 2.1 * sin(rvC.x * 0.053));
+                    float rvH = fract(sin(dot(rvC, vec2(12.9898, 78.233))) * 43758.5453);
+                    vColor.rgb *= mix(vec3(0.86, 0.92, 0.62), vec3(1.22, 1.04, 0.76), smoothstep(0.12, 0.5, rvM + (rvH - 0.5) * 0.35)) * (0.82 + 0.36 * rvH);
+                    vColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 0.3, position.y));`)
                 .replace('#include <begin_vertex>', `#include <begin_vertex>
                     vec3 rvIP = instanceMatrix[3].xyz;
                     float rvD = distance(rvIP.xz, uCenter.xz);
-                    transformed *= 1.0 - smoothstep(uRadius * 0.62, uRadius * 0.98, rvD);
+                    transformed *= (1.0 - smoothstep(uRadius * 0.62, uRadius * 0.98, rvD)) * smoothstep(0.7, 2.4, distance(rvIP.xz, cameraPosition.xz));
                     float rvPh = rvIP.x * 0.61 + rvIP.z * 0.47;
                     float rvW = aWind * uWindStrength;
                     float rvGust = sin(uWindTime * 0.8 + rvIP.x * 0.07 + rvIP.z * 0.05) * 0.5 + 0.5;
@@ -230,7 +243,7 @@ export class GrassRing {
                 vec3 nonPerturbedNormal = normal;`);
         };
         mat.customProgramCacheKey = () => 'rvGrass';
-        this.mesh = new THREE.InstancedMesh(tuftGeometry(), mat, count);
+        this.mesh = new THREE.InstancedMesh(tuftGeometry(clumps, blades, rows), mat, count);
         this.mesh.frustumCulled = false;
         this.mesh.receiveShadow = true;
         this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -255,11 +268,12 @@ export class GrassRing {
             const b = biome(px, -pz);
             const rd = Math.abs(px - roadX(-pz));
             const s = this.seed[i];
-            const show = rd > 2.6 && s < b.grass * 0.95 + 0.06 && b.yard < 0.5;
-            const sc = show ? (0.7 + s * 1.5) * (1 + b.vale * 0.35) : 0;
+            const show = rd > 2.6 && s < b.grass * b.grass * 0.95 + 0.02 && b.yard < 0.5;
+            const sc = show ? (0.7 + ((s * 13) % 1) * 0.95) * (1 + b.vale * 0.35) * this.scale : 0;
             this._p.set(px, hAt(px, pz) - 0.02, pz);
             this._q.setFromAxisAngle(this._y, s * 40);
-            this._s.set(sc, sc * (0.8 + ((s * 7) % 1) * 0.6), sc);
+            // teto de ~1 m: no peito do cavalo, sem esconder bandido nem trilha
+            this._s.set(sc, Math.min(sc * (0.8 + ((s * 7) % 1) * 0.6), 1.15 + ((s * 29) % 1) * 0.3), sc);
             this._m.compose(this._p, this._q, this._s);
             this.mesh.setMatrixAt(i, this._m);
             dirty = true;
@@ -269,7 +283,7 @@ export class GrassRing {
 }
 
 /** Touceira: três moitas de lâminas afiladas curvadas para fora; base oliva → ponta palha. */
-function tuftGeometry(clumps = 3, blades = 7) {
+function tuftGeometry(clumps, blades, levels) {
     const rnd = seeded(77);
     const pos = [], nor = [], col = [], wnd = [], idx = [];
     const base = new THREE.Color(0x4f5326), tip = new THREE.Color(0xd2bd7a), c = new THREE.Color();
@@ -278,9 +292,9 @@ function tuftGeometry(clumps = 3, blades = 7) {
         for (let b = 0; b < blades; b++) {
             const a = (b / blades) * Math.PI * 2 + rnd() * 0.9;
             const dx = Math.cos(a), dz = Math.sin(a), px = -dz, pz = dx;
-            const h = (0.26 + rnd() * 0.5) * cs, wd = 0.011 + rnd() * 0.011, lean = 0.05 + rnd() * 0.26, off = rnd() * 0.09;
+            const h = (0.26 + rnd() * 0.5) * cs, wd = 0.013 + rnd() * 0.012, lean = 0.05 + rnd() * 0.26, off = rnd() * 0.09;
             const o = pos.length / 3;
-            const rows = [[0, 1], [0.38, 0.85], [0.72, 0.55], [1, 0]];
+            const rows = levels === 4 ? [[0, 1], [0.38, 0.85], [0.72, 0.55], [1, 0]] : [[0, 1.15], [0.55, 0.8], [1, 0]];
             for (const [t, wk] of rows) {
                 const out = off + lean * t * t, y = h * t, half = wd * wk;
                 c.copy(base).lerp(tip, Math.pow(t, 0.7) * (0.65 + rnd() * 0.35));
@@ -292,7 +306,9 @@ function tuftGeometry(clumps = 3, blades = 7) {
                 };
                 if (wk > 0) { push(-1); push(1); } else push(0);
             }
-            idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2, o + 2, o + 3, o + 4, o + 3, o + 5, o + 4, o + 4, o + 5, o + 6);
+            for (let q = 0; q < rows.length - 2; q++) { const v = o + q * 2; idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); }
+            const v = o + (rows.length - 2) * 2;
+            idx.push(v, v + 1, v + 2);
         }
     }
     const geo = new THREE.BufferGeometry();

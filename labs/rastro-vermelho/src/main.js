@@ -47,7 +47,7 @@ import { configureTextures } from '../../shared/gfx/textures.js';
 import { detectSoftwareGL } from '../../shared/gfx/core.js';
 import { sharpRatio, ratioFloor } from '../../shared/gfx/resolution.js';
 import { clamp, damp, lerp, angleDelta, terrainHeight, roadX, biomeAt, LANDMARKS, HORSE, freshPlayer, stepRiding, reins, trailHeading, worldClock, loadSettings, saveSettings, loadJourney, saveJourney } from './simulation.js?v=17';
-import { World, PROFILES } from './world.js?v=19';
+import { World, PROFILES } from './world.js?v=20';
 import { loadKits } from './assets.js?v=14';
 import { createMount, createOutlaw } from './actors.js?v=19';
 import { Effects } from './effects.js?v=15';
@@ -732,6 +732,7 @@ class RastroVermelho {
         this.ui.retryButton.focus({ preventScroll: true });
     }
     updateHud() {
+        this.ui.hud.dataset.combat = this.aliveCount() > 0;
         const p = this.player, ui = this.ui, t = this.target(), live = this.aliveCount(), speed = Math.abs(p.speed);
         ui.regionName.textContent = biomeAt(p.x, p.z); ui.clockValue.textContent = worldClock(this.elapsed).label;
         // andaduras: passo < 2,5 m/s · trote < 5,5 · galope < 14 · disparada
