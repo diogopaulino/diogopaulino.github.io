@@ -11,14 +11,19 @@ import * as THREE from 'three';
 import { fireLights } from './lights.js?v=60';
 import { sparkTexture, smokeTexture, foamTexture } from './textures.js?v=60';
 import { gerstnerGLSL } from './water.js?v=60';
+import { smoothstep } from './utils.js?v=60';
 
 /* ------------------------------------------------------------------ */
 /* Partículas                                                          */
 /* ------------------------------------------------------------------ */
 
 class ParticleSystem {
-    constructor({ texture, max = 600, blending = THREE.AdditiveBlending, depthWrite = false }) {
+    constructor({ texture, max = 600, blending = THREE.AdditiveBlending, depthWrite = false, density = 0, breeze = 0 }) {
         this.max = max;
+        // Fumaça: `density` é a opacidade inicial, que cai com o volume (α = density · t^1,4);
+        // `breeze` empurra para o lado, em m/s². Sem density, a partícula só some no fim da vida.
+        this.density = density;
+        this.breeze = breeze;
         this.cursor = 0;
         this._wasAlive = false;
 
@@ -133,7 +138,7 @@ class ParticleSystem {
             }
             alive++;
             const d = Math.exp(-drag[i] * dt);
-            vel[i * 3] *= d;
+            vel[i * 3] = vel[i * 3] * d + this.breeze * dt;
             vel[i * 3 + 1] = vel[i * 3 + 1] * d - gravity[i] * dt;
             vel[i * 3 + 2] *= d;
 
@@ -142,7 +147,7 @@ class ParticleSystem {
             positions[i * 3 + 2] += vel[i * 3 + 2] * dt;
 
             const t = life[i] / maxLife[i];
-            alphas[i] = t < 0.25 ? t / 0.25 : 1;
+            alphas[i] = this.density ? this.density * Math.pow(t, 1.4) : t < 0.25 ? t / 0.25 : 1;
             sizes[i] = baseSize[i] * (1 + grow[i] * (1 - t));
         }
 
@@ -276,7 +281,7 @@ class Wake {
             const dz = next.z - prev.z;
             const len = Math.hypot(dx, dz) || 1;
             const w = Math.min(s.width + 1.95 * s.age, 5.2);
-            const fade = (1 - s.age / 3.3) ** 1.45 * s.strength * Math.min(1, s.age / 0.18);
+            const fade = (1 - s.age / 3.3) ** 1.45 * s.strength * smoothstep(0, 0.55, s.age);
             for (let j = 0; j < WAKE_COLS; j++) {
                 const v = i * WAKE_COLS + j;
                 const u = j / (WAKE_COLS - 1);
@@ -387,7 +392,9 @@ export class Effects {
         this.smoke = new ParticleSystem({
             texture: smokeTexture(),
             max: Math.round(320 * scale),
-            blending: THREE.NormalBlending
+            blending: THREE.NormalBlending,
+            density: 0.5,
+            breeze: 2.2
         });
 
         this.wake = new Wake(quality.id === 'low' ? 30 : 46);

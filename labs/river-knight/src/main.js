@@ -21,10 +21,10 @@ import {
 import { createFireLights, fireLights } from './lights.js?v=60';
 import { createWater, waterHeight } from './water.js?v=60';
 import { createTerrain } from './terrain.js?v=60';
-import { Effects } from './effects.js?v=60';
+import { Effects } from './effects.js?v=61';
 import { Entities } from './entities.js?v=61';
 import { World } from './world.js?v=60';
-import { Player } from './player.js?v=61';
+import { Player } from './player.js?v=62';
 import { createCastle } from './castle.js?v=61';
 import { BossBarge } from './boss.js?v=61';
 import { Hud } from './hud.js?v=62';

@@ -50,7 +50,7 @@ import { BladeFX } from './blade.js?v=41';
 import { Sparks } from './sparks.js?v=43';
 import { halo } from './world.js?v=43';
 import { Guide } from '../../shared/gfx/guide.js?v=1';
-import { prepareCast } from './cast-detail.js?v=43';
+import { prepareCast } from './cast-detail.js?v=44';
 import { addHorizon } from './horizon.js?v=43';
 
 Object.assign(PRESETS, ATMOSPHERES);

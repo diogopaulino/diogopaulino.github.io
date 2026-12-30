@@ -1,5 +1,5 @@
 // Extrai cabeça, olhos e cílios CC0 da malha MakeHuman usada em Via Cássia.
-// Rode da raiz com Node 22.15+ depois de materializar o GLB de Via Cássia.
+// Rode da raiz com Node 22.15+ depois de materializar o GLB de Gladiador.
 import { registerHooks } from 'node:module';
 import { readFile, writeFile } from 'node:fs/promises';
 
@@ -15,7 +15,7 @@ registerHooks({
 const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
 const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
 const { Vector3, Matrix3 } = await import('three');
-const input = await readFile(new URL('../../../labs/via-cassia/assets/aulo.glb', import.meta.url));
+const input = await readFile(new URL('../../../labs/gladiador/assets/aulo.glb', import.meta.url));
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const { scene } = await loader.parseAsync(input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength), '');
 scene.updateMatrixWorld(true);
@@ -35,7 +35,7 @@ function accessor(values, count, type, componentType, target, bounds) {
 }
 
 const v = new Vector3();
-const faceY = 1.678; // base do maxilar no referencial de Via Cássia
+const faceY = 1.678; // base do maxilar no referencial de Gladiador
 const neckY = 1.61;
 const headZ = .055;
 

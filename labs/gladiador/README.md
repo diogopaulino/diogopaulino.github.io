@@ -22,13 +22,15 @@ A capa é uma ilustração do período flaviano. Os tecidos, a aparência de Aul
 
 A inauguração exibe um tope provisório e o hipogeu de alvenaria aparece a partir de Domiciano. Os contrafortes do século XIX pertencem à vista atual. O coroamento do ano 80, o acabamento dos setores, os trechos reconstruídos do hipogeu e a extensão do desabamento medieval são interpretações visuais.
 
-A Via Cássia tem oito paradas. O abaulamento da pista, os sulcos, as posições de espécies e o mobiliário da pousada são escolhas de reconstrução. Os materiais fotográficos mantêm os créditos da tabela. Na colheita, o talo permanece no solo. A coroa pronta aparece na porta da pousada. No perfil alto, o ribeirão usa reflexão planar, com transparência modulada pela profundidade do leito.
+A Via Cássia tem oito paradas. O abaulamento da pista, os sulcos, as posições de espécies e o mobiliário da pousada são escolhas de reconstrução. Os materiais fotográficos mantêm os créditos da tabela. Na colheita, o talo permanece no solo. A coroa pronta aparece na porta da pousada. As lucernas acesas na entrada também são interpretação. No perfil alto, o ribeirão usa reflexão planar, com transparência modulada pela profundidade do leito.
 
 ## Rodar e medir
 
-Sirva a raiz do repositório por HTTP e abra `/labs/gladiador/`. Pressione **E** para saudar ou colher com teclado. No celular, use o botão da mão e arraste o cenário para girar a câmera. O botão de foto no celular prepara um link para baixar o quadro.
+Sirva a raiz do repositório por HTTP e abra `/labs/gladiador/`. Pressione **E** para saudar ou colher com teclado. O botão de foto no celular prepara um link para baixar o quadro.
 
-Os perfis `?tier=low`, `?tier=medium` e `?tier=high` usam a infraestrutura WebGL compartilhada. Sombras e efeitos são reduzidos em máquinas lentas. Com `?teste`, consulte `window.__cassia.stage.stats()` para draw calls, triângulos, FPS, escala e perfil ativo. `window.__cassia.stage.renderer.info.memory` informa contagens de geometrias e texturas do Three.js.
+No toque, o direcional nasce onde o polegar esquerdo encosta e empurrar além do aro faz correr. O polegar direito alcança a ação, **Parar** e **Correr**, e arrastar o cenário gira a câmera. Hora do dia, Cinema, Foto e História ficam no painel de ajustes. Nas paradas, a câmera procura o assunto do cartão e leva Aulo para a parte livre da tela.
+
+Os perfis `?tier=low`, `?tier=medium` e `?tier=high` usam a infraestrutura WebGL compartilhada. Sombras e efeitos são reduzidos em máquinas lentas. Sem o parâmetro, iPhones 3× com Safari 17 ou mais novo, iPads equivalentes e Androids com 8 GB e 8 núcleos entram no médio, que desce sozinho se o quadro atrasar. Os demais celulares usam o leve com densidade 1,5. Com `?teste`, consulte `window.__cassia.stage.stats()` para draw calls, triângulos, FPS, escala e perfil ativo. `window.__cassia.stage.renderer.info.memory` informa contagens de geometrias e texturas do Three.js.
 
 ## Fontes históricas e ambientais
 
@@ -44,4 +46,4 @@ Os perfis `?tier=low`, `?tier=medium` e `?tier=high` usam a infraestrutura WebGL
 
 ## Comparativos
 
-As capturas pareadas da revisão foram feitas no navegador. [Desktop](comparativos/desktop.webp) · [Celular](comparativos/celular.webp)
+As capturas pareadas da revisão foram feitas no navegador. [Desktop](comparativos/desktop.webp) · [Celular](comparativos/celular.webp) · [Revisão do celular, dezembro de 2026](../../tests/REALISMO.md#gladiador-no-celular)

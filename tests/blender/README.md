@@ -25,16 +25,16 @@ node tests/compact-models.mjs
 | [truco-locadora/](truco-locadora) | Boteco do [Truco](../../labs/truco/): cena, pessoas e vozes. |
 | [quimera/](quimera) | Cabeças, corpos e acessórios do [Quimera](../../labs/quimera/): corte, pose, texturas assadas e máscara de cor. |
 | [jurassic/](jurassic) | Animais, fósseis, ninho e a ilha do [Jurassic](../../labs/jurassic/): malha reduzida, texturas assadas, esqueleto e o sobrevoo. |
-| [via-cassia/](via-cassia) | Personagem, roupa, cabelo, atlas de plantas e texturas da [Via Cássia](../../labs/via-cassia/). |
+| [gladiador/](gladiador) | Personagem, roupa, cabelo, atlas de plantas e texturas do [Gladiador](../../labs/gladiador/). |
 
-## Via Cássia
+## Gladiador
 
 Aulo Vétio é montado em cadeia pelo módulo `bpy` 5 do Python (`pip install bpy numpy scipy opencv-python pillow`). `VIA_WORK` aponta para uma pasta fora do repositório com `mpfb/` (extensão [MPFB2](https://static.makehumancommunity.org/mpfb.html)), `packs/` (pacotes de pele CC0 do MakeHuman), `bvh/` (captura da CMU em BVH), `ph/` (originais do [Poly Haven](https://polyhaven.com)) e uma pasta `out/` vazia. `compacta.mjs` precisa de `@gltf-transform/core`, `extensions`, `functions` e `meshoptimizer`.
 
 ```sh
-cd tests/blender/via-cassia
+cd tests/blender/gladiador
 python corpo.py && python pano.py && python manto.py && python roupa.py && python cabelo.py && python exporta.py
-node compacta.mjs $VIA_WORK/out/aulo_bruto.glb ../../../labs/via-cassia/assets/aulo.glb
+node compacta.mjs $VIA_WORK/out/aulo_bruto.glb ../../../labs/gladiador/assets/aulo.glb
 python plantas.py && python cicatriz.py && python texturas.py && python pele.py && python fios.py
 ```
 

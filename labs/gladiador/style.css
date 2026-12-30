@@ -7,10 +7,14 @@
     --fio: rgba(246, 237, 220, .18);
     --borda: max(16px, var(--safe-left));
     --borda-d: max(16px, var(--safe-right));
+    --topo: max(10px, var(--safe-top));
+    /* espaço do botão de tela cheia, que o iPhone não oferece */
+    --tela: 56px;
 }
+.sem-tela { --tela: 0px; }
 
 html, body { height: 100%; overflow: hidden; overflow: clip; background: var(--noite); }
-body { min-height: 0; padding: 0; color: var(--tinta); font-family: Barlow, system-ui, sans-serif; overscroll-behavior: none; }
+body { min-height: 0; padding: 0; color: var(--tinta); font-family: Barlow, system-ui, sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 
 #app { position: fixed; inset: 0; height: 100%; height: 100dvh; overflow: hidden; overflow: clip; }
@@ -66,6 +70,8 @@ kbd:first-child { margin-left: 0; }
 #estadoEntrada, #leitura { max-width: 44ch; line-height: 1.4; color: var(--tinta-2); }
 #preparo { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 10px; }
 #estadoEntrada { margin: 0; font-size: .95rem; }
+#carga { order: 3; flex: 1 0 100%; height: 3px; border-radius: 2px; overflow: hidden; background: rgba(246, 237, 220, .2); }
+#progresso { display: block; height: 100%; background: var(--ocre); transform: scaleX(0); transform-origin: 0 50%; transition: transform .9s cubic-bezier(.2, .6, .2, 1); }
 #cancelaEntrada { min-height: 44px; }
 #abertura.preparando .ajuda { display: none; }
 #leitura { margin-top: .65rem; max-height: 22dvh; overflow: auto; }
@@ -169,8 +175,10 @@ kbd:first-child { margin-left: 0; }
 #alavanca { position: absolute; z-index: 4; left: max(18px, var(--safe-left)); bottom: max(92px, calc(var(--safe-bottom) + 84px)); width: 116px; height: 116px; border: 1px solid var(--fio); border-radius: 50%; background: rgba(26, 20, 12, .34); touch-action: none; display: none; }
 #manche { position: absolute; inset: 33px; border-radius: 50%; background: rgba(246, 237, 220, .72); }
 
+#zona, #topoToque, #historiaBarra, #fichaMais, .rotulo { display: none; }
+
 /* história do Coliseu */
-#historiaTopo { position: absolute; z-index: 7; top: max(10px, var(--safe-top)); right: calc(var(--borda-d) + 56px); min-height: 44px; padding: 0 1rem; border: 1px solid var(--fio); border-radius: 8px; background: var(--vidro); color: var(--tinta); font: 500 .96rem/1 Barlow, sans-serif; cursor: pointer; display: none; transition: background .2s; }
+#historiaTopo { position: absolute; z-index: 7; top: max(10px, var(--safe-top)); right: calc(var(--borda-d) + var(--tela)); min-height: 44px; padding: 0 1rem; border: 1px solid var(--fio); border-radius: 8px; background: var(--vidro); color: var(--tinta); font: 500 .96rem/1 Barlow, sans-serif; cursor: pointer; display: none; transition: background .2s; }
 .andando #historiaTopo { display: block; }
 #historiaTopo:hover { background: rgba(60, 46, 28, .8); }
 .historia :is(#historiaTopo, #pulaVoo, #abertura, #objetivo, #clamor, #cesto, #acoes, #barra, #alavanca, #cartao, #trilha, #metros, .rodape, #faixas) { display: none !important; }
@@ -181,7 +189,7 @@ kbd:first-child { margin-left: 0; }
 #historia { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
 #historia > * { pointer-events: auto; }
 #historia::after { content: ''; position: absolute; z-index: -1; inset: 55% 0 0; background: linear-gradient(rgba(12, 8, 3, 0), rgba(12, 8, 3, .62)); pointer-events: none; }
-#fechaHistoria { position: absolute; z-index: 7; top: max(10px, var(--safe-top)); right: calc(var(--borda-d) + 56px); min-height: 44px; padding: 0 1.1rem; border: 0; border-radius: 8px; background: var(--ocre); color: #1d1304; font: 600 .98rem/1 Barlow, sans-serif; cursor: pointer; }
+#fechaHistoria { position: absolute; z-index: 7; top: max(10px, var(--safe-top)); right: calc(var(--borda-d) + var(--tela)); min-height: 44px; padding: 0 1.1rem; border: 0; border-radius: 8px; background: var(--ocre); color: #1d1304; font: 600 .98rem/1 Barlow, sans-serif; cursor: pointer; }
 #ficha { position: absolute; left: max(clamp(16px, 4vw, 56px), var(--safe-left)); bottom: calc(max(14px, var(--safe-bottom)) + 84px); width: min(25rem, calc(100% - 32px)); max-height: calc(100dvh - 200px); overflow-y: auto; padding: 1.25rem 1.4rem 1.3rem; border: 1px solid var(--fio); border-radius: 12px; background: rgba(26, 20, 12, .80); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 #fichaAno { font: 500 1.02rem/1 Barlow, sans-serif; color: var(--ocre); }
 #ficha h2 { margin: .4rem 0 0; font: 600 1.42rem/1.2 Cinzel, serif; text-wrap: balance; }
@@ -224,12 +232,65 @@ kbd:first-child { margin-left: 0; }
 .andando .rodape { opacity: 0; pointer-events: none; visibility: hidden; }
 
 @media (pointer: coarse) {
-    .ajuda-teclado { display: none; }
+    .ajuda-teclado, #acao kbd { display: none; }
     .ajuda-toque { display: block; }
-    .andando #alavanca, #corre { display: block; }
-    .andando.cinema #barra:not(:hover, :focus-within) { opacity: .8; }
     :is(#barra, #cartao, #ficha) { -webkit-backdrop-filter: none; backdrop-filter: none; }
-    #acao kbd { display: none; }
+}
+
+/* Jogo com os polegares. A mesma consulta está em main.js, que move os botões. */
+@media (pointer: coarse), (max-width: 768px), (max-height: 520px) {
+    /* topo: voltar à esquerda; som, ajustes e tela cheia à direita */
+    #topoToque { position: absolute; z-index: 7; top: var(--topo); right: calc(var(--borda-d) + var(--tela)); gap: 8px; }
+    .andando:not(.historia) #topoToque { display: flex; }
+    .andando #historiaTopo { display: none; }
+    #topoToque button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--fio); border-radius: 50%; background: var(--vidro); color: var(--tinta); }
+    #topoToque svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    #topoToque #mais[aria-expanded="true"] { background: var(--tinta); color: #1d1304; }
+    header.topo :is(.back-link, .lab-icon-btn) { border-radius: 50%; }
+
+    /* painel de ajustes */
+    #barra, .andando #barra, .andando.cinema #barra:not(:hover, :focus-within) {
+        left: auto; right: var(--borda-d); top: calc(var(--topo) + 54px); bottom: auto; z-index: 8; width: min(19rem, calc(100% - 32px));
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px; border-radius: 16px; background: rgba(26, 20, 14, .94);
+        transform: translateY(-8px); transform-origin: 100% 0; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s, transform .2s, visibility .2s;
+    }
+    .andando.ajustes #barra, .andando.ajustes.cinema #barra:not(:hover, :focus-within) { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
+    #barra button { display: flex; align-items: center; justify-content: center; gap: 7px; height: 48px; padding: 0 6px; border-radius: 10px; background: rgba(246, 237, 220, .08); }
+    #barra #dia { grid-column: 1 / -1; order: -1; height: 48px; padding: 0 8px; gap: 12px; }
+    #barra #hora { flex: 1; width: auto; min-width: 0; }
+    #barra #dia output { position: static; width: 3.1em; transform: none; font-size: .95rem; text-align: right; }
+    .rotulo { display: inline; }
+    #historiaBarra { display: flex; }
+
+    /* direcional flutuante: a zona do polegar esquerdo ocupa a parte de baixo da tela */
+    .andando #zona { position: absolute; z-index: 3; left: 0; bottom: 0; width: 46%; height: 46%; display: block; touch-action: none; }
+    .andando #alavanca { display: block; pointer-events: none; width: 104px; height: 104px; left: max(20px, var(--safe-left)); bottom: calc(max(20px, var(--safe-bottom)) + 14px); background: rgba(26, 20, 12, .22); opacity: .62; transition: opacity .2s, border-color .2s, box-shadow .2s; }
+    #alavanca.ativa { opacity: 1; }
+    #alavanca.correndo { border-color: var(--ocre); box-shadow: 0 0 0 5px rgba(237, 183, 101, .2); }
+    #alavanca.correndo #manche { background: var(--ocre); }
+    #manche { inset: 30px; }
+
+    /* ações em arco no polegar direito */
+    #acoes { right: max(18px, var(--safe-right)); bottom: calc(max(20px, var(--safe-bottom)) + 14px); width: 158px; height: 150px; pointer-events: none; }
+    .andando #acoes { display: block; }
+    #acoes button { position: absolute; pointer-events: auto; font-size: .84rem; }
+    #acoes #acao { right: 0; bottom: 0; width: 84px; height: 84px; }
+    #acoes #marcha { display: block; left: 0; bottom: 2px; width: 60px; height: 60px; padding: 0; }
+    #acoes #corre { display: block; right: 12px; bottom: 94px; width: 56px; height: 56px; }
+    #acoes #marcha[aria-pressed="true"] { background: var(--vidro); color: var(--tinta); }
+    #trilha { bottom: max(9px, calc(var(--safe-bottom) - 12px)); }
+    .ajustes :is(#objetivo, #clamor, #cesto) { opacity: 0 !important; }
+    .parada.andando #acoes { display: none; }
+    #arquivoFoto { bottom: calc(max(20px, var(--safe-bottom)) + 178px); z-index: 9; }
+    #pulaVoo { bottom: calc(max(20px, var(--safe-bottom)) + 14px); }
+    body:has(#pulaVoo:not([hidden])) :is(#acoes, #alavanca, #zona) { display: none; }
+
+    /* a coroa vira uma fita: quatro contagens numa linha */
+    #cesto { right: auto; left: 50%; top: calc(var(--topo) + 54px); transform: translateX(-50%); padding: 2px 4px; border-radius: 22px; transition: opacity .2s; }
+    .andando:not(.arena) #cesto { display: flex; }
+    #cesto li { gap: 5px; padding: 5px 8px; font-size: .88rem; white-space: nowrap; }
+    #cesto svg { width: 18px; height: 18px; }
+    .andando:not(.arena) #objetivo { top: calc(var(--topo) + 100px); }
 }
 
 @media (max-width: 768px) {
@@ -241,54 +302,50 @@ kbd:first-child { margin-left: 0; }
     .entradas .primario { grid-column: 1 / -1; justify-content: space-between; }
     #capa img { object-position: 64% 35%; }
     #capa::after { background: linear-gradient(0deg, #100c0a 0%, rgba(15, 11, 9, .88) 22%, rgba(15, 11, 9, .46) 52%, transparent 78%), linear-gradient(90deg, rgba(15, 11, 9, .28), transparent 70%); }
-    #barra { gap: 0; bottom: max(24px, calc(var(--safe-bottom) + 16px)); }
-    #barra button { padding: 0 11px; }
-    #barra #marcha { min-width: 66px; }
-    #dia { gap: 4px; padding: 0 4px; }
-    #dia output { width: 2.9em; font-size: .85rem; }
-    #hora { width: clamp(54px, 15vw, 100px); }
     #metros { display: none; }
-    #cartao { left: 16px; right: 16px; bottom: max(84px, calc(var(--safe-bottom) + 80px)); width: auto; max-height: 42dvh; padding: 1rem 1.1rem .9rem; }
-    #cartao p { font-size: .98rem; line-height: 1.45; }
-    .parada.andando :is(#alavanca, #acoes) { display: none; }
-    #cesto { padding: 3px; }
-    #cesto li { gap: 5px; padding: 4px 6px; font-size: .88rem; }
-    #cesto svg { width: 19px; height: 19px; }
-    #objetivo { top: calc(max(10px, var(--safe-top)) + 56px); left: 16px; right: 92px; width: auto; max-width: none; transform: translateY(-8px); font-size: .98rem; text-align: left; }
+    #cartao { left: 12px; right: 12px; bottom: calc(max(12px, var(--safe-bottom)) + 14px); width: auto; max-height: 46dvh; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: .8rem .8rem .95rem 1.1rem; border-radius: 16px; background: rgba(26, 20, 12, .88); }
+    #cartao h2 { font-size: 1.12rem; }
+    #cartao p { grid-column: 1 / -1; grid-row: 2; margin: .5rem .3rem 0 0; font-size: .97rem; line-height: 1.45; }
+    #segue { padding: 0 1rem; border-radius: 22px; background: var(--ocre); color: #1d1304; }
+    .parada.andando #alavanca { display: none; }
+    #objetivo { top: calc(var(--topo) + 54px); left: 16px; right: 16px; width: auto; max-width: none; transform: translateY(-8px); padding: .6rem .9rem; border-radius: 12px; font-size: .96rem; line-height: 1.35; text-align: left; }
+    .arena #objetivo { min-height: 60px; padding-right: 72px; align-content: center; }
     .andando #objetivo.visivel { transform: none; }
-    #acao { width: 76px; height: 76px; }
-    #alavanca { width: 98px; height: 98px; }
-    #manche { inset: 28px; }
-    #pulaVoo { bottom: max(180px, calc(var(--safe-bottom) + 170px)); }
+    #clamor { z-index: 6; top: calc(var(--topo) + 61px); right: 26px; width: 40px; height: 46px; }
+    #clamor i { border-width: 4px; }
     :is(.andando, .historia) header.topo .app-logo { visibility: hidden; }
-    #ficha { left: 16px; right: 16px; width: auto; bottom: calc(max(10px, var(--safe-bottom)) + 66px); max-height: 38dvh; padding: 1rem 1.1rem; }
-    #ficha h2 { font-size: 1.22rem; }
-    #fichaTexto { font-size: .98rem; line-height: 1.45; }
-    #fichaNota { margin-top: .65rem; padding-top: .65rem; font-size: .92rem; }
+    #ficha { left: 16px; right: 16px; width: auto; bottom: calc(max(10px, var(--safe-bottom)) + 66px); max-height: 46dvh; padding: .85rem 1.05rem .3rem; border-radius: 16px; background: rgba(26, 20, 12, .88); }
+    #ficha h2 { margin-top: .25rem; font-size: 1.16rem; }
+    #fichaTexto { margin-top: .4rem; font-size: .96rem; line-height: 1.42; }
+    #fichaNota { margin: 0; padding: .65rem 0 .8rem; font-size: .92rem; }
+    #fichaMais { display: block; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: var(--ocre); font: 600 .92rem/1 Barlow, sans-serif; cursor: pointer; }
+    #ficha:not(.aberta, .aguarda) #fichaNota { display: none; }
     #tempo { left: 8px; right: 8px; bottom: max(10px, var(--safe-bottom)); gap: 2px; justify-content: space-between; }
     #compara i, #compara span { top: 30%; }
     #compara span { margin-top: 11px; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
+    .rodape[data-lab-footer] { bottom: var(--safe-bottom); }
     #abertura { width: min(calc(100% - 40px), 36rem); left: max(24px, var(--safe-left)); bottom: max(22px, var(--safe-bottom)); max-height: calc(100dvh - 82px); }
     #capa::after { background: linear-gradient(90deg, rgba(15, 11, 9, .95), rgba(15, 11, 9, .76) 38%, rgba(15, 11, 9, .1) 85%); }
     #abertura h1 { font-size: clamp(2.8rem, 7vw, 4.1rem); }
     #abertura .local { margin-bottom: 8px; }
     #abertura .sinopse { margin: .55rem 0 .8rem; font-size: .97rem; line-height: 1.4; }
-    #pulaVoo { bottom: max(157px, calc(var(--safe-bottom) + 150px)); }
     #abertura .ajuda { margin-top: .6rem; }
     .entradas { display: flex; max-width: none; }
-    #barra { bottom: max(16px, calc(var(--safe-bottom) + 10px)); }
-    #alavanca { width: 100px; height: 100px; bottom: max(26px, calc(var(--safe-bottom) + 20px)); }
-    #manche { inset: 28px; }
-    #acoes { bottom: max(24px, calc(var(--safe-bottom) + 18px)); flex-direction: column; align-items: center; gap: 8px; }
-    #acao { width: 74px; height: 74px; }
-    #corre { width: 54px; height: 54px; }
-    #objetivo { left: calc(max(16px, var(--safe-left)) + 56px); right: auto; width: max-content; max-width: min(26rem, calc(100% - 290px)); transform: translateY(-8px); top: max(10px, var(--safe-top)); font-size: .93rem; padding: .45rem .8rem; }
-    .andando:not(.arena) #cesto { grid-template-columns: 1fr 1fr; }
-    #cesto li { padding: 2px 6px; }
-    #cartao { left: auto; right: max(16px, var(--safe-right)); bottom: 74px; width: min(21rem, 48%); max-height: calc(100dvh - 140px); padding: .85rem 1rem; }
+    .andando #alavanca { bottom: max(18px, var(--safe-bottom)); }
+    .andando #zona { height: 62%; }
+    #acoes { bottom: max(18px, var(--safe-bottom)); }
+    #acoes #corre { bottom: 90px; }
+    #barra, .andando #barra, .andando.cinema #barra:not(:hover, :focus-within) { top: calc(var(--topo) + 52px); }
+    #objetivo, .andando:not(.arena) #objetivo { left: 50%; right: auto; top: calc(var(--topo) + 2px); width: max-content; max-width: calc(100% - 370px); min-height: 0; transform: translate(-50%, -8px); font-size: .92rem; line-height: 1.3; padding: .4rem .8rem; border-radius: 10px; text-align: center; }
+    .arena #objetivo { padding-right: .8rem; }
+    .andando #objetivo.visivel { transform: translate(-50%, 0); }
+    .andando:not(.arena) #objetivo { top: calc(var(--topo) + 48px); }
+    #cesto { top: var(--topo); }
+    #clamor { top: calc(var(--topo) + 56px); right: calc(var(--borda-d) + 3px); width: 38px; height: 44px; }
+    #cartao { left: auto; right: var(--borda-d); bottom: calc(max(12px, var(--safe-bottom)) + 10px); width: min(22rem, 50%); max-height: calc(100dvh - 96px); padding: .8rem 1rem; border-radius: 14px; }
     #cartao p { font-size: .93rem; line-height: 1.4; }
     #ficha { left: max(16px, var(--safe-left)); right: auto; width: min(19rem, 44%); bottom: calc(max(6px, var(--safe-bottom)) + 58px); max-height: calc(100dvh - 128px); padding: .8rem 1rem; }
     #ficha h2 { font-size: 1.1rem; }
@@ -298,15 +355,7 @@ kbd:first-child { margin-left: 0; }
     :is(.andando, .historia) header.topo .app-logo { visibility: hidden; }
 }
 
-@media (max-height: 520px) and (orientation: landscape) and (pointer: coarse) {
-    .parada.andando #alavanca { display: block; }
-    .parada.andando #acoes { display: none; }
-}
-
 @media (max-width: 360px) {
-    #barra { padding-inline: 3px; }
-    #barra button { padding-inline: 7px; }
-    #dia output { position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); text-align: center; }
     .entradas { gap: 6px; }
     #vistas button { padding-inline: .55rem; }
 }

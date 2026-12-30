@@ -485,6 +485,54 @@ function coroaDaPousada() {
     return g;
 }
 
+/**
+ * Lucernas acesas na porta da pousada. A luz é um plano que multiplica o que já está desenhado:
+ *   cor' = cor · (1 + chama · queda radial)
+ * Revela a textura do reboco sem somar uma luz à cena, o que recompilaria todos os materiais.
+ */
+function lucernas() {
+    const g = new THREE.Group();
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const x = c.getContext('2d');
+    const r = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (let i = 0; i <= 8; i++) { const v = Math.round(255 * (1 - i / 8) ** 2.4); r.addColorStop(i / 8, `rgb(${v},${v},${v})`); }
+    x.fillStyle = r;
+    x.fillRect(0, 0, 128, 128);
+    const queda = new THREE.CanvasTexture(c);
+    const luz = new THREE.MeshBasicMaterial({
+        map: queda, color: new THREE.Color(9.5, 5.2, 2.0), toneMapped: false, transparent: true, depthWrite: false,
+        blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor
+    });
+    const fogo = new THREE.SpriteMaterial({ map: queda, color: new THREE.Color(5.5, 2.5, 0.7), toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const barro = new THREE.MeshStandardMaterial({ color: 0x8a4e30, roughness: 0.9 });
+    const cor = luz.color.clone();
+    const plano = new THREE.PlaneGeometry(1, 1);
+    for (const px of [-0.72, 1.92]) {
+        const parede = new THREE.Mesh(plano, luz);
+        parede.position.set(px, 2.15, 3.36);
+        parede.scale.set(5.4, 4.6, 1);
+        const chama = new THREE.Sprite(fogo);
+        chama.position.set(px, 2.13, 3.47);
+        chama.scale.set(0.16, 0.26, 1);
+        const vaso = malha(new THREE.SphereGeometry(0.075, 10, 6).scale(1, 0.5, 1.35), barro, false);
+        vaso.position.set(px, 1.99, 3.44);
+        const braco = malha(new THREE.BoxGeometry(0.03, 0.03, 0.2), barro, false);
+        braco.position.set(px, 1.945, 3.34);
+        g.add(parede, chama, vaso, braco);
+    }
+    const chao = new THREE.Mesh(plano, luz);
+    chao.rotation.x = -Math.PI / 2;
+    chao.position.set(0.6, -0.1, 4.9);
+    chao.scale.set(7, 5, 1);
+    g.add(chao);
+    chao.onBeforeRender = () => {
+        const t = performance.now() / 1000;
+        luz.color.copy(cor).multiplyScalar(0.92 + 0.05 * Math.sin(t * 7.1) + 0.03 * Math.sin(t * 17.3 + 1));
+    };
+    return g;
+}
+
 export function criaConstrucoes(stage) {
     const simples = stage.tier === 'low';
     const travertino = pbrMaterial('rough_plaster_03', { color: 0xc9b99c, normalScale: 1.3 });
@@ -512,6 +560,7 @@ export function criaConstrucoes(stage) {
     const zc = 886;
     const vila = pousa(casa({ reboco, telha, madeira, tijolo, travertino }, simples), zc, 13.5, -Math.PI / 2 - 0.25);
     vila.position.y = perfil(zc) + 0.12;
+    vila.add(lucernas());
 
     // pertences: cada um é opcional, a cena fica de pé se faltar
     const poe = async (nome, z, d, ry, op) => {

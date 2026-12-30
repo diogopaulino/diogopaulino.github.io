@@ -93,3 +93,13 @@ for (const path of await readdir(file('labs/'), { recursive: true })) {
     const css = await read('labs/' + path);
     assert.ok(!/color-mix\(in oklab,(?:[^()]|\([^()]*\))*(?:transparent|var\(--panel)/.test(css), path);
 }
+// Um lab pode usar arquivos de outro. Renomear a pasta de origem quebraria só em uso, com 404.
+const folders = new Set((await readdir(file('labs/'), { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name));
+for (const path of await readdir(file('labs/'), { recursive: true })) {
+    if (!/\.(js|css|html)$/.test(path) || path.startsWith('shared/vendor/')) continue;
+    const depth = path.split('/').length - 1;
+    const text = await read('labs/' + path);
+    for (const [, up, name] of text.matchAll(/['"`(](\/labs\/|(?:\.\.\/)+)([a-z0-9-]+)\/[^'"`)\s]*/g)) {
+        if (up === '/labs/' || up.length / 3 === depth) assert.ok(folders.has(name), path + ' usa labs/' + name + ', que não existe');
+    }
+}

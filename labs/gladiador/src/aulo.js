@@ -145,7 +145,7 @@ function materiais(tier) {
                     reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.85, 0.20, 0.09) * franja * 0.07 * oc;
                 #endif`
         }),
-        cabelo: veste(new THREE.MeshPhysicalMaterial({ map: liso(tier === 'low' ? 'fios_512.webp' : 'fios.webp'), alphaTest: 0.48, side: THREE.DoubleSide, roughness: 0.72, specularIntensity: 0.19, envMapIntensity: 0.52, anisotropy: tier === 'low' ? 0 : 0.38, anisotropyRotation: Math.PI / 2 }), 'cabelo', {
+        cabelo: veste(new THREE.MeshPhysicalMaterial({ map: liso(tier === 'low' ? 'fios_512.webp' : 'fios.webp'), alphaTest: 0.48, side: THREE.DoubleSide, roughness: 0.72, specularIntensity: 0.19, envMapIntensity: 0.52 }), 'cabelo', {
             cor: `
                 float fio = texture2D(map, vMapUv).r;
                 float raiz = smoothstep(0.04, 0.78, vCru.y);
@@ -447,6 +447,24 @@ export async function criaAulo(stage) {
     }
 
     const quadril = ossos.get('Hips');
+    // A captura "parado" foi gravada a 74 cm da origem. Sem centralizar, Aulo desliza de lado ao parar.
+    {
+        const N = 12;
+        const desvio = new THREE.Vector3();
+        for (let i = 0; i < N; i++) {
+            pose('parado', lerp(PAUSA[0], PAUSA[1], i / (N - 1)));
+            desvio.add(quadril.getWorldPosition(_v));
+        }
+        desvio.multiplyScalar(1 / N).sub(objeto.position).setY(0);
+        quadril.getWorldPosition(_v);
+        const local = quadril.parent.worldToLocal(_v.clone()).sub(quadril.parent.worldToLocal(_v.clone().sub(desvio)));
+        const { values } = acoes.parado.getClip().tracks.find(t => t.name === 'Hips.position');
+        for (let i = 0; i < values.length; i += 3) {
+            values[i] -= local.x;
+            values[i + 1] -= local.y;
+            values[i + 2] -= local.z;
+        }
+    }
     const armadura = ossos.get('M_0_0').parent;
     for (const a of Object.values(acoes)) a.setEffectiveWeight(0);
     mixer.stopAllAction();

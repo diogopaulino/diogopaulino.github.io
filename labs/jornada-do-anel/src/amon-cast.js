@@ -1,6 +1,6 @@
 /** Elenco das ruínas e da margem de Amon Hen. */
 import * as THREE from 'three';
-import { createDetailedHero } from './cast-detail.js?v=43';
+import { createDetailedHero } from './cast-detail.js?v=44';
 import { Batch, slab, trs, turned } from './build.js?v=41';
 
 export function makeBoromir(detail = 2) {

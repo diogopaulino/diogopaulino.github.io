@@ -1,6 +1,6 @@
 /** Amon Hen. Legolas segura a primeira linha enquanto os hobbits se dispersam. */
 import * as THREE from 'three';
-import { createDetailedHero } from './cast-detail.js?v=43';
+import { createDetailedHero } from './cast-detail.js?v=44';
 import { addAmbient, lightShaft, makePage, own } from './world.js?v=43';
 import { makeHuman, makeDwarf, GoblinAI } from './actors.js?v=43';
 import { addAlly } from './ally.js?v=43';
