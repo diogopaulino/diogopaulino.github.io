@@ -13,14 +13,12 @@
  *   - reflexo/neblina (oceano e pós-processamento amostram o LUT, 1 fetch);
  *   - PMREM → scene.environment (IBL coerente com a hora do dia).
  *
- * Posição do sol: astronomia básica para a latitude de Santos (−23,96°):
+ * Posição do sol para a latitude φ da cena:
  *   sin(el) = sin φ · sin δ + cos φ · cos δ · cos H,  H = (hora − 12) · 15°
  */
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { clamp, smoothstep, fbm2 } from './core.js';
-
-const SANTOS_LAT = THREE.MathUtils.degToRad(-23.96);
 
 const TOTAL_RAYLEIGH = new THREE.Vector3(5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5);
 const MIE_CONST = new THREE.Vector3(1.8399918514433978e14, 2.7798023919660528e14, 4.0790479543861094e14);
@@ -190,6 +188,7 @@ function makeNoiseTexture(size = 256) {
  * @param {THREE.Scene} o.scene           recebe o domo e o environment
  * @param {THREE.Vector3} [o.north]       vetor norte no mundo
  * @param {THREE.Vector3} [o.east]        vetor leste no mundo
+ * @param {number} [o.latitude]           latitude em graus, positiva ao norte (padrão: Santos)
  * @param {number} [o.declination]        declinação solar em graus (−23.4 verão austral … +23.4 inverno)
  * @param {number} [o.horizon]            luz espalhada mais de uma vez, que clareia o horizonte com sol baixo (0 = desligada)
  * @param {number} [o.turbidity] [o.rayleigh] [o.mie] [o.mieG] [o.cloudCover]
@@ -199,6 +198,7 @@ export function createSky({
     scene,
     north = new THREE.Vector3(0, 0, -1),
     east = new THREE.Vector3(1, 0, 0),
+    latitude = -23.96,
     declination = -12,
     turbidity = 2.6,
     rayleigh = 2.4,
@@ -211,6 +211,9 @@ export function createSky({
     envIntensity = 1.0,
     generateEnvironment = true
 } = {}) {
+    const lat = THREE.MathUtils.degToRad(clamp(latitude, -90, 90));
+    const sinLat = Math.sin(lat);
+    const cosLat = Math.cos(lat);
     const noiseTex = makeNoiseTexture();
     const hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
     const lutRT = new THREE.WebGLRenderTarget(512, 256, {
@@ -484,16 +487,17 @@ export function createSky({
             recompute();
         },
 
-        /** Hora local solar (0–24) → posição astronômica do sol em Santos. */
+        /** Hora solar local (0–24) → elevação e azimute na latitude da cena. */
         setHour(hour) {
             state.hour = ((hour % 24) + 24) % 24;
             const dec = THREE.MathUtils.degToRad(state.declination);
             const H = THREE.MathUtils.degToRad((state.hour - 12) * 15);
-            const sinEl = Math.sin(SANTOS_LAT) * Math.sin(dec) + Math.cos(SANTOS_LAT) * Math.cos(dec) * Math.cos(H);
+            const sinDec = Math.sin(dec);
+            const cosDec = Math.cos(dec);
+            const cosH = Math.cos(H);
+            const sinEl = sinLat * sinDec + cosLat * cosDec * cosH;
             const el = Math.asin(clamp(sinEl, -1, 1));
-            let cosAz = (Math.sin(dec) - sinEl * Math.sin(SANTOS_LAT)) / (Math.cos(el) * Math.cos(SANTOS_LAT) || 1e-6);
-            let az = Math.acos(clamp(cosAz, -1, 1));
-            if (H > 0) az = Math.PI * 2 - az;
+            const az = Math.atan2(-cosDec * Math.sin(H), cosLat * sinDec - sinLat * cosDec * cosH);
             api.setSun(el, az);
         },
 
