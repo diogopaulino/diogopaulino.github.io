@@ -223,6 +223,7 @@ class Builder {
         this.sw = [];
         this.idx = {};
         this.pieces = [];
+        this.hair = [];   // faixas [início, fim) de vértices de cabelo, barba e sobrancelha
         this.nt = [];   // [índice, nx, ny, nz, peso]: normal-alvo para esconder emendas entre peças
         this.n = 0;
         this.slotMap = slotMap;
@@ -318,6 +319,7 @@ class Builder {
             }
         }
         this.pieces.push([base, this.n, o.weld || null]);
+        if (o.slot === 'hair') this.hair.push([base, this.n]);
     }
 
     build() {
@@ -328,6 +330,7 @@ class Builder {
         geo.setAttribute('aPbr', new THREE.Float32BufferAttribute(this.pbr, 3));
         geo.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(this.si, 4));
         geo.setAttribute('skinWeight', new THREE.Uint16BufferAttribute(this.sw, 4, true));
+        geo.userData.hair = this.hair;
         const slots = Object.keys(this.idx);
         const all = [];
         for (const s of slots) {
@@ -524,6 +527,7 @@ const DEFAULTS = {
     hairStyle: 'short',   // short | buzz | bald | balding | long | bob | braids | bun | ponytail | curly | wild | mohawk
     beard: 'none',        // none | stubble | mustache | goatee | full | long | braided
     brows: 1,             // espessura das sobrancelhas (0 = sem)
+    browMesh: false,      // sobrancelha em malha também no detalhe 1 (rosto trocado por fora)
     eyeColor: 0x5b7c8e,
     lipColor: null,
     top: 'tunic',         // none | shirt | tunic | dress | robe | mail
@@ -1011,8 +1015,9 @@ function buildGeometry(o) {
     const scalpHair = !['bald'].includes(o.hairStyle) && o.hat !== 'greathelm';
     const stub = o.beard === 'stubble' ? 0.55 : o.beard !== 'none' ? 0.4 : (o.sex === 'm' && o.age !== 'child' ? 0.12 : 0);
     const fullBeard = ['full', 'long', 'braided'].includes(o.beard);
-    /** Meia-abertura da barba cheia (rad) e altura da borda; k = |θ| / BEARD_TH (0 no queixo, 1 na costeleta). */
-    const BEARD_TH = 1.56;
+    /** Meia-abertura da barba cheia (rad) e altura da borda; k = |θ| / BEARD_TH (0 no queixo, 1 na costeleta).
+     *  Cabelo comprido e elmo já cobrem a frente da orelha: ali a costeleta para antes. */
+    const BEARD_TH = ['short', 'balding', 'buzz', 'bald'].includes(o.hairStyle) && !/helm/.test(o.hat) ? 1.56 : 1.24;
     const beardTop = (k) => lerp(0.0365, 0.112, Math.pow(k, 2.5));
     const hairSkin = hairC.clone().multiplyScalar(0.55).lerp(skin, 0.4);
     const scalpC = hairC.clone().lerp(skin, 0.22);
@@ -1264,7 +1269,7 @@ function buildGeometry(o) {
     }
 
     // ---- sobrancelhas em relevo (herói); a ponta afunda na têmpora, onde a malha do rosto corta a curva ----
-    if (hi && o.brows > 0) {
+    if ((hi || o.browMesh) && o.brows > 0) {
         for (const side of [1, -1]) {
             bd.grid(6, 6, (V, s, t) => {
                 const ax = lerp(0.008, 0.056, t);
@@ -1888,7 +1893,7 @@ function buildGeometry(o) {
         const a_ = Math.abs;
         const tight = HS === 'bun' || HS === 'ponytail' || HS === 'braids';
         let T = HS === 'buzz' ? 0.0035 : tight ? 0.009 : HS === 'curly' ? 0.026 : HS === 'wild' ? 0.03 : HS === 'bob' || HS === 'long' ? 0.019 : 0.015;
-        if (covered) T = Math.min(T, helmet ? 0.004 : 0.012);
+        if (covered) T = Math.min(T, helmet ? (hi ? 0.004 : -0.003) : 0.012);
         let edge;
         if (HS === 'long') edge = (th) => lerp(lerp(hl(th) + 0.004 - 0.034 * ss(0.08, 0.66, a_(th)), 0.0, ss(0.68, 1.0, a_(th))), -0.2, ss(1.2, 2.0, a_(th))) + 0.008 * jit(th) + 0.006 * jit(th, 5.5) * ss(1.0, 0.4, a_(th));
         else if (HS === 'bob') edge = (th) => lerp(hl(th) + 0.004 - 0.03 * ss(0.08, 0.66, a_(th)), 0.006, ss(0.68, 1.0, a_(th))) + 0.006 * jit(th);
@@ -2015,7 +2020,7 @@ function buildGeometry(o) {
             const fm = ss(0, 0.4, c);
             V.p.z += faceDz(V.p.x, yy) * fm * (1 - ss(0.04, 0.03, yy) * 0.5);
             const cl = 0.5 + 0.5 * Math.sin(th * 15 + tt * 3 + 2 * vnoise(th * 4));
-            const tk = Tb * Math.sin(PI * clamp(tt * 0.92 + 0.02)) ** 0.7 * (0.75 + 0.4 * cl) * (1 - 0.6 * k * k) * (hi ? 0.9 + 0.2 * (i % 2) : 1);
+            const tk = Tb * Math.sin(PI * clamp(tt * 0.92 + 0.02)) ** 0.7 * (0.75 + 0.4 * cl) * (1 - 0.78 * k * k) * (hi ? 0.9 + 0.2 * (i % 2) : 1);
             _bp.set(V.p.x, (yy - 0.03) * 0.6, V.p.z).normalize();
             V.p.addScaledVector(_bp, tk + 0.0008);
             if (y < -0.008) {

@@ -3,11 +3,11 @@
  * sobrevive ao ataque de Sauron e toma o Anel da manopla.
  */
 import * as THREE from 'three';
-import { ChapterWorld, makePage } from './world.js?v=44';
-import { makeElf, makeGoblin, makeHuman, GoblinAI } from './actors.js?v=44';
-import { addAlly } from './ally.js?v=44';
-import { buildBattleScene } from './battle-scene.js?v=44';
-import { createSauron } from './battle-sauron.js?v=44';
+import { ChapterWorld, makePage } from './world.js?v=45';
+import { makeElf, makeGoblin, makeHuman, GoblinAI } from './actors.js?v=45';
+import { addAlly } from './ally.js?v=45';
+import { buildBattleScene } from './battle-scene.js?v=45';
+import { createSauron } from './battle-sauron.js?v=45';
 
 export function buildBattle(ctx) {
     const world = new ChapterWorld(ctx);

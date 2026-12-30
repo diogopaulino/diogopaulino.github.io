@@ -63,3 +63,14 @@ for (const [mode, speed, start, end] of [['walk', 1.4, 0.25, 0.75], ['run', 4.6,
     console.log(mode, z.length, 'amostras de apoio, variação longitudinal', (slip * 1000).toFixed(1), 'mm');
     h.dispose();
 }
+
+// Nos detalhes 0 e 1 o cabelo divide o material com a pele. Quem troca o rosto
+// por fora (Jornada do Anel) depende destas faixas para não deixar o elenco careca.
+for (const [hairStyle, expected] of [['long', true], ['curly', true], ['bald', false]]) {
+    const h = createHero({ detail: 0, hairStyle, beard: 'none', brows: 0 });
+    const { hair } = h.mesh.geometry.userData;
+    const { count } = h.mesh.geometry.attributes.position;
+    assert.equal(hair.length > 0, expected, hairStyle + ' · faixas de cabelo');
+    for (const [from, to] of hair) assert.ok(from < to && to <= count);
+    h.dispose();
+}
