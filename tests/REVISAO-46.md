@@ -262,16 +262,6 @@ A barra marca onde Claude volta após uma queda. A pausa informa a ilha e permit
 |---|---|
 | [![Claude Bros antes](../.github/comparativos/revisao-46/claude-bros-antes.webp)](../.github/comparativos/revisao-46/claude-bros-antes.webp) | [![Claude Bros depois](../.github/comparativos/revisao-46/claude-bros-depois.webp)](../.github/comparativos/revisao-46/claude-bros-depois.webp) |
 
-### [Jungle Run](../labs/jungle-run/)
-
-Cada fase ganhou um cartão ilustrado e uma paisagem em paralaxe, com passarela suspensa, ruínas, cascatas e templos em diferentes horas do dia.
-
-Pausa mostra percurso e coletas. O resultado inclui o percentual de itens e o recorde passou a incluir o bônus de vidas. Completei as quatro fases no teste automatizado e conferi a passagem para o modo infinito.
-
-| Antes | Depois |
-|---|---|
-| [![Jungle Run antes](../.github/comparativos/revisao-46/jungle-run-antes.webp)](../.github/comparativos/revisao-46/jungle-run-antes.webp) | [![Jungle Run depois](../.github/comparativos/revisao-46/jungle-run-depois.webp)](../.github/comparativos/revisao-46/jungle-run-depois.webp) |
-
 ### [Lunar Lander](../labs/lander/)
 
 Ilustração técnica do módulo lunar, novo painel de voo com horizonte artificial e jato que ilumina e levanta poeira no ponto de impacto com o relevo.

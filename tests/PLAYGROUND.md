@@ -28,7 +28,6 @@ Cada marca indica que abri a experiência nos quatro tamanhos. A prioridade comb
 | ✓ [image-optimizer](../labs/image-optimizer/) | M/M | Lote real e retorno sobre a compressão | 0.17 | 31 | 1.1 | 16.8 |
 | ✓ [joao-e-o-pe-de-feijao](../labs/joao-e-o-pe-de-feijao/) | A/M | Carga, apoio no terreno e capítulos | 43.06 | 322 | 35.7 | 16.7 |
 | ✓ [jornada-do-anel](../labs/jornada-do-anel/) | A/M | Carga, apoio no terreno e leitura da bússola | 32.36 | 158 | 39.6 | 16.8 |
-| ✓ [jungle-run](../labs/jungle-run/) | M/M | Navegação pelas fases e toque | 0.40 | 234 | 5.2 | 16.8 |
 | ✓ [jurassic](../labs/jurassic/) | A/M | Suspensão e controle do jipe | 18.77 | 45 | 66.8 | 16.7 |
 | ✓ [lander](../labs/lander/) | A/M | Instrumentos de pouso e menu em tela baixa | 0.16 | 33 | 1.5 | 16.8 |
 | ✓ [matrix](../labs/matrix/) | M/B | Entrada, pausa e saída do modo cinema | 0.15 | 45 | 1.7 | 16.7 |
@@ -108,7 +107,6 @@ As setas mostram o antes e o depois da navegação de teste iniciada em 375×667
 | [image-optimizer](../labs/image-optimizer/) <br>[Entrada 1280×800](../.github/comparativos/playground/image-optimizer.webp) | Recompressão ao soltar o controle, bloqueio de downloads desatualizados e economia de bytes por lote. | 0.17 | 31 → 23 | 1.10 | 16.8 |
 | [joao-e-o-pe-de-feijao](../labs/joao-e-o-pe-de-feijao/) <br>[Cena 1280×800](../.github/comparativos/playground/joao-e-o-pe-de-feijao.webp) | Pés adaptados ao relevo, passos sobre folhas, grama e pedra e impacto proporcional à queda. | 43.06 → 27.75 | 322 → 372 | 15.41 | 16.8 |
 | [jornada-do-anel](../labs/jornada-do-anel/) <br>[Cena 1280×800](../.github/comparativos/playground/jornada-do-anel.webp) | Apoio em rampas e pontes, som por piso e intensidade na corrida ou aterrissagem. | 32.36 → 18.34 | 158 → 147 | 19.53 | 16.8 |
-| [jungle-run](../labs/jungle-run/) <br>[Entrada 375×667](../.github/comparativos/playground/jungle-run.webp) | Navegação de fases pelo teclado e preservação da progressão. | 0.40 | 234 → 336 | 5.15 | 16.7 |
 | [jurassic](../labs/jurassic/) <br>[Cena 1280×800](../.github/comparativos/playground/jurassic.webp) | Subpassos de física na suspensão do jipe para estabilizar o safári em quadros longos. | 18.77 → 11.26 | 45 → 44 | 54.87 | 16.8 |
 | [lander](../labs/lander/) <br>[Entrada 375×667](../.github/comparativos/playground/lander.webp) | Aviso de frenagem com base na descida, gravidade, massa e empuxo disponíveis. | 0.16 | 33 → 37 | 1.51 | 16.8 |
 | [matrix](../labs/matrix/) <br>[Entrada 1280×800](../.github/comparativos/playground/matrix.webp) | Abertura cancelável com um único temporizador e halo em duas escalas para a chuva digital. | 0.15 | 45 → 43 | 1.60 | 16.8 |

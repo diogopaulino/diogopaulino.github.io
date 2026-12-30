@@ -288,31 +288,6 @@ async function checkControls(path, evaluate, reload) {
         await evaluate("document.getElementById('changeImageBtn').click()");
         assert.ok(await evaluate("document.getElementById('controlsArea').inert"));
     }
-    if (lab === 'jungle-run') {
-        await waitFor("window.__lab?.screen === 'menu'");
-        await evaluate("document.querySelector('[data-mode=normal]').click()");
-        await evaluate("document.querySelector('#startBtn').click()");
-        await waitFor("__lab.screen === 'playing'");
-        const walk = rooms => evaluate(`import('/tests/runner-controls.mjs').then(m => m.jungleTrail(__lab, ${rooms}))`);
-        const trail = await walk(8);
-        assert.deepEqual([trail.room, trail.count, trail.lives], [8, 1, 3]);
-        await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' }))");
-        await waitFor("__lab.screen === 'pause'");
-        assert.equal(await evaluate("document.querySelector('#mapSeen').textContent"), '9');
-        await evaluate("document.querySelector('#quitBtn').click()");
-        // A expedição salva sobrevive à recarga e volta na mesma tela.
-        await reload();
-        await waitFor("window.__lab?.screen === 'menu'");
-        assert.match(await evaluate("document.querySelector('#resumeSaveBtn').textContent"), /^Continuar: 1\/32/);
-        await evaluate("document.querySelector('#resumeSaveBtn').click()");
-        await waitFor("__lab.screen === 'playing' && __lab.game.pose === 'ground'");
-        assert.deepEqual(await evaluate('[__lab.game.room.index, __lab.game.count, __lab.game.mode]'), [8, 1, 'normal']);
-        await evaluate('__lab.game.time = 1');
-        await waitFor("__lab.screen === 'over'");
-        assert.equal(await evaluate("document.querySelector('#overTreasures').textContent"), '1/32');
-        await waitFor("(document.querySelector('#menuBtn').click(), __lab.screen === 'menu')");
-        assert.ok(await evaluate("document.querySelector('#resumeSaveBtn').hidden"));
-    }
     if (lab === 'duo-lang') {
         await evaluate("localStorage.removeItem('talk-data-v1')");
         await reload();
@@ -699,7 +674,7 @@ async function inspect(path) {
             await send('Emulation.setTouchEmulationEnabled', { enabled: width <= 820 });
             if (!loaded) {
                 const url = new URL(path, origin);
-                if ([...adventures, 'river-knight', 'jungle-run', 'nina', 'rock-kombat', 'guerreiro-castelo'].includes(path.split('/')[2])) url.searchParams.set('debug', '1');
+                if ([...adventures, 'river-knight', 'nina', 'rock-kombat', 'guerreiro-castelo'].includes(path.split('/')[2])) url.searchParams.set('debug', '1');
                 const response = await send('Page.navigate', { url: url.href });
                 assert.ok(!response.errorText, response.errorText);
                 for (let i = 0; !loaded && i * 200 < commandTimeout; i++) await delay(200);

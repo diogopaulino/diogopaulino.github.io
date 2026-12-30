@@ -13,10 +13,9 @@ export async function checkActionControls(path, evaluate, send) {
         ${code}
     })()`);
     const left = "key('ArrowLeft'); key('KeyA'); key('KeyA', 'keyup');";
-    if (['claude-bros', 'jungle-run'].includes(slug)) {
-        const button = slug === 'jungle-run' ? 'leftBtn' : 'btnLeft';
+    if (slug === 'claude-bros') {
         assert.deepEqual(await run(`
-            const id = '${button}';
+            const id = 'btnLeft';
             const held = () => document.getElementById(id).classList.contains('is-active');
             touch(id, 'down', 41);
             touch(id, 'down', 42);
