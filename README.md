@@ -66,7 +66,6 @@ Cada pasta em `/labs/<slug>/` é o mesmo slug do card da galeria, da linha abaix
 | ⚔️ **[River Knight](https://diogopaulino.com.br/labs/river-knight/)** | Aventura medieval — drakkar com leme, inércia e ritmo de remo realistas, canhões e o resgate no castelo |
 | 💍 **[A Jornada do Anel](https://diogopaulino.com.br/labs/jornada-do-anel/)** | Campanha 3D de 17 fases inspirada em A Sociedade do Anel. Jogue com Isildur, Frodo, Arwen, Gimli, Gandalf, Legolas e Aragorn entre Mordor, o Condado e Amon Hen |
 | 🌱 **[João e o Pé de Feijão](https://diogopaulino.com.br/labs/joao-e-o-pe-de-feijao/)** | Conto 3D completo — venda a vaca, suba o pé, fuja do gigante e corte o caule |
-| 📼 **[Locadora 1994](https://diogopaulino.com.br/labs/locadora-1994/)** | Um sábado no balcão da videolocadora — filmes inventados com capa e sinopse, fregueses com voz, fita para rebobinar, fiado e um único lançamento disputado |
 | 💻 **[Beige Box](https://diogopaulino.com.br/labs/beige-box/)** | Quarto de 2004: ligue o PC bege, disque para a internet, grave um CD, jogue na TV de tubo e mexa em tudo |
 
 ### 🎮 Jogos 2D & Retrô

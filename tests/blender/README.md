@@ -22,7 +22,7 @@ node tests/compact-models.mjs
 | [beige-box/](beige-box) | Quarto de 2004 do [Beige Box](../../labs/beige-box/): modelos, impressos, luz assada e GLB comprimido. |
 | [neon-rider/](neon-rider) | Moto e piloto, sete veículos e o mobiliário de rua do [Neon Rider](../../labs/neon-rider/). |
 | [futebol-de-botao/](futebol-de-botao) | Sala de 1986 do [Futebol de Botão](../../labs/futebol-de-botao/): móveis, impressos e luz assada no Cycles. |
-| [truco-locadora/](truco-locadora) | Boteco do [Truco](../../labs/truco/) e loja da [Locadora 1994](../../labs/locadora-1994/): cenas, pessoas, capas e vozes. |
+| [truco-locadora/](truco-locadora) | Boteco do [Truco](../../labs/truco/): cena, pessoas e vozes. |
 | [quimera/](quimera) | Cabeças, corpos e acessórios do [Quimera](../../labs/quimera/): corte, pose, texturas assadas e máscara de cor. |
 | [jurassic/](jurassic) | Animais, fósseis, ninho e a ilha do [Jurassic](../../labs/jurassic/): malha reduzida, texturas assadas, esqueleto e o sobrevoo. |
 | [via-cassia/](via-cassia) | Personagem, roupa, cabelo, atlas de plantas e texturas da [Via Cássia](../../labs/via-cassia/). |
