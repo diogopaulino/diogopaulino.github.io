@@ -21,7 +21,6 @@ const actions = {
     poker: '#btnStart',
     xadrez: '#startButton',
     winamp: '[data-cmd=play]',
-    cyberos: '#bootSkip',
     pomodoro: '#btn-toggle',
     'aurora-flow': '#meteor',
     'beige-box': '#resetCamera',

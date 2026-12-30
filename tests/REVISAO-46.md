@@ -178,16 +178,6 @@ Este par compara a [revisão anterior do PR](https://github.com/diogopaulino/dio
 
 Cronometrei 150 intervalos de `requestAnimationFrame` por execução após 2,8 segundos de aquecimento, em 1280 × 800 e escala de tela 1. O teste usou o modo cinema e as configurações padrão de cada versão. Os resultados representam o intervalo entre quadros neste ambiente, com o piso desligado na configuração atual. Ainda falta medir em celulares físicos.
 
-### [CyberOS Terminal](../labs/cyberos/)
-
-Monitor com textura de gabinete, globo vetorial inclinado, órbita com sinal pulsante e cores que acompanham o fósforo.
-
-Testei pular a inicialização, abrir pastas pelos nomes no terminal, subir de diretório, trocar o fósforo e limpar a tela.
-
-| Antes | Depois |
-|---|---|
-| [![CyberOS Terminal antes](../.github/comparativos/revisao-46/cyberos-antes.webp)](../.github/comparativos/revisao-46/cyberos-antes.webp) | [![CyberOS Terminal depois](../.github/comparativos/revisao-46/cyberos-depois.webp)](../.github/comparativos/revisao-46/cyberos-depois.webp) |
-
 ## Ação e coleção
 
 ### [Jurassic](../labs/jurassic/)
