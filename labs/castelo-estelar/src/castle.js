@@ -1175,6 +1175,56 @@ export function createStoneBridge({ ax, az, ay, bx, bz, by, floor = -9, width = 
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
+ * Carpintaria e cantaria de uma casa: embasamento de pedra, montantes, escoras,
+ * empena, caixilho com peitoril e folhas de madeira em cada janela, porta com
+ * degrau e alpendre. Cada fachada usa u (ao longo), v (altura) e d (para fora).
+ */
+function hamletDetails(B, { at, ry, w, l, h, rh, front, side }) {
+    const face = (f, len, half) => (bucket, bw, bh, bd, u, v, d, rz = 0) => {
+        const p = f === 0 ? at(u, v, half + d) : f === 2 ? at(-u, v, -half - d) : f === 1 ? at(half + d, v, -u) : at(-half - d, v, u);
+        B.box(bucket, bw, bh, bd, ...p, ry + f * Math.PI / 2, 0, rz);
+    };
+    const window = (put, q, door) => {
+        const y = q.y - 1.5;
+        put('wood', q.w + 0.3, 0.12, 0.16, q.x, y + q.h + 0.05, 0.05);
+        put('wood', q.w + 0.42, 0.1, 0.3, q.x, y - 0.06, 0.1);
+        for (const s of [-1, 1]) {
+            put('wood', 0.1, q.h, 0.14, q.x + s * (q.w / 2 + 0.05), y + q.h / 2, 0.04);
+            // a folha de dentro bateria na porta
+            if (door && y < 2 && Math.abs(q.x + s * q.w) < 0.95) continue;
+            put('wood', q.w * 0.52, q.h + 0.06, 0.05, q.x + s * (q.w * 0.76 + 0.14), y + q.h / 2, 0.05);
+        }
+    };
+    const walls = [[0, w, l / 2, front], [2, w, l / 2, [{ x: 0, y: 2.4, w: 0.8, h: 1 }]], [1, l, w / 2, side], [3, l, w / 2, side]];
+    const rail = h * 0.52;
+    for (const [f, len, half, wins] of walls) {
+        const put = face(f, len, half);
+        put('block', len + 0.26, 2.05, 0.16, 0, -0.475, 0.05);
+        put('stone', len + 0.34, 0.12, 0.26, 0, 0.6, 0.06);
+        for (const q of wins) window(put, q, f === 0);
+        // escoras em "K" nos cantos, do frechal ao cunhal
+        const bh = h - rail, a = Math.atan2(bh, 1.15), size = Math.hypot(bh, 1.15);
+        for (const s of [-1, 1]) put('wood', size, 0.17, 0.13, s * (len / 2 - 0.68), rail + bh / 2, 0.03, s * a);
+        const n = Math.max(1, Math.round(len / 2.6));
+        for (let i = 1; i < n; i++) put('wood', 0.17, h - rail, 0.14, -len / 2 + i * (len / n), (h + rail) / 2, 0.03);
+        if (f === 1 || f === 3) put('wood', len, 0.22, 0.2, 0, h - 0.1, 0.02);
+        else {
+            put('wood', 0.18, rh * 0.92, 0.14, 0, h + rh * 0.46, 0.03);
+            put('wood', w * 0.5, 0.17, 0.14, 0, h + rh * 0.48, 0.04);
+            const g = Math.atan2(rh, w / 2), gl = Math.hypot(rh, w / 2);
+            for (const s of [-1, 1]) put('wood', gl, 0.2, 0.16, s * w * 0.25, h + rh * 0.5 - 0.12, 0.04, -s * g);
+        }
+    }
+    const put = face(0, w, l / 2);
+    put('wood', 0.96, 1.95, 0.12, 0, 0.98, 0.14);
+    for (const s of [-1, 1]) put('wood', 0.15, 2.1, 0.24, s * 0.56, 1.05, 0.14);
+    for (const y of [0.45, 1.5]) put('iron', 0.8, 0.07, 0.05, 0, y, 0.21);
+    put('block', 1.7, 0.5, 0.9, 0, -0.12, 0.5);
+    put('tile', 1.9, 0.1, 0.5, 0, 2.26, 0.34);
+    put('wood', 1.7, 0.12, 0.14, 0, 2.12, 0.5);
+}
+
+/**
  * Casario de enxaimel na margem leste: reboco, vigas de madeira, telha de barro,
  * chaminés e janelas acesas; uma igrejinha com torre sineira fecha o conjunto.
  * Fica a ~150–250 m da câmera: a geometria é simples, mas tem empena, beiral e
@@ -1213,7 +1263,7 @@ export function createHamlet(houses) {
                 B.box('wood', w, 0.22, 0.2, ...at(0, h, sz * (l / 2 + 0.02)), ry);
             }
             B.box('block', 0.8, rh + 1.6, 0.8, ...at(w * 0.2, h + rh * 0.5, -l * 0.2), ry);
-            B.box('wood', 0.9, 1.9, 0.1, ...at(0, 0.95, l / 2 + 0.03), ry);
+            hamletDetails(B, { at, ry, w, l, h, rh, front, side });
             B.lamp(...at(0.9, 2.2, l / 2 + 0.5), 0.9, 0xffa040);
         } else {
             // torre sineira com agulha de telha
