@@ -2,7 +2,37 @@
 
 O catálogo tem 46 apps. Esta revisão concentra as mudanças em 21 jogos e simulações e no kit gráfico compartilhado. As imagens comparam a [base `da7add9`](https://github.com/diogopaulino/diogopaulino.github.io/tree/da7add9420ca4a5dac6ffa045210b08809c1dc92) com capturas feitas durante a revisão.
 
-[Ver as cenas](#cenas) · [Comparar os modelos](#modelos-em-estúdio) · [Reproduzir os testes](#como-testar)
+[Rodada mais recente](#rodada-de-dezembro-de-2026--florestas-elenco-e-fumaça) · [Ver as cenas](#cenas) · [Comparar os modelos](#modelos-em-estúdio) · [Reproduzir os testes](#como-testar)
+
+## Rodada de dezembro de 2026 · florestas, elenco e fumaça
+
+Base: `2679cf4`. As capturas usam relógio virtual de 60 Hz, `Math.random` com semente e o mesmo quadro nas duas versões.
+
+| Antes | Depois |
+| --- | --- |
+| ![Árvores distantes antes](../.github/comparativos/labs-3d/arvores-alto-antes.webp) | ![Árvores distantes depois](../.github/comparativos/labs-3d/arvores-alto-depois.webp) |
+| ![Elenco da Jornada antes](../.github/comparativos/labs-3d/elenco-antes.webp) | ![Elenco da Jornada depois](../.github/comparativos/labs-3d/elenco-depois.webp) |
+| ![River Knight antes](../.github/comparativos/labs-3d/river-knight-antes.webp) | ![River Knight depois](../.github/comparativos/labs-3d/river-knight-depois.webp) |
+
+- **Árvores distantes (kit).** Eram cartões cruzados, com as lâminas à mostra de cima. Agora um cartão por árvore escolhe entre oito azimutes e duas elevações, com normais e profundidade assadas para receber luz e fazer autossombra. São 4 triângulos por árvore em vez de 38. O atlas é refeito se o contexto WebGL cair.
+- **Cabelo (kit).** A anisotropia gerava pontos brancos e uma faixa cinza nas mechas. Foi removida.
+- **Jornada do Anel.** Oito arquivos davam 404 desde que Via Cássia virou Gladiador, e o elenco caía no rosto simplificado. Com os caminhos certos, foram corrigidos também a córnea opaca, a máscara de cor acesa em vermelho, a couraça enterrada na túnica e o queixo que atravessava as barbas. O tecido escaneado cede só o relevo; a cor é a do figurino.
+- **River Knight.** A fumaça dos tiros encobria o barco. Ela agora se dissipa e deriva com o vento, e a esteira nasce atrás da popa.
+- **Teste.** `catalog.mjs` acusa referência de um lab a uma pasta de outro que não existe.
+
+| Um quadro, perfil alto, 960 × 600 | Desenhos | Triângulos antes | Triângulos depois |
+| --- | ---: | ---: | ---: |
+| João e o Pé de Feijão | 232 | 744.591 | 741.191 |
+| Menina da Lanterna | 352 | 1.243.066 | 1.222.530 |
+| Nina | 223 | 900.671 | 898.767 |
+| Castelo Estelar | 135 | 406.815 | 403.551 |
+| River Knight | 250 | 1.321.384 | 1.321.384 |
+| Guerreiro do Castelo | 424 | 1.655.915 | 1.655.915 |
+| Jornada do Anel | 169 → 205 | 750.576 | 857.032 |
+
+A Jornada desenha mais porque o rosto detalhado voltou a carregar. As contagens vêm do SwiftShader com o perfil alto forçado; FPS e memória em aparelho físico não foram medidos.
+
+Próximos passos: tufos escuros na grama próxima de João, sobrancelhas do elenco afastadas da pele de perfil, um rosto mais jovem para os elfos e paredes lisas nas casas de Castelo Estelar.
 
 ## Medições
 
