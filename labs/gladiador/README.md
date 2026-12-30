@@ -10,9 +10,9 @@ Despedida no Coliseu, caminhada pela Via Cássia na Etrúria e linha do tempo in
 | Travertino da fachada, das bancadas e do pórtico | [Travertine 009](https://ambientcg.com/a/Travertine009), ambientCG | CC0 |
 | Passo, trote e pose parada | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/). "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." | Uso livre, sem revenda dos dados |
 
-Túnica, manto, armadura, sandálias, cabelo, barba e o atlas de plantas foram modelados no Blender por script. O manto e a saia são simulados em tempo real por integração de Verlet (`src/aulo.js`); som e lira são sintetizados no navegador (`src/som.js`).
+Túnica, manto, armadura, sandálias, cabelo, barba e o atlas de plantas foram modelados no Blender por script. Os cartões de cabelo e barba usam um atlas original gerado por `tests/blender/gladiador/fios.py`. O manto e a saia usam integração de Verlet em tempo real. O contato dos pés combina os clipes do CMU com cinemática inversa e acompanha o terreno. O som e a lira são sintetizados no navegador. A mixagem desloca a posição da água e dos passos e muda a reverberação ao atravessar a galeria.
 
-O anfiteatro é procedural (`src/arena.js`), assim como a ruína e as outras épocas (`src/ruina.js`). Os combates usam cinemática inversa e molas, sem captura (`src/luta.js`).
+O anfiteatro, a ruína e as outras épocas são gerados por código. Os duelos de demonstração usam cinemática inversa, molas e contato calculado pelo movimento das armas e dos escudos. O gesto de Aulo e as reações do público compartilham o mesmo evento de saudação.
 
 ## Critérios da reconstrução
 
@@ -20,7 +20,15 @@ A fachada, os acessos numerados, a divisão da plateia e as estruturas do hipoge
 
 A capa é uma ilustração do período flaviano. Os tecidos, a aparência de Aulo e os bairros visíveis ao redor da arena combinam referências de época e escolhas de reconstrução. Cores originais do velário e de trajes individuais, acabamento exato das bancadas e aparência de cada rua têm documentação incompleta. A estrada condensa a viagem na Etrúria.
 
-Os ciprestes, as oliveiras, os pinheiros-mansos e os salgueiros da várzea têm silhuetas próprias. Na colheita, o talo permanece no solo. A coroa pronta aparece na porta da pousada. No perfil gráfico alto, o ribeirão usa uma câmera refletida para mostrar as margens e a vegetação na água. O foco suaviza o fundo só nos planos próximos do modo Cinema.
+A inauguração exibe um tope provisório e o hipogeu de alvenaria aparece a partir de Domiciano. Os contrafortes do século XIX pertencem à vista atual. O coroamento do ano 80, o acabamento dos setores, os trechos reconstruídos do hipogeu e a extensão do desabamento medieval são interpretações visuais.
+
+A Via Cássia tem oito paradas. O abaulamento da pista, os sulcos, as posições de espécies e o mobiliário da pousada são escolhas de reconstrução. Os materiais fotográficos mantêm os créditos da tabela. Na colheita, o talo permanece no solo. A coroa pronta aparece na porta da pousada. No perfil alto, o ribeirão usa reflexão planar, com transparência modulada pela profundidade do leito.
+
+## Rodar e medir
+
+Sirva a raiz do repositório por HTTP e abra `/labs/gladiador/`. Pressione **E** para saudar ou colher com teclado. No celular, use o botão da mão e arraste o cenário para girar a câmera. O botão de foto no celular prepara um link para baixar o quadro.
+
+Os perfis `?tier=low`, `?tier=medium` e `?tier=high` usam a infraestrutura WebGL compartilhada. Sombras e efeitos são reduzidos em máquinas lentas. Com `?teste`, consulte `window.__cassia.stage.stats()` para draw calls, triângulos, FPS, escala e perfil ativo. `window.__cassia.stage.renderer.info.memory` informa contagens de geometrias e texturas do Three.js.
 
 ## Fontes históricas e ambientais
 
@@ -29,6 +37,7 @@ Os ciprestes, as oliveiras, os pinheiros-mansos e os salgueiros da várzea têm 
 - [Metropolitan Museum](https://www.metmuseum.org/essays/gladiators-types-and-training) e [Encyclopaedia Romana](https://penelope.uchicago.edu/encyclopaedia_Romana/gladiators/gladiators.html) para o equipamento, o treino e a arbitragem dos duelos
 - [Suetônio, Júlio César 45](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Suetonius/12Caesars/Julius*.html) e [Plutarco, César 5](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Plutarch/Lives/Caesar*.html)
 - [Public Domain Review](https://publicdomainreview.org/collection/richard-deakin-flora-of-the-colosseum-of-rome) para o catálogo botânico de Richard Deakin
-- [Enciclopedia Treccani](https://www.treccani.it/enciclopedia/via-cassia/) para o percurso da Via Cássia
+- [Enciclopedia Treccani](https://www.treccani.it/enciclopedia/via-cassia/) e [Stanford ORBIS](https://orbis.stanford.edu/) para a rede viária. A documentação da [Via Ápia](https://whc.unesco.org/en/list/1708/) oferece comparação material para a calçada.
+- [Parco archeologico del Colosseo](https://colosseo.it/en/area/arch-of-constantine-and-meta-sudans/) e [Turismo Roma](https://www.turismoroma.it/en/places/meta-sudans) para a posição e a altura estimada da Meta Sudans.
 - [OpenStreetMap](https://www.openstreetmap.org/relation/1834818) para estimar a orientação do eixo maior pelo perímetro do Coliseu
 - [EUFORGEN](https://www.euforgen.org/species/salix-alba/) para o salgueiro branco de margem

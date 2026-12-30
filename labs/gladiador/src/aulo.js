@@ -23,6 +23,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clamp, damp, GLSL_NOISE, lerp, smoothstep, TAU } from '../../shared/gfx/core.js';
 import { conjunto, repeteTextura, textura, url } from './texturas.js';
+import { criaPiscada, preparaOlhos, preparaPalpebras } from './rosto.js';
 
 /** Trecho (s) em que a captura "parado" fica ereta e de frente; percorrido em vaivém. */
 const PAUSA = [1.7, 2.7];
@@ -70,7 +71,7 @@ const liso = (nome, srgb = false) => {
     return t;
 };
 
-function materiais() {
+function materiais(tier) {
     const couro = conjunto('brown_leather');
     const linho = conjunto('rough_linen');
     const la = conjunto('wool_boucle');
@@ -124,13 +125,19 @@ function materiais() {
                     reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * ct * 0.35 * oc;
                 #endif`
         }),
-        pele: veste(new THREE.MeshPhysicalMaterial({ map: liso('pele.webp', true), normalMap: liso('pele_n.webp'), normalScale: new THREE.Vector2(0.74, 0.74), roughness: 0.58, specularIntensity: 0.64, clearcoat: 0.025, clearcoatRoughness: 0.48 }), 'pele', {
+        pele: veste(new THREE.MeshPhysicalMaterial({ map: liso('pele.webp', true), normalMap: liso('pele_n.webp'), normalScale: new THREE.Vector2(0.73, 0.73), roughness: 0.59, specularIntensity: 0.60, clearcoat: 0.14, clearcoatRoughness: 0.36 }), 'pele', {
             cor: `
                 float poeira = 1.0 - smoothstep(0.05, 0.55, vRep.y + 0.14 * gfxNoise(vRep.xy * 30.0));
                 float tom = gfxNoise(vRep.xy * 18.0 + vRep.z * 21.0);
                 diffuseColor.rgb *= mix(vec3(0.94, 0.89, 0.87), vec3(1.06, 1.03, 0.99), tom);
+                float frente = smoothstep(0.085, 0.147, vRep.z);
+                float pertoPele = 1.0 - smoothstep(2.0, 5.0, length(vViewPosition));
+                float bochecha = exp(-length((vec2(abs(vRep.x), vRep.y) - vec2(0.052, 1.716)) * vec2(31.0, 32.0))) * frente;
+                float zonaT = (1.0 - smoothstep(0.015, 0.053, abs(vRep.x))) * smoothstep(1.69, 1.755, vRep.y) * frente;
+                float sebo = zonaT * (0.44 + 0.56 * gfxNoise(vRep.xy * 121.0 + vRep.z * 199.0));
+                diffuseColor.rgb *= mix(vec3(1.0), vec3(1.075, 0.930, 0.895), bochecha * (0.35 + 0.65 * pertoPele));
                 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.80, 0.72, 0.62), 0.55 * poeira);`,
-            aspereza: 'roughnessFactor = clamp(0.58 + 0.10 * poeira - 0.13 * (tom - 0.40), 0.45, 0.74);',
+            aspereza: 'roughnessFactor = clamp(0.59 + 0.10 * poeira - 0.14 * (tom - 0.40) - 0.14 * sebo, 0.43, 0.77);',
             luz: `
                 #if NUM_DIR_LIGHTS > 0
                     float nl = dot(normal, directLight.direction);
@@ -138,11 +145,15 @@ function materiais() {
                     reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.85, 0.20, 0.09) * franja * 0.07 * oc;
                 #endif`
         }),
-        cabelo: veste(new THREE.MeshStandardMaterial({ map: liso('fios.webp'), alphaTest: 0.36, side: THREE.DoubleSide, roughness: 0.62, envMapIntensity: 0.45 }), 'cabelo', {
-            cor: 'diffuseColor.rgb = vec3(texture2D(map, vMapUv).r * 1.15) * vec3(1.05, 1.0, 0.94);'
+        cabelo: veste(new THREE.MeshPhysicalMaterial({ map: liso(tier === 'low' ? 'fios_512.webp' : 'fios.webp'), alphaTest: 0.48, side: THREE.DoubleSide, roughness: 0.72, specularIntensity: 0.19, envMapIntensity: 0.52, anisotropy: tier === 'low' ? 0 : 0.38, anisotropyRotation: Math.PI / 2 }), 'cabelo', {
+            cor: `
+                float fio = texture2D(map, vMapUv).r;
+                float raiz = smoothstep(0.04, 0.78, vCru.y);
+                diffuseColor.rgb = vec3(fio * mix(1.03, 0.81, raiz)) * vec3(1.05, 1.0, 0.94);`
         }),
-        cilios: new THREE.MeshStandardMaterial({ map: liso('cilios.webp', true), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.8, color: 0x18100c }),
-        olhos: new THREE.MeshPhysicalMaterial({ map: liso('olho.webp', true), roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.03, color: 0xd9cec6 })
+        cilios: new THREE.MeshStandardMaterial({ map: liso('cilios.webp', true), alphaTest: 0.55, side: THREE.DoubleSide, roughness: 0.86, color: 0xbaa89c }),
+        // O atlas reserva uma região transparente à córnea da malha MakeHuman. O verniz substitui essa camada.
+        olhos: new THREE.MeshPhysicalMaterial({ map: liso('olho.webp', true), alphaTest: 0.45, roughness: 0.18, clearcoat: 0.83, clearcoatRoughness: 0.035, color: 0xd8cbc0, specularIntensity: 0.7 })
     };
     const linhoGLSL = franja => `
         ${franja}
@@ -162,6 +173,7 @@ function materiais() {
 /* ---------------------------------------------------------------- pano */
 
 const G = new THREE.Vector3(0, -9.8, 0);
+const PASSO_PANO = 1 / 90;
 
 class Pano {
     constructor({ nome, nu, nv, anel, ossos, raiz, ancoras, capsulas, rigidez, vento, atrito }) {
@@ -202,22 +214,23 @@ class Pano {
         this.folga = this.rep.map(r => capsulas.map(c => Math.min(c.r, distSeg(r, c.a0, c.b0) * 0.985)));
         this.pronto = false;
         this.resto = 0;
-        this.n = n;
+        this.colunas = this.rep.map((_, k) => Math.floor(k / nu) / (nv - 1));
+        this.elasticidade = this.colunas.map(v => 1 - Math.exp(-this.rigidez(v) * PASSO_PANO));
     }
 
     passo(h, T, ar, interpolacao) {
-        const { p, a, alvo, anterior, nu, nv, n } = this;
+        const { p, a, alvo, anterior, nu, n, colunas, elasticidade } = this;
         const h2 = h * h;
         const f = 1 - this.atrito;
         for (let k = nu; k < n; k++) {
-            const v = Math.floor(k / nu) / (nv - 1);
+            const v = colunas[k];
             _v.copy(p[k]);
             const raj = this.vento * v * (0.55 + 0.45 * Math.sin(T * 2.1 + k * 0.9) * Math.sin(T * 0.83 + (k % nu) * 0.7));
             p[k].x += (p[k].x - a[k].x) * f + ar.x * raj * h2;
             p[k].y += (p[k].y - a[k].y) * f + (G.y + ar.y * raj) * h2;
             p[k].z += (p[k].z - a[k].z) * f + ar.z * raj * h2;
             a[k].copy(_v);
-            p[k].lerp(_f.lerpVectors(anterior[k], alvo[k], interpolacao), 1 - Math.exp(-this.rigidez(v) * h));
+            p[k].lerp(_f.lerpVectors(anterior[k], alvo[k], interpolacao), elasticidade[k]);
         }
         for (let k = 0; k < nu; k++) p[k].lerpVectors(anterior[k], alvo[k], interpolacao);
         for (let it = 0; it < 3; it++) {
@@ -239,9 +252,8 @@ class Pano {
                 for (let c = 0; c < this.capsulas.length; c++) {
                     const cap = this.capsulas[c];
                     const r = this.folga[k][c];
-                    const t = pontoSeg(p[k], cap.a, cap.b);
-                    _c.lerpVectors(cap.a, cap.b, t);
-                    _d.subVectors(p[k], _c);
+                    const t = clamp(_d.subVectors(p[k], cap.a).dot(cap.eixo) * cap.invComprimento2);
+                    _d.addScaledVector(cap.eixo, -t);
                     const d2 = _d.lengthSq();
                     if (d2 < r * r && d2 > 1e-10) p[k].addScaledVector(_d, r / Math.sqrt(d2) - 1);
                 }
@@ -252,7 +264,7 @@ class Pano {
     atualiza(dt, T, ar) {
         const k0 = this.ancoras;
         for (let k = 0; k < this.n; k++) {
-            const v = Math.floor(k / this.nu) / (this.nv - 1);
+            const v = this.colunas[k];
             this.anterior[k].copy(this.alvo[k]);
             k0(this.rep[k], v, this.alvo[k]);
         }
@@ -265,7 +277,7 @@ class Pano {
             this.pronto = true;
             this.resto = 0;
         }
-        const h = 1 / 90;
+        const h = PASSO_PANO;
         this.resto = Math.min(this.resto + dt, h * 5);
         while (this.resto >= h) {
             this.resto -= h;
@@ -379,7 +391,9 @@ export async function criaAulo(stage) {
     const ossos = new Map();
     corpo.traverse(o => { if (o.isBone) ossos.set(o.name, o); });
     const repouso = [...ossos.values()].map(o => [o, o.position.clone(), o.quaternion.clone()]);
-    const M = materiais();
+    const M = materiais(stage.tier);
+    const palpebras = [];
+    let olhos;
     corpo.traverse(o => {
         if (!o.isSkinnedMesh) return;
         const nome = [o.name, o.parent?.name, o.material?.name?.replace(/^x_/, '')].find(k => M[k]);
@@ -389,13 +403,24 @@ export async function criaAulo(stage) {
         _m.multiplyMatrices(o.skeleton.bones[0].matrixWorld, o.skeleton.boneInverses[0]);
         for (let i = 0; i < p.count; i++) _v.fromBufferAttribute(p, i).applyMatrix4(_m).toArray(rep, i * 3);
         o.geometry.setAttribute('aRepouso', new THREE.BufferAttribute(rep, 3));
+        if (nome === 'pele' || nome === 'cilios') {
+            const inversa = new THREE.Matrix3().setFromMatrix4(_m).invert();
+            preparaPalpebras(o.geometry, inversa);
+            o.updateMorphTargets();
+            palpebras.push(o);
+        } else if (nome === 'olhos') {
+            preparaOlhos(o.geometry, new THREE.Matrix3().setFromMatrix4(_m).invert());
+            o.updateMorphTargets();
+            olhos = o.morphTargetInfluences;
+        }
         o.material = M[nome] || o.material;
         o.castShadow = nome !== 'cilios' && nome !== 'olhos' && !(nome === 'cabelo' && stage.tier === 'low');
-        o.receiveShadow = true;
+        o.receiveShadow = nome !== 'olhos' && nome !== 'cilios';
         o.frustumCulled = false;
         o.name = nome;
     });
 
+    const pisca = criaPiscada(palpebras);
     const mixer = new THREE.AnimationMixer(corpo);
     const acoes = {};
     for (const c of gltf.animations) {
@@ -445,7 +470,7 @@ export async function criaAulo(stage) {
         plantado[nome] = { alto: alto.y, q };
     }
     const local = nome => armadura.worldToLocal(ossos.get(nome).getWorldPosition(new THREE.Vector3()));
-    const cap = (a, b, r, da = [0, 0, 0], db = da) => ({ na: a, nb: b, r, da: new THREE.Vector3(...da), db: new THREE.Vector3(...db), a0: local(a).add(new THREE.Vector3(...da)), b0: local(b).add(new THREE.Vector3(...db)), a: new THREE.Vector3(), b: new THREE.Vector3() });
+    const cap = (a, b, r, da = [0, 0, 0], db = da) => ({ na: a, nb: b, r, da: new THREE.Vector3(...da), db: new THREE.Vector3(...db), a0: local(a).add(new THREE.Vector3(...da)), b0: local(b).add(new THREE.Vector3(...db)), a: new THREE.Vector3(), b: new THREE.Vector3(), eixo: new THREE.Vector3(), invComprimento2: 1 });
     const capsulas = {
         torso: [cap('LowerBack', 'Spine1', 0.175, [0.07, 0, 0], [0.07, 0.18, 0]), cap('LowerBack', 'Spine1', 0.175, [-0.07, 0, 0], [-0.07, 0.18, 0])],
         pernas: [cap('LeftUpLeg', 'LeftLeg', 0.165, [0, 0.03, 0]), cap('RightUpLeg', 'RightLeg', 0.165, [0, 0.03, 0]), cap('LeftLeg', 'LeftFoot', 0.10), cap('RightLeg', 'RightFoot', 0.10)],
@@ -476,6 +501,7 @@ export async function criaAulo(stage) {
     const pescoco = ossos.get('Neck1') || ossos.get('Neck');
     const tronco = ossos.get('Spine');
     const eY = new THREE.Vector3(0, 1, 0);
+    const normalPiso = new THREE.Vector3();
     const eX = new THREE.Vector3(1, 0, 0);
     const qw = new THREE.Quaternion();
     const qp = new THREE.Quaternion();
@@ -632,7 +658,7 @@ export async function criaAulo(stage) {
     function fixaApoio(L, v) {
         const fase = (estado.fase + (L.s > 0 ? 0 : 0.5)) % 1;
         const solta = lerp(0.49, 0.33, estado.peso.trote);
-        if (fase >= solta || v <= 0.1) { L.apoiado = false; return; }
+        if (fase >= solta || v <= 0.1) { L.apoiado = false; return 0; }
         if (!L.apoiado) {
             L.apoiado = true;
             L.apoio.copy(alvoM);
@@ -646,6 +672,17 @@ export async function criaAulo(stage) {
             * smoothstep(0.1, 0.45, v) * (1 - smoothstep(0.10, 0.26, folga)) * (1 - smoothstep(0.26, 0.8, Math.abs(giro)));
         alvoM.lerp(L.apoio, peso);
         q2.premultiply(q1.setFromAxisAngle(eY, giro * peso));
+        return peso;
+    }
+
+    /** Média da inclinação sob a sandália, com limite para pequenos ressaltos do piso. */
+    function inclinaApoio(x, z, peso) {
+        if (peso < 0.01) return;
+        const d = 0.088;
+        const dx = clamp((chaoEm(x + d, z) - chaoEm(x - d, z)) / (2 * d), -0.32, 0.32);
+        const dz = clamp((chaoEm(x, z + d) - chaoEm(x, z - d)) / (2 * d), -0.32, 0.32);
+        normalPiso.set(-dx * peso, 1, -dz * peso).normalize();
+        q2.premultiply(q1.setFromUnitVectors(eY, normalPiso));
     }
 
     const NOS = [['parado', 0], ['calmo', CLIPES.calmo.vel], ['passo', CLIPES.passo.vel], ['trote', CLIPES.trote.vel]];
@@ -656,7 +693,7 @@ export async function criaAulo(stage) {
         ossos,
         malhas: corpo,
         molde,
-        /** Chamado no apoio de cada pé: fn('Left' | 'Right', velocidade). */
+        /** Chamado no apoio de cada pé: fn('Left' | 'Right', velocidade, { ponto, forca }). */
         aoPisar: null,
         /** Altura do chão em (x, z), para assentar cada pé. */
         set chao(fn) { chaoEm = fn; },
@@ -689,6 +726,7 @@ export async function criaAulo(stage) {
         },
         atualiza(dt, vel, ar) {
             estado.t += dt;
+            pisca(dt);
             gesto.t += dt;
             gesto.nivel = damp(gesto.nivel, gesto.altura, 8, dt);
             const dr = rAntes === null ? 0 : Math.atan2(Math.sin(objeto.rotation.y - rAntes), Math.cos(objeto.rotation.y - rAntes));
@@ -711,10 +749,6 @@ export async function criaAulo(stage) {
             passada = soma > 0 ? passada / soma * lerp(0.45, 1, smoothstep(0, 1, soma)) : 1;
             const antes = estado.fase;
             if (cadencia > 0.02) estado.fase = (estado.fase + dt * cadencia / passada) % 1;
-            if (dt > 0 && v > 0.15) {
-                if (estado.fase < antes) this.aoPisar?.('Left', v);
-                if (antes < 0.5 && estado.fase >= 0.5) this.aoPisar?.('Right', v);
-            }
             for (const [k, a] of Object.entries(acoes)) {
                 const D = a.getClip().duration;
                 a.setEffectiveWeight(estado.peso[k]);
@@ -739,18 +773,27 @@ export async function criaAulo(stage) {
             }
             estado.giroY = damp(estado.giroY, gy, 2.6, dt);
             estado.giroX = damp(estado.giroX, gx, 2.6, dt);
+            if (olhos) {
+                const micro = Math.sin(estado.t * 2.13 + Math.sin(estado.t * 0.75) * 2.6);
+                olhos[0] = damp(olhos[0], clamp((gy - estado.giroY) * 1.2 + micro * 0.16, -1, 1), 16, dt);
+                olhos[1] = damp(olhos[1], clamp((gx - estado.giroX) * 1.4, -1, 1), 15, dt);
+            }
             const lado = eX.set(Math.cos(objeto.rotation.y + estado.giroY), 0, -Math.sin(objeto.rotation.y + estado.giroY));
             // a captura "parado" pende para a frente: mede a inclinação θ = atan2(frente, alto) de quadril→pescoço
             // e pescoço→cabeça e devolve o que passa de 4° e 12°, na medida do peso desse clipe
             const reto = estado.peso.parado;
             _t2.set(Math.cos(objeto.rotation.y), 0, -Math.sin(objeto.rotation.y));
+            const respiracao = Math.sin(estado.t * 1.67) + 0.23 * Math.sin(estado.t * 3.34 + 0.6);
+            giraMundo(tronco, _t2, 0.009 * respiracao * (0.40 + 0.60 * reto));
             if (reto > 0.01) {
                 giraMundo(tronco, _t2, -Math.max(0, pende(quadril, pescoco) - 0.07) * 1.25 * reto);
                 giraMundo(pescoco, _t2, -Math.max(0, pende(pescoco, cabeca) - 0.21) * reto);
             }
             giraMundo(pescoco, eY, estado.giroY * 0.35);
             giraMundo(cabeca, eY, estado.giroY * 0.65);
-            giraMundo(cabeca, lado, estado.giroX * 0.8 - 0.20 + 0.015 * Math.sin(estado.t * 0.7));
+            const repousaOlhar = 1 - smoothstep(0.05, 0.30, Math.abs(estado.giroY));
+            giraMundo(cabeca, eY, 0.015 * reto * repousaOlhar * (Math.sin(estado.t * 0.67) + 0.32 * Math.sin(estado.t * 1.38)));
+            giraMundo(cabeca, lado, estado.giroX * 0.8 - 0.20 + 0.015 * Math.sin(estado.t * 0.7) - 0.003 * respiracao);
 
             // corpo: cai para dentro da curva, baixa um ombro para alcançar a planta e assenta os pés
             frente.set(Math.sin(objeto.rotation.y), 0, Math.cos(objeto.rotation.y));
@@ -768,13 +811,23 @@ export async function criaAulo(stage) {
                     endireita(L);
                     L.pe.getWorldPosition(alvoM);
                     alvoM.y = lerp(alvoM.y + L.pisa - bacia, objeto.position.y + L.pisa + L.plantado.alto, estado.peso.parado);
-                    fixaApoio(L, v);
+                    const apoio = fixaApoio(L, v);
+                    inclinaApoio(alvoM.x, alvoM.z, Math.max(estado.peso.parado, apoio));
                     // o joelho aponta para onde aponta o bico do pé
                     polo.copy(frente).addScaledVector(esquerda, L.s * 0.14);
                     dobra(L.coxa, L.perna, L.pe, alvoM, polo);
                     L.pe.parent.getWorldQuaternion(qp);
                     L.pe.quaternion.copy(qp.invert().multiply(q2));
                     L.pe.updateMatrixWorld(true);
+                }
+            }
+            if (dt > 0 && v > 0.15 && this.aoPisar) {
+                const apoio = estado.fase < antes ? esq : antes < 0.5 && estado.fase >= 0.5 ? dir : null;
+                if (apoio) {
+                    const ponto = apoio.pe.getWorldPosition(new THREE.Vector3());
+                    if (chaoEm) ponto.y = chaoEm(ponto.x, ponto.z);
+                    const forca = lerp(0.35, 1, smoothstep(0.15, RITMO.trote, v));
+                    this.aoPisar(apoio === esq ? 'Left' : 'Right', v, { ponto, forca });
                 }
             }
             braco(esq, dt, v);
@@ -785,6 +838,8 @@ export async function criaAulo(stage) {
             for (const c of todas) {
                 ossos.get(c.na).getWorldPosition(c.a).add(_t1.copy(c.da).applyQuaternion(qp));
                 ossos.get(c.nb).getWorldPosition(c.b).add(_t1.copy(c.db).applyQuaternion(qp));
+                c.eixo.subVectors(c.b, c.a);
+                c.invComprimento2 = 1 / (c.eixo.lengthSq() || 1);
             }
             manto.atualiza(dt, estado.t, ar);
             saia.atualiza(dt, estado.t, ar);

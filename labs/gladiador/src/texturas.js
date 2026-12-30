@@ -19,13 +19,13 @@ export function preparaTexturas(renderer, tier) {
     anis = Math.min(leve ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
 }
 
-export const url = nome => `${BASE}${nome}?v=${VERSAO}`;
+export const url = nome => `${BASE}${nome}?v=${nome === 'fios.webp' ? '2' : VERSAO}`;
 
 function imagemInicial(nome) {
     let cor = coresTerra[nome.split('/')[0]] || '#b4a590';
     if (nome.endsWith('/nor.webp') || nome.endsWith('_n.webp')) cor = '#8080ff';
     else if (nome.endsWith('/arm.webp')) cor = '#ffc800';
-    else if (nome.startsWith('plantas') || ['fios.webp', 'cilios.webp'].includes(nome)) cor = 'transparent';
+    else if (nome.startsWith('plantas') || nome.startsWith('fios') || nome === 'cilios.webp') cor = 'transparent';
     else if (nome === 'pele.webp') cor = '#b58564';
     else if (nome === 'olho.webp') cor = '#786c64';
     if (!imagens.has(cor)) {

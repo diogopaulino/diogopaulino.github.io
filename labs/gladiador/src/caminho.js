@@ -47,6 +47,8 @@ export function perfil(z) {
 
 /** Centro do ribeirão em cada x. */
 export const leito = x => RIO + 0.16 * x + 9 * Math.sin(x * 0.028) - 9 * Math.sin(eixo(RIO) * 0.028) - 0.16 * eixo(RIO);
+/** Tangente da corrente no plano XZ, antes da normalização. */
+export const curvaLeito = x => 0.16 + 0.252 * Math.cos(x * 0.028);
 
 function colinas(x, z) {
     const a = 15 * Math.sin(x * 0.0125 + 0.7) * Math.cos(z * 0.0082 + 0.3);
@@ -61,7 +63,8 @@ export function altura(x, z) {
     const d = Math.abs(x - eixo(zc));
     const h = perfil(z);
     const s = smoothstep(9, 130, d);
-    let y = h + s * (colinas(x, z) - h * 0.35);
+    let y = h;
+    if (s > 0) y += s * (colinas(x, z) - h * 0.35);
     // talude: valas rasas nas duas bordas e a terra subindo de leve depois delas
     y -= 0.30 * Math.exp(-(((d - 3.5) / 0.75) ** 2));
     y += (noise2(x * 0.55, z * 0.55, 0, 3) - 0.5) * 0.16 * smoothstep(2.6, 4.5, d);
@@ -77,8 +80,15 @@ export function altura(x, z) {
 /** Altura em que se pisa: tampo das pedras na pista (com o arco da ponte) e terra fora dela. */
 export function piso(x, z) {
     const d = Math.abs(x - eixo(z));
-    const pista = tabuleiro(z) + 0.055;
+    const pista = tabuleiro(z) + abaulamento(d) + 0.052;
     return d < MEIA_PISTA ? pista : lerp(pista, altura(x, z), smoothstep(MEIA_PISTA, MEIA_PISTA + 0.5, d));
+}
+
+/** Caimento para a vala e perfil médio dos sulcos nas duas faixas de rodagem. */
+export function abaulamento(u) {
+    const d = Math.abs(u);
+    const sulco = Math.exp(-(((d - 0.72) / 0.20) ** 2));
+    return -0.044 * (Math.min(d, MEIA_PISTA) / MEIA_PISTA) ** 2 - 0.016 * sulco;
 }
 
 /** A ponte faz um lombo de 0,55 m sobre o ribeirão. */
@@ -114,7 +124,8 @@ export function cobertura(x, z) {
     const olival = faixa(z, 610, 765, 8) * smoothstep(6, 8, d);
     const touceiras = noise2(x * 0.22 + z * 0.08, z * 0.21, 0, 748);
     const talude = smoothstep(MEIA_PISTA + 0.18, 3.35 + 0.25 * borda, d);
-    const capim = (1 - trigo) * talude * smoothstep(4.2, 6.5, agua) * (0.43 + 0.55 * smoothstep(0.28, 0.72, touceiras)) * (1 - 0.43 * olival);
+    const terreiro = faixa(z, 868, 901, 5) * smoothstep(5.4, 8.1, lado);
+    const capim = (1 - trigo) * talude * smoothstep(4.2, 6.5, agua) * (0.43 + 0.55 * smoothstep(0.28, 0.72, touceiras)) * (1 - 0.43 * olival) * (1 - terreiro * 0.96);
     const vale = noise2(x * 0.037 + 15, z * 0.036, 0, 91);
     const verde = Math.max(1 - smoothstep(13, 52, agua), 0.46 * faixa(z, 420, 540, 30), (0.24 + 0.44 * vale) * faixa(z, -200, 105, 30), 0.39 * vale);
     return { trigo, papoula, giesta, capim, olival, verde };

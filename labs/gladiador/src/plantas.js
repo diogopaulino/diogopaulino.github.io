@@ -217,8 +217,9 @@ function semeia(z0, k, rnd) {
 export function criaCobertura(stage, uni) {
     const grupo = new THREE.Group();
     stage.scene.add(grupo);
-    const cruz = cartao(true, 3);
-    const simples = cartao(false, 2);
+    const leve = stage.tier === 'low';
+    const cruz = cartao(true, leve ? 2 : 3);
+    const simples = cartao(false, leve ? 1 : 2);
     const mat = materialPlanta(uni, true);
     const trechos = [];
     const k = stage.tier === 'high' ? 1 : stage.tier === 'medium' ? 1.22 : 1.65;
@@ -316,7 +317,7 @@ export function criaColheita(stage, uni, lista) {
 
 /* ---------------------------------------------------------------- árvores */
 
-const CLAREIA = { 4: 1.75, 5: 0.86, 6: 1.65 };
+const CLAREIA = { 4: 2.02, 5: 0.86, 6: 1.65 };
 
 class Copa {
     constructor() {
@@ -337,12 +338,14 @@ class Copa {
         for (let j = 0; j < 3; j++) {
             const t = j / 2;
             for (const s of [-0.5, 0.5]) {
-                const q = p.clone().addScaledVector(d, h * t).addScaledVector(lado, w * s).addScaledVector(n, h * 0.16 * t * t);
+                const arco = h * 0.16 * t * t + w * s * t * 0.18;
+                const q = p.clone().addScaledVector(d, h * t).addScaledVector(lado, w * s).addScaledVector(n, arco);
                 this.pos.push(q.x, q.y, q.z);
                 this.nor.push(n.x, n.y, n.z);
                 this.uv.push((cu + 0.012 + (s + 0.5) * 0.976) / 4, (cv + 0.004 + t * 0.99) / 2);
-                const c = claro * lerp(0.42, 1.08, t) * CLAREIA[tipo];
-                this.cor.push(c, c, c);
+                const c = claro * lerp(0.51, 1.08, t) * CLAREIA[tipo];
+                const tom = noise2(p.x + p.y * 0.37, p.z - p.y * 0.62, 0, 37);
+                this.cor.push(c * (0.91 + 0.17 * tom), c, c * (1.09 - 0.15 * tom));
                 this.ven.push(t * vento);
             }
             if (j) {
@@ -369,7 +372,8 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 /** Tronco ou galho: tubo afinado, com nós e sulcos. */
 function galho(pontos, r0, r1, lados, rnd, rugas = 0.12) {
     const curva = new THREE.CatmullRomCurve3(pontos);
-    const seg = Math.max(3, Math.round(curva.getLength() / 0.35));
+    const L = curva.getLength();
+    const seg = Math.max(3, Math.round(L / 0.35));
     const g = new THREE.TubeGeometry(curva, seg, 1, lados, false);
     const p = g.attributes.position;
     const c = V(0, 0, 0);
@@ -382,9 +386,12 @@ function galho(pontos, r0, r1, lados, rnd, rugas = 0.12) {
         const pe = 1 + 0.55 * Math.exp(-t * 11);
         const r = lerp(r0, r1, t ** 0.8) * pe * (1 + rugas * Math.sin(a * 3 + t * 6 + fase) + rugas * 0.6 * Math.sin(a * 5 - t * 11 + fase * 2));
         p.setXYZ(i, c.x + (p.getX(i) - c.x) * r, c.y + (p.getY(i) - c.y) * r, c.z + (p.getZ(i) - c.z) * r);
+        const sulco = Math.sin(a * 3 + t * 6 + fase);
+        const raiz = 1 - smoothstep(0.05, 0.7, p.getY(i));
+        const luz = 0.91 + 0.10 * sulco - 0.15 * raiz;
+        cor.set([luz * (1 - 0.05 * raiz), luz, luz * (1 - 0.10 * raiz)], i * 3);
     }
     const uv = g.attributes.uv;
-    const L = curva.getLength();
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * Math.max(1, Math.round(r0 * 5)), uv.getX(i) * L * 0.6);
     g.setAttribute('color', new THREE.BufferAttribute(cor, 3));
     g.computeVertexNormals();
@@ -392,8 +399,8 @@ function galho(pontos, r0, r1, lados, rnd, rugas = 0.12) {
 }
 
 /** Massa escura no miolo da copa: fecha os vãos sem custar folhas. */
-function miolo(pts, cor) {
-    const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 11);
+function miolo(pts, cor, lados = 11) {
+    const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), lados);
     const p = g.attributes.position;
     const c = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
@@ -413,23 +420,23 @@ function cipreste(detalhe, rnd) {
     const H = 11;
     const perfil = t => 0.98 * Math.sin(Math.PI * Math.min(1, t) ** 0.62) ** 0.7 * (1 - 0.35 * t);
     const c = new Copa();
-    const n = Math.round(330 * detalhe);
-    const esc = detalhe < 1 ? 1.75 : 1;
+    const n = Math.round((detalhe < 0.4 ? 330 : 405) * detalhe);
+    const esc = detalhe < 0.4 ? 1.50 : 1.10;
     for (let i = 0; i < n; i++) {
         const t = ((i + 0.5) / n) ** 0.88;
         const a = i * OURO + rnd.range(-0.3, 0.3);
-        const r = perfil(t) * rnd.range(0.52, 0.86);
+        const r = perfil(t) * rnd.range(0.50, 0.89) * (1 + 0.15 * Math.sin(t * 14 + a * 1.7));
         const fora = V(Math.cos(a), 0, Math.sin(a));
-        const p = V(fora.x * r, 0.55 + t * (H - 1.5), fora.z * r);
-        const d = fora.clone().multiplyScalar(rnd.range(0.10, 0.34) * (1 - t * 0.7)).add(V(rnd.range(-0.12, 0.12), 1, rnd.range(-0.12, 0.12))).normalize();
-        const normal = fora.clone().add(V(0, 0.35, 0)).normalize();
-        const s = rnd.range(0.85, 1.2) * esc * lerp(1.05, 0.72, t);
-        c.ramo(p, d, normal, 0.74 * s, 1.24 * s, TIPO.cipreste, rnd.range(0.75, 1.15), 0.5);
+        const p = V(fora.x * r + 0.29 * t * t, 0.65 + t * (H - 1.5), fora.z * r - 0.19 * t * t);
+        const d = fora.clone().multiplyScalar(rnd.range(0.16, 0.43) * (1 - t * 0.7)).add(V(rnd.range(-0.14, 0.14), 1, rnd.range(-0.14, 0.14))).normalize();
+        const normal = fora.clone().add(V(0, rnd.range(0.27, 0.64), 0)).normalize();
+        const s = rnd.range(0.74, 1.16) * esc * lerp(1.05, 0.58, t);
+        c.ramo(p, d, normal, 0.53 * s, 0.95 * s, TIPO.cipreste, rnd.range(0.78, 1.19), 0.5);
     }
     const pts = [];
     for (let i = 0; i <= 11; i++) pts.push([Math.max(0.01, perfil(i / 11) * 0.62), 0.5 + i / 11 * (H - 0.9)]);
     const madeira = galho([V(0, -0.4, 0), V(0.03, 0.8, 0.02), V(0, 2, 0)], 0.17, 0.1, 8, rnd);
-    return { folhas: c.geometria(), madeira, folhagem: miolo(pts, [0.041, 0.068, 0.026]) };
+    return { folhas: c.geometria(), madeira, folhagem: miolo(pts, [0.037, 0.055, 0.025], detalhe < 0.4 ? 7 : 11) };
 }
 
 const limpa = g => {
@@ -489,7 +496,10 @@ function pinheiro(detalhe, rnd) {
         const alvo = V(topo.x + Math.cos(a) * r, H - 0.26 - r * r * 0.047 + rnd.range(-0.24, 0.24), topo.z + Math.sin(a) * r);
         if (detalhe === 1 || k % 2) madeira.push(galho([topo.clone().add(V(0, -rnd.range(0, 1.4), 0)), topo.clone().lerp(alvo, 0.55).add(V(0, -0.35, 0)), alvo], 0.13, 0.035, 5, rnd));
         blocos.push([alvo, rnd.range(1.15, 1.6)]);
-        massas.push(miolo([[0.01, -0.45], [0.74, -0.24], [1.01, 0.10], [0.84, 0.43], [0.37, 0.65], [0.01, 0.7]], [0.048, 0.076, 0.033]).translate(alvo.x, alvo.y, alvo.z));
+        if (detalhe >= 0.4 || k % 2 === 0) {
+            massas.push(miolo([[0.01, -0.31], [0.63, -0.13], [0.84, 0.15], [0.69, 0.38], [0.31, 0.62], [0.01, 0.68]],
+                [0.040, 0.057, 0.029], detalhe < 0.4 ? 7 : 11).rotateY(a).translate(alvo.x, alvo.y + 0.11, alvo.z));
+        }
     }
     const n = Math.round(620 * detalhe);
     const esc = detalhe < 1 ? 1.75 : 1;
@@ -583,6 +593,19 @@ function pomar() {
 export function criaArvores(stage, uni, L = pomar()) {
     const folha = materialPlanta(uni, false);
     const miolos = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, envMapIntensity: 0.94 });
+    miolos.onBeforeCompile = shader => {
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vCopa;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCopa = position;');
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', `#include <common>
+                varying vec3 vCopa;
+                ${GLSL_NOISE}`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+                float gris = gfxNoise(vCopa.xz * 11.0 + vec2(vCopa.y * 9.0, -vCopa.y * 7.0));
+                float detalhe = 1.0 - smoothstep(15.0, 70.0, length(vViewPosition));
+                diffuseColor.rgb *= mix(0.94, 0.63 + gris * 0.58, detalhe);`);
+    };
     const casca = { cipreste: 'bark_brown_02', oliveira: 'bark_brown_02', pinheiro: 'pine_bark', salgueiro: 'bark_brown_02' };
     const tomCasca = { cipreste: 0xb8a68f, oliveira: 0xb9b3a4, pinheiro: 0xc9a688, salgueiro: 0xafa998 };
     const faz = { cipreste, oliveira, pinheiro, salgueiro };
@@ -592,14 +615,15 @@ export function criaArvores(stage, uni, L = pomar()) {
     stage.scene.add(grupo);
     const M = new THREE.Matrix4();
     const Q = new THREE.Quaternion();
-    const cima = V(0, 1, 0);
+    const prumo = new THREE.Euler(0, 0, 0, 'YXZ');
+    const baixo = stage.tier === 'low';
     const especies = Object.keys(L).map(nome => {
         const mad = pbrMaterial(casca[nome], { color: tomCasca[nome], vertexColors: true });
         const nivel = (detalhe, cap, sombra) => {
             const { folhas, madeira, folhagem } = faz[nome](detalhe, seeded(nome.length * 77));
             return [[folhas, folha], [madeira, mad], [folhagem, miolos]].filter(([g]) => g).map(([g, m]) => {
                 const q = new THREE.InstancedMesh(g, m, cap);
-                q.castShadow = sombra;
+                q.castShadow = sombra && !(baixo && g === folhas && folhagem);
                 q.receiveShadow = true;
                 q.frustumCulled = false;
                 q.count = 0;
@@ -607,8 +631,12 @@ export function criaArvores(stage, uni, L = pomar()) {
                 return q;
             });
         };
-        const baixo = stage.tier === 'low';
-        const mats = L[nome].map(a => M.compose(V(a.x, a.y, a.z), Q.setFromAxisAngle(cima, a.ry), V(a.s, a.s * a.sy, a.s)).clone());
+        const mats = L[nome].map(a => {
+            const inclinacao = (noise2(a.x * 0.38, a.z * 0.38, 0, 88) - 0.5) * 0.126;
+            const largura = 0.83 + 0.34 * noise2(a.x * 0.89, a.z * 0.72, 0, 52);
+            prumo.set(inclinacao, a.ry, inclinacao * 0.61);
+            return M.compose(V(a.x, a.y, a.z), Q.setFromEuler(prumo), V(a.s * largura, a.s * a.sy, a.s / largura)).clone();
+        });
         const cores = L[nome].map(a => {
             const tom = a.tom ?? 1;
             const nu = noise2(a.x * 0.089, a.z * 0.064, 0, 452);
@@ -617,17 +645,46 @@ export function criaArvores(stage, uni, L = pomar()) {
         return { nome, arv: L[nome], mats, cores, perto: nivel(baixo ? 0.55 : 1, quantas[nome], true), longe: nivel(baixo ? 0.16 : 0.26, L[nome].length, false) };
     });
     const ultimo = V(1e9, 0, 0);
+    const frente = V(0, 0, 0);
+    const anterior = V(0, 0, 0);
+    const recorte = new THREE.Frustum();
+    const cameraVP = new THREE.Matrix4();
+    const esfera = new THREE.Sphere();
+    let ultimoTier;
+    let ultimoAspecto;
     return {
         grupo,
         lista: L,
-        /** Redistribui os níveis de detalhe quando a câmera anda mais de 4 m. */
+        /** Redistribui instâncias após deslocamento, mudança de enquadramento ou perfil. */
         atualiza(cam, forca = false) {
-            if (!forca && ultimo.distanceToSquared(cam) < 16) return;
+            const camera = stage.camera;
+            camera.getWorldDirection(frente);
+            if (!forca && ultimo.distanceToSquared(cam) < 16 && anterior.dot(frente) > 0.996
+                && ultimoTier === stage.tier && ultimoAspecto === camera.aspect) return;
             ultimo.copy(cam);
+            anterior.copy(frente);
+            ultimoTier = stage.tier;
+            ultimoAspecto = camera.aspect;
+            cameraVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+            recorte.setFromProjectionMatrix(cameraVP);
             const corta = stage.tier === 'high' ? 1 : stage.tier === 'medium' ? 0.75 : 0.5;
+            const max = stage.tier === 'low' ? 510 : stage.tier === 'medium' ? 800 : 1100;
             for (const e of especies) {
                 const lim = (limite[e.nome] * corta) ** 2;
-                const ordem = e.arv.map((a, i) => [(a.x - cam.x) ** 2 + (a.z - cam.z) ** 2, i]).sort((a, b) => a[0] - b[0]);
+                const ordem = [];
+                for (let i = 0; i < e.arv.length; i++) {
+                    const a = e.arv[i];
+                    const d = (a.x - cam.x) ** 2 + (a.z - cam.z) ** 2;
+                    if (d > max * max) continue;
+                    // Mantém o entorno da câmera para as sombras e a reflexão do ribeirão.
+                    if (d > 88 * 88) {
+                        esfera.center.set(a.x, a.y + 5.5 * a.s, a.z);
+                        esfera.radius = 9 * a.s + 5 + Math.sqrt(d) * 0.10;
+                        if (!recorte.intersectsSphere(esfera)) continue;
+                    }
+                    ordem.push([d, i]);
+                }
+                ordem.sort((a, b) => a[0] - b[0]);
                 let p = 0;
                 let l = 0;
                 for (const [d, i] of ordem) {

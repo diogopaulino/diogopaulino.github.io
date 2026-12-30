@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../../shared/gfx/core.js';
-import { CENTRO_Z } from './arena.js';
+import { CENTRO_Z } from './medidas-arena.js';
 import { EPOCAS } from './roma.js';
 
 const $ = id => document.getElementById(id);
@@ -76,7 +76,8 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
     }
 
     const usaElenco = e => e.cena && e.camera.raio < 40;
-    const temCenario = e => e.epoca === 'auge' || recursos.cenarios === 'pronto';
+    const anfiteatroInteiro = e => e.epoca === 'auge' || e.epoca === 'inauguracao';
+    const temCenario = e => anfiteatroInteiro(e) || recursos.cenarios === 'pronto';
 
     async function pede(recurso, monta) {
         if (recursos[recurso] !== 'novo') return;
@@ -90,7 +91,7 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
         }
         if (!est.aberto) return;
         const e = EPOCAS[est.i];
-        if (recurso === 'cenarios' && e.epoca !== 'auge' && temCenario(e)) mostraCena(e);
+        if (recurso === 'cenarios' && !anfiteatroInteiro(e) && temCenario(e)) mostraCena(e);
         if (recurso === 'elenco' && usaElenco(e)) mostraElenco(e);
         atualizaNota(e);
     }
@@ -153,10 +154,10 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
     const gira = (dx, dy) => { const [, , a, b] = limites(enquadramento); orb.q.giro += dx; orb.q.alto = clamp(orb.q.alto + dy, a, b); };
 
     canvas.addEventListener('pointerdown', ev => {
-        if (!est.aberto || ev.button !== 0 || dedos.size >= 2) return;
+        if (!est.aberto || ev.pointerType === 'mouse' && ev.button !== 0 || dedos.size >= 2) return;
         dedos.set(ev.pointerId, [ev.clientX, ev.clientY]);
         if (dedos.size === 2) pinca = distanciaDedos();
-        canvas.setPointerCapture(ev.pointerId);
+        try { canvas.setPointerCapture(ev.pointerId); } catch { /* o navegador já encerrou o gesto */ }
     });
     function distanciaDedos() {
         const [p, q] = dedos.values();
@@ -299,17 +300,17 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
         if (r.width) defineCorte((ev.clientX - r.left) / r.width);
     };
     linha.addEventListener('pointerdown', ev => {
-        if (ev.button !== 0 || est.puxa !== null) return;
+        if (ev.pointerType === 'mouse' && ev.button !== 0 || est.puxa !== null) return;
         ev.preventDefault();
         linha.focus({ preventScroll: true });
-        linha.setPointerCapture(ev.pointerId);
+        try { linha.setPointerCapture(ev.pointerId); } catch { /* o gesto continua dentro da alça */ }
         est.puxa = ev.pointerId;
     });
-    linha.addEventListener('pointermove', ev => {
+    window.addEventListener('pointermove', ev => {
         if (est.puxa !== ev.pointerId) return;
         moveCorte(ev);
     });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) linha.addEventListener(t, ev => {
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(t, ev => {
         if (est.puxa === ev.pointerId) est.puxa = null;
     });
     linha.addEventListener('keydown', ev => {
@@ -442,7 +443,7 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
         f.dofRange = smoothstep(40, 12, orb.raio) > 0.5 ? 16 : 0;
         foco.copy(orb.alvo);
         if (est.compara && (mexe || est.sujo || antes.width !== canvas.width || antes.height !== canvas.height)) est.sujo = !copia();
-        return e.epoca === 'auge' || e.epoca === 'cesar' ? 0.25 + 0.75 * clamor : 0;
+        return anfiteatroInteiro(e) || e.epoca === 'cesar' ? 0.25 + 0.75 * clamor : 0;
     }
 
     return { estado: est, orbita: orb, abre, fecha, vai, defineCorte, quadro, get pares() { return pares; } };

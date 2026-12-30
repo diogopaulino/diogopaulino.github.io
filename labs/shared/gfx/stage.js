@@ -516,8 +516,9 @@ export function createStage({
         raf = requestAnimationFrame(loop);
         timer.update(now);
         if (document.hidden || contextLost) return;
-        // A física limita o passo. O orçamento da GPU precisa do tempo real do quadro.
-        const elapsed = timer.getDelta();
+        // O timestamp do rAF pode anteceder o reset do timer depois de uma montagem longa.
+        // A física limita o passo; a adaptação de desempenho recebe o intervalo sem esse teto.
+        const elapsed = Math.max(0, timer.getDelta());
         const dt = Math.min(0.05, elapsed);
         onFrame?.(dt, state.t);
         render(dt, elapsed);
