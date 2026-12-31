@@ -1,6 +1,7 @@
 /**
  * Crianças no parquinho, cada uma na sua brincadeira. A posição sai só do relógio, então a cena
- * é a mesma para quem chega, sai e volta.
+ * é a mesma para quem chega, sai e volta. São pequenos de 2 a 6 anos na maioria (0,88 a 1,16 m), alguns
+ * de até 8; os responsáveis ficam na beirada, olhando, ou atrás do balanço, empurrando.
  *
  *   escorrega  laço de 10,5 s: sobe a escada (3 s), senta no alto (0,9 s), desce acelerando
  *              (1,3 s, x = ½·a·t² com atrito), levanta e volta correndo por trás (4,4 s), espera
@@ -34,7 +35,7 @@ export function kidsOf(yard) {
     for (let i = 0; i < line; i++) out.push([i, 'escorrega', 'crianca']);
     SEESAWS.forEach((_, k) => { if (ridden(yard, k)) out.push([4 + k * 2, 'gangorra', 'crianca'], [5 + k * 2, 'gangorra', 'crianca']); });
     if (hash(yard + 7) < 0.7) for (let i = 0; i < 3 + (hash(yard + 8) < 0.4 ? 1 : 0); i++) out.push([13 + i, 'pega', i === 3 ? 'pequeno' : 'crianca']);
-    return out.map(([slot, mode, who]) => ({ who: ID + yard * SLOTS + slot, mode, kind: who }));
+    return out.map(([slot, mode]) => ({ who: ID + yard * SLOTS + slot, mode }));
 }
 const split = (who) => { const n = who - ID; return [Math.floor(n / SLOTS), n % SLOTS]; };
 

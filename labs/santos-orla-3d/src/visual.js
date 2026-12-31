@@ -140,6 +140,53 @@ const BUILD = {
         const band = plain(new THREE.CylinderGeometry(0.113, 0.115, 0.024, 30, 1, true).scale(0.98, 1, 1.12).translate(0, 1.752, CZ), [0.16, 0.12, 0.1]);
         return join([crown, brim, band]);
     },
+    /** Boné de aba para trás. */
+    tras: () => BUILD.bone().translate(HEAD[0], HEAD[1], HEAD[2]).translate(0, 0, -CZ).rotateY(Math.PI).rotateX(0.12).translate(0, -0.004, CZ - 0.002).translate(-HEAD[0], -HEAD[1], -HEAD[2]),
+    viseira: () => {
+        const band = plain(new THREE.CylinderGeometry(0.1, 0.103, 0.036, 30, 1, true).scale(0.99, 1, 1.13).translate(0, 1.752, CZ), [0.92, 0.92, 0.92]);
+        const cap = BUILD.bone().translate(HEAD[0], HEAD[1], HEAD[2]);
+        // só a aba do boné: os vértices abaixo da linha da testa e à frente dela
+        const { position, color } = cap.attributes, keep = [], src = cap.index.array;
+        for (let i = 0; i < src.length; i += 3) if ([0, 1, 2].every((k) => position.getZ(src[i + k]) > CZ + 0.078 && color.getX(src[i + k]) < 0.9)) keep.push(src[i], src[i + 1], src[i + 2]);
+        cap.setIndex(keep);
+        return join([band, cap]);
+    },
+    /** Chapéu de pescador, de pano, com a aba caída. */
+    balde: () => {
+        const crown = shell({ tip: () => 1.75, th: 0.022, lock: 0, U: 30, V: 9 });
+        crown.attributes.color.array.fill(1);
+        const brim = plain(new THREE.CylinderGeometry(0.108, 0.158, 0.052, 34, 3, true).scale(0.97, 1, 1.1).translate(0, 1.727, CZ), [0.9, 0.9, 0.9]);
+        const c = brim.attributes.color, p = brim.attributes.position;
+        for (let i = 0; i < c.count; i++) { const k = 0.86 + 0.12 * Math.sin(p.getY(i) * 620); c.setXYZ(i, k, k, k); }
+        return join([crown, brim]);
+    },
+    /** Bandana ou faixa de treino. */
+    faixa: () => join([plain(new THREE.CylinderGeometry(0.0985, 0.1015, 0.03, 30, 1, true).rotateX(-0.12).scale(0.98, 1, 1.12).translate(0, 1.745, CZ), [0.95, 0.95, 0.95])]),
+    redondo: () => {
+        const list = [], M = [0.62, 0.5, 0.24];
+        for (const s of [-1, 1]) {
+            list.push(ball(0.023, s * 0.033, 1.681, 0.139, 1, 1, 0.3, [0.05, 0.045, 0.05]), plain(new THREE.TorusGeometry(0.0232, 0.0018, 6, 22), M).translate(s * 0.033, 1.681, 0.1425));
+            list.push(plain(new THREE.BoxGeometry(0.003, 0.004, 0.1), M).rotateY(s * -0.12).translate(s * 0.08, 1.689, 0.086), plain(new THREE.BoxGeometry(0.026, 0.004, 0.004), M).rotateY(s * 0.55).translate(s * 0.068, 1.689, 0.136));
+        }
+        list.push(plain(new THREE.BoxGeometry(0.02, 0.003, 0.004), M).translate(0, 1.686, 0.15));
+        return join(list.map((g) => (g.index ? g.toNonIndexed() : g)));
+    },
+    /** Esportivo espelhado: lente curva da cor da instância, armação só em cima. */
+    esporte: () => {
+        const list = [], K = [0.05, 0.05, 0.06];
+        for (const s of [-1, 1]) list.push(ball(0.031, s * 0.0345, 1.68, 0.1365, 1.14, 0.6, 0.42, [1, 1, 1]).rotateZ(0), ball(0.0325, s * 0.035, 1.6875, 0.1335, 1.14, 0.44, 0.42, K),
+            plain(new THREE.BoxGeometry(0.004, 0.009, 0.1), K).rotateY(s * -0.13).translate(s * 0.08, 1.69, 0.08));
+        list.push(plain(new THREE.BoxGeometry(0.018, 0.007, 0.006), K).translate(0, 1.688, 0.15));
+        return join(list.map((g) => (g.index ? g.toNonIndexed() : g)));
+    },
+    /** Óculos de grau: só o aro. */
+    grau: () => {
+        const list = [], K = [0.06, 0.05, 0.05];
+        for (const s of [-1, 1]) list.push(plain(new THREE.TorusGeometry(0.0225, 0.0021, 6, 22).scale(1.12, 0.86, 1), K).translate(s * 0.034, 1.681, 0.1445),
+            plain(new THREE.BoxGeometry(0.004, 0.006, 0.105), K).rotateY(s * -0.12).translate(s * 0.082, 1.689, 0.084), plain(new THREE.BoxGeometry(0.024, 0.005, 0.005), K).rotateY(s * 0.5).translate(s * 0.07, 1.689, 0.136));
+        list.push(plain(new THREE.BoxGeometry(0.018, 0.004, 0.005), K).translate(0, 1.686, 0.15));
+        return join(list.map((g) => (g.index ? g.toNonIndexed() : g)));
+    },
     oculos: () => {
         const list = [];
         for (const s of [-1, 1]) {
@@ -155,12 +202,21 @@ const BUILD = {
 const hex = (n) => new THREE.Color(n);
 export const HAIR = { preto: hex(0x17120f), escuro: hex(0x2b1b13), castanho: hex(0x4a2e1c), claro: hex(0x8a6238), loiro: hex(0xc39a5a), nevou: hex(0xe6ddc4), ruivo: hex(0x7c3218), grisalho: hex(0x9b9893), rosa: hex(0xb8437a) };
 const CLOTH = [0x15171c, 0xf1efe8, 0x1c3f8f, 0xb3222c, 0x2f6b45, 0xd9b23a, 0x6b6f75, 0xf1efe8].map(hex);
+const MIRROR = [0x2a6fd0, 0xd8742a, 0x2c2f36, 0x3fae7a, 0xb03a6a, 0x8d9aa8].map(hex);
+const EYEWEAR = ['oculos', 'redondo', 'esporte', 'grau'];
 const STRAW = [0xd8bd83, 0xe9dcb8, 0x8f6a42].map(hex);
 
 /** Sorteia cabelo, chapéu e óculos. `r(salt)` é o dado de corpo.js; grava em `out`. */
 export function styleOf(out, r, info, place, woman, child) {
     out.style = out.hat = null;
-    out.shades = false;
+    out.shades = null;
+    const sport = place === 'treino', sun = sport ? 0.95 : place === 'areia' ? 1 : place === 'calcada' || place === 'responsavel' ? 0.9 : 0.55;
+    if (!child && place !== 'agua' && place !== 'ducha') {
+        const g = r(36), kind = r(37);
+        if (g < 0.4 * sun) out.shades = sport ? (kind < 0.75 ? 'esporte' : 'oculos') : kind < 0.55 ? 'oculos' : kind < 0.78 ? 'redondo' : 'esporte';
+        else if (g > (out.old ? 0.62 : 0.88)) out.shades = 'grau';
+        out.lens = MIRROR[Math.floor(r(38) * MIRROR.length)];
+    }
     out.hairMode = 0;
     out.hairColor = null;
     if (!SHAVEN.includes(info.id)) return;
@@ -184,13 +240,11 @@ export function styleOf(out, r, info, place, woman, child) {
     if (out.style) out.hairMode = 2;                        // por baixo da peruca, a cabeça lisa
     else if (!out.hairMode && !out.old) out.hairMode = 1;   // o cabelo do modelo, tingido
     if (wet) return;
-    const sun = place === 'areia' ? 1 : place === 'calcada' ? 0.85 : 0.45;
-    const h = r(34);
-    if (woman) { if (h < 0.13 * sun && out.style !== 'coque' && out.style !== 'black') out.hat = 'palha'; }
-    else if (h < (out.old ? 0.34 : 0.27) * sun && !['black', 'cacheado'].includes(out.style)) out.hat = out.old && h < 0.16 * sun ? 'palha' : 'bone';
+    const h = r(34), kind = r(39), big = ['black', 'cacheado'].includes(out.style);
+    if (woman) { if (h < (sport ? 0.4 : 0.26) * sun) out.hat = sport ? (kind < 0.6 && !big ? 'viseira' : 'faixa') : big || out.style === 'coque' ? (kind < 0.5 ? 'faixa' : null) : kind < 0.5 ? 'palha' : kind < 0.7 ? 'balde' : kind < 0.87 ? 'viseira' : 'bone'; }
+    else if (h < (out.old ? 0.46 : 0.42) * sun) out.hat = big ? 'faixa' : sport ? (kind < 0.6 ? 'bone' : kind < 0.85 ? 'viseira' : 'faixa') : out.old ? (kind < 0.42 ? 'palha' : kind < 0.62 ? 'balde' : 'bone') : kind < 0.55 ? 'bone' : kind < 0.75 ? 'tras' : kind < 0.9 ? 'balde' : 'palha';
     out.hatColor = out.hat === 'palha' ? STRAW[Math.floor(r(35) * 3)] : CLOTH[Math.floor(r(35) * CLOTH.length)];
-    if (out.hat === 'bone' && out.style === 'crespo') out.style = null;
-    out.shades = !child && r(36) < 0.34 * sun;
+    if (['bone', 'tras', 'balde'].includes(out.hat) && out.style === 'crespo') out.style = null;
 }
 
 /** Desenhos do atlas: linha 0 fecha o braço em volta; linha 1 são peças soltas. */
@@ -265,6 +319,7 @@ export function inkOf(out, r, child) {
     if (r(48) < 0.3) out.ink[3] = r(49) < 0.4 ? sleeve(50) : piece(50);
 }
 
+const WHITE = new THREE.Color(1, 1, 1);
 /** Perucas, chapéus e óculos, uma malha por modelo, ligadas à cabeça de cada pessoa desenhada. */
 export class Adornos {
     constructor(crowd, low) {
@@ -283,12 +338,12 @@ export class Adornos {
     set(name) {
         let mesh = this.sets.get(name);
         if (mesh) return mesh;
-        mesh = new THREE.InstancedMesh(BUILD[name](), name === 'oculos' ? this.lens : this.material, this.max);
+        mesh = new THREE.InstancedMesh(BUILD[name](), EYEWEAR.includes(name) ? this.lens : this.material, this.max);
         mesh.name = name;
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 3).fill(1), 3);
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.frustumCulled = false;
-        mesh.castShadow = name !== 'oculos';
+        mesh.castShadow = !EYEWEAR.includes(name);
         mesh.receiveShadow = true;
         mesh.count = 0;
         this.root.add(mesh);
@@ -306,7 +361,7 @@ export class Adornos {
         this.m.multiplyMatrices(this.head, this.offset.makeTranslation(0, ey - EYES[0], ez - EYES[1]));
         if (look.style) this.put(look.style, look.hairColor);
         if (look.hat) this.put(look.hat, look.hatColor);
-        if (look.shades && distance < 26) this.put('oculos');
+        if (look.shades && distance < 26) this.put(look.shades, look.shades === 'esporte' ? look.lens : WHITE);
     }
 
     put(name, color) {

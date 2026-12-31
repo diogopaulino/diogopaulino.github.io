@@ -2,7 +2,7 @@
  * Cenas do dia a dia da orla, fora dos lugares fixos (banco, quiosque, cadeira):
  *
  *   violao    alguém toca sentado no chão e um ou dois escutam (jardim e alto da areia)
- *   ducha     banho no chuveiro da praia, com a água caindo, e a fila de quem espera
+ *   ducha     banho no chuveiro da praia, com a água caindo; ao lado, quem lava o pé na bica baixa
  *   domino    quatro idosos numa mesa de concreto do jardim, com as pedras na mesa
  *   castelo   criança montando castelo perto da água, com um adulto ao lado
  *   alonga    alongamento e ginástica leve no calçadão
@@ -20,6 +20,7 @@ import { ZONES, gardenKind, hasSand, sandWidth, onSand, worldGroundY, warpZ } fr
 import { limb } from './bike.js';
 import { DUSK } from './batch.js';
 import { Seesaws, YARDS, kidsOf, travel } from './parque.js';
+import { ROPE } from './parquinho.js';
 import { SEATS, SwingSet, kidAngle, kidSpeed, swingPose, swingSet } from './balanco.js';
 
 export const CELL = 31;
@@ -123,6 +124,19 @@ const POSES = {
             hand(h, -side, side * 0.2, 1.22 + 0.14 * Math.sin(t * 3), 0.13);
             hand(h, side, side * 0.3, 1.0, 0.16);
         }
+    },
+    /** Um pé de cada vez embaixo da bica: enxágua, abaixa e esfrega com a mão. */
+    lavape(h, t, who) {
+        const b = h.bones, k = 1 / h.object.scale.y;
+        const u = (t * 0.13 + (who % 9) * 0.11) % 1, side = u < 0.5 ? 1 : -1, v2 = (u * 2) % 1;
+        const up = Math.min(1, v2 * 8, (1 - v2) * 8), rub = Math.max(0, Math.min(1, (v2 - 0.35) * 8, (0.85 - v2) * 8)), w = Math.sin(t * 9);
+        torso(b, 0.94 - 0.05 * rub, -0.05 * rub, 0.1 + 0.62 * rub, 0.12 + 0.42 * rub, 0.08 + 0.2 * rub, k);
+        b.neck.rotation.set(0.18, 0, 0); b.head.rotation.set(0.2, 0, 0);
+        frames(b);
+        foot(h, -side, -side * 0.1, 0.085, 0, -side * 0.1, 0.2, 1);
+        foot(h, side, side * (0.1 - 0.06 * up), 0.085 + (0.13 + 0.12 * rub) * up, 0.42 * up + 0.02 * w * up * (1 - rub), side * 0.4, 0.6, 1);
+        hand(h, side, side * (0.24 - 0.17 * rub), 0.92 - 0.58 * rub, 0.06 + 0.36 * rub + 0.03 * w * rub);
+        hand(h, -side, -side * (0.26 - 0.04 * rub), 0.9 - 0.16 * rub, 0.05 + 0.5 * rub);
     },
     /** Quatro posturas de 6 s: lateral para os dois lados, ponta do pé e braços abertos. */
     alonga(h, t) {
@@ -273,6 +287,20 @@ POSES.gangorra = (h, t, who, act) => {
         hand(h, s, s * 0.13, y + 0.23 - act.a * 0.3, 0.33);
     }
 };
+/** Atrás do balanço: as mãos encontram as costas da criança quando ela volta e a mandam de novo. */
+const PUSH = 1.3;
+let tHand = () => 0;            // defasagem de relógio de cada pessoa, a mesma de life.js
+POSES.empurra = (h, t, who) => {
+    const b = h.bones, k = 1 / h.object.scale.y, id = who - SWING_ID - 500;
+    const a = kidAngle(id, t - tHand(who) + tHand(id + SWING_ID)), w = kidSpeed(id, t - tHand(who) + tHand(id + SWING_ID));
+    const near = PUSH - 0.17 + ROPE * Math.sin(a), touch = Math.max(0, Math.min(1, (0.72 - near) / 0.3));
+    torso(b, 0.94, 0, 0.06, 0.08 + 0.14 * touch, 0.05, k);
+    b.neck.rotation.set(0.12, 0, 0); b.head.rotation.set(0.1, 0, 0);
+    frames(b);
+    foot(h, 1, 0.12, 0.085, 0.2, 0.1, 0.2, 1); foot(h, -1, -0.13, 0.085, -0.16, -0.1, 0.2, 1);
+    const z = Math.min(0.56, Math.max(0.3, near)) - (w > 0 ? 0 : 0.03);
+    for (const s of [1, -1]) hand(h, s, s * 0.13, 0.92 + 0.14 * touch, 0.2 + (z - 0.2) * Math.max(0.35, touch), s, -0.6, -0.4);
+};
 POSES.pega = (h, t, who, act) => running(h, act.phase, act.speed);
 let running = () => {};
 /** life.js entrega a corrida capturada (`stride`), para não importar people.js em círculo. */
@@ -349,7 +377,7 @@ export function createScenes(crowd, low) {
     const guitars = batch(guitarGeometry(), 6);
     const items = { domino: batch(tableGeometry(), 6), castelo: batch(castleGeometry(), 8), rua: batch(campGeometry(), 6) };
     const DROPS = low ? 18 : 40;
-    const water = batch(new THREE.CylinderGeometry(0.0035, 0.0035, 0.13, 4), 6 * DROPS, new THREE.MeshStandardMaterial({ color: 0xdfeef5, roughness: 0.15, transparent: true, opacity: 0.55 }));
+    const water = batch(new THREE.CylinderGeometry(0.0035, 0.0035, 0.13, 4), 10 * DROPS, new THREE.MeshStandardMaterial({ color: 0xdfeef5, roughness: 0.15, transparent: true, opacity: 0.55 }));
     const chest = crowd.joints.findIndex((j) => j.bone.name === 'chest');
     const swings = swingSet.current = new SwingSet();
     root.add(swings.mesh);
@@ -362,6 +390,7 @@ export function createScenes(crowd, low) {
      * `gather` e `place` são os de life.js; quem está à mesa ou no chão entra como sentado.
      */
     function plan(fx, far, { hash, gather, place, free, roster, within, showers }) {
+        tHand = (who) => hash(who, 9) * 40;
         for (const mesh of Object.values(items)) mesh.count = 0;
         const put = (kind, x, z, ry) => {
             const mesh = items[kind];
@@ -426,23 +455,33 @@ export function createScenes(crowd, low) {
         SEATS.forEach((s, i) => {
             if (!within(s.x) || Math.abs(s.x - fx) > far || hash(i, 90) > 0.5 || swings.player?.id === i) return;
             gather(s.x, 0.4, fx);
-            place(roster.kids, SWING_ID + i, 'balanco', s.x, s.y, 0, 0, 0, true, true, false, s.z);
-            if (hash(i, 91) < 0.6) place(roster.promenade, SWING_ID + 500 + i, 'idle', s.x + 0.4, s.y, 0, Math.PI - 0.2, 0, false, true, false, s.z + 2.6);
+            place(roster.kids, SWING_ID + i, 'balanco', s.x, s.y, 0, 0, 0, true, true, false, s.z, 'parque');
+            if (hash(i, 91) < 0.55) place(roster.promenade, SWING_ID + 500 + i, 'empurra', s.x, s.y, 0, 0, 0, true, true, false, s.z - PUSH, 'responsavel');
         });
         YARDS.forEach((g, i) => {
             if (!within(g.x)) return;
             gather(g.x, 0.42, fx);
-            for (const { who, mode, kind } of kidsOf(i)) place(roster.kids, who, mode, g.x, g.y, 0, 0, 0, true, true, false, g.z, kind === 'pequeno' ? 'pequeno' : null);
-            for (let k = 0; k < 2; k++) if (hash(i * 7 + k, 92) < 0.8) place(roster.promenade, 63500 + i * 4 + k, k ? 'phone' : 'hips', g.x + (k ? 5.9 : 0.6), g.y, 0, k ? -2 : 2.6, 0, false, true, false, g.z + (k ? -2.6 : 3.2));
+            for (const { who, mode } of kidsOf(i)) place(roster.kids, who, mode, g.x, g.y, 0, 0, 0, true, true, false, g.z, 'parque');
+            // responsáveis na beirada, virados para quem brinca
+            for (const [k, dx, dz, mode] of [[0, 0.7, 3.5, 'hips'], [1, 6.9, -2.7, 'idle'], [2, 3.2, -3.1, 'talk'], [3, 3.9, -3.4, 'talk'], [4, -7.4, 0.6, 'phone']]) {
+                if (hash(i * 7 + (k === 3 ? 2 : k), 92) > 0.72) continue;
+                place(roster.promenade, 63500 + i * 8 + k, mode, g.x + dx, g.y, 0, k === 2 ? 1.0 : k === 3 ? -1.0 : Math.atan2(1.5 - dx, -dz), 0, false, true, false, g.z + dz, 'responsavel');
+            }
         });
         for (const s of showers) {
             if (!within(s.x)) continue;
             const id = 58000 + Math.round(s.x) * 8;
             gather(s.x, 0.5, fx);
+            const always = Math.floor(hash(id, 87) * 4), first = Math.floor(hash(id, 86) * 3);
             [-1.2, -0.4, 0.4, 1.2].forEach((dx, i) => {
-                if (hash(id + i, 88) > 0.4) return;
+                if (i !== always && hash(id + i, 88) > 0.45) return;
                 const x = s.x + dx, z = warpZ(s.x, s.z) - 0.46;
                 place(roster.sun, id + i, 'ducha', x, worldGroundY(x, z) + 0.06, 0, hash(id + i, 89) < 0.6 ? Math.PI : 0, 0, true, true, true, z, 'ducha');
+            });
+            [-2.1, -2.65, -3.2].forEach((dx, i) => {
+                if (i !== first && hash(id + i, 85) > 0.45) return;
+                const x = s.x + dx, z = warpZ(s.x, s.z) - 0.74;
+                place(roster.sun, id + 4 + i, 'lavape', x, worldGroundY(x, z) + 0.06, 0, 0, 0, true, true, false, z, 'ducha');
             });
         }
     }
@@ -458,6 +497,11 @@ export function createScenes(crowd, low) {
             if (p.mode === 'violao' && strings < guitars.instanceMatrix.count) {
                 guitars.setMatrixAt(strings++, m.multiplyMatrices(crowd.joints[chest].world, IN_LAP));
                 if (!nearest || distance < nearest.d) nearest = { x: p.x, z: p.z, d: distance };
+            } else if (p.mode === 'lavape' && distance < 40 && drops + 14 <= water.instanceMatrix.count) {
+                for (let i = 0; i < 14; i++) {
+                    const f = (t * 3.1 + i / 14) % 1, y = 0.4 - 0.39 * f * (0.45 + 0.55 * f);
+                    water.setMatrixAt(drops++, m.makeScale(1.6, 0.5, 1.6).setPosition(p.x + 0.006 * Math.sin(i * 5), p.y - 0.06 + y + 0.05, p.z + 0.53 - 0.03 * f));
+                }
             } else if (p.mode === 'ducha' && distance < 45 && drops + DROPS <= water.instanceMatrix.count) {
                 for (let i = 0; i < DROPS; i++) {
                     const a = i * 2.4, r = 0.075 * Math.sqrt((i + 0.5) / DROPS);

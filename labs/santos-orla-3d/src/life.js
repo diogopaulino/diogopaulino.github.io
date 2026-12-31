@@ -81,6 +81,7 @@ import { createScenes, isScene, poseScene, setRunner } from './cenas.js';
 import { PLAY, travel } from './parque.js';
 import { HOLD, createBabies } from './bebes.js';
 import { createPigeons } from './pombas.js';
+import { belongings, createBelongings } from './pertences.js';
 
 /** Quem treina na estação: séries de repetições e uma pausa com os pés no chão. */
 const WORKOUT = { barra: { time: 2.3, reps: 7, rest: 9 }, flexao: { time: 1.6, reps: 12, rest: 8 } };
@@ -426,7 +427,7 @@ export function createLife(quality) {
         const r = hash(p.who, 2);
         const hue = (hash(p.who, 4) - 0.5) * 1.6;
         _look.kind = p.kind;
-        _look.height = crowdHeight(avatar, avatar.info.alturaReal * (avatar.info.faixa === 'criança' ? (p.place === 'pequeno' ? 0.6 + 0.12 * r : 0.8 + 0.2 * r) : 0.92 + 0.1 * r));
+        _look.height = crowdHeight(avatar, avatar.info.alturaReal * (avatar.info.faixa === 'criança' ? (p.place === 'pequeno' ? 0.6 + 0.12 * r : p.place === 'parque' ? 0.61 + 0.24 * r ** 1.4 : 0.8 + 0.2 * r) : 0.92 + 0.1 * r));
         _look.build = 0.95 + 0.12 * hash(p.who, 3);
         _look.body = bodyOf(p.who, avatar.info, p.place, p.body ||= {});
         p.body.eyes = avatar.meta.olhos;
@@ -435,6 +436,8 @@ export function createLife(quality) {
         _look.tint[1] = Math.sin(hue);
         _look.tint[2] = 0.84 + 0.2 * hash(p.who, 5);
         crowd.dress(p.h, _look);
+        // proporção de criança pequena: cabeça maior para o corpo
+        p.h.bones.head.scale.setScalar(p.place === 'pequeno' ? 1.24 : p.place === 'parque' ? 1.22 - 0.12 * r : 1);
         p.scale = p.h.object.scale.y;
         p.sex = avatar.info.sexo;
         p.ready = true;
@@ -593,12 +596,14 @@ export function createLife(quality) {
     for (let i = 0; i < nWalk; i++) {
         const prev = walkers[i - 1];
         // um em cada três anda acompanhado: copia trilho, sentido e passo de quem veio antes
-        const mate = prev && !prev.mate && (i % 4 === 1 || i % 7 === 3) ? prev : null;
+        // e às vezes chega um terceiro: anda ao lado do mesmo líder
+        const trio = prev?.mate && !prev.child && !prev.run && i % 5 === 2 ? prev.mate : null;
+        const mate = trio ?? (prev && !prev.mate && (i % 4 === 1 || i % 7 === 3) ? prev : null);
         const lane = mate ? mate.lane : rnd.pick(bag);
         const run = mate ? mate.run : !!lane.run && rnd() < (lane.beach ? 0.42 : 0.36);
         const w = {
             h: crowd.add(), id: i, gen: 0, lane, run, mate, dog: null,
-            child: !!mate && !run && rnd() < 0.35,
+            child: !!mate && !trio && !run && rnd() < 0.35, trio: !!trio,
             dir: mate ? mate.dir : lane.dir || rnd.sign(),
             speed: mate ? mate.speed : run ? 2.6 + rnd() * 1.3 : 1.0 + rnd() * 0.45,
             x: mate ? mate.x + 0.2 : rnd() * span,
@@ -606,20 +611,44 @@ export function createLife(quality) {
             cur: 0, phase: rnd() * 6.28, dodge: 0, side: 0, sidestep: 0, zc: 0, yaw: 0, lx: 0, lz: 0, seen: false,
             kind: '', who: 0, ready: false, scale: 1
         };
+        if (trio) w.off = 2 * prev.off - mate.off;
         if (w.child) w.off = mate.off + (mate.off > 0 ? -HOLD : HOLD);
-        // de cada nove que passeiam, um empurra carrinho e outro leva o bebê no colo
-        w.baby = run || w.child || lane.beach ? null : i % 9 === 2 ? 'carrinho' : i % 9 === 5 ? 'colo' : null;
+        // de cada nove que passeiam, um empurra carrinho; colo é de quem está sentado (`settle`)
+        w.baby = run || w.child || mate || lane.beach ? null : i % 9 === 2 ? 'carrinho' : null;
         w.cur = w.speed;
         w.baseDir = w.dir;
         walkers.push(w);
+    }
+    /**
+     * Conversa de quem anda junto: a cada ~4 s a palavra troca de lado. Quem fala gesticula com a
+     * mão livre e olha para o outro de tempos em tempos; quem ouve vira mais a cabeça e concorda.
+     */
+    const near = new THREE.Vector3();
+    function chat(w, next, t) {
+        const other = w.mate && !w.mate.child ? w.mate : next?.mate === w && !next.child ? next : null;
+        if (!other?.seen || w.threat || w.panic > 0 || w.item === 'celular') return;
+        near.set(other.lx - w.lx, 0, other.lz - w.lz);
+        if (near.lengthSq() > 4) return;
+        const pair = w.mate ? w.mate.id : w.id, turn = (Math.floor(t / 4.1 + hash(pair, 13) * 9) % 2 === 0) === !w.mate;
+        const a = Math.atan2(near.x, near.z) - w.yaw, side = clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.25, 1.25);
+        const look = turn ? 0.35 + 0.35 * Math.sin(t * 1.1 + w.id) : 0.6 + 0.25 * Math.sin(t * 0.7 + w.id), b = w.h.bones;
+        b.neck.rotation.y += side * look * 0.4;
+        b.head.rotation.y += side * look * 0.5;
+        if (!turn) { b.head.rotation.x += 0.07 * Math.max(0, Math.sin(t * 3.4 + w.id)); return; }
+        const go = Math.sin(t * 2.3 + w.id), beat = Math.sin(t * 5.1 + w.id * 2);
+        b.armL.rotation.x -= 0.22 + 0.16 * go;
+        b.foreL.rotation.x -= 0.75 + 0.3 * beat;
+        b.head.rotation.x += 0.04 * beat;
     }
     const renew = (w) => {
         w.gen++;
         w.dir = w.baseDir;
         const roster = w.child ? ROSTER.kids : w.run ? ROSTER.sport : w.lane.beach ? ROSTER.beach : w.lane.z() > ZONES.garden[1] || w.lane.id < 5 ? ROSTER.promenade : ROSTER.street;
-        identify(w, w.id * 131 + w.gen, roster, w.run ? 'corrida' : w.child && w.id % 3 ? 'pequeno' : w.lane.beach ? 'areia' : 'calcada');
+        identify(w, w.id * 131 + w.gen, roster, w.run ? (w.lane.beach ? 'corrida-areia' : 'corrida') : w.child && w.id % 3 ? 'pequeno' : w.lane.beach ? 'areia' : 'calcada');
         if (w.mate?.kind === w.kind) w.kind = roster.find(id => id !== w.kind) ?? w.kind;
         w.pedestrian = !w.child && !KIDS.includes(w.kind) ? 'via-' + w.who : null;
+        const place = w.lane.beach ? 'areia' : w.lane.id < 5 ? 'calcada' : 'rua';
+        w.item = w.baby || w.dog || (w.child && w.id % 3) ? null : belongings(hash(w.who, 11), hash(w.who, 12), place, w.child, w.run);
         w.alert = w.dodge = w.sidestep = w.side = 0;
         w.seen = w.covered = false;
         w.opening = 0;
@@ -858,6 +887,8 @@ export function createLife(quality) {
             if (!bodies[i] || s.roster !== n.roster) identify(s, n.who, n.roster, n.tag || (n.water ? 'agua' : null));
             s.pedestrian = !s.seated && !s.water && s.mode !== 'lie' && s.mode !== 'play' && !KIDS.includes(s.kind) ? 'local-' + s.who : null;
             s.roster = n.roster;
+            s.baby = n.tag === 'colo' ? 'colo' : null;
+            s.item = !n.seated && !n.water && ['idle', 'talk'].includes(n.mode) && !KIDS.includes(s.kind) ? belongings(hash(n.who, 11), hash(n.who, 12), s.place === 'areia' ? 'areia' : n.roster === ROSTER.street ? 'rua' : 'calcada', false, false) : null;
         });
         pinned.forEach((s, i) => {
             s.game = s.bench = null;
@@ -995,6 +1026,8 @@ export function createLife(quality) {
     setRunner((h, phase, speed) => stride(h, phase * Math.PI * 2, speed));
     const babies = createBabies(crowd, low);
     root.add(babies.root);
+    const goods = createBelongings(crowd, low);
+    root.add(goods.root);
     const pigeons = createPigeons(low);
     root.add(pigeons.root);
     const scenes = createScenes(crowd, low);
@@ -1018,6 +1051,7 @@ export function createLife(quality) {
                     group.bench = b;
                     const side = hash(who, 21) < 0.5 ? -1 : 1;
                     place(ROSTER.seated, who, hash(who, 22) < 0.4 ? 'cross' : 'sit', b.x + side * 0.42, b.y, b.z - 0.06, b.ry || 0, 0.56, true, false, false);
+                    if (hash(who, 28) < 0.16) group.people[0].tag = 'colo';
                     if (hash(who, 23) < 0.4) place(ROSTER.seated, who + 1, 'sit', b.x - side * 0.36, b.y, b.z - 0.06, (b.ry || 0) + side * 0.25, 0.56, true, false, false);
                 }
                 for (const c of seats || []) {
@@ -1538,6 +1572,7 @@ export function createLife(quality) {
 
         // ---------- pedestres e corredores ----------
         babies.begin();
+        goods.begin();
         indexPeople();
         for (let i = 0; i < walkers.length; i++) {
             const w = walkers[i];
@@ -1640,6 +1675,8 @@ export function createLife(quality) {
                 (right ? w.h.bones.foreR : w.h.bones.foreL).rotation.x = -0.5;
             }
             if (!w.fall && !w.threat && distance < 60) {
+                if (w.item && !w.stagger && !(w.opening > 0)) goods.pose(w, t, Math.sin((w.phase || 0) * Math.PI * 2));
+                if (!w.run && !w.child) chat(w, walkers[i + 1], t);
                 const next = walkers[i + 1], hold = w.child ? w.mate : next?.mate === w && next.child ? next : null;
                 if (w.baby || hold) babies.pose(w, hold?.seen && !hold.fall && !hold.flee ? hold : null);
             }
@@ -1650,13 +1687,13 @@ export function createLife(quality) {
             reactions.pose(w);
             crowd.write(w.h);
             if (w.baby && !w.fall && distance < 90) babies.hold(w);
+            if (w.item && !w.fall && !w.threat && !(w.opening > 0)) goods.hold(w, distance);
             if (w.opening > 0) caps.add(w, crowd.joints[HAND_R].world, t);
             crowd.show(w.h, distance, casts);
             treadCrowd(w, distance);
             if (w.threat) handover(w);
             if (w.dog) walkDog(w, t, dt, distance, casts);
         }
-        babies.end();
         caps.finish();
         leashGeo.setDrawRange(0, leashCount * 8);
         leashGeo.attributes.position.needsUpdate = leashCount > 0;
@@ -1743,12 +1780,22 @@ export function createLife(quality) {
             else if (isScene(p.mode)) poseScene(p.h, p.mode, t + p.t0, p.who >>> 0, p.act);
             else if (WORKOUT[p.mode] && !p.fall) train(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
             else pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
+            const carry = p.item && !p.fall && !p.threat && distance < 60;
+            if (carry) goods.pose(p, t + p.t0, 0);
+            const lap = p.place === 'colo' && !p.fall && !p.threat && distance < 70;
+            if (lap) babies.cradle(p);
             if (!p.fall && player && (p.mode === 'lie' || p.mode === 'phone')) occupy(p, player);
             if (!p.fall && p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play' && !WORKOUT[p.mode] && !isScene(p.mode)) notice(p.h, p.ry, p.x, p.z, player, heard(p.x, p.z, p.caution));
             reactions.pose(p);
             crowd.write(p.h);
             crowd.show(p.h, distance, casts);
             treadCrowd(p, distance);
+            if (carry) goods.hold(p, distance);
+            if (lap) {
+                babies.hold(p);
+                const side = 1.28, c = Math.cos(p.ry), s = Math.sin(p.ry), bx = p.x + c * side + s * 0.25, bz = p.z - s * side + c * 0.25;
+                babies.park(bx, worldGroundY(bx, bz), bz, p.ry + 0.5);
+            }
             if (!p.fall && isScene(p.mode)) scenes.hold(p, t, distance);
             if (p.game) games.hold(p, crowd.joints[HAND_R].world);
             if (p.threat) handover(p);
@@ -1756,6 +1803,8 @@ export function createLife(quality) {
                 phones.setMatrixAt(phoneCount++, m.multiplyMatrices(crowd.joints[HAND_R].world, grip));
             }
         }
+        babies.end();
+        goods.end();
         scenes.end(night, cam.x, t);
         // ---------- pombos ----------
         let danger = 0;

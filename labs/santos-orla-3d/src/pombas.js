@@ -26,46 +26,142 @@ const flag = (g, wing, head) => {
     for (let i = 0; i < n; i++) { a[i * 2] = wing ? wing(g.attributes.position.getX(i)) : 0; a[i * 2 + 1] = head; }
     return g.setAttribute('aPart', new THREE.BufferAttribute(a, 2));
 };
-/** Um pombo de 32 cm, bico em +z, pés em y = 0. */
+/** Corpo por seções ao longo do dorso: [z, y do centro, meia largura, meia altura, papel da cabeça]. */
+const SPINE = [
+    [0.131, 0.2165, 0.0008, 0.0008, 1], [0.124, 0.2185, 0.0036, 0.0034, 1], [0.112, 0.2225, 0.0052, 0.0058, 1], [0.106, 0.2255, 0.0095, 0.0125, 1],
+    [0.095, 0.2285, 0.0172, 0.0195, 1], [0.081, 0.2275, 0.0202, 0.0225, 1], [0.068, 0.2215, 0.0196, 0.0232, 0.95], [0.06, 0.2065, 0.021, 0.026, 0.8],
+    [0.058, 0.188, 0.0262, 0.0315, 0.6], [0.054, 0.167, 0.0345, 0.0405, 0.38], [0.043, 0.147, 0.0435, 0.0495, 0.18], [0.022, 0.1295, 0.0515, 0.0555, 0.05],
+    [-0.008, 0.1185, 0.054, 0.0555, 0], [-0.04, 0.114, 0.0505, 0.0495, 0], [-0.07, 0.1125, 0.0415, 0.0385, 0], [-0.095, 0.1125, 0.0305, 0.026, 0], [-0.115, 0.112, 0.021, 0.0135, 0], [-0.128, 0.111, 0.014, 0.006, 0]
+];
+function loft(seg = 16) {
+    const pos = [], idx = [], head = [], color = [];
+    const c = new THREE.Color(), d = new THREE.Color();
+    SPINE.forEach(([z, y, w, h, role], i) => {
+        const p = SPINE[Math.max(0, i - 1)], n = SPINE[Math.min(SPINE.length - 1, i + 1)];
+        const tz = n[0] - p[0], ty = n[1] - p[1], len = Math.hypot(tz, ty) || 1;
+        for (let k = 0; k <= seg; k++) {
+            const a = (k / seg) * Math.PI * 2, up = Math.cos(a), side = Math.sin(a);
+            // a seção fica perpendicular ao dorso: no pescoço ela deita, no corpo fica em pé
+            const px = side * w, py = y + up * h * (-tz / len), pz = z + up * h * (ty / len);
+            pos.push(px, py, pz);
+            head.push(role);
+            const barb = 0.93 + 0.07 * Math.sin(k * 5.3 + i * 4.1) * Math.sin(i * 7.7);
+            if (i < 3) c.set(0x2e2d2f);
+            else if (i < 7) c.set(0x4d5a69).lerp(d.set(0x6d7987), Math.max(0, -up) * 0.4);
+            else if (i < 9) c.set(0x2f6a55).lerp(d.set(0x3d5870), 0.5 + 0.5 * side * side);
+            else if (i < 11) c.set(0x5d4470).lerp(d.set(0x37705c), up > 0.2 ? 0.45 : 0.1);
+            else c.set(up > 0.55 && i > 14 ? 0xc9ced2 : 0x79858f).lerp(d.set(0x8f9aa3), Math.max(0, -up) * 0.7);
+            color.push(c.r * barb, c.g * barb, c.b * barb);
+            if (i < SPINE.length - 1 && k < seg) { const o = i * (seg + 1) + k; idx.push(o, o + 1, o + seg + 1, o + 1, o + seg + 2, o + seg + 1); }
+        }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+    g.setAttribute('aPart', new THREE.Float32BufferAttribute(head.flatMap((v) => [0, v]), 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+}
+/** Pena chata e pontuda, da raiz (0, 0, 0) para −z; `bend` curva a ponta para baixo. */
+function feather(len, wid, color, tip = color, bend = 0) {
+    const pos = [], idx = [], col = [], c = new THREE.Color(), d = new THREE.Color(tip), N = 6;
+    for (let i = 0; i <= N; i++) {
+        const u = i / N, w = wid * Math.sin(Math.PI * Math.min(1, 0.22 + u * 0.72)) ** 0.7 * (u > 0.97 ? 0.35 : 1);
+        for (const s of [-1, 0, 1]) {
+            pos.push(s * w, (s ? 0 : wid * 0.16) - bend * u * u, -u * len);
+            c.set(color).lerp(d, Math.max(0, (u - 0.62) / 0.38)).multiplyScalar(s ? 1 : 0.84);
+            col.push(c.r, c.g, c.b);
+        }
+        if (i < N) for (const o of [i * 3, i * 3 + 1]) idx.push(o, o + 1, o + 3, o + 1, o + 4, o + 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('aPart', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+}
+/** Um pombo-doméstico de 33 cm e 65 cm de asa aberta, bico em +z, pés em y = 0. */
 function pigeon(open) {
-    const SLATE = 0x7f8b98, PALE = 0xa9b3bb, DARK = 0x2c3138, LEG = 0xb4524a;
-    const ell = (rx, ry, rz, x, y, z, w = 14, h = 10) => new THREE.SphereGeometry(1, w, h).scale(rx, ry, rz).translate(x, y, z);
-    const list = [
-        flag(paint(ell(0.052, 0.056, 0.105, 0, 0.115, -0.01).rotateX(-0.12), (x, y) => (y < 0.09 ? PALE : SLATE)), null, 0),
-        flag(paint(ell(0.034, 0.052, 0.04, 0, 0.175, 0.075), (x, y) => (y > 0.18 ? 0x3f7a5e : 0x6b4a78)), null, 0.6),
-        flag(paint(ell(0.0235, 0.024, 0.028, 0, 0.226, 0.094, 12, 9), 0x5b6875), null, 1),
-        flag(paint(new THREE.ConeGeometry(0.0055, 0.026, 6).rotateX(Math.PI / 2 + 0.2).translate(0, 0.219, 0.131), 0x2b2a2a), null, 1),
-        flag(paint(ell(0.0075, 0.0045, 0.007, 0, 0.226, 0.121, 6, 5), 0xe9e6df), null, 1),
-        flag(paint(new THREE.BoxGeometry(0.052, 0.008, 0.1).rotateX(0.16).translate(0, 0.115, -0.145), (x, y, z) => (z < -0.165 ? DARK : SLATE)), null, 0)
-    ];
+    const PALE = 0xa6b0b8, MID = 0x8a959f, DARK = 0x2b3037, BAR = 0x24282e, LEG = 0xb2483f;
+    const ell = (r, sx, sy, sz, x, y, z, c, h = 1, w = 10) => flag(paint(new THREE.SphereGeometry(r, w, 8).scale(sx, sy, sz).translate(x, y, z), c), null, h);
+    const list = [loft()];
+    // cauda em leque com a faixa escura na ponta
+    for (let k = 0; k < 9; k++) {
+        const a = (k - 4) * (open ? 0.13 : 0.035);
+        list.push(feather(0.098, 0.0125, 0x86929c, DARK).rotateX(-0.05).rotateY(a).translate((k - 4) * 0.0032, 0.1165 - Math.abs(k - 4) * 0.0009, -0.1));
+    }
     for (const s of [-1, 1]) {
-        list.push(flag(paint(ell(0.0045, 0.0045, 0.0045, s * 0.0205, 0.23, 0.101, 6, 5), 0xe0701f), null, 1));
+        // olho laranja, pupila, pálpebra e a cera branca do bico
+        list.push(ell(0.0044, 0.55, 1, 1, s * 0.0186, 0.2315, 0.0935, 0xe8e2d8), ell(0.0038, 0.6, 1, 1, s * 0.0192, 0.2315, 0.0938, 0xe2621c), ell(0.002, 0.7, 1, 1, s * 0.021, 0.2315, 0.094, 0x0c0a0a, 1, 7),
+            ell(0.0042, 0.7, 0.62, 1.15, s * 0.0032, 0.2275, 0.1115, 0xe4e1da));
+        // asa: ombro, coberteiras, duas faixas pretas e as remiges
+        const wing = [];
         if (!open) {
-            list.push(flag(paint(ell(0.013, 0.04, 0.105, s * 0.047, 0.126, -0.03, 10, 8).rotateX(-0.06), (x, y, z) => (z < -0.1 ? DARK : (z > -0.075 && z < -0.056) || (z > -0.045 && z < -0.03) ? 0x353b43 : PALE)), null, 0));
-            for (const [w, h, d, y, z] of [[0.007, 0.06, 0.007, 0.034, 0.0], [0.007, 0.005, 0.045, 0.004, 0.014], [0.034, 0.005, 0.007, 0.004, 0.016]]) list.push(flag(paint(new THREE.BoxGeometry(w, h, d).translate(s * 0.02, y, z), LEG), null, 0));
+            for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) {
+                const u = k / 5;
+                wing.push(feather(0.036 + r * 0.004, 0.0098, PALE, MID, 0.002).rotateZ(-0.95 + u * 0.75 + r * 0.05).translate(0.047 - u * 0.024 + r * 0.001 - r * r * 0.0012, 0.099 + u * 0.053 - r * 0.0015, 0.034 - r * 0.0185 - u * 0.006));
+            }
+            for (const [z0, y0] of [[-0.047, 0.0], [-0.072, -0.004]]) for (let k = 0; k < 6; k++) { const u = k / 5; wing.push(feather(0.032, 0.0098, BAR, k % 2 ? BAR : 0x343a42, 0.001).rotateZ(-0.95 + u * 0.78).translate(0.0465 - u * 0.027 - (z0 < -0.06 ? 0.006 : 0), 0.1 + u * 0.05 + y0, z0 + 0.012 - u * 0.004)); }
+            for (let k = 0; k < 6; k++) wing.push(feather(0.05, 0.0105, MID, 0x9aa5ae).rotateZ(-0.85 + k * 0.13).rotateX(-0.03).translate(0.038 - k * 0.0045, 0.101 + k * 0.0075, -0.078));
+            for (let k = 0; k < 7; k++) wing.push(feather(0.095 + k * 0.006, 0.0085, DARK, 0x16181c).rotateZ(-0.75).rotateY(-0.12 - k * 0.012).rotateX(0.02).translate(0.037 - k * 0.003, 0.108 + k * 0.0022, -0.07));
         } else {
-            const wing = new THREE.BufferGeometry();
-            const at = [[0.03, 0.07], [0.03, -0.06], [0.13, 0.085], [0.13, -0.06], [0.22, 0.05], [0.22, -0.075], [0.315, -0.045]];
-            wing.setAttribute('position', new THREE.Float32BufferAttribute(at.flatMap(([x, z]) => [s * x, 0.15, z]), 3));
-            wing.setIndex([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5, 4, 6, 5]);
-            wing.computeVertexNormals();
-            list.push(flag(paint(wing, (x, y, z) => (Math.abs(x) > 0.2 || z < -0.055 ? DARK : PALE)), (x) => (Math.abs(x) - 0.03) / 0.285, 0));
+            const put = (x, z, len, wid, turn, c, t) => wing.push(feather(len, wid, c, t, 0.002).rotateY(-turn).translate(x, 0.152 - x * 0.02, z));
+            for (let k = 0; k < 11; k++) put(0.035 + k * 0.012, 0.012, 0.094, 0.013, 0.04 + k * 0.012, k > 1 ? 0x9da8b1 : MID, 0x4a525b);
+            for (let k = 0; k < 10; k++) put(0.166 + k * 0.0068, 0.02 + k * 0.001, 0.105 + 0.016 * Math.sin(k * 0.34), 0.0118, 0.22 + k * 0.122, 0x6f7a84, DARK);
+            for (const [z, c] of [[0.034, BAR], [0.05, PALE], [0.066, PALE]]) for (let k = 0; k < 13; k++) put(0.032 + k * 0.0125, z - (k > 9 ? (k - 9) * 0.004 : 0), 0.05, 0.0118, 0.05 + k * 0.02, c, c === BAR ? BAR : MID);
+            wing.push(paint(new THREE.CapsuleGeometry(0.0095, 0.13, 4, 8).rotateZ(Math.PI / 2 - 0.06).translate(0.1, 0.152, 0.061), PALE), paint(new THREE.CapsuleGeometry(0.0065, 0.07, 4, 8).rotateZ(Math.PI / 2).rotateY(0.3).translate(0.205, 0.148, 0.05), MID));
+        }
+        for (const g of wing) {
+            if (s < 0) {
+                g.scale(-1, 1, 1);
+                const { array } = g.index;
+                for (let i = 0; i < array.length; i += 3) [array[i], array[i + 1]] = [array[i + 1], array[i]];
+                g.computeVertexNormals();
+            }
+            list.push(flag(g, open ? (x) => Math.max(0, (Math.abs(x) - 0.03) / 0.29) : null, 0));
+        }
+        // coxa emplumada, canela e quatro dedos com unha; no voo as pernas recolhem
+        const bone = (x0, y0, z0, x1, y1, z1, r, c = LEG) => {
+            const p = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0), g = new THREE.CylinderGeometry(r * 0.8, r, p.length(), 7);
+            g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.normalize())).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+            list.push(flag(paint(g, c), null, 0));
+        };
+        const X = s * 0.0215;
+        if (open) { bone(X, 0.075, -0.01, X, 0.082, -0.075, 0.0035); continue; }
+        list.push(ell(0.0165, 0.8, 1.35, 1, X, 0.063, -0.002, 0x7a858f, 0));
+        bone(X, 0.052, -0.006, X, 0.007, 0.002, 0.0036);
+        for (const [a, l] of [[-0.5, 0.024], [0, 0.029], [0.5, 0.024], [Math.PI, 0.015]]) {
+            const dx = Math.sin(a), dz = Math.cos(a);
+            bone(X, 0.006, 0.002, X + dx * l, 0.003, 0.002 + dz * l, 0.0027);
+            bone(X + dx * l, 0.0035, 0.002 + dz * l, X + dx * (l + 0.005), 0.001, 0.002 + dz * (l + 0.005), 0.0014, 0x1d1a19);
         }
     }
-    return mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
+    return mergeGeometries(list.map((g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; }));
 }
 function material(fly) {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide });
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, side: THREE.DoubleSide });
     mat.onBeforeCompile = (sh) => {
+        // pescoço furta-cor: do verde ao roxo conforme o ângulo de quem olha
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying float vNeck;')
+            .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+                float sheen = dot(normalize(vNormal), normalize(vViewPosition));
+                diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.2, 0.05, 0.22), vec3(0.03, 0.24, 0.14), smoothstep(0.35, 0.85, sheen)), vNeck * 0.72);
+                roughnessFactor = mix(roughnessFactor, 0.32, vNeck);`);
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute vec2 aPart;\nattribute vec2 aMove;')
+            .replace('#include <common>', '#include <common>\nattribute vec2 aPart;\nattribute vec2 aMove;\nvarying float vNeck;')
             // no chão, x = bicada (0–1) e y = avanço da cabeça; no voo, x = fase da batida e y = planeio
             .replace('#include <begin_vertex>', fly
                 ? `#include <begin_vertex>
+                vNeck = smoothstep(0.12, 0.38, aPart.y) * (1.0 - smoothstep(0.72, 0.94, aPart.y));
                 float beat = sin(aMove.x) * (1.0 - aMove.y);
-                transformed.y += aPart.x * (beat * 0.2 + aMove.y * 0.09) + aPart.x * aPart.x * beat * 0.08;
+                transformed.y += aPart.x * (beat * 0.17 + 0.03 + aMove.y * 0.07) + aPart.x * aPart.x * beat * 0.08;
                 transformed.x *= 1.0 - aPart.x * abs(beat) * 0.28;`
                 : `#include <begin_vertex>
+                vNeck = smoothstep(0.12, 0.38, aPart.y) * (1.0 - smoothstep(0.72, 0.94, aPart.y));
                 float dip = aMove.x * aPart.y;
                 transformed.y -= dip * 0.165;
                 transformed.z += dip * 0.05 + aMove.y * aPart.y * 0.022;`);
@@ -77,7 +173,7 @@ function material(fly) {
 export function createPigeons(low) {
     const root = new THREE.Group();
     root.name = 'pombos';
-    const max = low ? 40 : 120;
+    const max = low ? 40 : 110;
     const flocks = new Map();
     const mesh = [false, true].map((fly) => {
         const g = pigeon(fly);
@@ -92,7 +188,7 @@ export function createPigeons(low) {
         return it;
     });
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
-    const HUES = [0xffffff, 0xd9dee2, 0xb9a79a, 0xf4f3ee, 0x8d949b].map((c) => new THREE.Color(c));
+    const HUES = [[1.55, 0xffffff], [1.9, 0xe4e6e6], [1.35, 0xd3b7a2], [3.4, 0xffffff], [0.8, 0xc9ced4]].map(([k, c]) => new THREE.Color(c).multiplyScalar(k));
 
     function hatch(k, kiosks, space) {
         const r = hash(k, 1);

@@ -21,7 +21,7 @@
  * cada ~100 m (48 conjuntos) e os 96 totens azuis da ciclovia (um a cada ~51 m).
  *
  * Também têm endereço no mapa, na faixa entre a avenida e a areia: 9 estações do Bike Santos,
- * 7 sanitários, 13 bebedouros e 10 paraciclos. A posição ao longo da orla é a do mapa; a
+ * 7 sanitários e 10 paraciclos. A posição ao longo da orla é a do mapa; a
  * estação e o paraciclo encostam na ciclovia. O desenho de cada um é do modelo (bicicleta
  * branca de saia e cesto laranja e paraciclo amarelo em "U" seguem as fotos).
  */
@@ -32,7 +32,7 @@ import { clamp, paint, seeded } from '../../shared/gfx/core.js';
 import { surf, timber, steel, glass, lit, cloth } from './batch.js';
 import { LAMPS, beachRowAt, floodAt } from './lights.js';
 import {
-    ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
+    WALK_EAST, WALK_WEST, ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
     warpZ, unwarpZ, bandScale, gardenKind, hasSand, sandWidth, onSand, crossingAt, MOUTHS, mapX, mapZ
 } from './config.js';
 import { GYM, GYMS, gymParts } from './ginastica.js';
@@ -316,6 +316,20 @@ for (const g of GYMS) {
     const yard = settleAt({ x: at.x + GYM.w / 2 + 3 + YARD.w / 2, ry: 0 }, 5.5, YARD.w / 2, YARD.d / 2, busy());
     if (yard) YARD_SPOTS.push(yard);
 }
+/**
+ * Conjuntos de ducha: os 16 com posição no OpenStreetMap e, nos vãos, um a cada ~112 m no começo da
+ * areia (ESTIMADO), até perto dos 47 que a prefeitura informa.
+ */
+export const SHOWER_SPOTS = (() => {
+    const list = SHOWERS.map(([s, n]) => ({ x: mapX(s), z: unwarpZ(mapX(s), mapZ(n)) }));
+    for (let x = WALK_WEST + 60; x < WALK_EAST - 60; x += 112) {
+        const near = (q, w) => Math.abs(q.x - x) < w / 2 + 5;
+        if (!hasSand(x) || sandWidth(x) < 22 || CANALS.some((c) => Math.abs(x - c.x) < c.width / 2 + 7) || GYM_SPOTS.some((q) => near(q, GYM.w)) || YARD_SPOTS.some((q) => near(q, YARD.w)) || list.some((q) => Math.abs(q.x - x) < 78)) continue;
+        const z = ZONES.sandTop + 1.4 / Math.max(0.3, bandScale(x, ZONES.sandTop + 2));
+        if (clearOf(x, z, 4, 2)) list.push({ x, z });
+    }
+    return list;
+})();
 /** Pontos de ônibus da avenida: [x, lado] com lado −1 = calçada dos prédios, +1 = calçadão. */
 // o abrigo de 4,5 m não cai na faixa, na boca de rua nem no retorno: anda até 14 m para o lado livre
 export const BUS_STOPS = REAL.infra.bus_stop.filter((b) => Math.abs(b[1]) < 30).map((b) => {
@@ -688,6 +702,12 @@ function templates(batch) {
         );
     }
 
+    // lava-pés na ponta do conjunto: mureta baixa com três bicas a 48 cm e piso com ralo.
+    // A prefeitura anunciou um por conjunto; o desenho é estimado, sem foto de referência.
+    T.shower.push(surf(P.box(1.9, 0.06, 1.3, 2.65, 0.03, 0.2, 0x9a9c98), 0.3), surf(P.box(1.7, 0.62, 0.16, 2.65, 0.31, -0.02, 0xd9d6cc), 0.6), surf(P.box(1.76, 0.05, 0.24, 2.65, 0.64, -0.02, 0xb9b6ac), 0.5),
+        P.box(1.5, 0.006, 0.12, 2.65, 0.063, 0.42, 0x4a4d50));
+    for (const x of [2.1, 2.65, 3.2]) T.shower.push(steel(P.tube([[x, 0.5, 0.06], [x, 0.51, 0.17], [x, 0.46, 0.21]], 0.014, 0xc8cdd0), 0.25), steel(P.cyl(0.024, 0.024, 0.02, x, 0.56, 0.08, 0xc8cdd0, 10), 0.25));
+
     // ---------- equipamentos com endereço no mapa ----------
     // Estação do Bike Santos: 8 vagas em linha (bicicleta atravessada, roda dianteira na trava),
     // 6 bicicletas brancas de saia e cesto laranja e o totem do sistema com painel solar.
@@ -741,13 +761,6 @@ function templates(batch) {
         g.font = 'bold 26px Arial, sans-serif';
         g.fillText('SANITÁRIOS', w / 2, h / 2 + 1);
     }, { key: 'sanitarios' }).translate(0, 2.5, 1.63);
-    // bebedouro: pedestal de concreto com cuba de inox e bica
-    T.fountain = [
-        P.box(0.46, 0.9, 0.46, 0, 0.45, 0, 0xc4c1b6),
-        steel(P.cyl(0.2, 0.14, 0.08, 0, 0.94, 0, 0xc8cdd0, 10), 0.25),
-        steel(P.tube([[0.12, 0.94, 0], [0.12, 1.1, 0], [0.02, 1.12, 0]], 0.014, 0xc8cdd0), 0.25),
-        surf(P.box(0.9, 0.04, 0.9, 0, 0.02, 0, 0x9a9c98), 0.85)
-    ];
 
     // ---------- tendas de clube, carrinhos e mesas de plástico: montados sob demanda ----------
     const kept = new Map();
@@ -1086,13 +1099,14 @@ export function createProps(quality, terrain, batch) {
         return { x, y: groundY(x, z), z };
     }), { small: true });
 
-    // ---------- chuveiros, nos 16 pontos do mapa ----------
-    const showers = SHOWERS.map(([s, n]) => ({ x: mapX(s), z: unwarpZ(mapX(s), mapZ(n)) }))
+    // ---------- chuveiros com lava-pés: 16 do mapa e os que faltam para os 47 conjuntos ----------
+    const showers = SHOWER_SPOTS
         .filter((q) => q.x >= X_WEST && q.x < X_EAST && !inCanal(q.x, 2))
         .map((q) => ({ ...q, y: groundY(q.x, q.z), ry: Math.PI }));
     batch.add(T.shower, showers, { small: true });
 
-    // ---------- equipamentos com endereço no mapa (estações, paraciclos, sanitários, bebedouros) ----------
+
+    // ---------- equipamentos com endereço no mapa (estações, paraciclos, sanitários) ----------
     // (s, n) do mapa → corte canônico. Só a faixa entre a avenida e a areia; o que está no
     // Emissário ou do lado da cidade fica de fora. Quem cai na pista da ciclovia ou no
     // calçadão vai para a borda do gramado (ou para junto do meio-fio onde não há jardim).
@@ -1112,7 +1126,6 @@ export function createProps(quality, terrain, batch) {
     const toilets = mapped(REAL.infra.toilets, false).map((q) => ({ ...q, ry: Math.PI }));
     batch.add(T.toilet, toilets);
     batch.add(T.toiletSign, toilets);
-    batch.add(T.fountain, mapped(REAL.infra.drinking_water, false), { small: true });
 
     // ---------- areia: tendas de clube, com mesas embaixo ----------
     const beachSets = [];           // mesas de plástico: { x, z, ry }
@@ -1200,6 +1213,7 @@ export function createProps(quality, terrain, batch) {
             || goals.some((g) => Math.abs(x - g.x) < 3.5 && Math.abs(zr - warpZ(g.x, g.z)) < 4.5)
             || gyms.some((g) => Math.abs(x - g.x) < GYM.w / 2 + 2 && Math.abs(zr - warpZ(g.x, g.z)) < GYM.d / 2 + 2)
             || yards.some((g) => Math.abs(x - g.x) < YARD.w / 2 + 2 && Math.abs(zr - warpZ(g.x, g.z)) < YARD.d / 2 + 2)
+            || showers.some((q) => Math.abs(x - q.x) < 5 && Math.abs(zr - warpZ(q.x, q.z)) < 3)
             || tents.some((t) => Math.abs(x - t.x) < 4.2 && Math.abs(zr - warpZ(t.x, t.z)) < t.len / 2 + 1.6);
     };
 
