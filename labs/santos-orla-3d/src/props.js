@@ -1232,6 +1232,7 @@ export function createProps(quality, terrain, batch) {
     return {
         root,
         benches,
+        signs: [],
         chairs,
         seats,
         towels,

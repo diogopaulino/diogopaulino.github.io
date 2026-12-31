@@ -152,6 +152,7 @@ function bake(items) {
     out.setAttribute('aSurf', new THREE.BufferAttribute(sf, 4, true));
     out.setIndex(index);
     if (removable.length) out.userData.removable = removable;
+    for (const range of removable) range.geometry = out;
     out.computeBoundingSphere();
     return out;
 }

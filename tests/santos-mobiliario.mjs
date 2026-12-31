@@ -48,6 +48,31 @@ test('quebra só a peça atingida, solta destroços e respeita a parede adiante'
     fx.dispose();
 });
 
+test('a placa tomba inteira para o lado da batida, e a partida lembra que ela caiu', () => {
+    const batch = Object.assign(Object.create(StaticBatch.prototype), { slices: new Map(), map: {}, material: new MeshBasicMaterial() });
+    const sign = { x: 0, y: LAND_Y, z: -2.45, ry: 0 };
+    const broken = new Set();
+    batch.add(P.cyl(0.03, 0.03, 2.7, 0, 1.35, 0, 0x888888), [sign], { removable: true });
+    const { root } = batch.build();
+    const map = new SolidMap(-22);
+    const fx = furniture(root, { benches: [], bins: [], signs: [sign] }, map, broken);
+    const space = createSpace(new Map([[sectorOf(0), { space: map }]]));
+    const z = warpZ(0, sign.z);
+    assert.equal(space.breakAt(-0.1, z, 0.3, 3, 1), 0);
+    assert.ok(space.solid(0, z, 0.1));
+    assert.ok(space.breakAt(-0.1, z, 0.3, 12, -1) > 0);
+    assert.equal(space.solid(0, z, 0.1), false);
+    const down = root.getObjectByName('placa caída');
+    assert.ok(down.geometry.attributes.position.count > 8);
+    for (let i = 0; i < 240; i++) fx.update(0, 1 / 60);
+    assert.ok(Math.abs(down.rotation.z - 1.53) < 0.01 && down.position.x < -0.3);
+    assert.equal(broken.size, 1);
+    broken.clear();
+    fx.restore();
+    assert.ok(space.solid(0, z, 0.1) && !root.getObjectByName('placa caída'));
+    fx.dispose();
+});
+
 test('encostar devagar preserva o banco e uma quebra não apaga células de estrutura fixa', () => {
     const { map, bench, space, car } = setup();
     car.v = 2.7;
