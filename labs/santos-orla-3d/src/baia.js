@@ -42,9 +42,9 @@ export class Baia {
         }
         a.world.arrive(this.craft.x);
         a.rig.phase = 'walk';
-        if (p.bather && a.street) p.wear(a.street, false);
+        if (p.bather && a.outfit) p.wear(a.outfit, false);
         p.reset(this.craft.x, this.craft.z, this.craft.yaw);
-        this.view ??= new Bote(a.scene);
+        this.view ??= new Bote(a.scene, a.world.parts?.life?.cast);
         this.m.hud.classList.add('driving');
         this.m.panel.hidden = true;
         this.step(.001, {});

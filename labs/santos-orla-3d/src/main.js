@@ -39,6 +39,7 @@ import { OrlaAudio } from './audio.js';
 import { Assalto } from './assalto.js';
 import { Rua } from './rua.js';
 import { Embarque } from './embarque.js';
+import { photographCrew } from './tripulacao.js';
 import { Esbarroes } from './esbarroes.js';
 import { Barracas } from './lona.js';
 import { Controles } from './controles.js';
@@ -258,6 +259,9 @@ class App {
         this.outfit = await hero;
         this.player = new Player(this.scene, SPAWN, this.outfit);
         this.player.scenery = () => this.world.sectors.around(this.player.x).map((s) => s.group);
+        // Os carros mostram um vulto ao volante até a foto da tripulação ficar pronta.
+        this.world.parts.life?.ready.then(() => photographCrew(this.renderer, this.world.parts.life.cast, this.outfit, { high: 144, medium: 112 }[tier] ?? 80))
+            .catch((error) => console.warn('Tripulação: sem fotos, os carros seguem com vultos.', error));
         this.player.blockers = this.world.playerSolids();
         this.player.space = this.world.sectors.space;
         this.player.people = this.world.parts.life?.bodies ?? [];

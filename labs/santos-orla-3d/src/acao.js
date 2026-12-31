@@ -338,7 +338,7 @@ export class Acao {
         this.triggerLabel();
         this.check = 0;
         this.counter();
-        if (this.armed) this.app.ui.toast('Arraste para mirar · toque ou J para disparar', 2200);
+        if (this.armed) this.app.ui.toast(coarse() ? 'Arraste para mirar · botão vermelho dispara' : 'Arraste para mirar · clique ou J dispara', 2200);
     }
 
     triggerLabel() {

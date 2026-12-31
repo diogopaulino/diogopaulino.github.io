@@ -1157,7 +1157,8 @@ export function createLife(quality) {
         c.gen++;
         c.a = (r(70) < 0.5 ? -1 : 1) * (12 + r(71) * 30);
         c.b = (r(72) < 0.5 ? -1 : 1) * (12 + r(73) * 30);
-        c.dx = (r(74) - 0.5) * 2.4;
+        // Faixa própria por pessoa: quem espera o sinal não ocupa o lugar do vizinho.
+        c.dx = ((c.id * 4) % 9 - 4) * 0.4 + (r(74) - 0.5) * 0.08;
         c.len = Math.abs(c.a) + DEPTH + Math.abs(c.b);
         c.dir = r(75) < 0.5 ? 1 : -1;
         c.s = r(76) * c.len;
@@ -1306,6 +1307,13 @@ export function createLife(quality) {
         const d2 = (x - hornX) ** 2 + (z - hornZ) ** 2;
         const strength = Math.max(0, 1 - d2 / (17 + 12 * caution) ** 2);
         return strength * clamp(Math.min(age * 6, (0.7 + caution * 0.7 - age) * 3));
+    }
+    // Quem não olha de volta também ocupa lugar; deitado, o corpo inteiro (cabeça para trás do rumo).
+    function occupy(p, player) {
+        if ((player.x - p.x) ** 2 + (player.z - p.z) ** 2 > 16) return;
+        for (const k of p.mode === 'lie' ? [-0.62, -0.18, 0.26, 0.7] : [0]) {
+            bodies.push({ x: p.x + Math.sin(p.ry) * k, z: p.z + Math.cos(p.ry) * k, r: 0.22 });
+        }
     }
     function notice(h, yaw, x, z, player, alarm = 0) {
         if (!player) return;
@@ -1596,6 +1604,7 @@ export function createLife(quality) {
             if (distance < 0) continue;
             if (p.game) games.pose(p, t + p.t0);
             else pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
+            if (!p.fall && player && (p.mode === 'lie' || p.mode === 'phone')) occupy(p, player);
             if (!p.fall && p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play') notice(p.h, p.ry, p.x, p.z, player, heard(p.x, p.z, p.caution));
             reactions.pose(p);
             crowd.write(p.h);
@@ -1712,7 +1721,7 @@ export function createLife(quality) {
     }
 
     return {
-        root, update, ready, stats, radius: R, walkers, spots, cyclists, crossers, bodies, honk,
+        root, update, ready, cast, stats, radius: R, walkers, spots, cyclists, crossers, bodies, honk,
         trackOfficers(list) { officers = list; },
         forEachTarget: reactions.forEachTarget.bind(reactions),
         hasTarget: p => p.targetFrame === reactions.frame,

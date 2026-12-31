@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { poseHuman } from '../../shared/gfx/human.js';
 import { person, stride } from './people.js';
+import { fardado, insignia } from './farda.js';
 import { knockDown, tickFall, fallPose, carry } from './queda.js';
 import { clipOf, locomotion, motionReady, strideLength } from './motion.js';
 import { P, propMaterial } from './props.js';
@@ -33,31 +34,6 @@ function part(parent, pieces, material = propMaterial()) {
     return mesh;
 }
 
-/** Letras brancas em relevo, no mesmo lote do uniforme e da fuselagem. */
-function insignia(w) {
-    const letters = [
-        [30, 17, 17, 30, 16, 16, 16], [14, 17, 17, 17, 17, 17, 14], [16, 16, 16, 16, 16, 16, 31],
-        [2, 4, 14, 4, 4, 4, 14], [14, 17, 16, 16, 16, 17, 14], [14, 4, 4, 4, 4, 4, 14], [14, 17, 17, 31, 17, 17, 17]
-    ];
-    const pos = [];
-    const idx = [];
-    const step = w / 41;
-    letters.forEach((letter, k) => letter.forEach((line, j) => {
-        for (let i = 0; i < 5; i++) {
-            if (!(line & (16 >> i))) continue;
-            const x = (k * 6 + i) * step - w / 2;
-            const y = (2.5 - j) * step;
-            const a = pos.length / 3;
-            pos.push(x, y, 0, x + step, y, 0, x + step, y + step, 0, x, y + step, 0);
-            idx.push(a, a + 1, a + 2, a, a + 2, a + 3);
-        }
-    }));
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    return P.geo(g, WHITE);
-}
-
 // O clone copia a marca em userData, mas não o shader dos postes.
 function uniformMaterial(source) {
     const material = source.clone();
@@ -67,14 +43,24 @@ function uniformMaterial(source) {
     return material;
 }
 
-function uniform(index) {
+// Corpos cujas roupas frias viram farda (farda.js); o quarto repete a agente.
+const BODIES = ['h1', 'm1', 'h3', 'm1'], TALL = [1.78, 1.7, 1.81, 1.74];
+
+function uniform(index, cast) {
+    const avatar = cast?.get(BODIES[index]);
+    const h = avatar ? fardado(avatar, { height: TALL[index] }) : kitOfficer(index);
+    h.object.name = 'agente';
+    return h;
+}
+
+/** Reserva para quando os avatares não chegam. */
+function kitOfficer(index) {
     const h = person({
-        height: [1.78, 1.7, 1.81, 1.74][index], skin: [0xb67e56, 0xe0b48c, 0x865235, 0xc38d6e][index],
+        height: TALL[index], skin: [0xb67e56, 0xe0b48c, 0x865235, 0xc38d6e][index],
         female: index % 2 === 1, hairStyle: index % 2 ? 'bun' : 'short',
         hat: 'cap', hatColor: BLUE, top: 'tee', topColor: 0x587086,
         bottom: 'pants', bottomColor: BLUE, shoes: 'boot', shoeColor: INK
     });
-    h.object.name = 'agente';
     // A primeira pessoa desliga a escrita de cor no material do visitante.
     h.object.material = uniformMaterial(h.object.material);
     // Boné com copa mais alta para que o cabelo não atravesse o tecido.
@@ -432,7 +418,7 @@ export class Reforcos {
     }
 
     recruit() {
-        const h = uniform(this.pool.length % 4);
+        const h = uniform(this.pool.length % 4, this.app.world.parts?.life?.cast);
         this.root.add(h.object);
         const o = { h, door: door(this.root), r: radius, route: [], near: [] };
         this.pool.push(o);
