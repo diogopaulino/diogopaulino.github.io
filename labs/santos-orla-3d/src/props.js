@@ -42,6 +42,7 @@ import { CANVAS, HUES, clubBanner, clubTables, clubTent, drinkCart, foodCart, me
 import { MENUS } from './cardapio.js';
 import { REAL } from './orla-real.js';
 import { gardenPathA, openingsIn, CROSSINGS } from './terrain.js';
+import { CANGA_HUES, groupParts, makeGroup } from './turma.js';
 import { KIOSK_GROUPS, KIOSK_TABLES, KIOSK_BAY, kioskNames, kioskParts, kioskSign, kioskTint } from './kiosks.js';
 
 const strip = (g) => {
@@ -847,6 +848,7 @@ function templates(batch) {
     const bucket = [P.cyl(0.11, 0.08, 0.16, 0, 0.08, 0, 0xffffff, 8), P.box(0.03, 0.015, 0.26, 0.22, 0.02, 0.05, 0xf2c230, 0.5)];
 
     Object.assign(T, { plainParts, poleParts, goreParts, whiteParts, rainbowParts, chairCloth, chairFrame, towelGeo, cooler, bucket });
+    T.group = groupParts();
 
     // ---------- traves e redes de vôlei/futevôlei (redes numa malha só) ----------
     T.goal = [
@@ -1283,6 +1285,29 @@ export function createProps(quality, terrain, batch) {
         if (rnd() < 0.55) coolers.push({ ...near(-0.5 + rnd() * 0.3, 0.12), color: rnd.pick([0x2a72b5, 0xc9402f, 0xe9e6de, 0x2d8a57]) });
         if (rnd() < 0.24) buckets.push({ ...near(0.55 + rnd() * 0.3, 0.5 + rnd() * 0.3), color: rnd.pick(UMB) });
     }
+    // ---------- quem leva a própria canga, com ou sem guarda-sol (turma.js) ----------
+    const groups = [];
+    const cangas = T.group.canga.map(() => []);
+    const things = { bolsa: [], chinelo: [], som: [], bola: [], balde: [], pazinha: [] };
+    const wanted = Math.round(sets * 0.62);
+    for (let tries = 0; groups.length < wanted && tries < wanted * 7; tries++) {
+        const x = X_WEST + rnd() * (X_EAST - X_WEST);
+        const g = makeGroup(rnd);
+        // turma e família preferem perto da água; quem quer sossego fica no alto
+        const z = onSand(x, 6 + Math.pow(rnd(), g.seats.length > 2 ? 0.55 : 0.85) * Math.max(0, sandWidth(x) - 15));
+        const bs = bandScale(x, z);
+        if (bs < 0.2 || !room4(x, z) || toWater(x, z) < 7 + g.radius) continue;
+        if (beachSpots.some((b) => Math.hypot(b.x - x, (b.z - z) * bs) < g.radius + 1.3 + (b.r || 0)) || carts.some((c) => Math.hypot(c.x - x, (c.z - z) * bs) < g.radius + 2.4)) continue;
+        beachSpots.push({ x, z, r: g.radius });
+        const put = (dx, dz, it) => { const px = x + dx, pz = z + dz / bs; return { x: px, y: groundY(px, pz), z: pz, ...it }; };
+        for (const t of g.towels) cangas[t.style].push(put(t.dx, t.dz, { ry: t.ry, rx: 0.02, color: CANGA_HUES[Math.floor(t.hue * CANGA_HUES.length)] }));
+        for (const [name, dx, dz] of g.stuff) {
+            if (name === 'caixa') coolers.push(put(dx, dz, { ry: rnd() * 6, color: rnd.pick([0x2a72b5, 0xc9402f, 0xe9e6de, 0x2d8a57]) }));
+            else things[name].push(put(dx, dz, { ry: rnd() * 6, color: name === 'bolsa' ? rnd.pick([0xffffff, 0xd9e4ea, 0xf0c9b0]) : name === 'bola' ? 0xffffff : rnd.pick(CANGA_HUES) }));
+        }
+        if (g.shade) umbrellas.push(put(rnd() < 0.5 ? -0.95 : 0.95, -0.75, { ry: rnd() * 6, rz: (rnd() - 0.5) * 0.2, s: 0.95 + rnd() * 0.2, color: rnd.pick(UMB) }));
+        groups.push({ x, z, zr: warpZ(x, z), seats: g.seats });
+    }
     const plain = (list) => list.map(({ color, ...it }) => it);
     // cada peça e a cópia sem cor dela quebram juntas (quebra.js)
     const twin = (list) => {
@@ -1318,6 +1343,11 @@ export function createProps(quality, terrain, batch) {
     batch.add(T.chairCloth, chairs, loose);
     batch.add(T.chairFrame, twin(chairs), loose);
     batch.add(T.towelGeo, towels, small);
+    cangas.forEach((list, i) => {
+        batch.add(T.group.base, list, small);
+        batch.add(T.group.canga[i], plain(list), { ...small, cast: false });
+    });
+    for (const [name, list] of Object.entries(things)) batch.add(T.group[name], list, small);
     batch.add(T.cooler, coolers, loose);
     batch.add(T.bucket, buckets, small);
 
@@ -1362,6 +1392,7 @@ export function createProps(quality, terrain, batch) {
         chairs,
         seats,
         towels,
+        groups,
         kiosks,
         postos,
         beachSpots,

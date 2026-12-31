@@ -24,6 +24,11 @@ const BEAM = 2.42;
 /** Assentos de balanço no referencial do conjunto: [x, z]. O vaivém é em z. */
 export const SWINGS = [-6.3, -5.1, -2.7, -1.5].map((x) => [x, -1.1]);
 export const BEAM_Y = BEAM;
+/** Eixo de cada gangorra [x, z]; tronco de 3,3 m, assento a 1,42 m do eixo, curso de ±10°. */
+export const SEESAWS = [[-4.6, 1.9], [-2.6, 1.9], [4.9, 0.9], [6.4, 0.9]];
+export const SEESAW = { h: 0.46, L: 1.65, seat: 1.42, tilt: 0.175 };
+/** Escorregador: pé da escada, alto e fim da rampa em x, na linha z. */
+export const SLIDE = { z: -1, foot: 0.95, top: 2.05, end: 4.75, h: 1.82, low: 0.34 };
 
 const LOG = 0xb58a48, LOG_DARK = 0x9a6f38, RED_WOOD = 0x8a4a2e, BOLT = 0x565b5e;
 
@@ -63,20 +68,33 @@ export function yardParts() {
         log([4.45, -0.2, z - 0.34], [4.45, 0.42, z - 0.34], 0.06, LOG_DARK);
         log([4.45, -0.2, z + 0.34], [4.45, 0.42, z + 0.34], 0.06, LOG_DARK);
     }
-    // duas gangorras duplas: tronco grosso entre dois moirões, com pegador
-    for (const [x, tilt] of [[-4.6, 0.17], [-2.6, -0.17], [4.9, 0.16], [6.4, -0.17]]) {
-        const z = x < 0 ? 1.9 : 0.9, h = 0.46, L = 1.65;
-        const s = Math.sin(tilt) * L, c = Math.cos(tilt) * L;
-        log([x, h - s, z - c], [x, h + s, z + c], 0.11, x < 0 ? LOG : LOG_DARK);
+    // moirões das quatro gangorras; o tronco balança e é desenhado à parte (seesawGeometry)
+    for (const [x, z] of SEESAWS) {
+        const h = SEESAW.h;
         for (const e of [-1, 1]) {
             log([x + e * 0.2, -0.3, z], [x + e * 0.2, 0.68, z], 0.075, LOG_DARK);
-            const y = h + Math.sin(tilt) * e * 1.12, zz = z + Math.cos(tilt) * e * 1.12;
-            parts.push(steel(P.tube([[x - 0.17, y + 0.3, zz], [x, y + 0.3, zz], [x + 0.17, y + 0.3, zz]], 0.016, BOLT), 0.5), steel(P.cyl(0.016, 0.016, 0.3, x, y + 0.16, zz, BOLT, 6), 0.5));
-            parts.push(P.box(0.24, 0.04, 0.34, x, h + Math.sin(tilt) * e * 1.42 + 0.12, z + Math.cos(tilt) * e * 1.42, 0x6d4a29, 0, -tilt));
         }
         parts.push(steel(P.cyl(0.018, 0.018, 0.46, x, h, z, BOLT, 6, 0, Math.PI / 2), 0.5));
     }
     return parts;
+}
+
+const plain = (g, color) => {
+    const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.toArray(a, i * 3);
+    return g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+};
+/** Tronco da gangorra com assentos e pegadores; a origem é o eixo. */
+export function seesawGeometry() {
+    const { L, seat } = SEESAW, parts = [plain(new THREE.CylinderGeometry(0.1, 0.115, L * 2, 12, 6).rotateX(Math.PI / 2), LOG)];
+    const { position, color } = parts[0].attributes;
+    for (let i = 0; i < position.count; i++) { const k = 0.86 + 0.14 * Math.sin(position.getX(i) * 60 + position.getZ(i) * 3); color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k); }
+    for (const e of [-1, 1]) {
+        parts.push(plain(new THREE.BoxGeometry(0.25, 0.04, 0.34).translate(0, 0.12, e * seat), 0x6d4a29),
+            plain(new THREE.CylinderGeometry(0.016, 0.016, 0.4, 8).rotateZ(Math.PI / 2).translate(0, 0.36, e * (seat - 0.34)), BOLT),
+            plain(new THREE.CylinderGeometry(0.016, 0.016, 0.3, 8).translate(0, 0.21, e * (seat - 0.34)), BOLT));
+    }
+    return mergeGeometries(parts);
 }
 
 /** Um assento com as duas correntes de elos; a origem fica na travessa. */

@@ -9,6 +9,7 @@
  *   rua       pessoa em situação de rua: papelão, cobertor e sacola junto ao canto do jardim
  *   selfie    dupla tirando foto com o mar atrás
  *   balanco   crianças nos balanços do parquinho (balanco.js)
+ *   parque    escorregador, gangorra e pega-pega (parque.js)
  *
  * O sorteio é por trecho fixo de orla (`CELL` m): a mesma cena está sempre no mesmo lugar.
  * Posições em metros no corpo da pessoa (+z à frente, +x à esquerda dela), divididas pela escala.
@@ -18,6 +19,7 @@ import { P } from './props.js';
 import { ZONES, gardenKind, hasSand, sandWidth, onSand, worldGroundY, warpZ } from './config.js';
 import { limb } from './bike.js';
 import { DUSK } from './batch.js';
+import { Seesaws, YARDS, kidsOf, travel } from './parque.js';
 import { SEATS, SwingSet, kidAngle, kidSpeed, swingPose, swingSet } from './balanco.js';
 
 export const CELL = 31;
@@ -168,6 +170,62 @@ const POSES = {
             hand(h, s, s * 0.11, 0.46, 0.34);
         }
     },
+    /** De bruços, queixo nas mãos, balançando os pés. */
+    bruco(h, t) {
+        const b = h.bones, k = 1 / h.object.scale.y;
+        b.hips.position.set(0, 0.125 * k, -0.1 * k);
+        b.hips.rotation.set(1.52, 0, 0);
+        b.spine.rotation.set(-0.3, 0, 0);
+        b.chest.rotation.set(-0.36 + Math.sin(t * 1.3) * 0.012, 0, 0);
+        b.neck.rotation.set(-0.42, Math.sin(t * 0.3) * 0.2, 0);
+        b.head.rotation.set(-0.3, Math.sin(t * 0.3) * 0.25, 0);
+        const kick = Math.max(0, Math.sin(t * 0.21)) ** 0.5;
+        for (const [s, thigh, shin, tip] of [[1, b.thighL, b.shinL, b.footL], [-1, b.thighR, b.shinR, b.footR]]) {
+            thigh.rotation.set(0.04, 0, s * 0.05);
+            shin.rotation.set(kick * (1.1 + 0.4 * Math.sin(t * 2.1 + s)), 0, 0);
+            tip.rotation.set(0.85, 0, 0);
+        }
+        frames(b);
+        for (const s of [1, -1]) hand(h, s, s * 0.05, 0.27, 0.62, s * 0.9, -1, 0.6);
+    },
+    /** Deitado de lado, cabeça apoiada na mão. */
+    lado(h, t) {
+        const b = h.bones, k = 1 / h.object.scale.y;
+        b.hips.position.set(0, 0.17 * k, 0);
+        b.hips.quaternion.setFromEuler(e.set(-Math.PI / 2, 0, 0)).premultiply(q.setFromAxisAngle(v.set(0, 0, 1), -1.42));
+        b.spine.rotation.set(0.06, 0, 0.16);
+        b.chest.rotation.set(0.04 + Math.sin(t * 1.2) * 0.012, 0, 0.24);
+        b.neck.rotation.set(0.05, 0, 0.3); b.head.rotation.set(0.05, 0.12 * Math.sin(t * 0.33), 0.34);
+        b.thighL.rotation.set(-0.7, 0, 0.02); b.shinL.rotation.set(1.05, 0, 0);
+        b.thighR.rotation.set(-0.1, 0, 0); b.shinR.rotation.set(0.2, 0, 0);
+        b.footL.rotation.set(0.35, 0, 0); b.footR.rotation.set(0.35, 0, 0);
+        b.armR.rotation.set(-1.5, 0, -1.2); b.foreR.rotation.set(-2.25, 0, 0);
+        b.armL.rotation.set(-0.35, 0, 0.1); b.foreL.rotation.set(-0.7, 0, 0);
+    },
+    /** Sentado, mãos apoiadas atrás e pernas esticadas para o sol. */
+    apoio(h, t, who) {
+        const b = h.bones, k = 1 / h.object.scale.y, bend = who % 3 === 0;
+        torso(b, 0.13, 0, -0.42, 0.05, 0.02 + Math.sin(t * 1.1) * 0.012, k);
+        b.neck.rotation.set(0.16, Math.sin(t * 0.27 + who) * 0.4, 0);
+        b.head.rotation.set(0.12, Math.sin(t * 0.27 + who) * 0.25, 0);
+        frames(b);
+        for (const s of [1, -1]) {
+            const up = bend && s > 0;
+            foot(h, s, s * 0.1, 0.07, up ? 0.52 : 0.84, s * 0.1, 1, 0);
+            hand(h, s, s * 0.25, 0.05, -0.4, s * 0.5, 0.3, -1);
+        }
+    },
+    /** Pequeno de pernas abertas, batendo a pá na areia. */
+    balde(h, t) {
+        const b = h.bones, k = 1 / h.object.scale.y, w = Math.sin(t * 4.2);
+        torso(b, 0.13, -0.04, 0.05, 0.22, 0.14 + 0.04 * w, k);
+        b.neck.rotation.set(0.05, 0.3 * Math.sin(t * 0.6), 0);
+        b.head.rotation.set(0.12, 0.3 * Math.sin(t * 0.6), 0);
+        frames(b);
+        for (const s of [1, -1]) foot(h, s, s * 0.24, 0.07, 0.4, s * 0.3, 1, 0.1);
+        hand(h, -1, -0.1, 0.17 + 0.1 * Math.max(0, w), 0.33);
+        hand(h, 1, 0.16, 0.14, 0.27);
+    },
     selfie(h, t) {
         const b = h.bones, k = 1 / h.object.scale.y;
         torso(b, 0.955, 0, 0, -0.03, 0, k);
@@ -179,12 +237,52 @@ const POSES = {
         hand(h, 1, 0.22, 0.98, 0.07);
     }
 };
+/** Sobe a escada, desce sentado e volta correndo: o passo vem de `travel`. */
+POSES.escorrega = (h, t, who, act) => {
+    const b = h.bones, k = 1 / h.object.scale.y, up = act.up;
+    if (act.stage === 'volta') return running(h, act.phase, act.speed);
+    if (act.stage === 'sobe') {
+        const w = act.k * Math.PI;
+        torso(b, up + 0.6 / k, 0, 0.3, 0.12, 0.05, k);
+        b.neck.rotation.set(-0.2, 0, 0); b.head.rotation.set(-0.12, 0, 0);
+        frames(b);
+        for (const s of [1, -1]) {
+            const l = Math.max(0, Math.sin(w + (s > 0 ? 0 : Math.PI)));
+            foot(h, s, s * 0.09, up + 0.05 + 0.2 * l, 0.1 + 0.08 * l, s * 0.2, 0.4, 1);
+            hand(h, s, s * 0.2, up + 0.78 + 0.14 * (1 - l), 0.3);
+        }
+        return;
+    }
+    const slide = act.stage === 'desce', rise = slide ? 0 : 1 - act.k;
+    torso(b, up + 0.13 + 0.3 * rise, 0, slide ? 0.06 : 0.1, 0.1, 0.05, k);
+    b.neck.rotation.set(0, 0, 0); b.head.rotation.set(-0.12, 0.2 * Math.sin(t * 3), 0);
+    frames(b);
+    for (const s of [1, -1]) {
+        foot(h, s, s * 0.09, up + (slide ? -0.13 : 0.06), 0.46 - 0.2 * rise, s * 0.1, 1, 0);
+        if (slide) hand(h, s, s * 0.36, up + 0.74, 0.02 - 0.12 * act.k, s, 0.2, -0.3);
+        else hand(h, s, s * 0.27, up + 0.32, 0.08);
+    }
+};
+POSES.gangorra = (h, t, who, act) => {
+    const b = h.bones, k = 1 / h.object.scale.y, y = act.up;
+    torso(b, y + 0.1, -0.02, act.a * 0.7, 0.1 + 0.25 * Math.max(0, act.a), 0.08, k);
+    b.neck.rotation.set(-0.05, 0, 0); b.head.rotation.set(-0.08, 0.15 * Math.sin(t * 0.8 + who), 0);
+    frames(b);
+    for (const s of [1, -1]) {
+        foot(h, s, s * 0.2, Math.max(0.07, y - 0.36), 0.16, s * 0.5, 0.8, 0.6);
+        hand(h, s, s * 0.13, y + 0.23 - act.a * 0.3, 0.33);
+    }
+};
+POSES.pega = (h, t, who, act) => running(h, act.phase, act.speed);
+let running = () => {};
+/** life.js entrega a corrida capturada (`stride`), para não importar people.js em círculo. */
+export const setRunner = (fn) => { running = fn; };
 POSES.balanco = (h, t, who) => swingPose(h, kidAngle(who - SWING_ID, t), kidSpeed(who - SWING_ID, t));
 export const isScene = (mode) => mode in POSES;
 /** Cenas em que a pessoa não vira para olhar o visitante nem larga o que está fazendo. */
-export function poseScene(h, mode, t, who) {
+export function poseScene(h, mode, t, who, act) {
     for (const name of ['handL', 'handR', 'footL', 'footR']) h.bones[name].rotation.set(0, 0, 0);
-    POSES[mode](h, t, who);
+    POSES[mode](h, t, who, act);
 }
 
 // ---------- objetos ----------
@@ -255,6 +353,8 @@ export function createScenes(crowd, low) {
     const chest = crowd.joints.findIndex((j) => j.bone.name === 'chest');
     const swings = swingSet.current = new SwingSet();
     root.add(swings.mesh);
+    const seesaws = new Seesaws();
+    root.add(seesaws.mesh);
     let strings = 0, drops = 0, nearest = null;
 
     /**
@@ -329,6 +429,12 @@ export function createScenes(crowd, low) {
             place(roster.kids, SWING_ID + i, 'balanco', s.x, s.y, 0, 0, 0, true, true, false, s.z);
             if (hash(i, 91) < 0.6) place(roster.promenade, SWING_ID + 500 + i, 'idle', s.x + 0.4, s.y, 0, Math.PI - 0.2, 0, false, true, false, s.z + 2.6);
         });
+        YARDS.forEach((g, i) => {
+            if (!within(g.x)) return;
+            gather(g.x, 0.42, fx);
+            for (const { who, mode, kind } of kidsOf(i)) place(roster.kids, who, mode, g.x, g.y, 0, 0, 0, true, true, false, g.z, kind === 'pequeno' ? 'pequeno' : null);
+            for (let k = 0; k < 2; k++) if (hash(i * 7 + k, 92) < 0.8) place(roster.promenade, 63500 + i * 4 + k, k ? 'phone' : 'hips', g.x + (k ? 5.9 : 0.6), g.y, 0, k ? -2 : 2.6, 0, false, true, false, g.z + (k ? -2.6 : 3.2));
+        });
         for (const s of showers) {
             if (!within(s.x)) continue;
             const id = 58000 + Math.round(s.x) * 8;
@@ -366,6 +472,7 @@ export function createScenes(crowd, low) {
         },
         end(night, x, t) {
             swings.draw(x, t);
+            seesaws.draw(x, t, night <= DUSK);
             guitars.count = strings;
             guitars.instanceMatrix.needsUpdate = strings > 0;
             water.count = drops;

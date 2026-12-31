@@ -218,10 +218,24 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
     out.low = out.top = NONE;
     out.hem = out.bodice = out.print = out.dress = 0;
     const base = new THREE.Color(TONES[info.id] ?? 0x8c5f48);
-    base.multiplyScalar(1.45);          // o rosto da textura é mais escuro que braço e perna
+    base.lerp(new THREE.Color().setScalar((base.r + base.g + base.b) / 3), 0.16).multiplyScalar(1.45);          // o rosto da textura é mais escuro que braço e perna
     out.tone = [base.r * (1 - 0.63 * out.skin), base.g * (1 - 0.71 * out.skin), base.b * (1 - 0.75 * out.skin)];
     styleOf(out, r, info, place, woman, child);
     inkOf(out, r, child);
+    if (place === 'corrida' && !child) {
+        // roupa de treino: short ou legging e regata, em cores de academia
+        const fit = (salt) => FIT[Math.floor(r(salt) * FIT.length)];
+        if (TROUSERS.includes(info.id)) out.dress = 1;
+        out.low = r(20) < 0.55 ? FIT[Math.floor(r(21) * 2)] : fit(21);
+        out.hem = woman ? (r(22) < 0.4 ? 0.36 : 0.74) : 0.56 + 0.12 * r(22);
+        out.top = fit(25);
+        out.bodice = out.dress ? 3 : !woman && r(24) < 0.35 ? 0 : 1;
+        if (swim || out.dress) return out;
+        out.low = NONE;
+        out.hem = out.bodice = 0;
+        out.top = NONE;
+        return out;
+    }
     if (TROUSERS.includes(info.id) && r(20) < (child ? 0.9 : out.old ? 0.7 : place === 'rua' ? 0.76 : 0.9)) {
         // dia de sol: bermuda, short ou camiseta de outra cor
         out.dress = 1;
@@ -236,14 +250,14 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
     if (!swim) return out;
     const p = r(9);
     out.print = p < 0.5 ? 0 : p < 0.66 ? 1 : p < 0.88 ? 2 : 3;
-    const dressed = place === 'agua' || place === 'ducha' ? 0.12 : place === 'areia' ? 0.34 : 0.86;
+    const dressed = place === 'agua' || place === 'ducha' ? 0.12 : place === 'areia' ? 0.22 : place === 'calcada' ? 0.55 : 0.95;
     const over = r(10) < dressed;
     const any = (list, salt) => list[Math.floor(r(salt) * list.length)];
     if (woman) {
         out.top = any(BIKINI, 11);
-        const suit = r(12) < (out.old ? 0.62 : 0.16);
+        const suit = r(12) < (out.old ? 0.62 : 0.28);
         out.low = r(13) < 0.8 ? out.top : any(BIKINI, 14);
-        out.bodice = suit ? 2 : place === 'calcada' && r(15) < 0.35 ? 1 : 0;
+        out.bodice = suit ? 2 : (place === 'calcada' && r(15) < 0.22) || place === 'rua' ? 1 : 0;
         if (out.bodice === 1) out.top = any(TANKS, 16);
         out.hem = 1;                // 1 = só o traje de banho
         if (over) { out.low = any(DENIM, 17); out.hem = 0.7 + 0.07 * r(18); out.print = 0; }
@@ -251,7 +265,7 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
         out.low = any(TRUNKS, 11);
         out.hem = 1;
         if (over || (out.old && r(12) < 0.5)) { out.low = any(SHORTS, 13); out.hem = 0.5 + 0.2 * r(18); }
-        if (place === 'calcada' && r(15) < 0.38) { out.bodice = 1; out.top = any(TANKS, 16); }
+        if (place === 'rua' || r(15) < (place === 'calcada' ? 0.5 : place === 'areia' ? 0.14 : 0)) { out.bodice = 1; out.top = any(TANKS, 16); }
     }
     return out;
 }
