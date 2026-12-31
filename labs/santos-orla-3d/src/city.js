@@ -46,6 +46,8 @@ import { P } from './props.js';
 import { NAMES, LOOKS, LOOK, PALETTE, SHOPS, streetNumber } from './fachadas.js';
 import { RETRATOS } from './retratos.js';
 import { sideStreets } from './ruas.js';
+import { canalDistance, canalRings, clearCanal } from './canais.js';
+import { cutCanals } from './calha.js';
 import { TRAVESSAS, streetAt } from './travessas.js';
 import { Shell, raise, towerSkin, streetFloor } from './torres.js';
 import { portaria } from './portaria.js';
@@ -249,6 +251,7 @@ export const BUILDINGS = (() => {
     });
     for (let k = list.length - 1; k >= 0; k--) if (gone.has(list[k].i) || swallowed(list[k])) list.splice(k, 1);
     for (const b of list) clearStreet(b);
+    for (let k = list.length - 1; k >= 0; k--) if (!(list[k].osm?.outline && !list[k].first) && !clearCanal(list[k])) list.splice(k, 1);
     // fachadas conhecidas: nome, cor, desenho e comércio do térreo
     const front = list.filter((b) => b.first);
     const nearest = (s, n, max) => {
@@ -338,9 +341,7 @@ export function occupyCity(space) {
         if (t.x >= space.x0 - 1 && t.x <= space.x1 + 1) space.fill({ x: t.x, z: t.z, r: 0.19 });
     }
     for (const c of CANALS) {
-        const half = c.width / 2 + 0.41;
-        if (c.x + half < space.x0 || c.x - half > space.x1) continue;
-        space.fill({ x0: c.x - half, x1: c.x + half, z0: space.z0, z1: warpZ(c.x, ZONES.buildFront) });
+        for (const ring of canalRings(c, 0.45)) space.polygon(ring);
     }
 }
 
@@ -843,8 +844,24 @@ export function citySector({ quality, batch, terrain }) {
             for (let k = 0; k < 4; k++) t = (warpZ(x + sn * t, ZONES.buildFront) - z) / cs;
             return t;
         }));
+        // lote de esquina com canal: o muro para na borda da calha e o jardim perde o vão dela
+        const canal = CANALS.find((c) => Math.abs(c.x - faceX) < w / 2 + 25);
+        const side = [-w / 2, w / 2];
+        if (canal) for (const s of [0, 1]) {
+            const wet = (u) => [0.5, 1].some((t) => canalDistance(canal, faceX + cs * u + sn * reach * t, faceZ - sn * u + cs * reach * t) < canal.inner / 2 + 1);
+            const step = s ? -0.5 : 0.5;
+            let u = side[s];
+            for (let k = 0, last = 0; k < 80; k++) {
+                u += step;
+                if (wet(u)) last = k + 1;
+                else if (k - last > 16) {
+                    if (last) side[s] += step * (last + 1);
+                    break;
+                }
+            }
+        }
         const site = {
-            batch, base,
+            batch, base, side,
             rails: { push: (it) => rail(it.x, it.y, it.z - 0.02, it.w, it.h, 0.04, 0, it.kind, it.tint) },
             halo: (x, y, z, s) => {
                 p.set(x, y, z).applyMatrix4(base);
@@ -892,8 +909,12 @@ export function citySector({ quality, batch, terrain }) {
         if (!tpl) K.tpl.set(color, tpl = P.box(1, 1, 1, 0, 0.5, 0, color));
         batch.add(tpl, list, { real: true });
     }
-    terrain.ground.add(lawns, S.grass);
-    terrain.ground.add(paths, S.concrete, 0xcfcac0);
+    const dry = (g) => {
+        const x = g.attributes.position.getX(0);
+        return CANALS.some((c) => Math.abs(c.x - x) < 90) ? cutCanals(g, 0.35) : g;
+    };
+    terrain.ground.add(lawns.map(dry), S.grass);
+    terrain.ground.add(paths.map(dry), S.concrete, 0xcfcac0);
     for (const t of sideStreets().trees) {
         if (t.x < X_WEST || t.x >= X_EAST) continue;
         batch.add(K.treeBed, { x: t.x, y: LAND_Y, z: t.z }, { real: true, small: true, cast: false });

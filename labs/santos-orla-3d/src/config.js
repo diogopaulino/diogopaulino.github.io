@@ -503,23 +503,53 @@ export const worldShore = (x) => warpZ(x, shoreline(x));
 export const worldSeaDepth = (x, z) => seaDepth(unwarpZ(x, z), x);
 
 /**
- * Canais da orla (referência popular 1–7, oeste→leste), na posição do mapa. Largura do
- * espelho d'água em metros: o mapa só traz a do Canal 6 (5 m) e a da foz do Canal 5 (7,4 m);
- * as demais são estimativa. `gap` é o vão medido entre as duas pistas da avenida do canal.
+ * Canais da orla (referência popular 1–7, oeste→leste), na posição do mapa. Larguras da água
+ * entre as muretas, em metros, MEDIDAS em imagem de satélite (27 cm por pixel, ±0,5 m):
+ * `width` no jardim e na areia, `inner` da avenida para dentro da cidade. `free` é o recuo
+ * [oeste, leste] do eixo até o primeiro prédio, tirado dos contornos e das pistas do
+ * OpenStreetMap. `gap` é o vão medido entre as duas pistas da avenida do canal.
  */
-const canal = (id, avenue, width) => {
+const canal = (id, avenue, width, inner, free) => {
     const c = REAL.canals[id - 1];
-    return { id, name: `Canal ${id}`, avenue, x: c.s - S0, width, gap: c.gap, line: c.line, covered: c.covered };
+    return { id, name: `Canal ${id}`, avenue, x: c.s - S0, width, inner, free, gap: c.gap, line: c.line, covered: c.covered };
 };
 export const CANALS = [
-    canal(1, 'Av. Sen. Pinheiro Machado', 7),
-    canal(2, 'Av. Bernardino de Campos', 7),
-    canal(3, 'Av. Washington Luís', 7.5),
-    canal(4, 'Av. Siqueira Campos', 7),
-    canal(5, 'Av. Almirante Cochrane', 7.4),
-    canal(6, 'Av. Coronel Joaquim Montenegro', 5),
-    canal(7, 'Av. General San Martin', 7.5)
+    canal(1, 'Av. Sen. Pinheiro Machado', 9, 9, [22, 20]),
+    canal(2, 'Av. Bernardino de Campos', 6.3, 6.5, [20, 15]),
+    canal(3, 'Av. Washington Luís', 6.4, 8, [13.5, 16]),
+    canal(4, 'Av. Siqueira Campos', 6.5, 4.3, [13, 8.5]),
+    canal(5, 'Av. Almirante Cochrane', 6.6, 5, [20, 10]),
+    canal(6, 'Av. Coronel Joaquim Montenegro', 6, 8.5, [17, 18]),
+    canal(7, 'Av. General San Martin', 5.4, 5.4, [13, 16])
 ];
+/**
+ * O mapa mede tudo ao longo da orla desdobrada (s) e para dentro (n). Onde a praia faz curva, as
+ * distâncias de leste a oeste encolhem para o interior: no Canal 6, a 170 m da avenida, sobram 57 %.
+ * Devolve às margens a distância medida no OpenStreetMap (pistas a 10–12 m do eixo, prédios a 17–23 m)
+ * e absorve a diferença no miolo das quadras.
+ *
+ *   m = 1 − min(0,43; 0,0032 · recuo da calçada)
+ *   Δs = (1/m − 1) · |d|, |d| ≤ 16 m do eixo; daí cai em linha reta até zero em 106 m
+ */
+(() => {
+    const { line } = CANALS[5];
+    const open = (s, n) => {
+        const depth = ZONES.buildFront + N0 - n;
+        if (depth <= 0) return s;
+        let i = 0;
+        while (i + 5 < line.length && n > line[i + 3]) i += 2;
+        const axis = line[i] + (line[i + 2] - line[i]) * Math.max(0, n - line[i + 1]) / (line[i + 3] - line[i + 1]);
+        const d = Math.abs(s - axis);
+        const k = 1 / (1 - Math.min(0.43, 0.0032 * depth)) - 1;
+        return s + Math.sign(s - axis) * k * Math.min(d, Math.max(0, 16 * (106 - d) / 90));
+    };
+    for (const roads of Object.values(REAL.roads)) for (const road of roads) {
+        const points = Array.isArray(road[2]) ? road[2] : road;
+        for (let i = 0; i < points.length; i += 2) points[i] = open(points[i], points[i + 1]);
+    }
+    const B = REAL.buildings;
+    for (let i = 0; i < B.length; i += 7) B[i] = open(B[i] / 10, B[i + 1] / 10) * 10;
+})();
 /** Canais que tocam o setor em construção (com folga em metros). */
 export const canalsHere = (margin = 0) => CANALS.filter((c) => c.x > X_WEST - margin && c.x < X_EAST + margin);
 /** Bocas das ruas na calçada dos prédios: { x, half } com a meia largura do leito. */

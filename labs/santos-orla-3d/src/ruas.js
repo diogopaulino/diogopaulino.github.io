@@ -1,10 +1,12 @@
 /**
  * Ruas transversais nos primeiros 115 m atrás da avenida: vagas junto ao meio-fio e árvores do
  * passeio, ao longo dos eixos do mapa (REAL.roads). Ocupação das vagas (58 %) e passo das árvores
- * (13 m) são ESTIMATIVA. Coordenadas reais.
+ * (13 m) são ESTIMATIVA. As das margens dos canais vêm da imagem de satélite (canais.js).
+ * Coordenadas reais.
  */
 import { REAL } from './orla-real.js';
 import { S0, N0, ZONES, CANALS, warpZ, sectorOf } from './config.js';
+import { bankTrees, canalDistance } from './canais.js';
 
 const WIDTH = { primary: 14, secondary: 11, tertiary: 9, residential: 8 };
 const DEPTH = 115;
@@ -53,7 +55,8 @@ export function sideStreets() {
     if (made) return made;
     const cars = [];
     const trees = [];
-    const inCanal = (x) => CANALS.some((c) => Math.abs(x - c.x) < c.width / 2 + 2.4);
+    const inCanal = (x, z) => CANALS.some((c) => canalDistance(c, x, z) < c.inner / 2 + 2.4);
+    const onBank = (x, z) => CANALS.some((c) => canalDistance(c, x, z) < c.inner / 2 + 5);
     for (const [kind, width] of Object.entries(WIDTH)) {
         for (const road of REAL.roads[kind] || []) {
             const line = Array.isArray(road[2]) ? road[2] : road;
@@ -66,7 +69,7 @@ export function sideStreets() {
                 const dz = (bz - az) / len;
                 const inside = (x, z, m, clearance) => {
                     const front = warpZ(x, ZONES.buildFront);
-                    return z < front - m && z > front - DEPTH && !inCanal(x) && !crossesRoad(x, z, clearance);
+                    return z < front - m && z > front - DEPTH && !inCanal(x, z) && !crossesRoad(x, z, clearance);
                 };
                 for (const side of [-1, 1]) {
                     for (let t = 4, k = 0; t < len - 4; t += SLOT, k++) {
@@ -80,12 +83,13 @@ export function sideStreets() {
                         const o = width / 2 + 0.9;
                         const x = ax + dx * t - dz * side * o;
                         const z = az + dz * t + dx * side * o;
-                        if (hash(z, x + 3) < 0.72 && inside(x, z, 6, 0.8)) trees.push({ x, z, r: hash(x, z + 9) });
+                        if (hash(z, x + 3) < 0.72 && !onBank(x, z) && inside(x, z, 6, 0.8)) trees.push({ x, z, r: hash(x, z + 9) });
                     }
                 }
             }
         }
     }
+    trees.push(...bankTrees());
     const sort = (list) => list.sort((a, b) => a.x - b.x);
     return made = { cars: sort(cars), trees: sort(trees) };
 }

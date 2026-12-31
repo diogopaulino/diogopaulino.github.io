@@ -101,3 +101,8 @@ usam registros da avenida ou dos retratos, sem interpolar entre vizinhos.
 
 Folhas (assets/piso/folhas.webp): recortadas de periwinkle_plant e searsia_lucida; veio da madeira
 (assets/predios/madeira.webp): oak_veneer_01 com rachaduras calculadas. Poly Haven (CC0).
+
+Canais na cidade
+Eixo, trechos cobertos, pistas e recuo dos prédios: © colaboradores do OpenStreetMap (ODbL).
+Largura da água (±0,5 m) e lugar das árvores das margens: medidos sobre Esri World Imagery,
+consultado em 31/12/2026. Nenhuma imagem de satélite é redistribuída aqui.
