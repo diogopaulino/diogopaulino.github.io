@@ -18,8 +18,7 @@ import { P } from './props.js';
 import { limb } from './bike.js';
 import { surfaceAt } from './livre.js';
 import { RAILS, inSkatepark, smoothWall } from './emissario.js';
-import { LAND_Y, WALK, WALK_EAST, WALK_WEST, ZONES, groundY, hasSand, platformAt, seaDepth, unwarpZ, warpZ } from './config.js';
-import { wallGap } from './player.js';
+import { WALK, ZONES, groundY, platformAt, seaDepth, unwarpZ } from './config.js';
 import { clamp, damp, lerp, smoothstep } from '../../shared/gfx/core.js';
 
 const G = 9.81, AIR = 11, POP = 4.2;
@@ -546,7 +545,7 @@ export class Skate {
             this.grind.off = Math.abs(Math.sin(turn)) > 0.6 ? Math.sign(Math.sin(turn)) * Math.PI / 2 : Math.cos(turn) > 0 ? 0 : Math.PI;
             return true;
         };
-        if (!RAILS.some((r) => hold(rail(r))) && !hold(WALL)) return false;
+        if (!RAILS.some((r) => hold(rail(r)))) return false;
         if (this.flip && this.flip.t < 0.7) { this.grind = null; return false; }
         if (this.flip) { this.add(this.flip.name, this.flip.points); this.flip = null; }
         this.air = null;
@@ -583,7 +582,7 @@ export class Skate {
         p.bv = g.v * (Math.cos(g.off) >= 0 ? g.dir : -g.dir);
         p.lean = 0.05 * Math.sin(g.t * 7);
         this.crouch = damp(this.crouch, 0.55, 10, dt);
-        const blocked = q && p.space?.solid(p.x + q.tx * g.dir * 0.3, p.z + q.tz * g.dir * 0.3, 0.1) && g.r !== WALL && !RAILS.some((r) => rail(r) === g.r);
+        const blocked = q && p.space?.solid(p.x + q.tx * g.dir * 0.3, p.z + q.tz * g.dir * 0.3, 0.1) && !RAILS.some((r) => rail(r) === g.r);
         const over = !g.r.at(p.x, p.z) || g.v < 0.5 || blocked;
         if (!jump && !over) return;
         this.grind = null;
@@ -686,18 +685,6 @@ function rail(r) {
     cache.set(r, o);
     return o;
 }
-/** A mureta entre o calçadão e a areia: 70 cm, com as aberturas dos acessos. */
-const WALL = {
-    at(x, z) {
-        if (x < WALK_WEST + 2 || x > WALK_EAST - 2 || !hasSand(x) || wallGap(x) || platformAt(x, ZONES.wall)) return null;
-        const line = warpZ(x, ZONES.wall);
-        const slope = (warpZ(x + 0.5, ZONES.wall) - warpZ(x - 0.5, ZONES.wall));
-        const l = Math.hypot(1, slope);
-        const d = (z - line) / l;
-        if (Math.abs(d) > 0.5) return null;
-        return { x, z: line, y: LAND_Y + 0.7, d, tx: 1 / l, tz: slope / l, slope: 0 };
-    }
-};
 
 // ---------- pose ----------
 const hipM = new THREE.Matrix4(), trunk = new THREE.Matrix4();

@@ -1166,7 +1166,7 @@ class App {
         const ready = this.rig.phase === 'walk' && !this.race.active && !player.vehicle && !this.boarding.active && !player.down;
         const drivingAllowed = this.missions.allowDriving;
         this.nearCar = ready && drivingAllowed ? this.findCar() : null;
-        this.offer = ready && !this.missions.id ? this.findSeat() : null;
+        this.offer = ready && !this.missions.id && !this.brawl?.foes.size ? this.findSeat() : null;
         this.boat = ready && !player.seat ? boatAt(player.x, player.z) : null;
         let action = '';
         if (ready) {
