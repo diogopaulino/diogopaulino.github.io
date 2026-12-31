@@ -33,7 +33,7 @@ import { surf, timber, steel, glass, lit, cloth } from './batch.js';
 import { LAMPS, beachRowAt, floodAt } from './lights.js';
 import {
     WALK_EAST, WALK_WEST, ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
-    warpZ, unwarpZ, bandScale, gardenKind, hasSand, sandWidth, onSand, crossingAt, MOUTHS, mapX, mapZ
+    warpZ, unwarpZ, bandScale, bandGone, gardenKind, hasSand, sandWidth, onSand, crossingAt, MOUTHS, mapX, mapZ
 } from './config.js';
 import { GYM, GYMS, gymParts } from './ginastica.js';
 import { FITNESS, PLAYGROUNDS, SHOWERS } from './pontos.js';
@@ -41,7 +41,7 @@ import { YARD, yardParts } from './parquinho.js';
 import { CANVAS, HUES, clubBanner, clubTables, clubTent, drinkCart, foodCart, menuBoard, plasticSet } from './areia.js';
 import { MENUS } from './cardapio.js';
 import { REAL } from './orla-real.js';
-import { gardenPathA, openingsIn, CROSSINGS } from './terrain.js';
+import { gardenPathA, openingsIn, crossPathsIn, CROSSINGS } from './terrain.js';
 import { CANGA_HUES, groupParts, makeGroup } from './turma.js';
 import { KIOSK_GROUPS, KIOSK_TABLES, KIOSK_BAY, kioskNames, kioskParts, kioskSign, kioskTint } from './kiosks.js';
 
@@ -104,7 +104,7 @@ export function instances(geometry, material, list, { cast = true, receive = fal
     const c = new THREE.Color();
     let n = 0;
     list.forEach((it) => {
-        if (!real && bandScale(it.x, it.z) < 0.3) return;
+        if (!real && bandGone(it.x, it.z)) return;
         _e.set(it.rx || 0, it.ry || 0, it.rz || 0);
         _q.setFromEuler(_e);
         const sc = it.s ?? 1;
@@ -625,37 +625,83 @@ function templates(batch) {
     ];
 
     // ---------- bancos e lixeiras ----------
-    // o banco da orla: dois berços de concreto, com o encosto na haste alta, e pranchas de madeira escura
-    const cradle = new THREE.Shape();
-    cradle.moveTo(-0.36, 0);
-    cradle.lineTo(-0.31, 0.6);
-    cradle.quadraticCurveTo(-0.3, 0.66, -0.245, 0.66);
-    cradle.quadraticCurveTo(-0.2, 0.66, -0.19, 0.6);
-    cradle.quadraticCurveTo(-0.13, 0.31, 0.03, 0.29);
-    cradle.quadraticCurveTo(0.12, 0.29, 0.15, 0.405);
-    cradle.lineTo(0.3, 0.405);
-    cradle.lineTo(0.335, 0);
+    // Banco e lixeira medidos em foto da Prefeitura (troca do mobiliário do jardim, 2020): banco de
+    // duas laterais de concreto com um furo redondo e dois rasgos, tampo e encosto de uma prancha só;
+    // lixeira quadrada de concreto, borda arredondada e painéis verdes com "lixo" à mão.
+    // Medidas estimadas pela proporção com o assento.
+    const flank = new THREE.Shape();
+    flank.moveTo(-0.34, 0);
+    flank.lineTo(-0.36, 0.8);
+    flank.quadraticCurveTo(-0.355, 0.82, -0.33, 0.82);
+    flank.lineTo(-0.272, 0.82);
+    flank.lineTo(-0.16, 0.38);
+    flank.lineTo(0.3, 0.38);
+    flank.lineTo(0.2, 0.02);
+    flank.quadraticCurveTo(0.193, 0, 0.17, 0);
+    const slot = (z) => {
+        const hole = new THREE.Path();
+        hole.moveTo(z - 0.011, 0.1); hole.lineTo(z + 0.011, 0.1); hole.lineTo(z + 0.011, 0.27); hole.lineTo(z - 0.011, 0.27);
+        return hole;
+    };
+    flank.holes.push(new THREE.Path().absarc(-0.05, 0.185, 0.088, 0, Math.PI * 2, true), slot(-0.215), slot(0.105));
     T.bench = [];
-    for (const x of [-0.56, 0.56]) {
-        const g = new THREE.ExtrudeGeometry(cradle, { depth: 0.13, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1, curveSegments: 7 });
-        g.translate(0, 0, -0.065);
+    for (const x of [-0.8, 0.8]) {
+        const g = new THREE.ExtrudeGeometry(flank, { depth: 0.115, bevelEnabled: true, bevelSize: 0.007, bevelThickness: 0.007, bevelSegments: 1, curveSegments: 9 });
+        g.translate(0, 0, -0.0575);
         g.rotateY(-Math.PI / 2);
         g.translate(x, 0, 0);
-        T.bench.push(surf(P.geo(g, 0x8d877b), 0.88));
+        T.bench.push(surf(P.geo(g, 0xb3b0a7), 0.88));
     }
-    for (let k = 0; k < 4; k++) T.bench.push(timber(P.box(1.86, 0.042, 0.112, 0, 0.428 + (k === 0 ? 0.004 : 0), 0.265 - k * 0.124, 0x5b4636)));
-    for (let k = 0; k < 3; k++) T.bench.push(timber(P.box(1.86, 0.1, 0.04, 0, 0.56 + k * 0.122, -0.168 - k * 0.022, 0x59432f, 0, -0.18)));
-    for (const x of [-0.56, 0.56]) {
-        T.bench.push(timber(P.box(0.09, 0.4, 0.035, x, 0.68, -0.222, 0x4d3a2c, 0, -0.18)));
-        for (let k = 0; k < 4; k++) T.bench.push(steel(P.cyl(0.011, 0.011, 0.012, x, 0.452, 0.265 - k * 0.124, 0x75706a, 6), 0.55));
-    }
+    /** Prancha com as quinas de cima arredondadas; perfil em (z, y). */
+    const plank = (depth, thick, r) => {
+        const p = new THREE.Shape();
+        p.moveTo(-depth / 2, 0); p.lineTo(depth / 2, 0); p.lineTo(depth / 2, thick - r);
+        p.quadraticCurveTo(depth / 2, thick, depth / 2 - r, thick); p.lineTo(-depth / 2 + r, thick);
+        p.quadraticCurveTo(-depth / 2, thick, -depth / 2, thick - r);
+        const g = new THREE.ExtrudeGeometry(p, { depth: 1.78, bevelEnabled: false, curveSegments: 3 });
+        g.translate(0, 0, -0.89);
+        return g.rotateY(-Math.PI / 2);
+    };
+    const board = 0x6b3a2c;
+    T.bench.push(timber(P.geo(plank(0.47, 0.065, 0.022).translate(0, 0.381, 0.075), board)));
+    // encosto deitado na face inclinada das laterais: 14,3° e 5 cm de espessura
+    T.bench.push(timber(P.geo(plank(0.29, 0.05, 0.016).rotateX(Math.PI / 2 - 0.25).translate(0, 0.665, -0.2335), board)));
+    for (const x of [-0.8, 0.8]) for (const [y, z] of [[0.585, -0.162], [0.665, -0.182], [0.745, -0.202]]) T.bench.push(P.cyl(0.011, 0.011, 0.006, x, y, z, 0x2a1712, 7, Math.PI / 2 - 0.25));
+
+    const lid = new THREE.Shape(), mouth = new THREE.Path();
+    const rounded = (p, a, r) => {
+        p.moveTo(-a + r, -a); p.lineTo(a - r, -a); p.quadraticCurveTo(a, -a, a, -a + r); p.lineTo(a, a - r); p.quadraticCurveTo(a, a, a - r, a);
+        p.lineTo(-a + r, a); p.quadraticCurveTo(-a, a, -a, a - r); p.lineTo(-a, -a + r); p.quadraticCurveTo(-a, -a, -a + r, -a);
+    };
+    rounded(lid, 0.262, 0.05);
+    rounded(mouth, 0.2, 0.03);
+    lid.holes.push(mouth);
+    const lip = new THREE.ExtrudeGeometry(lid, { depth: 0.07, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 3, curveSegments: 4 }).rotateX(-Math.PI / 2).translate(0, 0.72, 0);
+    const CONCRETE = 0xaeaba1;
     T.bin = [
-        P.cyl(0.24, 0.2, 0.66, 0, 0.56, 0, 0x2b6a48, 12),
-        P.cyl(0.255, 0.255, 0.05, 0, 0.9, 0, 0x1f4d35, 12),
-        surf(P.cyl(0.19, 0.19, 0.02, 0, 0.925, 0, 0x0c0e0f, 12), 0.95),
-        steel(P.cyl(0.035, 0.035, 0.5, 0, 0.25, 0, DARK, 6)),
-        P.box(0.2, 0.16, 0.01, 0, 0.6, 0.232, 0xe8ece8)
+        surf(P.geo(lip, CONCRETE), 0.9),
+        ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => surf(P.box(0.07, 0.72, 0.07, a * 0.248, 0.36, b * 0.248, CONCRETE), 0.9)),
+        surf(P.box(0.55, 0.12, 0.55, 0, 0.06, 0, CONCRETE), 0.9),
+        surf(P.box(0.4, 0.02, 0.4, 0, 0.6, 0, 0x14161a), 0.95), P.box(0.2, 0.07, 0.16, 0.05, 0.63, -0.04, 0xdfe3e2, 0.4), P.box(0.12, 0.05, 0.1, -0.09, 0.63, 0.08, 0xb98d55, 0.9)
     ];
+    for (let k = 0; k < 4; k++) {
+        const face = batch.sign(256, 320, 0.43, 0.6, (g, w, h) => {
+            g.fillStyle = '#2c6b49';
+            g.fillRect(0, 0, w, h);
+            g.strokeStyle = g.fillStyle = '#f3f5ef';
+            g.lineCap = g.lineJoin = 'round';
+            g.lineWidth = 9;
+            g.beginPath();
+            g.moveTo(52, 168); g.bezierCurveTo(92, 146, 104, 92, 84, 92); g.bezierCurveTo(66, 92, 62, 178, 84, 180);
+            g.bezierCurveTo(98, 180, 106, 156, 112, 138); g.bezierCurveTo(104, 166, 108, 182, 122, 180); g.bezierCurveTo(134, 178, 140, 160, 146, 142);
+            g.moveTo(144, 142); g.bezierCurveTo(162, 136, 158, 184, 178, 178); g.moveTo(182, 140); g.bezierCurveTo(164, 146, 160, 178, 142, 182);
+            g.moveTo(206, 142); g.bezierCurveTo(182, 142, 182, 182, 202, 182); g.bezierCurveTo(222, 180, 222, 142, 204, 142); g.quadraticCurveTo(214, 154, 230, 146);
+            g.stroke();
+            g.beginPath(); g.arc(118, 114, 6, 0, 7); g.fill();
+        }, { key: 'lixeira', rough: 0.8 });
+        face.translate(0, 0.42, 0.252).rotateY((k * Math.PI) / 2);
+        T.bin.push(face);
+    }
 
     // ---------- quiosques ----------
     T.kiosk = kioskParts(P);
@@ -1040,21 +1086,38 @@ export function createProps(quality, terrain, batch) {
     // ---------- bancos e lixeiras ----------
     const benches = [];
     const bins = [];
+    const travessas = crossPathsIn(-1e4, 1e4);
+    /** Meia largura do caminho do jardim, e recuo do banco do passeio no canteiro (m). */
+    const PATH_HALF = 1.2, NICHE = 0.12;
+    /** Longe da travessa do jardim em x: banco nenhum fica no meio do caminho. */
+    const clear = (x, half) => !travessas.some((c) => Math.abs(c - x) < 1.3 + half * 0.5 + 0.4);
     // malha de 17 m: soma 658 bancos e 400 lixeiras na orla inteira, a conta da Prefeitura
     for (const [x, k] of lattice(17, 9)) {
         if (inCanal(x, 3)) continue;
-        if (!CROSSINGS.some((c) => Math.abs(c - x) < 3.6)) benches.push({ x, y: LAND_Y, z: ZONES.walk[0] + 0.7, ry: 0 });
-        if (mod(k, 2) === 0 && !nearOpening(x + 8.5, 3) && gardenKind(x + 8.5) !== 2 && !taken(x + 8.5, ZONES.promenade[0] + 0.8, 0)) {
-            benches.push({ x: x + 8.5, y: LAND_Y, z: ZONES.promenade[0] + 0.8, ry: 0 });
+        // o calçadão da avenida não tem banco: eles ficam na grama, dos dois lados do caminho
+        const far = unwarpZ(x, warpZ(x, gardenPathA(x)) + PATH_HALF + 0.36);
+        if (gardenKind(x) === 0 && clear(x, 3) && !taken(x, far, 1) && !reserved(x, far, 1)) benches.push({ x, y: LAND_Y, z: far, ry: Math.PI });
+        // passeio da praia: recuado num nicho do canteiro, de frente para o mar
+        const px = x + 8.5;
+        if (mod(k, 2) === 0 && clear(px, 3) && !nearOpening(px, 3) && gardenKind(px) === 0 && !taken(px, ZONES.promenade[0], 0) && !reserved(px, ZONES.promenade[0] - 0.5, 1)) {
+            benches.push({ x: px, y: LAND_Y, z: unwarpZ(px, warpZ(px, ZONES.promenade[0]) - NICHE), ry: 0, niche: true });
         }
-        if (mod(k, 3) === 0 && gardenKind(x + 3.5) === 0) {
-            const bx = x + 3.5;
-            const bz = gardenPathA(bx) - 1.9 / Math.max(0.5, bandScale(bx, gardenPathA(bx) - 1));
-            if (!taken(bx, bz, 1) && !reserved(bx, bz, 1)) benches.push({ x: bx, y: LAND_Y, z: bz, ry: 0 });
+        if (mod(k, 3) === 0 && gardenKind(x + 5.5) === 0) {
+            const bx = x + 5.5;
+            // caminho do jardim: na grama, com a frente do tampo na beira do piso
+            const bz = unwarpZ(bx, warpZ(bx, gardenPathA(bx)) - PATH_HALF - 0.36);
+            if (clear(bx, 3) && !taken(bx, bz, 1) && !reserved(bx, bz, 1)) benches.push({ x: bx, y: LAND_Y, z: bz, ry: 0 });
         }
-        if (mod(k, 2) === 0) bins.push({ x: x + 1.6, y: LAND_Y, z: ZONES.walk[0] + 0.6 });
-        else if (gardenKind(x + 4.2) !== 2) bins.push({ x: x + 4.2, y: LAND_Y, z: ZONES.promenade[0] + 0.7 });
+        if (mod(k, 2) === 0) {
+            if (clear(x + 1.7, 1.8) && !CROSSINGS.some((c) => Math.abs(c - x - 1.7) < 3.4)) bins.push({ x: x + 1.7, y: LAND_Y, z: ZONES.walk[0] + 0.95 });
+        } else {
+            // ao lado do banco do trecho vizinho, no mesmo nicho
+            const bx = x + 8.5 + 1.75 - 17;
+            if (gardenKind(bx) !== 2 && clear(bx, 1.8) && !nearOpening(bx, 1.5)) bins.push({ x: bx, y: LAND_Y, z: unwarpZ(bx, warpZ(bx, ZONES.promenade[0]) - NICHE + 0.05) });
+        }
     }
+    // chão batido de concreto sob o banco do passeio, no nicho do canteiro
+    batch.add([surf(P.box(2.3, 0.05, 0.95, 0, -0.018, -0.12, 0xa9a49a), 0.95)], benches.filter((b) => b.niche), { small: true, cast: false });
     batch.add(T.bench, benches, { small: true, removable: true, unique: 0.004 });
     batch.add(T.bin, bins, { small: true, removable: true, unique: 0.012 });
 

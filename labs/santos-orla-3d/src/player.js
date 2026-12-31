@@ -60,6 +60,7 @@ import { MOTOS } from './motos.js';
 import { surfaceAt } from './livre.js';
 import { Skate } from './skate.js';
 import { SharedBike, WHEEL_R, ride } from './bike.js';
+import { sitOn } from './assento.js';
 
 const G = 9.81;
 
@@ -299,13 +300,27 @@ export class Player {
         return !!platformAt(this.x, this.cz) || seaDepth(this.cz, this.x) < 0.1;
     }
 
-    /** Senta em { x, y, z, ry, lift, mode, name } (coordenadas reais). */
+    /** Senta em { x, y, z, ry, kind, mode, name } (coordenadas reais). */
     sit(seat) {
         if (this.riding || this.seat) return;
         this.seat = seat;
         this.from = { x: this.x, z: this.z };
         this.idleT = 0;
         this.vx = this.vz = this.speed = 0;
+    }
+
+    /** Do corpo em pé (k = 0) ao corpo no assento (k = 1), osso a osso. */
+    settleIn(seat, k) {
+        const { bones } = this.human;
+        const names = this.joints ??= Object.keys(bones);
+        const from = this.standing ??= names.map(() => new THREE.Quaternion());
+        pose(this.human, 'idle', this.idleT);
+        names.forEach((n, i) => from[i].copy(bones[n].quaternion));
+        const hips = (this.standHip ??= new THREE.Vector3()).copy(bones.hips.position);
+        sitOn(this.human, seat.kind, seat.mode, this.idleT);
+        if (k >= 1) return;
+        names.forEach((n, i) => bones[n].quaternion.slerp(from[i], 1 - k));
+        bones.hips.position.lerp(hips, 1 - k);
     }
 
     /** Levanta para a frente do assento ou, se não couber, para o lado livre mais próximo. */
@@ -329,7 +344,7 @@ export class Player {
         this.alt = this.ground;
         this.yaw = this.look;
         this.mesh.rotation.y = wrap(s.ry - this.look);
-        this.rise = { x: s.x, y: s.y + s.lift - 0.52 * this.mesh.scale.y, z: s.z };
+        this.rise = { x: s.x, y: s.y, z: s.z };
     }
 
     /** Troca o corpo do visitante (roupa de rua ou de banho). */
@@ -500,7 +515,7 @@ export class Player {
             // a meio caminho entre o pé no chão e o assento
             const k = smoothstep(0, 1, this.seated);
             const a = s ? this.from : this;
-            const b = s ? { x: s.x, y: s.y + s.lift - 0.52 * this.mesh.scale.y, z: s.z } : this.rise;
+            const b = s ? { x: s.x, y: s.y, z: s.z } : this.rise;
             this.root.position.set(lerp(a.x, b.x, k), lerp(s ? groundY(a.x, unwarpZ(a.x, a.z)) : this.alt, b.y, k), lerp(a.z, b.z, k));
             if (s) {
                 this.x = this.root.position.x;
@@ -515,13 +530,8 @@ export class Player {
             this.mesh.rotation.y = damp(this.mesh.rotation.y, 0, 8, dt);
             this.mesh.rotation.z = 0;
             this.idleT += dt;
-            const mode = s?.mode ?? 'sit';
-            const rest = clipOf('m', 'idle1');
-            const sit = clipOf('m', mode === 'drink' ? 'table1' : 'sit1');
-            if (rest && sit && mode !== 'lounge') {
-                play(this.human, rest, this.idleT / rest.dur);
-                play(this.human, sit, this.idleT / sit.dur, k);
-            } else pose(this.human, k > 0.5 ? mode : 'idle', this.idleT);
+            if (s) this.lastSeat = s;
+            this.settleIn(this.lastSeat, k);
             return;
         }
         // A malha segue o deslocamento real. A câmera mantém a direção do olhar.

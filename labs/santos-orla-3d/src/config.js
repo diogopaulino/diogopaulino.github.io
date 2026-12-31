@@ -226,6 +226,9 @@ export function bandScale(x, zc) {
     }
     return 1;
 }
+/** Faixa que quase não existe naquele trecho. A areia real chega a um quinto da do corte canônico
+ *  e continua sendo praia; no resto da orla, abaixo de 0,3 a faixa sumiu. */
+export const bandGone = (x, z) => bandScale(x, z) < (z > ZONES.sandTop ? 0.1 : 0.3);
 
 /** Derivada de `warpZ` em x: o quanto a faixa desvia para o mar por metro andado a leste. */
 export const warpSlope = (x, zc) => (warpZ(x + 2, zc) - warpZ(x - 2, zc)) / 4;

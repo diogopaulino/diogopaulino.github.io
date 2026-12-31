@@ -26,7 +26,7 @@ import { Guide } from '../../shared/gfx/guide.js';
 import { sharpRatio, ratioFloor } from '../../shared/gfx/resolution.js';
 
 import { canReach } from './space.js';
-import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, LAND_Y, ZONES, worldGroundY, warpZ, shoreline, hasSand, onIsland } from './config.js';
+import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, LAND_Y, ZONES, worldGroundY, warpZ, unwarpZ, shoreline, hasSand, onIsland } from './config.js';
 import { boatAt } from './palmas.js';
 import { Clima } from './clima.js';
 import { World, SPAWN } from './world.js';
@@ -59,6 +59,7 @@ import { Mapa } from './mapa.js';
 import { Missions } from './missoes.js';
 import { atSea } from './navegacao.js';
 import { Radar } from './radar.js';
+import { ASSENTO } from './assento.js';
 import { UI } from './ui.js';
 import { bindTaps, toSegment } from './toque.js';
 import { CityGuide, viewOf } from './guia.js';
@@ -1023,21 +1024,21 @@ class App {
         const life = this.world.parts.life;
         let best = null;
         let bestD = 1.7;
-        const offer = (x, y, zc, ry, lift, mode, name) => {
+        const offer = (x, y, zc, ry, kind, mode, name) => {
             const z = warpZ(x, zc);
             const d = Math.hypot(x - player.x, z - player.z);
             if (d >= bestD || life?.taken(x, z) || !canReach(player.space, player.x, player.z, x, z, .72)) return;
             bestD = d;
-            best = { x, y, z, ry, lift, mode, name };
+            best = { x, y, z, ry, kind, mode, name };
         };
         const places = onIsland(player.z) ? [this.world.parts.palmas] : this.world.sectors.around(player.x, 1).map((s) => s.props);
         for (const props of places) {
             for (const b of props.benches) {
                 if (Math.abs(b.x - player.x) > 4) continue;
-                for (const side of [-0.42, 0.42]) offer(b.x + side * Math.cos(b.ry || 0), b.y, b.z - 0.06 - side * Math.sin(b.ry || 0), b.ry || 0, 0.56, 'sit', 'no banco');
+                for (const side of [-0.42, 0.42]) offer(b.x + side * Math.cos(b.ry || 0), b.y, unwarpZ(b.x, warpZ(b.x, b.z) - side * Math.sin(b.ry || 0)), b.ry || 0, ASSENTO.banco, 'sit', 'no banco');
             }
-            for (const c of props.seats) offer(c.x, LAND_Y, c.z, c.ry || 0, 0.53, 'drink', 'à mesa');
-            if (this.world.sky.night <= DUSK) for (const c of props.chairs || []) offer(c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, 'lounge', 'na cadeira de praia');
+            for (const c of props.seats) offer(c.x, LAND_Y, c.z, c.ry || 0, ASSENTO.quiosque, 'drink', 'à mesa');
+            if (this.world.sky.night <= DUSK) for (const c of props.chairs || []) offer(c.x, c.y, c.z, c.ry || 0, ASSENTO.praia, 'lounge', 'na cadeira de praia');
         }
         return best;
     }

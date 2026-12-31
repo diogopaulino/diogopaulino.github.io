@@ -58,7 +58,7 @@ import { dogRig, dogStride, poseDog } from './dogs.js';
 import { seeded, damp, clamp, smoothstep } from '../../shared/gfx/core.js';
 import {
     ZONES, CANALS, LAND_Y, PLATFORMS, WALK, WALK_WEST, WALK_EAST, FOOTBRIDGE_Z,
-    SECTOR, SECTOR_ORIGIN, ANGLERS, sectorOf, groundY, worldGroundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, hasSand, sandWidth, onSand, gardenKind
+    SECTOR, SECTOR_ORIGIN, ANGLERS, sectorOf, groundY, worldGroundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, bandGone, hasSand, sandWidth, onSand, gardenKind
 } from './config.js';
 import { gardenPathA, gardenPathB, twoPaths } from './terrain.js';
 import { JUNCTIONS } from './signals.js';
@@ -82,6 +82,7 @@ import { PLAY, travel } from './parque.js';
 import { HOLD, createBabies } from './bebes.js';
 import { createPigeons } from './pombas.js';
 import { belongings, createBelongings } from './pertences.js';
+import { ASSENTO, sitOn } from './assento.js';
 
 /** Quem treina na estação: séries de repetições e uma pausa com os pés no chão. */
 const WORKOUT = { barra: { time: 2.3, reps: 7, rest: 9 }, flexao: { time: 1.6, reps: 12, rest: 8 } };
@@ -832,6 +833,17 @@ export function createLife(quality) {
     function place(roster, who, mode, x, y, zc, ry, lift, seated, day, water, z = null, tag = null) {
         group.people.push({ roster, who, mode, x, y, zc: z === null ? zc : unwarpZ(x, z), ry, lift, seated, day, water, z, tag, bench: group.bench });
     }
+    /** No banco `b`, a `side` metros do meio, já no giro do banco. */
+    function seatOn(roster, who, mode, b, side, kind) {
+        const ry = b.ry || 0, z = warpZ(b.x, b.z) - side * Math.sin(ry);
+        place(roster, who, mode, b.x + side * Math.cos(ry), b.y, 0, ry, kind, true, false, false, z);
+    }
+    /** Pose de quem está parado, no chão ou num assento. */
+    function still(p, t) {
+        if (isScene(p.mode)) poseScene(p.h, p.mode, t, p.who >>> 0, p.act);
+        else if (p.seat) sitOn(p.h, p.seat, p.mode, t, { sex: p.sex, who: p.who >>> 0, fat: p.body?.fat });
+        else pose(p.h, p.mode, t, p.sex, p.who >>> 0);
+    }
     function seat() {
         groups.sort((a, b) => a.d - b.d);
         const free = new Map();
@@ -876,7 +888,8 @@ export function createLife(quality) {
             s.z = n.z ?? warpZ(n.x, n.zc);
             s.ry = n.ry;
             s.mode = n.mode;
-            s.lift = n.lift;
+            s.seat = n.lift?.h ? n.lift : null;
+            s.lift = s.seat ? 0 : n.lift;
             s.seated = n.seated;
             s.bench = n.bench;
             s.day = n.day;
@@ -1049,21 +1062,21 @@ export function createLife(quality) {
                     gather(b.x, 0.9, fx);
                     group.bench = b;
                     const side = hash(who, 21) < 0.5 ? -1 : 1;
-                    place(ROSTER.seated, who, hash(who, 22) < 0.4 ? 'cross' : 'sit', b.x + side * 0.42, b.y, b.z - 0.06, b.ry || 0, 0.56, true, false, false);
+                    seatOn(ROSTER.seated, who, hash(who, 22) < 0.4 ? 'cross' : 'sit', b, side * 0.42, ASSENTO.banco);
                     if (hash(who, 28) < 0.16) group.people[0].tag = 'colo';
-                    if (hash(who, 23) < 0.4) place(ROSTER.seated, who + 1, 'sit', b.x - side * 0.36, b.y, b.z - 0.06, (b.ry || 0) + side * 0.25, 0.56, true, false, false);
+                    if (hash(who, 23) < 0.4) seatOn(ROSTER.seated, who + 1, 'sit', b, -side * 0.36, ASSENTO.banco);
                 }
                 for (const c of seats || []) {
                     const who = address(c.x, c.z);
                     if (!within(c.x) || hash(who, 24) >= P_SEAT) continue;
                     gather(c.x, 1, fx);
-                    place(ROSTER.seated, who, hash(who, 25) < 0.45 ? 'drink' : 'sit', c.x, LAND_Y, c.z, c.ry || 0, 0.53, true, false, false);
+                    place(ROSTER.seated, who, hash(who, 25) < 0.45 ? 'drink' : 'sit', c.x, LAND_Y, c.z, c.ry || 0, ASSENTO.quiosque, true, false, false);
                 }
                 for (const c of chairs || []) {
                     const who = address(c.x, c.z);
                     if (!within(c.x) || hash(who, 26) >= (c.lead ? P_LEAD : P_CHAIR)) continue;
                     gather(c.x, c.lead ? 0.55 : 1.4, fx);
-                    place(ROSTER.sun, who, 'lounge', c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, true, true, false);
+                    place(ROSTER.sun, who, 'lounge', c.x, c.y, c.z, c.ry || 0, ASSENTO.praia, true, true, false);
                 }
                 for (const c of towels || []) {
                     const who = address(c.x, c.z);
@@ -1113,7 +1126,7 @@ export function createLife(quality) {
                     const who = address(c.x, c.z);
                     if (!within(c.x) || hash(who, 26) >= (c.lead ? 0.7 : c.club ? 0.34 : 0.5)) continue;
                     gather(c.x, c.lead ? 0.7 : 1.3, fx);
-                    place(ROSTER.beach, who, hash(who, 25) < 0.5 ? 'drink' : 'sit', c.x, c.y, c.z, c.ry || 0, 0.43, true, true, false);
+                    place(ROSTER.beach, who, hash(who, 25) < 0.5 ? 'drink' : 'sit', c.x, c.y, c.z, c.ry || 0, ASSENTO.plastico, true, true, false);
                 }
                 if (sector.x0 <= ANGLERS[0].x && ANGLERS[0].x < sector.x0 + SECTOR) for (const a of ANGLERS) {
                     if (!within(a.x)) continue;
@@ -1773,15 +1786,14 @@ export function createLife(quality) {
                 }
                 loose(p, t, dt, () => {
                     if (p.flee.t >= 0.1 || p.flee.foe) return false;
-                    if (isScene(p.mode)) poseScene(p.h, p.mode, t + p.t0, p.who >>> 0, p.act);
-                    else pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
+                    still(p, t + p.t0);
                     return true;
                 });
                 continue;
             }
             if ((p.day && night > DUSK && !p.fall) || Math.abs(p.x - cam.x) > maxDist || (!p.ready && !dress(p))) continue;
             if (p.bench?.broken) {
-                p.bench = null;
+                p.bench = p.seat = null;
                 p.mode = 'idle';
                 p.lift = 0;
                 p.seated = false;
@@ -1797,9 +1809,8 @@ export function createLife(quality) {
             const distance = sight(o.position);
             if (distance < 0) continue;
             if (p.game) games.pose(p, t + p.t0);
-            else if (isScene(p.mode)) poseScene(p.h, p.mode, t + p.t0, p.who >>> 0, p.act);
             else if (WORKOUT[p.mode] && !p.fall) train(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
-            else pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
+            else still(p, t + p.t0);
             const carry = p.item && !p.fall && !p.threat && distance < 60;
             if (carry) goods.pose(p, t + p.t0, 0);
             const lap = p.place === 'colo' && !p.fall && !p.threat && distance < 70;
@@ -1876,7 +1887,7 @@ export function createLife(quality) {
             }
             c.phase += c.cur * dt * 1.197;
             if ((!riding && !c.taken) || Math.abs(c.x - cam.x) > maxDist || (!c.ready && !dress(c))
-                || c.x < WALK_WEST + 30 || c.x > WALK_EAST - 30 || bandScale(c.x, c.zc) < 0.35) continue;
+                || c.x < WALK_WEST + 30 || c.x > WALK_EAST - 30 || bandGone(c.x, c.zc)) continue;
             const o = c.h.object;
             const off = detour(c.lane, c.x);
             const turn = detour(c.lane, c.x + 0.5) - detour(c.lane, c.x - 0.5);

@@ -19,7 +19,7 @@
 import * as THREE from 'three';
 import { night } from './lights.js';
 import { wallTexture } from './fachada.js';
-import { LAND_Y, onIsland, warpZ, warpSlope, bandScale } from './config.js';
+import { LAND_Y, onIsland, warpZ, warpSlope, bandScale, bandGone } from './config.js';
 import { OBJECT_WEAR, wearTexture } from './desgaste.js';
 
 const GLOW = 14;
@@ -326,7 +326,7 @@ export class StaticBatch {
                 if (matrix) x.applyMatrix4(matrix);
                 let placed = matrix;
                 if (!real) {
-                    if (bandScale(x.x, x.z) < 0.3) continue;
+                    if (bandGone(x.x, x.z)) continue;
                     // z' = z + (warp(cx, cz) − cz) + desvio · (x − cx)
                     const slope = warpSlope(x.x, x.z);
                     _w.identity();

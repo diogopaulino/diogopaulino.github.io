@@ -88,7 +88,7 @@ const POSES = {
         const b = h.bones, k = 1 / h.object.scale.y;
         const turn = ((t * 0.16 + (who % 4) * 0.25) % 1 + 1) % 1;
         const play = Math.max(0, Math.sin(turn * Math.PI * 7)) * (turn < 0.143 ? 1 : 0);
-        torso(b, 0.52, 0, 0.02, 0.18 + 0.1 * play, 0.12, k);
+        torso(b, 0.465 + 0.133 * h.object.scale.y, 0, 0.02, 0.18 + 0.1 * play, 0.12, k);
         b.neck.rotation.set(0.14, Math.sin(t * 0.37 + who) * 0.3, 0);
         b.head.rotation.set(0.16 - 0.1 * play, Math.sin(t * 0.37 + who) * 0.25, 0);
         frames(b);
@@ -425,7 +425,7 @@ export function createScenes(crowd, low) {
                 put('domino', p[0], p[1], ry);
                 for (let i = 0; i < 4; i++) {
                     const a = ry + (i * Math.PI) / 2;
-                    sit(roster.seated, who + i, 'domino', p[0] + Math.sin(a) * 0.78, p[1] + Math.cos(a) * 0.78, a + Math.PI, 0.47, true, 'veterano');
+                    sit(roster.seated, who + i, 'domino', p[0] + Math.sin(a) * 0.78, p[1] + Math.cos(a) * 0.78, a + Math.PI, 0, true, 'veterano');
                 }
             } else if (kind < 0.56) {
                 if (!sand || !(p = at(warpZ(x, onSand(x, sandWidth(x) - 9)), 0.8))) continue;

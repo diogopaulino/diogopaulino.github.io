@@ -576,14 +576,16 @@ export function createTerrain(quality) {
         }
         for (const c of crossings) ramp(G, c, ZONES.roadS[1], 1);
     }
-    G.concreteFlat.push(rect(X_WEST, X_EAST, ZONES.walk[1], ZONES.bike[0], LAND_Y, 3));
-    // ciclovia de asfalto, vermelha nos 5 m de cada lado das faixas de pedestres
+    // ciclovia de piso rosado gasto, com tinta nova nos 5 m de cada lado das faixas de pedestres;
+    // entre ela e o calçadão corre uma tira de grama, que só abre nas faixas
     {
         let from = X_WEST;
         for (const c of [...CROSSINGS.filter((x) => x > X_WEST - 5 && x < X_EAST + 5), X_EAST + 1e3]) {
             const a = Math.max(from, Math.min(c - 5, X_EAST));
-            if (a > from) G.bike.push(rect(from, a, ZONES.bike[0], ZONES.bike[1], LAND_Y - 0.02, 3));
             const b = Math.min(c + 5, X_EAST);
+            if (a > from) G.lawn.push(rect(from, a, ZONES.walk[1], ZONES.bike[0], LAND_Y + 0.012, 4));
+            if (b > a) G.concreteFlat.push(rect(a, b, ZONES.walk[1], ZONES.bike[0], LAND_Y, 3));
+            if (a > from) G.bike.push(rect(from, a, ZONES.bike[0], ZONES.bike[1], LAND_Y - 0.02, 3));
             if (b > a) G.bikeCross.push(tagged(rect(a, b, ZONES.bike[0], ZONES.bike[1], LAND_Y - 0.02, 3), (x) => x - c));
             from = Math.max(from, b);
             if (from >= X_EAST) break;

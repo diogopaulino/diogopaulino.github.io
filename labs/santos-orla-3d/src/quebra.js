@@ -14,8 +14,8 @@ import { litByLamps } from './lights.js';
 import { DUSK } from './batch.js';
 
 const LIMIT = 48;
-const BENCH = { prefix: 'b', hx: 0.93, hz: 0.33, force: 5.4 };
-const BIN = { prefix: 'l', hx: 0.23, hz: 0.23, force: 3.2 };
+const BENCH = { prefix: 'b', hx: 0.9, hz: 0.33, force: 5.8 };
+const BIN = { prefix: 'l', hx: 0.28, hz: 0.28, force: 4.8 };
 const SIGN = { prefix: 'p', hx: 0.08, hz: 0.08, force: 3.6, whole: true };
 const SHADE = { prefix: 'g', hx: 0.1, hz: 0.1, force: 1.5, whole: true, day: true };
 const CHAIR = { prefix: 'c', hx: 0.24, hz: 0.26, force: 1.2, whole: true, toss: 0.34, day: true };
@@ -64,8 +64,8 @@ export function furniture(group, props, space, broken = new Set()) {
             pieces.push({
                 x: b.x + side * (bench ? 0.44 : 0.11), y: b.y + 0.25 + rnd() * 0.48, z: z + (rnd() - 0.5) * 0.43,
                 vx: impulse * dx - dz * (rnd() - 0.5) * 4, vy: support ? 0.4 : 1.4 + rnd() * 2.2, vz: impulse * dz + dx * (rnd() - 0.5) * 4,
-                w: support ? 0.5 : bench ? 0.48 + rnd() * 0.54 : 0.28, h: support ? 0.16 : 0.045, d: support ? 0.22 : bench ? 0.1 : 0.33,
-                tint: support ? 0x908a80 : kind === CART || kind === TRAILER ? [0xf2efe6, 0xe0b23a, 0xb8432f][i % 3] : bench ? (side > 0 ? 0x79583e : 0x543c28) : i ? 0x246040 : 0x182823,
+                w: support ? 0.5 : bench ? 0.48 + rnd() * 0.54 : 0.28, h: support ? 0.16 : bench ? 0.045 : 0.09, d: support ? 0.22 : bench ? 0.1 : 0.33,
+                tint: support ? 0x908a80 : kind === CART || kind === TRAILER ? [0xf2efe6, 0xe0b23a, 0xb8432f][i % 3] : bench ? (side > 0 ? 0x74412f : 0x563022) : i % 3 ? 0xaeaba1 : 0x2c6b49,
                 tilt: 0, yaw: 0, spin: (2.2 + rnd() * 6.5) * side, age: 0
             });
         }

@@ -218,8 +218,10 @@ export function createGarden(quality, terrain) {
     // Cercas vivas podadas nas bordas do jardim junto ao passeio da praia
     const hedgeStep = quality.shrubs > 700 ? 0.92 : 1.3;
     const hedgeZ = ZONES.garden[1] - 0.65;
+    /** Vão da sebe para o banco e a lixeira do passeio (mesma malha de 17 m do mobiliário). */
+    const nook = (x) => { const u = mod(x - 17.5 + 1.5, 34); return u < 4; };
     for (const [x] of lattice(hedgeStep, 0.3)) {
-        if (gardenKind(x) !== 0 || inCanal(x, 1.5) || cross.some((cx) => Math.abs(x - cx) < 2.2) || built(x, hedgeZ, 0.5)) continue;
+        if (gardenKind(x) !== 0 || inCanal(x, 1.5) || cross.some((cx) => Math.abs(x - cx) < 2.2) || nook(x) || built(x, hedgeZ, 0.5)) continue;
         if (mod(Math.floor(x / 22), 3) === 0 || rnd() < 0.045) continue;          // e pés que morreram
         put('shrub', 0, { x, y: LAND_Y + 0.02, z: hedgeZ, rot: rnd() * 6.28, scale: 0.92 + rnd() * 0.3, scaleY: 0.74 + rnd() * 0.24 });
     }

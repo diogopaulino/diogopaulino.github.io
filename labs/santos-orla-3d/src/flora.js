@@ -22,7 +22,7 @@
 import * as THREE from 'three';
 import { seeded, lerp, clamp } from '../../shared/gfx/core.js';
 import { wind } from '../../shared/gfx/flora.js';
-import { warpZ, bandScale } from './config.js';
+import { warpZ, bandScale, bandGone } from './config.js';
 
 const SIZE = 1024;
 // [x, y, largura, altura] em pixels do atlas; v cresce para baixo (textura sem flipY)
@@ -1083,7 +1083,7 @@ export function plant(kit, placements, { cast = true, receive = true, vary = 0.1
     const mesh = new THREE.InstancedMesh(kit.geometry, material, Math.max(1, placements.length));
     let n = 0;
     placements.forEach((pl) => {
-        if (!pl.real && bandScale(pl.x, pl.z) < 0.3) return;
+        if (!pl.real && bandGone(pl.x, pl.z)) return;
         const s = pl.scale ?? 1;
         _e.set(pl.tiltX || 0, pl.rot || 0, pl.tiltZ || 0);
         _m.compose(_p.set(pl.x, pl.y || 0, pl.real ? pl.z : warpZ(pl.x, pl.z)), _q.setFromEuler(_e), _s.set(s, s * (pl.scaleY ?? 1), s));
