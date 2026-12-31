@@ -135,6 +135,60 @@ button {
     overflow: hidden;
 }
 
+.check-field {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 44px;
+    cursor: pointer;
+}
+
+.check-field input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--sun);
+}
+
+/* Falas da rua: balão preso à cabeça de quem fala */
+.falas {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 12;
+}
+
+.falas[hidden],
+.fala[hidden] {
+    display: none;
+}
+
+.fala {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: max-content;
+    max-width: min(240px, 60vw);
+    margin: 0;
+    padding: 0.42rem 0.72rem;
+    border-radius: 12px 12px 12px 3px;
+    background: oklch(98% 0.01 90 / 0.94);
+    color: oklch(24% 0.03 250);
+    font-size: clamp(0.78rem, 2.2vw, 0.9rem);
+    font-weight: 600;
+    line-height: 1.28;
+    text-wrap: balance;
+    box-shadow: 0 6px 18px oklch(0% 0 0 / 0.3);
+    transform-origin: 0 0;
+    will-change: transform;
+}
+
+.fala.is-loud {
+    background: var(--sun);
+    color: oklch(20% 0.04 60);
+    font-weight: 800;
+}
+
 .world-labels[hidden] {
     display: none;
 }

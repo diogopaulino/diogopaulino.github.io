@@ -405,7 +405,9 @@ export class Acao {
         const reach = direction.length();
         const hit = this.cast.trace(start, direction.normalize(), reach + .12);
         this.react(hit, false);
-        this.app.world.parts.life.panic(player.x, player.z);
+        const { near, yell } = this.app.world.parts.life.gunfire(player.x, player.z);
+        this.app.audio.screams(near);
+        this.app.talk?.scare(yell);
         patrol.shot(hit);
         this.rounds--;
         this.cool = .23;

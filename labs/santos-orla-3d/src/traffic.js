@@ -1017,6 +1017,7 @@ export function createTraffic(quality) {
         c.retry -= dt;
         c.giveWay = Math.max(0, c.giveWay - dt);
         c.honkT = Math.max(0, c.honkT - dt);
+        c.fear = Math.max(0, (c.fear || 0) - dt);
         const seek = c.responding ? c.aimLane === c.lane.other || pass : pass || c.giveWay || c.returnRight;
         if (!c.from && c.kind !== 3 && !c.deployed && seek && c.retry <= 0 && c.v > 1.2) {
             c.retry = 0.4;
@@ -1228,7 +1229,7 @@ export function createTraffic(quality) {
                     vl = Math.max(0, h.vx * c.dir);
                     block = h.o;
                 }
-                const normal = c.lane.v0 * c.pace * weather.pace;
+                const normal = c.lane.v0 * c.pace * weather.pace * (c.fear > 0 ? 1.5 : 1);
                 const cruise = c.limit ? c.limit * weather.pace : normal;
                 c.pass = (c.lane.v0 < c.lane.other.v0 || (block && vl < 0.5)) && gap < 8 + c.v * 2.4 && vl < normal - 1.5;
                 if (c.responding && leader && gap === leaderGap && gap < 34 && vl < cruise - 2) {
@@ -1426,6 +1427,17 @@ export function createTraffic(quality) {
         riders,
         /** O motorista escolhido pelo jogador segura o carro até ele chegar à porta. */
         hold(c) { c.fright = Math.max(c.fright || 0, 0.4); },
+        /** Tiro em (x, z): quem dirige a até 70 m acelera para sair dali, e parte deles buzina. */
+        scare(x, z) {
+            for (const c of cars) {
+                if (c.police || c.responding || Math.hypot(c.x - x, c.z - z) > 70) continue;
+                if (!c.fear && c.honkT <= 0 && Math.random() < 0.25) {
+                    c.honkT = 5;
+                    onHonk?.(c.x, c.z);
+                }
+                c.fear = 8;
+            }
+        },
         nearbyCar, enterCar, adopt, startCar, leaveCar, exitCar, saveVehicle, restoreVehicle,
         drive, honk, hit, setCrowd,
         forEachParked(fn) {

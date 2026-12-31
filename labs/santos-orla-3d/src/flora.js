@@ -486,7 +486,7 @@ export function floraMaterial(hole = null) {
 }
 
 /** Acumula peças indexadas num único buffer. `shade` multiplica a cor do atlas. */
-class PlantBuilder {
+export class PlantBuilder {
     constructor() {
         this.pos = [];
         this.nor = [];

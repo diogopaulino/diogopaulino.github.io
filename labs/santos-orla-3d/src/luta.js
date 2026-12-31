@@ -39,12 +39,6 @@ const TAU = Math.PI * 2;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const roll = (who, salt) => { const s = Math.sin((who % 9973) * 12.9898 + salt * 78.233) * 43758.5453; return s - Math.floor(s); };
 
-const LINES = {
-    revida: ['Tá maluco, meu?', 'Agora você vai ver!', 'Folgado! Vem então!'],
-    junta: ['Ô, larga ele!', 'Mexeu com um, mexeu com todos!', 'Covardia, não!'],
-    filma: ['Grava, grava!', 'Vou chamar a polícia!', 'Que é isso, gente!']
-};
-
 export const courage = (p) => roll(p.who, 61) + (p.body?.muscle > 0.4 ? 0.18 : 0) - (p.body?.old ? 0.28 : 0);
 
 export class Luta {
@@ -100,11 +94,10 @@ export class Luta {
         this.show();
     }
 
-    say(kind) {
+    say(kind, p) {
         if (this.quiet > 0) return;
-        this.quiet = 6;
-        const l = LINES[kind];
-        this.app.ui.toast('“' + l[Math.floor(Math.random() * l.length)] + '”', 1900);
+        this.quiet = 2.6;
+        this.app.talk?.react(kind, p);
     }
 
     // ---------- o jogador apanha ----------
@@ -187,7 +180,7 @@ export class Luta {
             if (life.engage(p)) {
                 if (brave > 0.45 && !this.app.actionKit.armed) this.enlist(p, 'briga', 0.5);
                 else this.drop(p, 'foge');
-                if (first && p.flee.foe) this.say('revida');
+                if (first && p.flee.foe) this.say('revida', p);
             }
             if (heavy) life.hit(p, type, dx, dz, 5, 'punch');
             else {
@@ -245,11 +238,11 @@ export class Luta {
             if (!this.app.actionKit.armed && c > (near ? 0.38 : 0.8) && fight < FIGHTERS && this.life.engage(o)) {
                 fight++;
                 this.enlist(o, 'briga', late);
-                this.say('junta');
+                this.say('junta', o);
             } else if (c > 0.55 && films < 3 && !o.dog && this.life.engage(o)) {
                 films++;
                 this.enlist(o, 'filma', late);
-                this.say('filma');
+                this.say('filma', o);
             } else if (d < 9) this.life.scare(o, x, z, late);
         });
         if (seen && !this.call && !patrol.active) this.call = 4;

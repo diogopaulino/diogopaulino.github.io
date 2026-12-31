@@ -48,6 +48,7 @@ export class Esbarroes {
         if (!down) return false;
         this.wait = 0.5;
         this.app.audio.bump(player.riding ? speed : 3.5);
+        if (type === 'person') this.app.talk?.react('esbarrao', hit);
         if (player.riding) {
             patrol.state.report(player, type === 'officer' ? 'Agente atingido' : type === 'bike' ? 'Colisão com bicicleta' : player.skate.on ? 'Pedestre atingido de skate' : 'Atropelamento de bike',
                 type === 'officer' ? 2 : 1, 'Pedestre');

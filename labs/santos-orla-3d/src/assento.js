@@ -22,7 +22,7 @@ export const ASSENTO = {
 };
 
 const UNDER = 0.133, ANKLE = 0.08;
-const hip = new THREE.Matrix4(), trunk = new THREE.Matrix4();
+const hip = new THREE.Matrix4(), trunk = new THREE.Matrix4(), skull = new THREE.Matrix4();
 const goal = new THREE.Vector3(), pole = new THREE.Vector3(), turn = new THREE.Quaternion(), pitch = new THREE.Quaternion();
 const X = new THREE.Vector3(1, 0, 0);
 
@@ -68,5 +68,29 @@ export function sitOn(h, seat, mode, t, { sex = 'm', who = 0, fat = 0 } = {}) {
         if (drink) goal.set(-0.12 + 0.09 * sip, y + (0.3 + 0.27 * sip) * e, z + (0.34 - 0.13 * sip) * e);
         else goal.set(s * (seat.low ? 0.2 : 0.12 + wide2), y + (seat.low ? 0.15 : 0.085 + thick) * e, z + (seat.low ? 0.2 : 0.2 + 0.05 * s) * e);
         limb(trunk, s > 0 ? b.armL : b.armR, s > 0 ? b.foreL : b.foreR, s > 0 ? b.handL : b.handR, goal.multiplyScalar(k), pole.set(s, -0.5, -0.7));
+    }
+}
+
+/** Encolhido de medo: quase de cócoras, tronco sobre os joelhos e as mãos cobrindo a nuca. */
+export function cower(h, t, who = 0) {
+    const b = h.bones, shake = Math.sin(t * 23 + who) * 0.012, sway = Math.sin(t * 1.7 + who) * 0.03;
+    pose(h, 'idle', t, 'm', who);
+    b.hips.position.set(0, 0.36, -0.12);
+    b.hips.rotation.set(0.5 + shake, 0, sway);
+    b.spine.rotation.set(0.42, 0, 0);
+    b.chest.rotation.set(0.3, sway, 0);
+    b.neck.rotation.set(0.25, 0, 0);
+    b.head.rotation.set(0.28 + shake * 2, sway, 0);
+    for (const n of [b.hips, b.spine, b.chest, b.neck, b.head]) n.updateMatrix();
+    hip.copy(b.hips.matrix);
+    trunk.copy(hip).multiply(b.spine.matrix).multiply(b.chest.matrix);
+    turn.setFromRotationMatrix(skull.copy(trunk).multiply(b.neck.matrix).multiply(b.head.matrix));
+    for (const s of [1, -1]) {
+        const foot = s > 0 ? b.footL : b.footR;
+        goal.set(s * 0.12, ANKLE, s > 0 ? 0.12 : -0.1);
+        limb(hip, s > 0 ? b.thighL : b.thighR, s > 0 ? b.shinL : b.shinR, foot, goal, pole.set(s * 0.25, 0.7, 1), 0, turn);
+        foot.quaternion.copy(turn.invert());
+        goal.set(s * 0.07, 0.17, -0.09).applyMatrix4(skull);
+        limb(trunk, s > 0 ? b.armL : b.armR, s > 0 ? b.foreL : b.foreR, s > 0 ? b.handL : b.handR, goal, pole.set(s, 0.1, 0.6));
     }
 }

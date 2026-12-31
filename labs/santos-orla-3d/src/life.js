@@ -82,7 +82,7 @@ import { PLAY, travel } from './parque.js';
 import { HOLD, createBabies } from './bebes.js';
 import { createPigeons } from './pombas.js';
 import { belongings, createBelongings } from './pertences.js';
-import { ASSENTO, sitOn } from './assento.js';
+import { ASSENTO, cower, sitOn } from './assento.js';
 
 /** Quem treina na estação: séries de repetições e uma pausa com os pés no chão. */
 const WORKOUT = { barra: { time: 2.3, reps: 7, rest: 9 }, flexao: { time: 1.6, reps: 12, rest: 8 } };
@@ -319,7 +319,10 @@ export function createLife(quality) {
         const f = p.flee;
         f.t += dt;
         const o = p.h.object;
-        if (f.exit && !p.fall && (f.t > 0 || f.foe)) {
+        if (f.cower > 0 && !p.fall && !f.foe && f.t > 0) {
+            f.cower -= dt;
+            f.v = 0;
+        } else if (f.exit && !p.fall && (f.t > 0 || f.foe)) {
             const dx = f.exit[0] - f.x, dz = f.exit[1] - f.z, d = Math.hypot(dx, dz);
             const go = Math.min(d, 2.4 * dt);
             if (d > 0.02) {
@@ -358,11 +361,49 @@ export function createLife(quality) {
     function runPose(p, dt, t) {
         const f = p.flee;
         if (f.foe && !p.fall) return brawl.pose(p, dt, t);
+        if (f.cower > 0 && f.t > 0) return cower(p.h, t, p.who);
         const rest = clipOf(p.sex, 'idle1');
         if (!rest) return stride(p.h, t * 9, f.v);
         const v = f.v / p.scale;
         f.phase += f.v * dt / (strideLength(p.sex, v) * p.scale);
         locomotion(p.h, p.sex, f.phase, v, { clip: rest, u: t / rest.dur });
+    }
+    let shots = 0, ctxTraffic = null;
+    /**
+     * Tiro em (x, z): ouvido a 90 m. O som leva d / 340 s e cada um reage no próprio tempo. A até
+     * 60 m, uma em cada seis pessoas se encolhe por 4 a 9 s antes de fugir e as outras correm por
+     * onde der, fora da fila; mais longe, apertam o passo. Tiro novo renova o susto de quem já fugia.
+     */
+    function gunfire(x, z) {
+        shots++;
+        let near = 0;
+        const yell = [];
+        reactions.startle(x, z);
+        reactions.forEachTarget((p) => {
+            const { position } = p.h.object;
+            const d = Math.hypot(position.x - x, position.z - z);
+            if (d > 90 || p.threat || p === passenger || p.targetType !== 'person' || p.fall) return;
+            if (d < 45) near++;
+            if (d < 30 && !p.child) yell.push(p);
+            const f = p.flee, delay = d / 340 + 0.12 + 0.5 * hash(p.who, 54);
+            if (f) {
+                if (f.foe) return;
+                Object.assign(f, { dx: x, dz: z, t: Math.min(f.t, 1), look: 0 });
+                return;
+            }
+            if (p.lane && (p.dog || p.baby || p.child || d > 60)) {
+                p.panic = 9 + 5 * hash(p.who, 55);
+                p.dir = Math.sign(position.x - x) || p.dir;
+            } else if (p.away) p.away.t = Math.min(p.away.t, 4);
+            else if (p.lane || (p.mode && !p.water)) {
+                flee(p, x, z, delay + (p.seated || p.mode === 'lie' ? 0.35 : 0));
+                if (!p.child && hash(p.who, 56 + shots % 7) < 0.17) p.flee.cower = 4 + 5 * hash(p.who, 57);
+                p.flee.speed *= 1.12;
+            } else p.panic = 9;
+        });
+        for (const c of cyclists) if (!c.taken && Math.abs(c.x - x) < 80) c.panic = 8;
+        ctxTraffic?.scare(x, z);
+        return { near, yell };
     }
     /** Perigo em (x, z): 85% de quem está a até 38 m foge; o resto se encolhe. */
     function panic(x, z, range = 38) {
@@ -415,7 +456,7 @@ export function createLife(quality) {
         p.place = place || (roster === ROSTER.sun ? 'areia' : roster === ROSTER.beach || roster === ROSTER.players ? 'areia' : roster === ROSTER.sport ? 'corrida' : 'rua');
         p.fall = p.alarm = p.threat = p.flee = p.stagger = null;
         p.hp = 100;
-        p.panic = 0;
+        p.panic = p.talk = 0;
         p.gone = false;
         p.kind = roster[Math.floor(hash(who, 1) * roster.length)];
         p.who = who;
@@ -1358,6 +1399,7 @@ export function createLife(quality) {
     }
     function crossStreet(t, dt, ctx, maxDist) {
         const { traffic } = ctx.world.parts;
+        ctxTraffic = traffic;
         const fx = ctx.focus.x;
         if (traffic) traffic.people.length = 0;
         for (const c of crossers) {
@@ -1659,6 +1701,10 @@ export function createLife(quality) {
                 const run = clamp((w.threat.time + 3.8 - w.threat.age) / 1.5);
                 pace += Math.max(0, 4.15 - pace) * run;
             }
+            if (w.talk > 0) {
+                w.talk = w.panic > 0 || w.threat ? 0 : w.talk - dt;
+                pace = 0;
+            }
             if (w.panic > 0) {
                 w.panic -= dt;
                 pace += Math.max(0, 4.6 - pace) * clamp(w.panic / 1.5);
@@ -1679,7 +1725,10 @@ export function createLife(quality) {
             const z = warpZ(w.x, w.lane.z(w.x)) + detour(w.lane, w.x) + w.off + w.dodge + w.sidestep;
             const zc = unwarpZ(w.x, z);
             w.zc = zc;
-            if (w.seen) {
+            if (w.talk > 0 && player && w.seen) {
+                const turn = Math.atan2(player.x - w.x, player.z - z) - w.yaw;
+                w.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-5 * dt));
+            } else if (w.seen) {
                 const dx = w.x - w.lx;
                 const dz = z - w.lz;
                 if (dx * dx + dz * dz > 1e-8) {
@@ -1862,6 +1911,10 @@ export function createLife(quality) {
         for (let i = 0; i < cyclists.length; i++) {
             const c = cyclists[i];
             let target = c.speed * (1 - ctx.wet * (.12 + .22 * c.caution));
+            if (c.panic > 0) {
+                c.panic -= dt;
+                target *= 1.45;
+            }
             if (!c.taken && !c.fall) target = flow(c, target, dt);
             if (Math.abs(pcz - c.zc) < 0.9) {
                 const gap = (px - c.x) * c.dir;
@@ -1981,7 +2034,7 @@ export function createLife(quality) {
         hasTarget: p => p.targetFrame === reactions.frame,
         hit: reactions.hit.bind(reactions),
         startle: reactions.startle.bind(reactions),
-        panic, eject, engage, scare,
+        gunfire, panic, eject, engage, scare,
         setBrawl(b) { brawl = b; },
         forEachBody: reactions.forEachBody.bind(reactions),
         /** Crianças e personagens de missão nunca são feridos. */

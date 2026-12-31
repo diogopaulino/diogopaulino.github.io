@@ -37,6 +37,7 @@ import { Input } from './input.js';
 import { Aim } from './mira.js';
 import { OrlaAudio } from './audio.js';
 import { Assalto } from './assalto.js';
+import { Falas } from './falas.js';
 import { Rua } from './rua.js';
 import { Embarque } from './embarque.js';
 import { photographCrew } from './tripulacao.js';
@@ -503,6 +504,7 @@ class App {
     goTo(x, z, yaw, pitch = 0.2) {
         this.robbery.reset();
         this.brawl.reset();
+        this.talk.reset();
         this.street.reset();
         this.effects.reset();
         this.actionKit.reset();
@@ -624,6 +626,7 @@ class App {
         this.bumps = new Esbarroes(this);
         this.brawl = new Luta(this);
         this.radio = new Radio(this);
+        this.talk = new Falas(this);
         this.tricks = new Manobras(this);
         this.training = new Treino(this);
         this.swing = new Balanco(this);
@@ -1116,6 +1119,7 @@ class App {
             const seat = this.findSeat();
             if (seat) this.player.sit(seat);
         } else if (this.boat) this.sail(this.boat);
+        else if (this.talk.act()) this.actionT = 0;
         else if (this.nearSpot) this.city.showSpot(this.nearSpot.id);
     }
 
@@ -1163,7 +1167,7 @@ class App {
             }
             if (!this.missions.id && !action) action = this.training.active ? 'Parar treino' : this.swing.active ? 'Descer' : this.training.find()?.spot.verb || (this.swing.find() ? 'Balançar' : '');
             if (!this.missions.id && !action) {
-                action = player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : this.boat?.label || '';
+                action = player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : this.boat?.label || this.talk.action;
             }
         }
         this.ui.setAction(action);
@@ -1355,6 +1359,7 @@ class App {
             if (!locked && !this.paused) this.brawl.update(step);
             if (!locked && !this.paused) this.missions.update(step);
             if (!locked && !this.paused) this.street.update(step);
+            this.talk.update(step);
             this.ui.syncLabels(this.camera, SPOTS, ((!this.driver.car && !this.missions.id) || this.mode === 'map') && this.ui.showLabels && cam.landed && !this.race.active && this.rig.phase !== 'visit', this.player);
             if (cam.landed && !locked && !this.player.vehicle?.boat && !this.race.active && !this.patrol.active && !this.actionKit.armed) this.updateTour(step);
             this.caderno.update(step);

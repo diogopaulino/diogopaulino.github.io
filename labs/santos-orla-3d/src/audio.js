@@ -107,6 +107,49 @@ export class OrlaAudio {
         src.stop(t + length + 0.02);
     }
 
+    /**
+     * Gritos da multidão depois do tiro: `n` pessoas por perto, no máximo quatro vozes de cada vez.
+     * Voz = dente de serra de 430 a 950 Hz, que sobe e cai, com vibrato de 6 a 9 Hz, passada por dois
+     * formantes de vogal aberta (~1 e ~2,7 kHz) e um sopro de ruído.
+     */
+    screams(n) {
+        const ctx = this.ctx;
+        if (!ctx || !this.live || !n || ctx.currentTime < (this.nextScream || 0)) return;
+        this.nextScream = ctx.currentTime + 1.1;
+        const voices = Math.min(4, 1 + Math.floor(n / 4));
+        for (let i = 0; i < voices; i++) {
+            const t = ctx.currentTime + 0.18 + i * 0.2 + Math.random() * 0.35, dur = 0.45 + Math.random() * 0.7;
+            const f0 = 430 + Math.random() * 520, out = ctx.createGain(), pan = ctx.createStereoPanner(), osc = ctx.createOscillator(), wob = ctx.createOscillator(), depth = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(f0 * 0.8, t);
+            osc.frequency.linearRampToValueAtTime(f0 * 1.15, t + dur * 0.25);
+            osc.frequency.linearRampToValueAtTime(f0 * 0.72, t + dur);
+            wob.frequency.value = 6 + Math.random() * 3;
+            depth.gain.value = f0 * 0.035;
+            wob.connect(depth).connect(osc.frequency);
+            const peak = 0.05 + Math.random() * 0.05;
+            out.gain.setValueAtTime(0, t);
+            out.gain.linearRampToValueAtTime(peak, t + 0.05);
+            out.gain.setValueAtTime(peak, t + dur * 0.55);
+            out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+            for (const [hz, q, k] of [[1050, 5, 1], [2700, 7, 0.55]]) {
+                const f = ctx.createBiquadFilter(), g = ctx.createGain();
+                f.type = 'bandpass';
+                f.frequency.value = hz * (0.92 + Math.random() * 0.16);
+                f.Q.value = q;
+                g.gain.value = k * 2.2;
+                osc.connect(f).connect(g).connect(out);
+            }
+            pan.pan.value = Math.random() * 1.6 - 0.8;
+            out.connect(pan).connect(this.master);
+            osc.start(t);
+            wob.start(t);
+            osc.stop(t + dur + 0.05);
+            wob.stop(t + dur + 0.05);
+            this._step(2100, dur * 0.7, peak * 0.5, 0, t - ctx.currentTime);
+        }
+    }
+
     _tone(type, freq, start, dur, peak, filterHz = 0) {
         const ctx = this.ctx;
         const osc = ctx.createOscillator();

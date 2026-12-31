@@ -29,6 +29,7 @@ import {
 import { pathA, pathB, twoPaths, crossPathsIn, MOUTHS } from './terrain.js';
 import { kioskSpots, postoSpots, KIOSK_Z, BUS_STOPS } from './props.js';
 import { LAMPS } from './lights.js';
+import { BEDS, SPECIES_NAMES, speciesKit } from './especies.js';
 
 const cache = new Map();
 function gardenKits(quality) {
@@ -51,11 +52,9 @@ function gardenKits(quality) {
         round: [treeKit({ kind: 'round', cell: 'oiti', density, seed: 3, near: !low })],
         ipe: [treeKit({ kind: 'ipe', cell: 'ipeAmarelo', density, seed: 4, near: !low }), treeKit({ kind: 'ipe', cell: 'ipeRosa', density, seed: 7, near: !low })],
         shrub: [
-            shrubKit({ seed: 1, clipped: true, near: !low }),
-            shrubKit({ seed: 2, cell: 'florVermelha', near: !low }),
-            shrubKit({ seed: 3, cell: 'florAmarela', near: !low }),
-            shrubKit({ seed: 4, cell: 'florBranca', near: !low })
-        ]
+            shrubKit({ seed: 1, clipped: true, near: !low })
+        ],
+        ...Object.fromEntries(SPECIES_NAMES.map((name, i) => [name, [speciesKit(name, i + 3, !low)]]))
     });
     return kits;
 }
@@ -69,6 +68,8 @@ function lattice(step, phase = 0) {
     return out;
 }
 const mod = (k, n) => ((k % n) + n) % n;
+/** Distância entre mudas por nível gráfico. */
+const spread = (id) => (id === 'low' ? 1.7 : id === 'high' ? 1 : 1.25);
 
 export function createGarden(quality, terrain) {
     const root = new THREE.Group();
@@ -198,21 +199,32 @@ export function createGarden(quality, terrain) {
         });
     }
 
-    // Preenchimento denso e preciso dentro dos canteiros bordados de branco
-    for (const bed of flowerBeds) {
-        const c = Math.cos(bed.rot);
-        const sn = Math.sin(bed.rot);
-        const rings = quality.id === 'low' ? 7 : 12;
-        put('shrub', bed.variant, { x: bed.x, y: LAND_Y + 0.05, z: bed.z, real: true, rot: rnd() * 6.28, scale: 0.95 + rnd() * 0.25 });
-        for (let k = 0; k < rings; k++) {
-            const a = (k / rings) * Math.PI * 2 + rnd() * 0.25;
-            const rr = 0.52 + (k % 2) * 0.3;
-            const lx = Math.cos(a) * bed.rx * rr;
-            const lz = Math.sin(a) * bed.rz * rr;
-            const x = bed.x + lx * c - lz * sn;
-            const z = bed.z + lx * sn + lz * c;
-            put('shrub', k % 4 === 0 ? 0 : bed.variant, { x, y: LAND_Y + 0.045, z, real: true, rot: rnd() * 6.28, scale: 0.55 + rnd() * 0.6, scaleY: 0.75 + rnd() * 0.5 });
+    // Buritis soltos no gramado, em grupos de dois ou três
+    for (const [x, i] of lattice(quality.id === 'low' ? 126 : 84, 30)) {
+        for (let k = 0; k < 2 + mod(i, 2); k++) {
+            const bx = x + (rnd() - 0.5) * 11, w = gardenWidth(bx);
+            if (bx < X_WEST || bx >= X_EAST || gardenKind(bx) !== 0 || w < 16) continue;
+            const z = warpZ(bx, ZONES.garden[0]) + 3.5 + rnd() * (w - 7);
+            if (!free(bx, z, 2.4) || inBed(bx, z, 1) || !farFrom(bx, z, 3.4)) continue;
+            taken.push({ x: bx, z });
+            put('buriti', 0, { x: bx, y: LAND_Y - 0.03, z, real: true, rot: rnd() * 6.28, scale: 0.7 + rnd() * 0.5, scaleY: 0.8 + rnd() * 0.45, tiltX: (rnd() - 0.5) * 0.07, tiltZ: (rnd() - 0.5) * 0.07 });
         }
+    }
+
+    // Canteiros: uma espécie no miolo e outra na bordadura, em mudas desencontradas. Falha uma
+    // ou outra muda, e o viço muda de um lado para o outro do canteiro.
+    const thin = spread(quality.id);
+    for (const bed of flowerBeds) {
+        const c = Math.cos(bed.rot), sn = Math.sin(bed.rot), { core, edge, gap } = BEDS[bed.mix], lush = rnd() * 6.28;
+        const row = (name, step, from, to) => {
+            for (let lz = -bed.rz, r = 0; lz <= bed.rz; lz += step * 0.87, r++) for (let lx = -bed.rx + (r & 1) * step * 0.5; lx <= bed.rx; lx += step) {
+                const jx = lx + (rnd() - 0.5) * step * 0.4, jz = lz + (rnd() - 0.5) * step * 0.4, d = Math.hypot(jx / bed.rx, jz / bed.rz);
+                if (d < from || d > to || rnd() < 0.06) continue;
+                put(name, 0, { x: bed.x + jx * c - jz * sn, y: LAND_Y + 0.045, z: bed.z + jx * sn + jz * c, real: true, rot: rnd() * 6.28, scale: (0.82 + rnd() * 0.4) * (1 + 0.14 * Math.sin(jx * 1.1 + lush)), scaleY: 0.8 + rnd() * 0.4 });
+            }
+        };
+        row(core, gap * thin, 0, 0.7);
+        row(edge, 0.42 * thin, 0.7, 0.97);
     }
 
     // Cercas vivas podadas nas bordas do jardim junto ao passeio da praia
@@ -227,10 +239,11 @@ export function createGarden(quality, terrain) {
     }
 
     // o que barra um corpo: troncos, moitas e canteiros inteiros (coordenadas reais)
-    const TRUNK = { imperial: 0.3, coco: 0.2, amendoeira: 0.3, round: 0.2, ipe: 0.2 };
+    const TRUNK = { imperial: 0.3, coco: 0.2, amendoeira: 0.3, round: 0.2, ipe: 0.2, buriti: 0.2 };
     const solids = flowerBeds.map((b) => ({ x: b.x, z: b.z, rx: b.rx + 0.25, rz: b.rz + 0.22, rot: b.rot }));
     for (const [id, { items }] of Object.entries(lists)) {
         const kind = id.split(':')[0];
+        if (SPECIES_NAMES.includes(kind) && kind !== 'buriti') continue;       // o canteiro já é um corpo só
         for (const p of items) solids.push({ x: p.x, z: p.real ? p.z : warpZ(p.x, p.z), r: (TRUNK[kind] ?? 0.42) * (p.scale ?? 1) });
     }
 

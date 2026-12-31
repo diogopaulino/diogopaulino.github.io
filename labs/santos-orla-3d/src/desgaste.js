@@ -124,9 +124,10 @@ export const OBJECT_WEAR = /* glsl */ `
             diffuseColor.rgb *= 1.0 - 0.1 * smoothstep(0.55, 0.9, fine.r);
         } else {
             // pintura e reboco: lasca que mostra a massa, trinca fina e encardido perto do chão
-            float chip = fine.b * zone;
+            // a tinta solta primeiro no pé da parede; no alto, só onde a umidade já pegou
+            float chip = fine.b * zone * clamp(low * 1.3 + 0.8 * smoothstep(0.74, 0.9, wide.r), 0.0, 1.0);
             vec3 under = vec3(0.36, 0.33, 0.29) * (0.75 + 0.5 * fine.a);
-            diffuseColor.rgb = mix(diffuseColor.rgb, under, chip * 0.62);
+            diffuseColor.rgb = mix(diffuseColor.rgb, under, chip * 0.5);
             diffuseColor.rgb *= (1.0 - 0.16 * fine.g * zone) * mix(0.9, 1.05, wide.r) * (1.0 - 0.2 * low * fine.r);
         }
     }`;

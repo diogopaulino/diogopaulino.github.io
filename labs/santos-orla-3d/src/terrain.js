@@ -706,7 +706,7 @@ export function createTerrain(quality) {
             if (Math.abs(cz - pathA(bx)) < rz + 1.55 || (twoPaths(bx) && Math.abs(cz - pathB(bx)) < rz + 1.35)) continue;
             const rot = Math.atan2((path(bx + 1) - path(bx - 1)) * 0.5, 1);
             flowerBedGeometry(bx, cz, rx, rz, rot, G.curb, G.soil);
-            flowerBeds.push({ x: bx, z: cz, rx: rx - 0.25, rz: rz - 0.22, rot, variant: 1 + (((idx % 3) + 3) % 3) });
+            flowerBeds.push({ x: bx, z: cz, rx: rx - 0.25, rz: rz - 0.22, rot, mix: ((Math.floor(idx / 2) * 5) % 8 + 8) % 8 });
         }
     }
 
