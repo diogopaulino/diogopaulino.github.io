@@ -21,6 +21,10 @@ const SHADE = { prefix: 'g', hx: 0.1, hz: 0.1, force: 1.5, whole: true, day: tru
 const CHAIR = { prefix: 'c', hx: 0.24, hz: 0.26, force: 1.2, whole: true, toss: 0.34, day: true };
 const COOLER = { prefix: 'i', hx: 0.22, hz: 0.18, force: 1.2, whole: true, toss: 0.2, day: true };
 const CART = { prefix: 'k', hx: 0.68, hz: 0.4, force: 4.6, day: true };
+const PLASTIC = { prefix: 'm', hx: 0.24, hz: 0.24, force: 1.1, whole: true, toss: 0.24, day: true };
+const TABLE = { prefix: 't', hx: 0.34, hz: 0.34, force: 1.8, whole: true, toss: 0.36, day: true };
+// carrinho de bebida pesa bem mais que o de sorvete
+const TRAILER = { prefix: 'k', hx: 1.02, hz: 0.62, force: 7.5, day: true };
 const LYING = 22;           // peças inteiras no chão por setor
 const FLAT = 1.53;
 const matrix = new THREE.Matrix4();
@@ -61,7 +65,7 @@ export function furniture(group, props, space, broken = new Set()) {
                 x: b.x + side * (bench ? 0.44 : 0.11), y: b.y + 0.25 + rnd() * 0.48, z: z + (rnd() - 0.5) * 0.43,
                 vx: impulse * dx - dz * (rnd() - 0.5) * 4, vy: support ? 0.4 : 1.4 + rnd() * 2.2, vz: impulse * dz + dx * (rnd() - 0.5) * 4,
                 w: support ? 0.5 : bench ? 0.48 + rnd() * 0.54 : 0.28, h: support ? 0.16 : 0.045, d: support ? 0.22 : bench ? 0.1 : 0.33,
-                tint: support ? 0x908a80 : kind === CART ? [0xf2efe6, 0xe0b23a, 0xb8432f][i % 3] : bench ? (side > 0 ? 0x79583e : 0x543c28) : i ? 0x246040 : 0x182823,
+                tint: support ? 0x908a80 : kind === CART || kind === TRAILER ? [0xf2efe6, 0xe0b23a, 0xb8432f][i % 3] : bench ? (side > 0 ? 0x79583e : 0x543c28) : i ? 0x246040 : 0x182823,
                 tilt: 0, yaw: 0, spin: (2.2 + rnd() * 6.5) * side, age: 0
             });
         }
@@ -139,8 +143,8 @@ export function furniture(group, props, space, broken = new Set()) {
         p.still = !p.v && p.angle === FLAT && Math.abs(p.spin) < 0.12;
     }
 
-    function register(list, kind) {
-        for (const b of [...list]) {
+    function register(list, kind, only) {
+        for (const b of only ? list.filter(only) : [...list]) {
             const ranges = [b, ...(b.extra || [])].map((e) => e.range).filter((r) => r?.index);
             if (b.range && !ranges.length) continue;
             const z = warpZ(b.x, b.z);
@@ -190,7 +194,12 @@ export function furniture(group, props, space, broken = new Set()) {
     if (props.shades) register(props.shades, SHADE);
     if (props.chairs) register(props.chairs, CHAIR);
     if (props.coolers) register(props.coolers, COOLER);
-    if (props.carts) register(props.carts, CART);
+    if (props.carts) {
+        register(props.carts, TRAILER, (c) => c.sells === 'bebida');
+        register(props.carts, CART, (c) => c.sells !== 'bebida');
+    }
+    if (props.plasticSeats) register(props.plasticSeats, PLASTIC);
+    if (props.tables) register(props.tables, TABLE);
 
     function restore() {
         pieces.length = 0;

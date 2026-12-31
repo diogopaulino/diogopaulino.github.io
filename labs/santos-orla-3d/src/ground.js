@@ -671,6 +671,8 @@ export function groundMaterial(size, uTime) {
                     float mirror = 1.0 - smoothstep(0.02, 0.24, h);
                     // linha de detrito da maré alta: conchinhas e folhas
                     float wrack = exp(-pow((h - 0.62) * 16.0, 2.0)) * (0.35 + 0.65 * step(0.62, relief.b * 0.2 + fract(sin(dot(floor(vWp.xz * 7.0), vec2(12.9, 78.2))) * 43758.5)));
+                    // bege medido em fotos da praia ao sol: sRGB 187 172 145 na areia fofa
+                    base *= vec3(0.93, 0.825, 0.7);
                     base = mix(base, vec3(0.19, 0.15, 0.1), wrack * 0.34);
                     // junto à mureta a areia fica solta e mais clara
                     base *= 1.0 + 0.1 * (1.0 - smoothstep(${n2(ZONES.sandTop)}, ${n2(ZONES.sandTop + 23)}, vCp.z));

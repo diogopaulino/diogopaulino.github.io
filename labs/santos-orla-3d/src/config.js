@@ -27,6 +27,7 @@
  * Camada visual: malha procedural (sem Photorealistic 3D Tiles — exigiriam chave no cliente).
  */
 import { REAL } from './orla-real.js';
+import { measuredWater } from './praia.js';
 
 export const STORAGE_KEY = 'santos-orla-3d-v2';
 
@@ -143,7 +144,7 @@ const EMISSARIO = { s0: 571, s1: 664, n1: 455 };
     const seaLane = blur(col(1));
     const gardenFrom = col(2);
     const sandFrom = col(4);
-    const coast = col(5);
+    const coast = col(5).map((v, i) => measuredWater(i * STEP) ?? v);
     // A costa do mapa contorna a plataforma do Emissário: ali vale a praia dos dois lados.
     const a = Math.floor(EMISSARIO.s0 / STEP) - 1;
     const b = Math.ceil(EMISSARIO.s1 / STEP) + 2;
@@ -235,6 +236,8 @@ export function hasSand(x) {
     at(x);
     return knot(10) - knot(9) > 6;
 }
+/** z canônico a `m` metros reais do pé da mureta. */
+export const onSand = (x, m) => unwarpZ(x, warpZ(x, ZONES.sandTop) + m);
 /** Largura real do jardim e da areia seca naquele x (m). */
 export function gardenWidth(x) {
     at(x);

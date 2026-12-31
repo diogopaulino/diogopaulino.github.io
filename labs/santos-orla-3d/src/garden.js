@@ -24,7 +24,7 @@ import { palmKit, treeKit, shrubKit, plant } from './flora.js';
 import { seeded } from '../../shared/gfx/core.js';
 import {
     ZONES, CANALS, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, PLACES, groundY, X_WEST, X_EAST, SECTOR_SEED,
-    warpZ, unwarpZ, gardenKind, gardenWidth, hasSand, crossingAt, crossoverAt
+    warpZ, unwarpZ, gardenKind, gardenWidth, hasSand, onSand, crossingAt, crossoverAt
 } from './config.js';
 import { pathA, pathB, twoPaths, crossPathsIn, MOUTHS } from './terrain.js';
 import { kioskSpots, postoSpots, KIOSK_Z, BUS_STOPS } from './props.js';
@@ -176,7 +176,7 @@ export function createGarden(quality, terrain) {
     for (let k = 0; k < cocoN; k++) {
         const x = X_WEST + 2 + rnd() * (X_EAST - X_WEST - 4);
         if (!hasSand(x) || inCanal(x, 5) || PLATFORMS.some((p) => x > p.x0 - 2 && x < p.x1 + 2)) continue;
-        const z = ZONES.sandTop + 1.2 + rnd() * 6.5;
+        const z = onSand(x, 1.2 + rnd() * 6.5);
         cocoPlanted++;
         put('coco', k, {
             x, y: groundY(x, z) - 0.06, z, rot: rnd() * 6.28,

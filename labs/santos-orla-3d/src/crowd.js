@@ -21,6 +21,7 @@
  */
 import * as THREE from 'three';
 import { BONES, PART, figure } from './figure.js';
+import { BODY_TEXEL, writeBody } from './corpo.js';
 
 const _c = new THREE.Color();
 const _lip = new THREE.Color(0xd58a80);
@@ -220,6 +221,9 @@ export class Crowd {
             data[o + 1] = look.tint[1];
             data[o + 2] = look.tint[2];
             data[o + 3] = 0;
+            h.stoop = look.body?.stoop || 0;
+            if (look.body) writeBody(data, (h.row * ROW + BODY_TEXEL) * 4, look.body);
+            else data.fill(0, (h.row * ROW + BODY_TEXEL) * 4, (h.row * ROW + BODY_TEXEL + 4) * 4);
             return h;
         }
         const put = (part, color, w = 0) => {
@@ -255,6 +259,12 @@ export class Crowd {
         h.object.updateMatrix();
         const { data } = this;
         let o = h.row * ROW * 4;
+        if (h.stoop) {
+            // idoso: tronco levemente curvado, cabeça erguida para olhar adiante
+            this.bones.spine.rotation.x += h.stoop * 0.6;
+            this.bones.chest.rotation.x += h.stoop * 0.6;
+            this.bones.neck.rotation.x -= h.stoop * 0.7;
+        }
         // quem tem esqueleto próprio de 17 ossos (os cães de dogs.js) traz as juntas em h.joints
         const joints = h.joints || this.joints;
         for (const j of joints) {

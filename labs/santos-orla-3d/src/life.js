@@ -58,7 +58,7 @@ import { dogRig, dogStride, poseDog } from './dogs.js';
 import { seeded, damp, clamp, smoothstep } from '../../shared/gfx/core.js';
 import {
     ZONES, CANALS, LAND_Y, PLATFORMS, WALK, WALK_WEST, WALK_EAST, FOOTBRIDGE_Z,
-    SECTOR, SECTOR_ORIGIN, ANGLERS, sectorOf, groundY, worldGroundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, hasSand, gardenKind
+    SECTOR, SECTOR_ORIGIN, ANGLERS, sectorOf, groundY, worldGroundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, hasSand, sandWidth, onSand, gardenKind
 } from './config.js';
 import { gardenPathA, gardenPathB, twoPaths } from './terrain.js';
 import { JUNCTIONS } from './signals.js';
@@ -75,6 +75,7 @@ import { pilot } from './piloto.js';
 import { terrainStops } from './livre.js';
 import { skateboardGeometry } from './skate.js';
 import { REGULARS, exercise, stroke } from './ginastica.js';
+import { bodyOf } from './corpo.js';
 
 /** Quem treina na estação: séries de repetições e uma pausa com os pés no chão. */
 const WORKOUT = { barra: { time: 2.3, reps: 7, rest: 9 }, flexao: { time: 1.6, reps: 12, rest: 8 } };
@@ -145,6 +146,8 @@ const mod = (v, n) => ((v % n) + n) % n;
 const OLD_LENGTH = 694;      // m de orla para os quais quality.people/cyclists foram calibrados
 // Elencos por situação (ids de assets/gente/index.json; repetição = peso no sorteio).
 const STREET = ['h1', 'h2', 'h3', 'h4', 'h7', 'm1', 'm2', 'm3', 'm4', 'm7', 'h1', 'm1', 'h2', 'm2', 'h3', 'm4', 'h6', 'm6'];
+// jardim e calçadão: um terço está indo ou voltando da areia
+const PROMENADE = ['h1', 'h2', 'h3', 'h4', 'h7', 'm1', 'm2', 'm3', 'm4', 'm7', 'h5', 'm5', 'h5', 'm5', 'h5', 'm5', 'h6', 'm6'];
 const SEATED = ['h1', 'h2', 'h3', 'h4', 'h7', 'm1', 'm2', 'm3', 'm4', 'h6', 'm6'];   // sem a saia da m7
 const SPORT = ['h6', 'm6', 'h6', 'm6', 'h2', 'm3'];
 const BEACH = ['h5', 'm5', 'h5', 'm5', 'h5', 'm5', 'h6', 'm6', 'c1', 'c2', 'c3'];
@@ -211,7 +214,7 @@ export function createLife(quality) {
     const rigs = new Map();      // raça → esqueleto do cão
     const stats = { ms: 0, bytes: 0, avatars: 0, dogs: 0 };
     const pick = (list) => (low ? list.filter((id) => LITE.has(id)) : list);
-    const ROSTER = { street: pick(STREET), seated: pick(SEATED), sport: pick(SPORT), beach: pick(BEACH), sun: pick(SUN), players: pick(PLAYERS), kids: pick(KIDS) };
+    const ROSTER = { street: pick(STREET), promenade: pick(PROMENADE), seated: pick(SEATED), sport: pick(SPORT), beach: pick(BEACH), sun: pick(SUN), players: pick(PLAYERS), kids: pick(KIDS) };
     // de perto (< 7 m) o nível alto mostra a malha original; os outros ficam em dois níveis
     const lods = quality.id === 'high' ? [0, 1, 2] : [1, 2];
     const t0 = performance.now();
@@ -351,7 +354,8 @@ export function createLife(quality) {
 
     const _look = { kind: '', height: 0, build: 1, tint: [1, 0, 1] };
     /** Decide quem é pelo endereço; a roupa só entra quando o avatar chega (`dress`). */
-    function identify(p, who, roster) {
+    function identify(p, who, roster, place) {
+        p.place = place || (roster === ROSTER.sun ? 'areia' : roster === ROSTER.beach || roster === ROSTER.players ? 'areia' : roster === ROSTER.sport ? 'corrida' : 'rua');
         p.fall = p.alarm = p.threat = p.flee = null;
         p.panic = 0;
         p.gone = false;
@@ -368,6 +372,8 @@ export function createLife(quality) {
         _look.kind = p.kind;
         _look.height = crowdHeight(avatar, avatar.info.alturaReal * (avatar.info.faixa === 'criança' ? 0.8 + 0.2 * r : 0.92 + 0.1 * r));
         _look.build = 0.95 + 0.12 * hash(p.who, 3);
+        _look.body = bodyOf(p.who, avatar.info, p.place, p.body ||= {});
+        _look.height *= p.body.height;
         _look.tint[0] = Math.cos(hue);
         _look.tint[1] = Math.sin(hue);
         _look.tint[2] = 0.84 + 0.2 * hash(p.who, 5);
@@ -385,7 +391,8 @@ export function createLife(quality) {
         const old = w.child ? 'walk1' : WALK_TAKES[Math.floor(r * WALK_TAKES.length)];
         w.take = clipOf(w.sex, w.run ? (r < 0.6 ? 'jog' : 'run') : old);
         w.rest = clipOf(w.sex, 'idle1');
-        if (!w.mate) w.speed = w.take.speed * w.scale * (0.94 + 0.12 * hash(w.who, 7));
+        const slow = 1 - (w.body?.old ? 0.26 : 0) - Math.max(0, (w.body?.fat ?? 0) - 0.5) * 0.18;
+        if (!w.mate) w.speed = w.take.speed * w.scale * (0.94 + 0.12 * hash(w.who, 7)) * slow;
     }
     /** Passo da tomada na velocidade atual; ao frear a passada encurta e o corpo volta ao repouso. */
     function step(w, dt, t) {
@@ -549,8 +556,8 @@ export function createLife(quality) {
     const renew = (w) => {
         w.gen++;
         w.dir = w.baseDir;
-        const roster = w.child ? ROSTER.kids : w.run ? ROSTER.sport : w.lane.beach ? ROSTER.beach : ROSTER.street;
-        identify(w, w.id * 131 + w.gen, roster);
+        const roster = w.child ? ROSTER.kids : w.run ? ROSTER.sport : w.lane.beach ? ROSTER.beach : w.lane.z() > ZONES.garden[1] || w.lane.id < 5 ? ROSTER.promenade : ROSTER.street;
+        identify(w, w.id * 131 + w.gen, roster, w.run ? 'corrida' : w.lane.beach ? 'areia' : 'calcada');
         if (w.mate?.kind === w.kind) w.kind = roster.find(id => id !== w.kind) ?? w.kind;
         w.pedestrian = !w.child && !KIDS.includes(w.kind) ? 'via-' + w.who : null;
         w.alert = w.dodge = w.sidestep = w.side = 0;
@@ -935,7 +942,7 @@ export function createLife(quality) {
             const far = R;
             const within = (x) => Math.abs(x - fx) < far;
             for (const sector of sectors) {
-                const { benches, seats, chairs, towels, courts, carts, kiosks, tents, stops, gyms } = sector.props;
+                const { benches, seats, chairs, towels, courts, carts, kiosks, tents, stops, gyms, plasticSeats } = sector.props;
                 for (const b of benches || []) {
                     const who = address(b.x, b.z);
                     if (!within(b.x) || hash(who, 20) >= P_BENCH) continue;
@@ -988,7 +995,14 @@ export function createLife(quality) {
                     if (!within(t.x)) continue;
                     const who = address(t.x, t.z);
                     gather(t.x, 0.6, fx);
-                    place(ROSTER.players, who, hash(who, 64) < 0.5 ? 'hips' : 'idle', t.x + 0.4, t.y + 0.03, t.z + 0.35, 0, 0, true, true, false, warpZ(t.x, t.z) + 0.35);
+                    const zr = warpZ(t.x, t.z) - t.len / 2 + 1.5;
+                    place(ROSTER.players, who, hash(who, 64) < 0.5 ? 'hips' : 'idle', t.x - 1.2, t.y + 0.03, unwarpZ(t.x, zr), 0, 0, true, true, false, zr);
+                }
+                for (const c of plasticSeats || []) {
+                    const who = address(c.x, c.z);
+                    if (!within(c.x) || hash(who, 26) >= (c.lead ? 0.7 : c.club ? 0.34 : 0.5)) continue;
+                    gather(c.x, c.lead ? 0.7 : 1.3, fx);
+                    place(ROSTER.beach, who, hash(who, 25) < 0.5 ? 'drink' : 'sit', c.x, c.y, c.z, c.ry || 0, 0.43, true, true, false);
                 }
                 if (sector.x0 <= ANGLERS[0].x && ANGLERS[0].x < sector.x0 + SECTOR) for (const a of ANGLERS) {
                     if (!within(a.x)) continue;
@@ -1026,7 +1040,7 @@ export function createLife(quality) {
                 if (!within(x) || !beachOk(x)) continue;
                 if (hash(k, 31) < P_STAND) {
                     gather(x, 1, fx);
-                    const zc = 58 + hash(k, 32) * (shoreline(x) - 66);
+                    const zc = onSand(x, 6 + hash(k, 32) * (sandWidth(x) - 10));
                     place(ROSTER.beach, k * 4 + 1, STAND[Math.floor(hash(k, 33) * 4)], x, groundY(x, zc), zc, hash(k, 34) * 6.28, 0, false, true, false);
                 }
                 if (hash(k, 35) < P_BATH) {

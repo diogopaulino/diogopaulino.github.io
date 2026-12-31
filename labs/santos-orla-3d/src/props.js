@@ -28,14 +28,17 @@
 import * as THREE from 'three';
 import { installLifebuoys } from '../../shared/gfx/lifebuoy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { paint, seeded } from '../../shared/gfx/core.js';
+import { clamp, paint, seeded } from '../../shared/gfx/core.js';
 import { surf, timber, steel, glass, lit, cloth } from './batch.js';
 import { LAMPS, beachRowAt, floodAt } from './lights.js';
 import {
     ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
-    warpZ, unwarpZ, bandScale, gardenKind, hasSand, crossingAt, MOUTHS
+    warpZ, unwarpZ, bandScale, gardenKind, hasSand, sandWidth, onSand, crossingAt, MOUTHS
 } from './config.js';
 import { GYM, GYMS, gymParts } from './ginastica.js';
+import { YARD, yardParts } from './parquinho.js';
+import { CANVAS, HUES, clubBanner, clubTables, clubTent, drinkCart, foodCart, menuBoard, plasticSet } from './areia.js';
+import { MENUS } from './cardapio.js';
 import { REAL } from './orla-real.js';
 import { gardenPathA, openingsIn, CROSSINGS } from './terrain.js';
 import { KIOSK_GROUPS, KIOSK_TABLES, KIOSK_BAY, kioskNames, kioskParts, kioskSign, kioskTint } from './kiosks.js';
@@ -246,20 +249,61 @@ const BEACH_TENTS = [
     [4094, 82, 'MOINHO PACÍFICO'], [4304, 98, 'MAR E SOL DRINKS'], [4930, 78, 'CREPE DA BIA'], [5128, 72, 'C. I. DE REGATAS'], [5197, 90, 'CLUBE DO ALEMÃO'],
     [5217, 72, 'VASCO DA GAMA'], [5249, 92, 'CARRINHO DO MÁRIO'], [5262, 76, 'BARRACA MÁRIO'], [5276, 74, 'ZELITOS LA PLAYA'], [5313, 73, 'PASTEL DA CIDA']
 ];
-/** Barracas fixas na areia (associações, aluguel de cadeiras): construções do mapa sobre a areia + as que têm nome. */
-const TENTS = (() => {
-    const list = SEASIDE.filter((r) => r[10] && Math.min(r[2], r[3]) >= 4.5 && Math.max(r[2], r[3]) <= 16).map((r) => ({ ...fromMap(r[0], r[1]), ry: -r[4] }));
+const SELLS = /BATIDAS|DRINKS|PAST|CREPE|CARRINHO|SUCOS|FRUTAS|MARGARIDO|PIRATA|TOA A TOA|PÉ NA AREIA|DILMA|INÁCIO|MAZINHA|NOVO MILÊNIO|SANTA AREIA/;
+const FRIES = /PAST|CREPE/;
+/**
+ * Tendas de clube e associação (construções do mapa sobre a areia + as que têm nome) e carrinhos
+ * com nome. A tenda usa o comprimento do mapa quando ele existe.
+ */
+const toWater = (x, z) => warpZ(x, ZONES.waterline) - warpZ(x, z);
+const [TENTS, STALLS] = (() => {
+    const list = SEASIDE.filter((r) => r[10] && Math.min(r[2], r[3]) >= 4.5 && Math.max(r[2], r[3]) <= 16)
+        .map((r) => ({ ...fromMap(r[0], r[1]), len: clamp(Math.max(r[2], r[3]), 7, 12) }));
+    const stalls = [];
     for (const [s, n, name] of BEACH_TENTS) {
         const at = fromMap(s, n);
+        if (SELLS.test(name)) {
+            stalls.push({ ...at, name, food: FRIES.test(name) ? 'pastel' : null });
+            continue;
+        }
         const near = list.find((t) => !t.name && Math.abs(t.x - at.x) < 9 && Math.abs(warpZ(t.x, t.z) - warpZ(at.x, at.z)) < 22);
         if (near) near.name = name;
-        else list.push({ ...at, ry: 0, name });
+        else list.push({ ...at, len: 10, name });
     }
-    return list.filter((t) => t.z > ZONES.sandTop + 2 && t.z < ZONES.waterline - 20);
+    const dry = (t) => t.z > ZONES.sandTop + 1 && toWater(t.x, t.z) > 14;
+    const tents = [];
+    // a lona é larga: quem cairia por cima da vizinha anda para o lado
+    for (const t of list.filter(dry).sort((a, b) => a.x - b.x)) {
+        const last = tents[tents.length - 1];
+        if (last && t.x - last.x < 6.6 && Math.abs(warpZ(t.x, t.z) - warpZ(last.x, last.z)) < 13) t.x = last.x + 6.6;
+        t.z = Math.max(t.z, unwarpZ(t.x, warpZ(t.x, ZONES.sandTop) + t.len / 2 + 1.5));
+        tents.push(t);
+    }
+    return [tents, stalls.filter(dry)];
 })();
-/** Estações de ginástica: a que cairia numa barraca anda de acesso em acesso até achar areia livre. */
-export const GYM_SPOTS = GYMS.map((g) => [0, 1, -1, 2, -2, 3, -3, 4, -4].map((k) => ({ ...g, x: g.x + k * 34 }))
-    .find((q) => hasSand(q.x) && TENTS.every((t) => Math.abs(t.x - q.x) > 9.5 || Math.abs(warpZ(t.x, t.z) - warpZ(q.x, q.z)) > 7))).filter(Boolean);
+const clearOf = (x, z, dx, dz) => TENTS.every((t) => Math.abs(t.x - x) > dx + 2.8 || Math.abs(warpZ(t.x, t.z) - warpZ(x, z)) > dz + t.len / 2)
+    && STALLS.every((t) => Math.abs(t.x - x) > dx + 1.4 || Math.abs(warpZ(t.x, t.z) - warpZ(x, z)) > dz + 1.4);
+/** Lugar livre mais perto do pedido, andando de 4 em 4 m ao longo da areia. */
+const settleAt = (g, m, dx, dz, busy = []) => {
+    for (let k = 0; k < 16; k++) {
+        const x = g.x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 4;
+        const z = onSand(x, m);
+        if (hasSand(x) && sandWidth(x) > 34 && !CANALS.some((c) => Math.abs(c.x - x) < c.width / 2 + dx + 2) && clearOf(x, z, dx, dz)
+            && busy.every((b) => Math.abs(b.x - x) > dx + b.w / 2 + 1)) return { ...g, x, z };
+    }
+    return null;
+};
+/** Academia de inox perto de cada canal e o parquinho de troncos logo ao lado. */
+export const GYM_SPOTS = [];
+export const YARD_SPOTS = [];
+for (const g of GYMS) {
+    const busy = [...GYM_SPOTS.map((q) => ({ x: q.x, w: GYM.w })), ...YARD_SPOTS.map((q) => ({ x: q.x, w: YARD.w }))];
+    const at = settleAt(g, 4.2, GYM.w / 2, GYM.d / 2, busy);
+    if (!at) continue;
+    GYM_SPOTS.push(at);
+    const yard = settleAt({ x: at.x + GYM.w / 2 + 3 + YARD.w / 2, ry: 0 }, 5.5, YARD.w / 2, YARD.d / 2, [...busy, { x: at.x, w: GYM.w }]);
+    if (yard) YARD_SPOTS.push(yard);
+}
 /** Pontos de ônibus da avenida: [x, lado] com lado −1 = calçada dos prédios, +1 = calçadão. */
 // o abrigo de 4,5 m não cai na faixa, na boca de rua nem no retorno: anda até 14 m para o lado livre
 export const BUS_STOPS = REAL.infra.bus_stop.filter((b) => Math.abs(b[1]) < 30).map((b) => {
@@ -487,7 +531,9 @@ const GALV = 0x7b838a;
 const UMB = [0xc9342f, 0xe3b02c, 0x226fb6, 0x268a5c, 0xdb6b22, 0xb63f7e, 0x1b5494, 0x2aa0a4];
 // lona listrada com branco: verde é a cadeira de aluguel mais comum nas fotos
 const CHAIR = [0x1d6b45, 0x1d6b45, 0x1d6b45, 0x24589e, 0x24589e, 0xc23a2e];
-const TENT = [0x1f62ab, 0x2d8a57, 0xd9a92c, 0xc93a31];
+/** Sorteio fixo por endereço, 0–1. */
+const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+const WHITE_BOX = 0xeceae2;
 
 /** Peças-modelo do mobiliário: montadas uma vez por lote e reaproveitadas em todo setor. */
 function templates(batch) {
@@ -691,40 +737,18 @@ function templates(batch) {
         surf(P.box(0.9, 0.04, 0.9, 0, 0.02, 0, 0x9a9c98), 0.85)
     ];
 
-    // ---------- barracas de lona na areia (associações e aluguel de cadeiras) ----------
-    const stripes = (a) => {
-        const list = [];
-        const n = 8;
-        for (let k = 0; k < n; k++) {
-            const x0 = -2.5 + (k * 5) / n;
-            const x1 = x0 + 5 / n;
-            const c = k % 2 ? 0xf3efe5 : a;
-            for (const s of [1, -1]) {
-                list.push([s > 0 ? [[x0, 2.18, 1.9], [x1, 2.18, 1.9], [x1, 2.95, 0], [x0, 2.95, 0]] : [[x1, 2.18, -1.9], [x0, 2.18, -1.9], [x0, 2.95, 0], [x1, 2.95, 0]], c]);
-                list.push([s > 0 ? [[x0, 1.92, 1.93], [x1, 1.92, 1.93], [x1, 2.18, 1.9], [x0, 2.18, 1.9]] : [[x1, 1.92, -1.93], [x0, 1.92, -1.93], [x0, 2.18, -1.9], [x1, 2.18, -1.9]], c]);
-            }
-        }
-        for (const s of [1, -1]) list.push([s > 0 ? [[2.5, 2.18, 1.9], [2.5, 2.18, -1.9], [2.5, 2.95, 0]] : [[-2.5, 2.18, -1.9], [-2.5, 2.18, 1.9], [-2.5, 2.95, 0]], a]);
-        return cloth(quads(list));
-    };
-    const tentFrame = [];
-    for (const x of [-2.4, 2.4]) for (const z of [-1.8, 1.8]) tentFrame.push(steel(P.cyl(0.025, 0.025, 2.2, x, 1.1, z, 0xc6ccd0, 6)));
-    tentFrame.push(P.box(1.9, 0.05, 0.7, -0.9, 0.76, -1.0, 0xeae6dc), P.box(0.06, 0.74, 0.6, -1.75, 0.37, -1.0, 0xc9c4b8), P.box(0.06, 0.74, 0.6, -0.05, 0.37, -1.0, 0xc9c4b8),
-        P.box(0.9, 0.5, 0.55, 1.4, 0.25, -1.1, 0xd9dde0), P.box(0.92, 0.09, 0.57, 1.4, 0.54, -1.1, 0x2a72b5));
-    // cadeiras empilhadas para alugar
-    for (let k = 0; k < 5; k++) tentFrame.push(P.box(0.52, 0.05, 0.6, 1.5, 0.12 + k * 0.1, 0.9, [0x2b7ab2, 0xe8c648][k % 2]), P.box(0.52, 0.5, 0.05, 1.5, 0.42 + k * 0.1, 0.58, [0x2b7ab2, 0xe8c648][k % 2], 0, -0.3));
-    T.tent = TENT.map((color) => [...twoSided(stripes(color), 0.7), ...tentFrame]);
-    // faixa com o nome na testeira da barraca, para o mar e para o jardim
-    T.tentSign = (name) => {
-        const face = batch.sign(256, 28, 4.4, 0.48, (g, w, h) => {
-            g.fillStyle = '#f7f4ec';
-            g.fillRect(0, 0, w, h);
-            g.fillStyle = '#17324a';
-            g.font = 'bold 21px Arial, sans-serif';
-            g.fillText(name, w / 2, h / 2 + 1, w - 12);
-        }, { key: `barraca:${name}` });
-        return [face.clone().translate(0, 2.06, 1.95), face.rotateY(Math.PI).translate(0, 2.06, -1.95)];
-    };
+    // ---------- tendas de clube, carrinhos e mesas de plástico: montados sob demanda ----------
+    const kept = new Map();
+    const once = (key, make) => kept.get(key) || kept.set(key, make()).get(key);
+    T.tent = (k, len) => once(`tenda:${k}:${len}`, () => clubTent(P, quads, twoSided, k, len));
+    T.tentSign = (name, k, len) => once(`faixa:${name}`, () => {
+        const face = clubBanner(batch, name, k);
+        return [face.clone().translate(0, 1.92, len / 2 + 0.03), face.rotateY(Math.PI).translate(0, 1.92, -len / 2 - 0.03)];
+    });
+    T.drink = (name, hue) => once(`bebida:${name}:${hue}`, () => drinkCart(P, batch, quads, twoSided, name, HUES[hue]));
+    T.food = (kind) => once(`comida:${kind}`, () => foodCart(P, batch, quads, twoSided, kind));
+    T.board = (kind) => once(`cardapio:${kind}`, () => menuBoard(P, batch, MENUS[kind].name.toUpperCase(), MENUS[kind].items.map((q) => [q.name, q.price]), kind));
+    T.plastic = plasticSet(P);
     // placa vermelha "PERIGO" em haste amarela e bandeira de balneabilidade, na beira da água
     {
         const face = batch.sign(96, 40, 0.84, 0.35, (g, w, h) => {
@@ -740,31 +764,6 @@ function templates(batch) {
             face.clone().translate(0.08, 2.72, 0.022), face.rotateY(Math.PI).translate(0.08, 2.72, -0.022)
         ];
     }
-
-    // ---------- carrinhos (milho, sorvete, coco) no passeio ----------
-    const cartFor = (color, label) => {
-        const face = batch.sign(192, 48, 1.16, 0.29, (g, w, h) => {
-            g.fillStyle = '#fffaf0';
-            g.fillRect(0, 0, w, h);
-            g.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
-            g.font = 'bold 27px Arial, sans-serif';
-            g.fillText(label, w / 2, h / 2 + 1);
-        }, { key: `carrinho:${label}` });
-        const parts = [
-            P.box(1.3, 0.62, 0.72, 0, 0.72, 0, color), surf(P.box(1.38, 0.05, 0.8, 0, 1.05, 0, 0xdfe2e4), 0.25, 0.7),
-            surf(P.cyl(0.2, 0.2, 0.26, -0.3, 1.2, 0, 0xc8ccd0, 12), 0.25, 0.8), surf(P.cyl(0.16, 0.16, 0.2, 0.2, 1.17, 0.05, 0xc8ccd0, 12), 0.25, 0.8),
-            steel(P.cyl(0.018, 0.018, 1.5, 0.52, 1.75, 0, 0xd0d4d6, 6)), cloth(P.cyl(0.05, 1.05, 0.36, 0.52, 2.45, 0, color, 8)), cloth(P.cyl(1.05, 1.06, 0.1, 0.52, 2.24, 0, WHITE, 8)),
-            face.clone().translate(0, 0.74, 0.366), face.rotateY(Math.PI).translate(0, 0.74, -0.366),
-            steel(P.box(0.03, 0.03, 0.72, -0.78, 1.0, 0, 0x9aa1a6)), P.box(0.05, 0.42, 0.05, -0.5, 0.21, 0, DARK)
-        ];
-        for (const s of [-1, 1]) {
-            const wheel = new THREE.TorusGeometry(0.27, 0.035, 5, 16);
-            parts.push(P.geo(wheel.translate(0.32, 0.3, s * 0.4), 0x1c1e21));
-            for (let k = 0; k < 3; k++) parts.push(steel(P.box(0.5, 0.012, 0.012, 0.32, 0.3, s * 0.4, 0xb8bcc0, 0, 0, (k * Math.PI) / 3)));
-        }
-        return parts;
-    };
-    T.cart = [[0xd8a51f, 'MILHO'], [0xc93a4a, 'SORVETE'], [0x2f8a4d, 'COCO GELADO']].map(([color, label]) => cartFor(color, label));
 
     // ---------- bancas de jornal na calçada dos prédios ----------
     {
@@ -812,6 +811,9 @@ function templates(batch) {
         rainbow.push([[rim(k, 1.3, 1.82), rim(k, 1.31, 1.68), rim(k + 1, 1.31, 1.68), rim(k + 1, 1.3, 1.82)], b]);
     }
     const goreParts = twoSided(cloth(quads(gores)), 0.66);
+    // guarda-sol de uma cor só, o das fileiras dos carrinhos: a lona recebe a cor, a haste não
+    const plainParts = twoSided(cloth(quads([...gores, ...whites])), 0.72);
+    const poleParts = [steel(P.cyl(0.019, 0.019, 2.34, 0, 1.15, 0, 0xe4e6e8, 5)), P.cyl(0.02, 0.03, 0.09, 0, 2.33, 0, WHITE, 5)];
     const rainbowParts = [...twoSided(cloth(quads(rainbow)), 0.66), steel(P.cyl(0.019, 0.019, 2.34, 0, 1.15, 0, 0xe4e6e8, 5)), P.cyl(0.02, 0.03, 0.09, 0, 2.33, 0, WHITE, 5)];
     const whiteParts = [...twoSided(cloth(quads(whites)), 0.66), steel(P.cyl(0.019, 0.019, 2.34, 0, 1.15, 0, 0xe4e6e8, 5)), P.cyl(0.02, 0.03, 0.09, 0, 2.33, 0, WHITE, 5)];
     // cadeira de alumínio com lona listrada
@@ -833,7 +835,7 @@ function templates(batch) {
     const cooler = [P.box(0.5, 0.32, 0.34, 0, 0.16, 0, 0xffffff), P.box(0.53, 0.07, 0.37, 0, 0.35, 0, 0xf4f4f0), P.box(0.4, 0.025, 0.03, 0, 0.42, 0, 0xf4f4f0)];
     const bucket = [P.cyl(0.11, 0.08, 0.16, 0, 0.08, 0, 0xffffff, 8), P.box(0.03, 0.015, 0.26, 0.22, 0.02, 0.05, 0xf2c230, 0.5)];
 
-    Object.assign(T, { goreParts, whiteParts, rainbowParts, chairCloth, chairFrame, towelGeo, cooler, bucket });
+    Object.assign(T, { plainParts, poleParts, goreParts, whiteParts, rainbowParts, chairCloth, chairFrame, towelGeo, cooler, bucket });
 
     // ---------- traves e redes de vôlei/futevôlei (redes numa malha só) ----------
     T.goal = [
@@ -1065,7 +1067,11 @@ export function createProps(quality, terrain, batch) {
         root.add(buoys);
     }
     for (const p of postos) batch.add(T.postoSign[p.id - 1], [p]);
-    batch.add(T.chairTower, postos.filter((p) => hasSand(p.x + 9)).map((p) => ({ x: p.x + 9, y: groundY(p.x + 9, 78), z: 78 })), { small: true });
+    batch.add(T.chairTower, postos.filter((p) => hasSand(p.x + 9)).map((p) => {
+        const x = p.x + 9;
+        const z = onSand(x, Math.min(31, sandWidth(x) * 0.55));
+        return { x, y: groundY(x, z), z };
+    }), { small: true });
 
     // ---------- chuveiros: um conjunto a cada três acessos (~100 m) ----------
     batch.add(T.shower, openings.filter((x) => mod(Math.round((x - 8) / 34), 3) === 0)
@@ -1093,24 +1099,61 @@ export function createProps(quality, terrain, batch) {
     batch.add(T.toiletSign, toilets);
     batch.add(T.fountain, mapped(REAL.infra.drinking_water, false), { small: true });
 
-    // ---------- barracas de lona na areia (associações e aluguel de cadeiras) ----------
+    // ---------- areia: tendas de clube, com mesas embaixo ----------
+    const beachSets = [];           // mesas de plástico: { x, z, ry }
     const tents = [];
     inRange(TENTS).forEach((t) => {
-        const at = { x: t.x, y: groundY(t.x, t.z) - 0.03, z: t.z, ry: (rnd() - 0.5) * 0.16 };
         if (inCanal(t.x, 6) || onPlatform(t.x, 4)) return;
+        const k = mod(Math.round(t.x / 6.6), CANVAS.length);
+        const len = Math.round(t.len);
+        const at = { x: t.x, y: groundY(t.x, t.z) - 0.03, z: t.z, ry: 0, len };
         tents.push(at);
-        batch.add(T.tent[mod(Math.round(t.x / 7), 4)], [at]);
-        if (t.name) batch.add(T.tentSign(t.name), [at], { cast: false });
+        batch.add(T.tent(k, len), [at]);
+        if (t.name) batch.add(T.tentSign(t.name, k, len), [at], { cast: false });
+        const bs = Math.max(0.15, bandScale(t.x, t.z));
+        for (const [dx, dz] of clubTables(len)) beachSets.push({ x: t.x + dx, z: t.z + dz / bs, ry: rnd() * 0.5 - 0.25, club: true });
     });
 
-    // ---------- carrinhos (milho, sorvete, coco) no passeio ----------
+    // ---------- carrinhos no passeio e na areia ----------
+    // Cada um guarda o que vende (`sells`), para quem chega comprar (comercio.js).
     const carts = [];
-    T.cart.forEach((parts, i) => {
-        const spots = lattice(186, 40 + i * 62).filter(([x]) => gardenKind(x) === 0 && !inCanal(x, 3) && !nearOpening(x, 3.6) && !taken(x, ZONES.promenade[1] - 1.7, 0))
-            .map(([x]) => ({ x, y: LAND_Y, z: ZONES.promenade[1] - 1.7, ry: (rnd() - 0.5) * 0.3 }));
-        carts.push(...spots);
-        batch.add(parts, spots, { small: true, day: true, removable: true });
+    const boards = [];
+    const cart = (kind, x, z, extra = {}) => {
+        const at = { x, y: groundY(x, z), z, ry: (rnd() - 0.5) * 0.24, sells: kind, day: true, ...extra };
+        carts.push(at);
+        boards.push({ kind, x: x - 1.35, y: groundY(x - 1.35, z + 0.75), z: z + 0.75, ry: 0.25 });
+        return at;
+    };
+    const FOOD = ['milho', 'sorvete', 'coco', 'churros', 'pastel'];
+    FOOD.slice(0, 4).forEach((kind, i) => {
+        lattice(248, 40 + i * 62).filter(([x]) => gardenKind(x) === 0 && !inCanal(x, 3) && !nearOpening(x, 3.6) && !taken(x, ZONES.promenade[1] - 1.7, 0))
+            .forEach(([x]) => cart(kind, x, ZONES.promenade[1] - 1.7));
     });
+    const crew = [];                // carrinhos que põem guarda-sol na areia
+    const sandy = (x, z) => hasSand(x) && !inCanal(x, 7) && !onPlatform(x, 6) && z > ZONES.sandTop && toWater(x, z) > 17;
+    const roomFor = (x, z, r) => clearOf(x, z, r, r) && carts.every((c) => Math.hypot(c.x - x, warpZ(c.x, c.z) - warpZ(x, z)) > r + 2.5)
+        && [...GYM_SPOTS, ...YARD_SPOTS].every((g) => Math.abs(g.x - x) > 11 || Math.abs(warpZ(g.x, g.z) - warpZ(x, z)) > 7.5);
+    inRange(STALLS).forEach((t) => {
+        if (!hasSand(t.x) || inCanal(t.x, 6) || onPlatform(t.x, 4)) return;
+        const c = cart(t.food ? 'pastel' : 'bebida', t.x, t.z, { name: t.name, hue: mod(Math.round(t.x / 23), HUES.length) });
+        crew.push(c);
+    });
+    // Sem nome no mapa: completam a praia no ritmo da foto aérea, em posição estimada.
+    const OWNERS = ['DO BAIXINHO', 'TIA NENÊ', 'DOIS IRMÃOS', 'MARÉ MANSA', 'DO CEARÁ', 'SOL E MAR', 'DA LURDES', 'BOA ONDA', 'CANTO DO SIRI', 'DO TIÃO', 'MARESIA', 'DA CIDINHA'];
+    for (const [x0] of lattice(46, 21)) {
+        // na praia larga o carrinho fica a uns 50 m da água; na estreita, logo depois da mureta
+        const x = x0 + (rnd() - 0.5) * 10, w = sandWidth(x);
+        const z = onSand(x, w > 95 ? w - 62 + rnd() * 18 : 9.5 + rnd() * 3);
+        if (!sandy(x, z) || !roomFor(x, z, 9) || crew.some((c) => Math.abs(c.x - x) < 21)) continue;
+        const n = mod(Math.round(x0 / 46), 97);
+        crew.push(n % 4 === 2 ? cart('pastel', x, z, { hue: mod(n * 3, HUES.length) }) : cart('bebida', x, z, { name: OWNERS[n % OWNERS.length], hue: mod(n * 3 + 1, HUES.length) }));
+    }
+    for (const [x0] of lattice(58, 44)) {
+        const x = x0 + (rnd() - 0.5) * 18, z = onSand(x, 9 + rnd() * Math.max(0, sandWidth(x) - 34));
+        if (sandy(x, z) && roomFor(x, z, 1.6)) cart(FOOD[mod(Math.round(x0 / 58), 4)], x, z);
+    }
+    for (const c of carts) batch.add(c.sells === 'bebida' ? T.drink(c.name, c.hue) : T.food(c.sells), [c], { small: c.sells !== 'bebida', day: true, removable: true });
+    for (const kind of new Set(boards.map((b) => b.kind))) batch.add(T.board(kind), boards.filter((b) => b.kind === kind), { small: true, day: true, cast: false });
 
     // ---------- bancas de jornal na calçada dos prédios ----------
     const stands = lattice(410, 150).filter(([x]) => !inCanal(x, 16)).map(([x]) => ({ x, y: LAND_Y, z: ZONES.cityWalk[0] + 1.75 }));
@@ -1121,22 +1164,28 @@ export function createProps(quality, terrain, batch) {
     const nets = [];
     for (const [x] of lattice(62, 10)) {
         if (inCanal(x, 34) || !hasSand(x) || onPlatform(x, 20)) continue;
-        const z = 74 + rnd() * 8;
-        const net = { x: x + 6 + rnd() * 10, z: 60 + rnd() * 4 };
+        const room = sandWidth(x);
+        const z = onSand(x, 28 + rnd() * 8);
+        const net = { x: x + 6 + rnd() * 10 };
+        net.z = onSand(net.x, 15 + rnd() * 4);
         // onde a faixa de areia é estreita a quadra de 16 × 9 m não cabe
-        const clear = (at, dx, dz) => tents.every((t) => Math.abs(t.x - at.x) > dx + 2.5 || Math.abs(warpZ(t.x, t.z) - warpZ(at.x, at.z)) > dz + 2);
-        const wide = bandScale(net.x, net.z) > 0.62;
-        for (const gx of [x - 16, x + 16]) if (wide && clear({ x: gx, z }, 1.5, 4)) goals.push({ x: gx, y: groundY(gx, z), z, ry: Math.PI / 2 });
+        const clear = (at, dx, dz) => clearOf(at.x, at.z, dx + 0.5, dz + 1) && carts.every((c) => Math.abs(c.x - at.x) > dx + 2 || Math.abs(warpZ(c.x, c.z) - warpZ(at.x, at.z)) > dz + 2);
+        const wide = room > 78;
+        for (const gx of [x - 16, x + 16]) if (room > 105 && clear({ x: gx, z }, 1.5, 4)) goals.push({ x: gx, y: groundY(gx, z), z, ry: Math.PI / 2 });
         if (wide && clear(net, 9, 5.5)) nets.push(net);
     }
     const gyms = inRange(GYM_SPOTS).map((g) => ({ ...g, y: groundY(g.x, g.z) }));
     if (gyms.length) batch.add(gymParts(batch), gyms);
+    const yards = inRange(YARD_SPOTS).map((g) => ({ ...g, y: groundY(g.x, g.z) }));
+    if (yards.length) batch.add(T.yard ||= yardParts(), yards);
     /** Areia ocupada por jogo: a quadra com 2 m de escape e a boca das traves. */
     const inPlay = (x, z) => {
         const zr = warpZ(x, z);
         return nets.some((n) => Math.abs(x - n.x) < 10.5 && Math.abs(zr - warpZ(n.x, n.z)) < 7)
             || goals.some((g) => Math.abs(x - g.x) < 3.5 && Math.abs(zr - warpZ(g.x, g.z)) < 4.5)
-            || gyms.some((g) => Math.abs(x - g.x) < GYM.w / 2 + 2 && Math.abs(zr - warpZ(g.x, g.z)) < GYM.d / 2 + 2);
+            || gyms.some((g) => Math.abs(x - g.x) < GYM.w / 2 + 2 && Math.abs(zr - warpZ(g.x, g.z)) < GYM.d / 2 + 2)
+            || yards.some((g) => Math.abs(x - g.x) < YARD.w / 2 + 2 && Math.abs(zr - warpZ(g.x, g.z)) < YARD.d / 2 + 2)
+            || tents.some((t) => Math.abs(x - t.x) < 4.2 && Math.abs(zr - warpZ(t.x, t.z)) < t.len / 2 + 1.6);
     };
 
     // ---------- areia: guarda-sóis, cadeiras, cangas e coolers ----------
@@ -1149,22 +1198,54 @@ export function createProps(quality, terrain, batch) {
     const beachSpots = [];
     // mesma lotação da faixa de areia por metro de orla, onde há areia seca
     const sets = Math.round((quality.beachSets * (X_EAST - X_WEST)) / 670);
+    const room4 = (x, z) => hasSand(x) && x >= X_WEST && x < X_EAST && z > ZONES.sandTop && toWater(x, z) > 9 && !inCanal(x, 4) && !onPlatform(x) && !inPlay(x, z);
+    // ---------- fileiras de cada carrinho: guarda-sóis da mesma cor até perto da água ----------
+    const solids = [];
+    let spare = Math.round(sets * 0.72);
+    for (const c of crew) {
+        const food = c.sells === 'pastel';
+        const hue = HUES[c.hue];
+        const bs = Math.max(0.15, bandScale(c.x, c.z));
+        const quota = Math.min(food ? 15 : 40, spare, Math.round((food ? 13 : 32) * Math.min(1, sets / 110)));
+        const cols = food ? 5 : 8, gapX = food ? 3.3 : 2.9, gapZ = food ? 3.4 : 3.1;
+        let put = 0;
+        for (let r = 0; r < 9 && put < quota; r++) for (let q = 0; q < cols && put < quota; q++) {
+            const x = c.x + (q - (cols - 1) / 2) * gapX + (r % 2 ? 0.7 : -0.7) + (rnd() - 0.5) * 0.9;
+            const z = c.z + (4.6 + r * gapZ + (rnd() - 0.5) * 0.8) / bs;
+            if (!room4(x, z) || beachSpots.some((b) => Math.hypot(b.x - x, (b.z - z) * bs) < 2.35) || carts.some((o) => Math.hypot(o.x - x, (o.z - z) * bs) < 2.6)) continue;
+            const y = groundY(x, z);
+            put++;
+            spare--;
+            beachSpots.push({ x, z });
+            solids.push({ x, y, z, ry: rnd() * 6, rz: (rnd() - 0.5) * 0.07, s: food ? 1.02 : 0.97 + rnd() * 0.05, color: food && c.hue % 2 ? 0x59626b : hue.shade });
+            if (food) {
+                beachSets.push({ x: x + 0.1, z: z + 0.15 / bs, ry: (rnd() - 0.5) * 0.5 });
+                continue;
+            }
+            const n = 2 + (rnd() < 0.4 ? 1 : 0);
+            for (let k = 0; k < n; k++) {
+                const off = k - (n - 1) / 2;
+                const cx = x + off * 0.78, cz = z + (0.62 - Math.abs(off) * 0.2 + rnd() * 0.12) / bs;
+                chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -off * 0.3 + (rnd() - 0.5) * 0.2, color: hue.chair, lead: k === 0 });
+            }
+            if (rnd() < 0.35) coolers.push({ x: x - 0.55, y: groundY(x - 0.55, z), z, ry: rnd() * 6, color: WHITE_BOX });
+        }
+    }
     let guard = 0;
-    while (umbrellas.length + rentals.length < sets && guard++ < sets * 8) {
-        // metade se junta em volta das barracas de aluguel, a outra metade se espalha
-        const host = tents.length && rnd() < 0.5 ? rnd.pick(tents) : null;
-        const x = host ? host.x + (rnd() - 0.5) * 34 : X_WEST + rnd() * (X_EAST - X_WEST);
-        const z = host ? host.z + 7 + rnd() * 30 : 58 + Math.pow(rnd(), 0.8) * 118;
+    while (umbrellas.length + rentals.length < sets - solids.length && guard++ < sets * 8) {
+        // o resto da praia: cada um com o seu guarda-sol, espalhado
+        const host = rnd() < 0.3;
+        const x = X_WEST + rnd() * (X_EAST - X_WEST);
+        const z = onSand(x, 7 + Math.pow(rnd(), 0.7) * Math.max(0, sandWidth(x) - 18));
         if (x < X_WEST || x >= X_EAST) continue;
-        if (!hasSand(x) || z > shoreline(x) - 6.5 || inCanal(x, 5) || onPlatform(x)) continue;
+        if (!hasSand(x) || toWater(x, z) < 9 || inCanal(x, 5) || onPlatform(x)) continue;
         // onde a areia real é uma nesga cabe menos gente (e a cadeira do corte canônico não sai)
         const room = bandScale(x, z);
-        if (room < 0.35 || rnd() > room * 1.2) continue;
+        if (rnd() > room * 1.2 + 0.35) continue;
         // a distância mínima é em metros reais: onde a areia é estreita o corte canônico encolhe
         const k = room;
         if (beachSpots.some((b) => Math.hypot(b.x - x, (b.z - z) * k) < 4.3)) continue;
-        if (tents.some((t) => Math.hypot(t.x - x, (t.z - z) * k) < 5)) continue;
-        if (inPlay(x, z)) continue;
+        if (inPlay(x, z) || carts.some((c) => Math.hypot(c.x - x, (c.z - z) * k) < 3.2)) continue;
         const y = groundY(x, z);
         const color = rnd.pick(UMB);
         beachSpots.push({ x, z });
@@ -1181,7 +1262,7 @@ export function createProps(quality, terrain, batch) {
         if (rnd() < 0.58) {
             const tx = x + (rnd() < 0.5 ? -1.45 : 1.45);
             const tz = z + (0.5 + rnd() * 0.8) / k;
-            if (tz < shoreline(tx) - 5) {
+            if (toWater(tx, tz) > 8) {
                 towels.push({ x: tx, y: groundY(tx, tz), z: tz, ry: (rnd() - 0.5) * 0.5, rx: 0.028, color: rnd.pick(UMB) });
             }
         }
@@ -1201,6 +1282,24 @@ export function createProps(quality, terrain, batch) {
     batch.add(T.goreParts, umbrellas, { day: true, removable: true });
     batch.add(T.whiteParts, twin(umbrellas), { day: true, removable: true });
     batch.add(T.rainbowParts, rentals, { day: true, removable: true });
+    batch.add(T.plainParts, solids, { day: true, removable: true });
+    batch.add(T.poleParts, twin(solids), { day: true, removable: true });
+    // mesas e cadeiras de plástico: as da tenda ficam, as do carrinho se recolhem à noite
+    const plasticSeats = [];
+    const tables = [];
+    for (const m of beachSets) {
+        const y = groundY(m.x, m.z);
+        const bs = Math.max(0.15, bandScale(m.x, m.z));
+        tables.push({ x: m.x, y, z: m.z, ry: m.ry });
+        for (let k = 0; k < 4; k++) {
+            if (hash(m.x * 7 + k, m.z) < 0.14) continue;
+            const a = m.ry + (k * Math.PI) / 2 + (hash(m.x + k, m.z * 3) - 0.5) * 0.3;
+            const cx = m.x + Math.sin(a) * 0.66, cz = m.z + (Math.cos(a) * 0.66) / bs;
+            plasticSeats.push({ x: cx, y: groundY(cx, cz), z: cz, ry: a + Math.PI, lead: k === 0, club: m.club });
+        }
+    }
+    batch.add(T.plastic.table, tables, loose);
+    batch.add(T.plastic.chair, plasticSeats, loose);
     batch.add(T.danger, lattice(230, 95).filter(([x]) => hasSand(x) && !inCanal(x, 8) && !onPlatform(x, 8))
         .map(([x]) => ({ x, y: groundY(x, shoreline(x) + 3), z: shoreline(x) + 3, ry: Math.PI })), { small: true });
     batch.add(T.chairCloth, chairs, loose);
@@ -1253,7 +1352,10 @@ export function createProps(quality, terrain, batch) {
         kiosks,
         postos,
         beachSpots,
-        shades: [...umbrellas, ...rentals],
+        shades: [...umbrellas, ...rentals, ...solids],
+        plasticSeats,
+        tables,
+        yards,
         coolers,
         bins,
         tents,
@@ -1264,7 +1366,7 @@ export function createProps(quality, terrain, batch) {
         daySolids: [],
         poles: [...walk, ...avenue, ...towers],
         solids: [
-            ...tents.map((t) => ({ x0: t.x - 2.5, x1: t.x + 2.5, z0: t.z - 1.5, z1: t.z - 0.6, h: 0.9 })),
+            
             ...stands.map((s) => ({ x0: s.x - 1.75, x1: s.x + 1.75, z0: s.z - 1.2, z1: s.z + 1.2, h: 2.6 })),
             // A parede de vidro fica no fundo. No lado do mar o abrigo está
             // girado e o retângulo de colisão também precisa acompanhar a rotação.
