@@ -226,13 +226,10 @@ vec3 transformed = vec3(dot(crowd0, crowdRest), dot(crowd1, crowdRest), dot(crow
  *   frio = smoothstep(0,08; 0,30; max(B − G, G − R) / (max(R, G, B) + 0,02))
  *   cor' = brilho · mix(cor, girarMatiz(cor, θ), frio)      giro no plano IQ do espaço YIQ
  * (cos θ, sen θ, brilho) vêm do texel 51 da linha da pessoa na textura de ossos.
- * Brilho + 4 = farda da Guarda: camisa e calça azul-marinho, faixa refletiva no peito, cinto, coturno e
- * boné, separados pelo osso e pela altura do corpo em repouso (vFarda = tronco e braços, pernas, y, z).
  */
 const CROWD_TINT_TEXEL = BONES.length * 3;
 const CROWD_TINT = /* glsl */ `
 varying vec3 vAvatarTint;
-varying vec4 vFarda;
 vec3 avatarHue(vec3 c, vec2 cs) {
     const mat3 toYIQ = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);
     const mat3 toRGB = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);
@@ -252,34 +249,17 @@ export function crowdAvatarMaterials(avatar, uniform) {
     material.onBeforeCompile = (sh) => {
         sh.uniforms.uCrowd = uniform;
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', `#include <common>\n${CROWD_PARS}\nvarying vec3 vAvatarTint;\nvarying vec4 vFarda;`)
+            .replace('#include <common>', `#include <common>\n${CROWD_PARS}\nvarying vec3 vAvatarTint;`)
             .replace('#include <beginnormal_vertex>', CROWD_NORMAL)
             .replace('#include <begin_vertex>', `${CROWD_POSITION}
-                vAvatarTint = texelFetch(uCrowd, ivec2(${CROWD_TINT_TEXEL}, int(aRow + 0.5)), 0).xyz;
-                vec2 fb = floor(aBody.yz + 0.5);
-                vec2 top = step(fb, vec2(2.5)) + step(4.5, fb) * step(fb, vec2(5.5)) + step(7.5, fb) * step(fb, vec2(8.5));
-                vec2 leg = step(10.5, fb);
-                vFarda = vec4(mix(top.y, top.x, aMix), mix(leg.y, leg.x, aMix), position.y, position.z);`);
+                vAvatarTint = texelFetch(uCrowd, ivec2(${CROWD_TINT_TEXEL}, int(aRow + 0.5)), 0).xyz;`);
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', `#include <common>\n${CROWD_TINT}`)
             .replace('#include <map_fragment>', `#include <map_fragment>
                 {
                     vec3 c = diffuseColor.rgb;
                     float cool = smoothstep(0.08, 0.3, max(c.b - c.g, c.g - c.r) / (max(c.r, max(c.g, c.b)) + 0.02));
-                    if (vAvatarTint.z > 2.0) {
-                        float fold = 0.62 + 0.75 * dot(c, vec3(0.3, 0.6, 0.1));
-                        vec3 navy = vec3(0.016, 0.03, 0.075) * fold;
-                        float y = vFarda.z;
-                        float shirt = step(0.5, vFarda.x);
-                        float leg = step(0.5, vFarda.y);
-                        vec3 k = mix(c * (vAvatarTint.z - 4.0), navy * 1.25, shirt);
-                        k = mix(k, navy * 0.85, leg);
-                        k = mix(k, vec3(0.62, 0.66, 0.6), shirt * step(abs(y - 1.24), 0.022));
-                        k = mix(k, vec3(0.012), max(shirt, leg) * step(abs(y - 0.985), 0.022));
-                        k = mix(k, vec3(0.014), leg * step(y, 0.24));
-                        float cap = step(1.722 - 0.075 * smoothstep(0.05, -0.05, vFarda.w), y) * (1.0 - shirt);
-                        diffuseColor.rgb = mix(k, navy * 1.1, cap);
-                    } else diffuseColor.rgb = mix(c, avatarHue(c, vAvatarTint.xy), cool) * vAvatarTint.z;
+                    diffuseColor.rgb = mix(c, avatarHue(c, vAvatarTint.xy), cool) * vAvatarTint.z;
                 }`);
     };
     material.customProgramCacheKey = () => 'avatarCrowd';

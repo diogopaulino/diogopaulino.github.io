@@ -1,0 +1,92 @@
+/* O modo de mira reaproveita a coluna de atalhos e a casa livre do toque. */
+.hud :is(.equip, .ammo, .reticle, .trigger)[hidden],
+.hud.aiming :is(.speed-pill, .bike-button, .hint-bar, .guide),
+.hud[inert] :is(.reticle, .ammo, .trigger) { display: none; }
+.game-shell:has(.hud.aiming) .world-labels { display: none; }
+.game-shell:has(.hud.aiming) #scene { cursor: crosshair; }
+.equip { position: relative; }
+.equip[aria-pressed=true], .trigger:active { color: #091720; background: var(--sun); }
+.equip[aria-pressed=true] svg { color: inherit; }
+.ammo {
+    position: relative;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+    gap: 0;
+    align-content: center;
+    line-height: 1;
+    background: #0a1825e8;
+}
+.ammo b { color: var(--sun); font-size: 1.1rem; }
+.ammo small { color: white; font-size: .7rem; }
+.ammo.loading::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 3px;
+    transform-origin: left;
+    background: var(--sun);
+    animation: charge 1.15s linear;
+}
+@keyframes charge { from { transform: scaleX(0); } }
+.trigger {
+    grid-area: 1 / 2;
+    display: grid;
+    place-items: center;
+    justify-self: center;
+    background: #0d202ed6;
+    border-color: #ffffffbd;
+    touch-action: none;
+}
+.trigger svg {
+    width: 27px;
+    height: 27px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+.aiming .trigger { background: #feb870; color: #091724; }
+.reticle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    pointer-events: none;
+    color: white;
+    background: currentColor;
+    filter: drop-shadow(0 1px 1px #06131c) drop-shadow(0 0 1px #06131c);
+}
+.reticle::before, .reticle::after {
+    content: '';
+    position: absolute;
+    left: -11px;
+    top: 1px;
+    width: 26px;
+    height: 2px;
+    background: linear-gradient(90deg, currentColor 25%, transparent 25% 75%, currentColor 75%);
+}
+.reticle::after { rotate: 90deg; }
+.reticle.impact { color: #ffd895; rotate: 45deg; scale: 1.4; }
+@media (max-height: 520px) and (orientation: landscape) {
+    .hud.aiming #cityButton { display: none; }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+    /* A cabeça e o braço ocupam o lado inferior esquerdo da câmera de ombro. */
+    .is-touch .hud.aiming .radar {
+        --dial: clamp(76px, 12dvh, 102px);
+        top: calc(7.6rem + var(--safe-top));
+        bottom: auto;
+        visibility: visible;
+    }
+    .is-touch .hud.aiming .toast {
+        top: calc(7.9rem + var(--safe-top));
+        left: calc(max(.75rem, var(--safe-left)) + clamp(76px, 12dvh, 102px) + 8px);
+        max-width: calc(100% - 88px - clamp(76px, 12dvh, 102px));
+        font-size: .77rem;
+        padding: .55rem .68rem;
+    }
+}

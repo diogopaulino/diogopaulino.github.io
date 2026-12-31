@@ -14,12 +14,26 @@ import { SECTOR, PLATFORMS, onIsland, sectorOf, worldGroundY } from './config.js
 
 const CELL = 0.25;
 const MARGIN = 6;            // m além das bordas do setor, para o que atravessa a emenda
-const Z0 = -48;
+// Inclui as primeiras quadras e os desvios do eixo da avenida (até 32 m para o norte).
+const Z0 = -190;
 const LEVELS = [0.45, 0.75, 1.05, 1.35, 1.65];
 const LOW = 0.4;
 const HIGH = 1.75;
 const FIXED = 1;
 export const DAY = 2;
+const REMOVABLE = 4;
+
+/** Alcance curto de uma interação. A folga final permite tocar a própria peça,
+ * como a madeira de um banco, sem atravessar o obstáculo diante dela. */
+export function canReach(space, x, z, tx, tz, margin = 0) {
+    if (!space) return true;
+    const dx = tx - x, dz = tz - z;
+    const distance = Math.hypot(dx, dz);
+    for (let i = .14; i < distance - margin; i += .16) {
+        if (space.solid(x + dx * i / distance, z + dz * i / distance, .11)) return false;
+    }
+    return true;
+}
 
 export class SolidMap {
     /** `box` troca o recorte do setor por outro: { width, z0, z1, top } (m; `top` = cota mais alta do chão + corpo). */
@@ -34,6 +48,47 @@ export class SolidMap {
         this.nz = Math.ceil(((box?.z1 ?? (deck ? 520 : 250)) - this.z0) / CELL);
         this.cells = new Uint8Array(this.nx * this.nz);
         this.layer = FIXED;
+        this.furniture = [];
+    }
+
+    /** Células de um móvel em separado, sem apagar um poste ou parede na mesma célula. */
+    movable(x, z, halfX, halfZ, resistance, smash) {
+        const i0 = Math.max(0, Math.floor((x - halfX - this.x0) / CELL));
+        const i1 = Math.min(this.nx - 1, Math.floor((x + halfX - this.x0) / CELL));
+        const j0 = Math.max(0, Math.floor((z - halfZ - this.z0) / CELL));
+        const j1 = Math.min(this.nz - 1, Math.floor((z + halfZ - this.z0) / CELL));
+        const item = { i0, i1, j0, j1, resistance, smash };
+        this.furniture.push(item);
+        this.setBroken(item, false);
+        return item;
+    }
+
+    setBroken(item, broken) {
+        if (item.broken === broken) return;
+        item.broken = broken;
+        for (let j = item.j0; j <= item.j1; j++) {
+            for (let i = item.i0; i <= item.i1; i++) {
+                const k = j * this.nx + i;
+                if (!broken) this.cells[k] |= REMOVABLE;
+                else if (!this.furniture.some(f => !f.broken && f.i0 <= i && f.i1 >= i && f.j0 <= j && f.j1 >= j)) {
+                    this.cells[k] &= ~REMOVABLE;
+                }
+            }
+        }
+    }
+
+    breakAt(x, z, r, speed, dir) {
+        if (!this.hit(x, z, r, REMOVABLE)) return 0;
+        for (const f of this.furniture) {
+            if (f.broken || speed < f.resistance) continue;
+            const dx = Math.max(0, this.x0 + f.i0 * CELL - x, x - this.x0 - (f.i1 + 1) * CELL);
+            const dz = Math.max(0, this.z0 + f.j0 * CELL - z, z - this.z0 - (f.j1 + 1) * CELL);
+            if (dx * dx + dz * dz >= r * r) continue;
+            this.setBroken(f, true);
+            f.smash(speed, dir);
+            return f.resistance;
+        }
+        return 0;
     }
 
     mark(x, z) {
@@ -42,10 +97,57 @@ export class SolidMap {
         if (i >= 0 && j >= 0 && i < this.nx && j < this.nz) this.cells[j * this.nx + i] |= this.layer;
     }
 
+    /** Preenche um lote [x0, z0, x1, z1, …] por linhas. O teste de paridade
+     * preserva recuos e pátios de plantas côncavas. As arestas fecham quinas finas. */
+    polygon(ring) {
+        let low = Infinity, high = -Infinity;
+        for (let k = 0, j = ring.length - 2; k < ring.length; j = k, k += 2) {
+            low = Math.min(low, ring[k + 1]);
+            high = Math.max(high, ring[k + 1]);
+            this.line(ring[j], ring[j + 1], ring[k], ring[k + 1]);
+        }
+        const from = Math.max(0, Math.floor((low - this.z0) / CELL));
+        const to = Math.min(this.nz - 1, Math.floor((high - this.z0) / CELL));
+        const xs = [];
+        for (let j = from; j <= to; j++) {
+            const z = this.z0 + CELL * (j + 0.5);
+            xs.length = 0;
+            for (let k = 0, i = ring.length - 2; k < ring.length; i = k, k += 2) {
+                const a = ring[i + 1], b = ring[k + 1];
+                if ((a > z) !== (b > z)) xs.push(ring[i] + (ring[k] - ring[i]) * (z - a) / (b - a));
+            }
+            xs.sort((a, b) => a - b);
+            for (let k = 0; k + 1 < xs.length; k += 2) {
+                const left = Math.max(0, Math.floor((xs[k] - this.x0) / CELL));
+                const right = Math.min(this.nx - 1, Math.floor((xs[k + 1] - this.x0) / CELL));
+                for (let i = left; i <= right; i++) this.cells[j * this.nx + i] |= this.layer;
+            }
+        }
+    }
+
     /** Área cheia: { x, z, r }, { x0, x1, z0, z1 } ou { x, z, rx, rz, rot }. */
     fill(b) {
         if (b.x0 > 1e8) return;
-        const R = b.r ?? Math.max(b.rx, b.rz);
+        if (b.r !== undefined) {
+            // Postes e lixeiras têm raio de 14 cm. Uma grade de amostras a cada 25 cm
+            // pode cair toda fora do disco. Testa o ponto mais próximo de cada célula.
+            const { x, z, r } = b;
+            const i0 = Math.max(0, Math.floor((x - r - this.x0) / CELL));
+            const i1 = Math.min(this.nx - 1, Math.floor((x + r - this.x0) / CELL));
+            const j0 = Math.max(0, Math.floor((z - r - this.z0) / CELL));
+            const j1 = Math.min(this.nz - 1, Math.floor((z + r - this.z0) / CELL));
+            for (let j = j0; j <= j1; j++) {
+                const cz = this.z0 + j * CELL;
+                const dz = Math.max(0, cz - z, z - cz - CELL);
+                for (let i = i0; i <= i1; i++) {
+                    const cx = this.x0 + i * CELL;
+                    const dx = Math.max(0, cx - x, x - cx - CELL);
+                    if (dx * dx + dz * dz <= r * r) this.cells[j * this.nx + i] |= this.layer;
+                }
+            }
+            return;
+        }
+        const R = Math.max(b.rx, b.rz);
         const [x0, x1, z0, z1] = b.x0 !== undefined ? [b.x0, b.x1, b.z0, b.z1] : [b.x - R, b.x + R, b.z - R, b.z + R];
         const c = Math.cos(b.rot || 0);
         const s = Math.sin(b.rot || 0);
@@ -53,30 +155,12 @@ export class SolidMap {
             for (let z = z0; z <= z1 + CELL; z += CELL) {
                 const px = Math.min(x, x1);
                 const pz = Math.min(z, z1);
-                if (b.r && (px - b.x) ** 2 + (pz - b.z) ** 2 > b.r * b.r) continue;
                 if (b.rx) {
                     const dx = px - b.x;
                     const dz = pz - b.z;
                     if (((dx * c + dz * s) / b.rx) ** 2 + ((dz * c - dx * s) / b.rz) ** 2 > 1) continue;
                 }
                 this.mark(px, pz);
-            }
-        }
-    }
-
-    /** Libera a planta de uma peça que saiu: a caixa do que ela tem até 1,9 m do pé, em (x, z). */
-    wipe(position, x, z, foot) {
-        let [x0, x1, z0, z1] = [1e9, -1e9, 1e9, -1e9];
-        for (let i = 0; i < position.count; i++) {
-            if (position.getY(i) - foot > 1.9) continue;
-            x0 = Math.min(x0, position.getX(i));
-            x1 = Math.max(x1, position.getX(i));
-            z0 = Math.min(z0, position.getZ(i));
-            z1 = Math.max(z1, position.getZ(i));
-        }
-        for (let i = Math.floor((x + x0 - 0.2 - this.x0) / CELL); i <= (x + x1 + 0.2 - this.x0) / CELL; i++) {
-            for (let j = Math.floor((z + z0 - 0.2 - this.z0) / CELL); j <= (z + z1 + 0.2 - this.z0) / CELL; j++) {
-                if (i >= 0 && j >= 0 && i < this.nx && j < this.nz) this.cells[j * this.nx + i] = 0;
             }
         }
     }
@@ -99,6 +183,7 @@ export class SolidMap {
         if (!pos || mesh.geometry.isInstancedBufferGeometry) return;
         const index = mesh.geometry.index?.array;
         const total = index ? index.length : pos.length / 3;
+        const removable = mesh.geometry.userData?.removable;
         const count = mesh.isInstancedMesh ? mesh.count : 1;
         const v = new Float64Array(9);
         let work = 0;
@@ -114,7 +199,12 @@ export class SolidMap {
                     m[c * 4 + r] = s;
                 }
             }
+            let skip = 0;
             for (let t = 0; t < total; t += 3) {
+                if (removable && t === removable[skip]?.start) {
+                    t = removable[skip++].end - 3;
+                    continue;
+                }
                 for (let c = 0; c < 3; c++) {
                     const i = (index ? index[t + c] : t + c) * 3;
                     const x = pos[i];
@@ -173,7 +263,7 @@ export class SolidMap {
         }
     }
 
-    hit(x, z, r, mask = FIXED | DAY) {
+    hit(x, z, r, mask = FIXED | DAY | REMOVABLE) {
         if (x + r < this.x0 || x - r > this.x1) return false;
         const i0 = Math.max(0, Math.floor((x - r - this.x0) / CELL));
         const i1 = Math.min(this.nx - 1, Math.floor((x + r - this.x0) / CELL));
@@ -205,12 +295,20 @@ export function createSpace(loaded) {
         solid(x, z, r) {
             if (onIsland(z)) return !!this.island?.hit(x, z, r);
             const c = sectorOf(x);
-            const mask = this.night ? FIXED : FIXED | DAY;
+            const mask = this.night ? FIXED | REMOVABLE : FIXED | DAY | REMOVABLE;
             for (let i = c - 1; i <= c + 1; i++) {
                 const map = loaded.get(i)?.space;
                 if (map && map.hit(x, z, r, mask)) return true;
             }
             return false;
+        },
+        breakAt(x, z, r, speed, dir) {
+            const c = sectorOf(x);
+            for (let i = c - 1; i <= c + 1; i++) {
+                const cost = loaded.get(i)?.space?.breakAt(x, z, r, speed, dir);
+                if (cost) return cost;
+            }
+            return 0;
         },
         /** Ponto livre mais próximo a até `reach` m, ou null. */
         nearest(x, z, r, reach = 2.5) {

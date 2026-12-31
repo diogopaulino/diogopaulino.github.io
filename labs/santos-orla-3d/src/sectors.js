@@ -19,13 +19,16 @@ import { SECTOR, SECTOR_ORIGIN, SECTOR_COUNT, setRange, sectorOf, warpZ } from '
 import { createTerrain } from './terrain.js';
 import { createGarden } from './garden.js';
 import { createProps, createHalos } from './props.js';
+import { LAMPS } from './lights.js';
 import { DUSK } from './batch.js';
 import { SolidMap, createSpace, DAY } from './space.js';
+import { furniture } from './quebra.js';
 
 const BUDGET = 7;
 
 export function createSectors({ scene, quality, batch, pool, extras = [], onChange }) {
     const loaded = new Map();
+    const broken = new Set();
     const reach = quality.sectors ?? 2;
     let job = null;
     let night = 0;
@@ -88,14 +91,21 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         }
         for (const p of props.postos) blockers.push(real({ x0: p.x - p.hx, x1: p.x + p.hx, z0: p.z - p.d / 2 - 0.4, z1: p.z + p.d / 2 + 0.4 }));
         const solids = [...garden.solids];
-        for (const b of props.benches) solids.push(real({ x0: b.x - 0.9, x1: b.x + 0.9, z0: b.z - 0.27, z1: b.z + 0.27 }));
-        for (const b of [...props.bins, ...props.poles]) solids.push(real({ x: b.x, z: b.z, r: 0.14 }));
+        for (const { x, z } of props.poles) {
+            // A torre e o poste baixo da praia dividem a fileira, com passos distintos.
+            const tower = z === LAMPS.flood.z && (x - LAMPS.flood.x0) % LAMPS.flood.step === 0;
+            const h = tower ? LAMPS.flood.h : z === LAMPS.avenue.z ? 13 : 4.6;
+            blockers.push({ x, z: warpZ(x, z), r: 0.14, h });
+        }
         for (const part of parts) {
             blockers.push(...(part.blockers || []));
             solids.push(...(part.solids || []));
         }
         // o que barra um corpo: áreas declaradas + a geometria montada (space.js)
         const space = new SolidMap(x0);
+        const street = furniture(group, props, space, broken);
+        parts.push(street);
+        for (const part of parts) part.occupy?.(space);
         for (const b of [...blockers, ...solids]) space.fill(b);
         space.on(DAY, (s) => {
             for (const b of props.beachSpots) s.fill(real({ x: b.x, z: b.z, r: 0.14 }));
@@ -118,7 +128,7 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         const ranged = [];
         terrain.root.traverse((o) => { if (o.isMesh && o.castShadow) casters.push(o); });
         group.traverse((o) => { if (o.isMesh && o.userData.reach) ranged.push(o); });
-        loaded.set(i, { index: i, x0, group, terrain, props, garden, fixed, halos, parts, blockers, solids, space, casters, ranged });
+        loaded.set(i, { index: i, x0, street, group, terrain, props, garden, fixed, halos, parts, blockers, solids, space, casters, ranged });
         onChange?.();
     }
 
@@ -139,6 +149,17 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
     return {
         loaded,
         space,
+        broken,
+        restoreFurniture(keys) {
+            // Uma troca de partida também pode coincidir com a montagem parcial de um setor.
+            if (job) {
+                while (!job.steps.next().done);
+                job = null;
+            }
+            broken.clear();
+            for (const key of keys) broken.add(key);
+            for (const s of loaded.values()) s.street.restore();
+        },
         get busy() { return !!job; },
         /**
          * Monta o que falta em volta de x, de uma vez (carregamento e teleporte). `span` limita

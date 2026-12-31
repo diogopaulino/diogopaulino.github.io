@@ -1,496 +1,294 @@
-/**
- * Missões: o motor. A história está em historia.js.
- *
- * Uma missão é uma lista de `stages`, cada um um gerador `function* (s)`. O gerador entrega passos
- * (`yield s.go(…)`) e só continua quando o passo termina; o valor do passo volta no `yield`.
- * Falhou → "Tentar de novo" recomeça no início do estágio em que se estava, com o visitante e o
- * carro onde estavam nesse momento. Passo = { update(dt) → valor ou undefined, mark?, text?, end? }.
- *
- * Seguir sem ser visto: a suspeita sobe quando se está a menos de `min` m (0,55/s, dobro na contramão
- *   da visão do motorista) e desce 0,2/s; em 1 a missão falha. Perder de vista: além de `max` m por 6 s.
- * Corrida: a posição sai do que falta até o fim da rota; rivais têm elástico de ±12 % (pilotos.js).
- */
-import { Pilot, rubber } from './pilotos.js';
-import { route, routeLength, driveY, LANE_S, LANE_N } from './malha.js';
-import { Gang } from './pontos.js';
-import { warpZ, ZONES } from './config.js';
+/** Missões da orla. O mapa e o radar compartilham os endereços e o progresso. */
+import { transact } from './caderno.js';
+import * as THREE from 'three';
+import { PLACES, S0, warpZ, unwarpZ, worldGroundY, shoreline, seaDepth } from './config.js';
+import { startX } from './pedal.js';
+import { Baia, BAIA } from './baia.js';
+import { Mare, MARE } from './mare.js';
+import { Placa, PLATE } from './placa.js';
+import { Tape, TAPE } from './fita.js';
+import { FOTO, Foto } from './foto.js';
 
-const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-class Failed extends Error {}
+const point = (name, x, cz) => ({ name, x, z: warpZ(x, cz) });
+const post = 2240 - S0; // Posto 3, Gonzaga
+const START = point('Resgate no Gonzaga', post + 11, 66);
+const RELEASE = point('Última balsa', PLACES.aquario.x, -7.75);
+const DROPS = [
+    point('Museu de Pesca', PLACES.museuPesca.x, -7.75),
+    point('Ponte dos Práticos', PLACES.perdigao.x, -7.75),
+    point('Terminal de balsas', PLACES.balsa.x, -7.75)
+];
+const TASKS = [
+    TAPE, PLATE, MARE,
+    { ...START, id: 'resgate', description: 'Dani avistou alguém pedindo ajuda em frente ao Posto 3. Lance a boia e traga o banhista à areia. R$ 120.' },
+    { ...RELEASE, id: 'expresso', description: 'A equipe de Dani vai filmar a travessia. Busque câmera e lentes e chegue à balsa em 3 min. Batidas custam tempo. R$ 180.' },
+    { ...FOTO, description: 'Jô quer montar uma exposição sobre o surfe. ' + FOTO.description + ' R$ 90.' },
+    { ...point('Táxi do Gonzaga', PLACES.bandeiras.x, -4.15), id: 'taxi', description: 'Busque um passageiro e leve-o ao destino. Dirija sem bater nem passar no vermelho para ganhar o bônus.' },
+    { ...point('Pedal dos canais', startX, 5.78), id: 'pedal', description: 'Cruze os cinco arcos na ciclovia até o Canal 6. Cada acerto rende R$ 15 na chegada.' },
+    BAIA
+];
 
-/** Beira do calçadão, onde se para o carro. */
-export const kerb = (x, side = 1) => ({ x, z: warpZ(x, side > 0 ? ZONES.roadS[1] - 1.3 : ZONES.roadN[0] + 1.3) });
+function buoy() {
+    const ring = new THREE.TorusGeometry(0.41, 0.098, 10, 48);
+    const colors = [];
+    const orange = new THREE.Color(0xff4714);
+    const white = new THREE.Color(0xfff9d7);
+    const pos = ring.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+        const angle = Math.atan2(pos.getY(i), pos.getX(i));
+        const c = Math.cos(4 * angle) > 0.7 ? white : orange;
+        colors.push(c.r, c.g, c.b);
+    }
+    ring.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    return new THREE.Mesh(ring, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
+}
+
+const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export class Missions {
-    constructor(game, list) {
-        this.game = game;
-        this.list = list;
-        this.done = new Set();
-        this.flags = {};
-        this.active = null;
-        this.givers = new Map();
-        this.cooldown = 0;
+    constructor(app) {
+        this.app = app;
+        this.hud = app.ui.els.hud;
+        this.panel = document.getElementById('taskPanel');
+        this.step = document.getElementById('taskStep');
+        this.text = document.getElementById('taskGoal');
+        this.clock = document.getElementById('taskTime');
+        this.tape = new Tape(this);
+        this.placa = new Placa(this);
+        this.mare = new Mare(this);
+        this.baia = new Baia(this);
+        this.foto = new Foto(app, () => this.finish(90));
+        this.refresh();
     }
 
-    /** Próxima da história e os bicos liberados. */
-    open() {
-        const next = this.list.find((m) => m.chapter && !this.done.has(m.id));
-        return this.list.filter((m) => m === next || (!m.chapter && !(m.once && this.done.has(m.id)) && (!m.after || this.done.has(m.after))));
+    refresh() {
+        const { app } = this;
+        this.tape.endings = new Set(['pinacoteca', 'farois'].filter(id => app.settings.tape?.[id]));
+        this.list = TASKS.map((m) => ({ ...m, done: m.id === 'pedal' ? !!app.settings.pedalBest
+            : m.id === 'taxi' ? !!app.settings.rides : !!app.settings.completed?.[m.id] }));
     }
 
-    /** `data`: o que a missão guardava, quando volta de um jogo salvo. */
-    start(m, stage = 0, data = {}) {
-        const { game } = this;
-        game.panel.clear();
-        for (const [id, a] of this.givers) if (m.giver?.id !== id) game.life?.actors.release(a);
-        this.active = { m, stage: stage - 1, gen: null, step: null, owned: [], cast: {}, limit: null, mark: null, text: '', data: { ...data }, save: null };
-        // o carro da missão é o que voltou com o visitante
-        if (stage && game.car) this.active.data.car ||= game.car;
-        if (!stage && (m.chapter || m.line)) game.panel.splash(m.title, m.line || `Capítulo ${m.chapter}`, 'plain', 4200);
-        else if (!stage) game.panel.splash(m.title, 'Bico', 'plain', 2600);
-        this.next();
+    display(step, goal, clock) {
+        set(this.step, step);
+        set(this.text, goal);
+        set(this.clock, clock);
     }
 
-    next() {
-        const { active, game } = this;
-        active.stage++;
-        const stage = active.m.stages[active.stage];
-        if (!stage) return this.win();
-        const { player } = game;
-        active.save = { x: player.x, z: player.z, look: player.look, car: player.car && { kind: player.car.kind, tint: player.car.tint.getHex(), yaw: player.car.v.yaw } };
-        active.gen = stage(this.stageKit(active));
-        this.advance();
+    get allowDriving() {
+        return !this.id || this.id === 'fita' || this.id === 'placa';
     }
 
-    advance(value) {
-        const { active } = this;
-        const { value: step, done } = active.gen.next(value);
-        if (this.active !== active) return;
-        active.step = null;
-        if (done) return this.next();
-        active.step = step;
-        active.mark = step.mark || null;
-        active.text = step.text ?? '';
-        this.game.panel.goal(active.text);
-        this.game.radar.pathT = 0;
+    get target() {
+        if (this.id === 'baia') return this.baia.target;
+        if (this.id === 'mare') return this.mare.target;
+        if (this.id === 'placa') return this.placa.target;
+        if (this.id === 'fita') return this.tape.target;
+        if (this.id === 'foto') return this.foto.target;
+        if (this.id === 'expresso') return DROPS[this.stage];
+        if (this.id === 'resgate') return this.stage < 2 ? this.swimmer : this.shore;
+        return null;
+    }
+
+    start(id, save = null) {
+        const a = this.app;
+        if (a.patrol?.locked) return;
+        a.robbery?.reset();
+        a.effects?.reset();
+        a.actionKit?.reset();
+        a.caderno?.hide();
+        this.stop();
+        if (id === 'pedal') return a.startRace();
+        a.city.dropTour();
+        if (a.state === 'menu') a.start({ skipIntro: true });
+        a.dismissCoach();
+        a.race.stop(a.player);
+        a.driver.exit(true);
+        if (a.player.riding) a.player.toggleBike();
+        a.syncBikeUi();
+        a._landedOnce = true;
+        a.rig.phase = 'walk';
+        a.applyMode('tourist');
+        a.input.clear();
+        a.aim.clear();
+        a.pinned = a.target = null;
+        if (id === 'taxi') {
+            a.driver.start();
+            a.driver.taxi();
+            return;
+        }
+        if (id === 'placa' && !this.placa.start()) return;
+        if (id === 'mare') this.mare.start();
+        if (id === 'fita') this.tape.start();
+        if (id === 'foto') this.foto.start();
+        if (id === 'expresso') {
+            a.world.arrive(RELEASE.x);
+            a.driver.enter(a.driver.traffic.startCar(RELEASE.x));
+            if (!a.driver.car) return;
+        }
+        if (id === 'resgate') {
+            a.goTo(START.x, START.z, 0);
+            const x = post + 35;
+            this.shore = point('Areia seca', x, shoreline(x) - 9);
+            this.swimmer = point('Banhista', x, shoreline(x) + 48);
+            this.swimmer.water = true;
+            a.player.pickup = this.swimmer;
+            if (!this.ring) {
+                this.ring = buoy();
+                a.scene.add(this.ring);
+            }
+            this.ring.visible = true;
+        }
+        this.id = id;
+        if (id === 'expresso') a.driver.clock = 0;
+        this.stage = this.wait = this.elapsed = this.penalty = 0;
+        this.hud.dataset.mission = id;
+        this.panel.hidden = id === 'foto';
+        if (id === 'baia') this.baia.start(save);
+        a.ui.setHint('');
+        a.ui.els.toast.hidden = true;
+        a.actionT = 0;
+    }
+
+    stop() {
+        if (this.id === 'baia') this.baia.stop();
+        if (this.id === 'mare') this.mare.stop();
+        if (this.id === 'placa') this.placa.stop();
+        if (!this.id) return;
+        if (this.id === 'fita') this.tape.stop();
+        if (this.id === 'foto') this.foto.stop();
+        if (this.id === 'resgate') {
+            this.ring.visible = false;
+            this.app.player.pickup = null;
+        }
+        this.id = null;
+        delete this.hud.dataset.mission;
+        this.panel.hidden = true;
+        this.app.ui.setAction('');
+        this.app.actionT = 0;
+    }
+
+    finish(reward) {
+        const a = this.app;
+        const mission = this.list.find((m) => m.id === this.id);
+        this.stop();
+        mission.done = true;
+        a.settings.completed = { ...a.settings.completed, [mission.id]: true };
+        transact(a, mission.name, reward);
+        a.audio.chime(true);
+        a.ui.toast(`Missão cumprida · ${mission.name} · + R$ ${reward}`, 4300);
+    }
+
+    get action() {
+        if (this.id === 'mare') return this.mare.action;
+        if (this.id === 'placa') return this.placa.action;
+        if (this.id === 'fita') return this.tape.action;
+        if (this.id === 'foto') return this.foto.action;
+        if (this.id === 'resgate' && !this.stage && this.aimed()) return 'Lançar boia';
+        return '';
+    }
+
+    aimed() {
+        const p = this.app.player;
+        const d = dist(p, this.swimmer);
+        const front = Math.sin(p.look) * (this.swimmer.x - p.x) + Math.cos(p.look) * (this.swimmer.z - p.z);
+        return d < 27 && (d < 3 || front > 0.9 * d);
+    }
+
+    act() {
+        if (this.id === 'baia') return this.baia.radio();
+        if (this.id === 'mare') return this.mare.act();
+        if (this.id === 'placa') return this.placa.act();
+        if (this.id === 'fita') return this.tape.act();
+        if (this.id === 'foto') return this.foto.act();
+        if (this.id !== 'resgate' || this.stage || !this.aimed()) return;
+        this.from = this.ring.position.clone();
+        this.stage = 1;
+        this.wait = 0;
+        this.app.actionT = 0;
     }
 
     update(dt) {
-        const { active, game } = this;
-        this.cooldown -= dt;
-        if (!active) return this.idle();
-        try {
-            if (active.limit) {
-                active.limit.left -= dt;
-                game.panel.timer(clock(Math.max(0, active.limit.left)), active.limit.left < 15);
-                if (active.limit.left <= 0) throw new Failed(active.limit.why);
-            }
-            for (const o of active.owned) o.tick?.(dt);
-            const out = active.step?.update(dt);
-            if (out !== undefined && this.active === active) {
-                active.step.end?.();
-                this.advance(out);
-            }
-        } catch (err) {
-            if (!(err instanceof Failed)) throw err;
-            this.fail(err.message);
+        if (this.id === 'baia') return this.baia.update(dt);
+        if (this.id === 'mare') return this.mare.update(dt);
+        if (this.id === 'placa') return this.placa.update();
+        if (!this.id) return;
+        if (this.id === 'fita') return this.tape.update();
+        if (this.id === 'foto') return this.foto.update(dt);
+        if (this.id === 'expresso') this.express(dt);
+        else this.rescue(dt);
+    }
+
+    express(dt) {
+        const a = this.app;
+        const c = a.driver.car;
+        if (!c) return this.stop();
+        // Tempo de simulação, excluídas pausas e demora de GPU. Uma batida
+        // desconta 8 s, com 1 s de tolerância para o mesmo contato.
+        if (c.v || this.elapsed) this.elapsed += dt;
+        if (c.impact > 1.5 && this.elapsed >= this.penalty) {
+            this.elapsed += 8;
+            this.penalty = this.elapsed + 1;
+            a.ui.toast('Equipamento frágil · −8 s', 1600);
         }
-    }
-
-    /** Quem dá a missão espera no lugar quando o visitante está por perto. */
-    idle() {
-        const { game } = this;
-        const { player, life } = game;
-        if (!life) return;
-        this.offer = null;
-        for (const m of this.open()) {
-            const g = m.giver;
-            const d = Math.hypot(g.x - player.x, g.z - player.z);
-            let a = this.givers.get(g.id);
-            if (d < 130 && !a?.on) {
-                a = this.person(g, g.x, g.z, g.yaw ?? 0);
-                if (a) this.givers.set(g.id, a);
-            } else if (d > 170 && a?.on) life.actors.release(a);
-            if (a?.on && a.state === 'stand') a.face = d < 12 ? player : { x: g.x + Math.sin(g.yaw ?? 0), z: g.z + Math.cos(g.yaw ?? 0) };
-            if (d < 3 && !player.car && this.cooldown <= 0 && !game.police.level) this.offer = m;
+        const left = Math.ceil(180 - this.elapsed);
+        if (left <= 0) {
+            this.stop();
+            a.ui.toast('A balsa partiu · tente de novo no mapa', 4500);
+            return;
         }
-        for (const [id, a] of this.givers) if (a.on && !this.open().some((m) => m.giver.id === id)) {
-            life.actors.release(a);
-            this.givers.delete(id);
+        const dx = this.target.x - c.x;
+        const near = c.dir > 0 && Math.abs(dx) <= 12;
+        this.wait = near && Math.abs(c.v) < 0.5 ? this.wait + dt : 0;
+        if (this.wait >= 0.75) {
+            this.wait = 0;
+            if (++this.stage === DROPS.length) return this.finish(180);
+            a.audio.chime();
+            a.ui.toast(this.stage === 1 ? 'Dani · Pegou a câmera? O museu guarda um esqueleto de baleia de 23 m!' : 'Dani · Lentes a bordo! Te encontro na balsa.', 4200);
         }
+        this.display(`Última balsa · ${this.stage + 1}/3`, ['Buscar a câmera', 'Buscar as lentes', 'Entregar na balsa'][this.stage],
+            Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'));
     }
 
-    person({ kinds, who = 7 }, x, z, yaw = 0, state = 'stand') {
-        const { life } = this.game;
-        const a = life.actors.cast({ roster: life.casting(kinds), who }, x, z, yaw, state, {}, true);
-        if (!a) return null;
-        a.keep = true;
-        a.role = 'cast';
-        return a;
-    }
-
-    /** Desmonta tudo o que a missão criou. */
-    clean(keep = false) {
-        const { active, game } = this;
-        if (!active) return;
-        active.step?.end?.();
-        for (const o of active.owned) {
-            o.gang?.release(keep);
-            if (o.actor) {
-                o.actor.keep = false;
-                o.actor.role = '';
-                if (keep) game.life.actors.set(o.actor, 'leave');
-                else game.life.actors.release(o.actor);
-            }
-            if (o.car && o.car !== game.player.car && o.car.on) {
-                if (keep) {
-                    o.car.role = o.car.crew > 0.1 ? 'wreck' : 'idle';
-                    o.car.input.throttle = 0;
-                    o.car.input.handbrake = true;
-                } else game.traffic.release(o.car);
-            }
+    rescue(dt) {
+        const a = this.app;
+        const p = a.player;
+        const s = this.swimmer;
+        const ring = this.ring;
+        // Na volta, o banhista acompanha a boia a até 3 m/s, sem saltar
+        // de lugar se o jogador disparar ou virar de repente.
+        if (this.stage === 2) {
+            const d = dist(s, p);
+            const k = Math.min(3 * dt, Math.max(0, d - 1.2)) / Math.max(0.01, d);
+            s.x += (p.x - s.x) * k;
+            s.z += (p.z - s.z) * k;
+            if (unwarpZ(s.x, s.z) < shoreline(s.x) - 2) return this.finish(120);
         }
-        this.active = null;
-        this.cooldown = 1.5;
-        game.panel.clear();
-        game.scene = null;
-    }
-
-    win() {
-        const { m } = this.active;
-        const { game } = this;
-        const first = !this.done.has(m.id);
-        this.clean(true);
-        if (m.chapter || m.once) this.done.add(m.id);
-        const pay = m.pay || 0;
-        if (pay) game.earn(pay);
-        game.panel.splash(m.chapter || m.line ? 'Missão cumprida' : 'Bico feito', `${m.title}${pay ? ` · R$ ${pay}` : ''}`, 'won');
-        game.sound.sting(true);
-        if ((m.chapter || m.once) && first) game.save();
-    }
-
-    fail(why) {
-        const { active, game } = this;
-        if (!active) return;
-        const { m, stage, save } = active;
-        this.clean();
-        game.panel.splash('Missão fracassada', why, 'lost', 60000);
-        game.sound.sting(false);
-        this.lost = { m, stage, save };
-        game.panel.choose(why, ['Tentar de novo', 'Desistir'], (i) => {
-            game.panel.el.splash.hidden = true;
-            this.lost = null;
-            if (i) return;
-            game.restore(save);
-            this.start(m, m.fresh ? 0 : stage);
-        });
-    }
-
-    quit() {
-        if (!this.active) return;
-        this.clean();
-        this.game.panel.splash('Missão cancelada', 'Ela espera por você no mapa.', 'plain', 2600);
-    }
-
-    /** As ferramentas de quem escreve a missão. */
-    stageKit(active) {
-        const { game } = this;
-        const { panel, player, traffic } = game;
-        const missions = this;
-        const own = (o) => {
-            active.owned.push(o);
-            return o;
-        };
-        const near = (p, r) => Math.hypot(p.x - player.x, p.z - player.z) < r;
-        const lost = (why) => { throw new Failed(why); };
-        const kit = {
-            flags: missions.flags, game, player, data: active.data, kerb,
-            fail: lost,
-            /** Personagem em (x, z). Volta o ator. */
-            actor(person, x, z, yaw, state) {
-                const old = missions.givers.get(person.id);
-                if (old?.on && Math.hypot(old.x - x, old.z - z) < 6) {
-                    missions.givers.delete(person.id);
-                    own({ actor: old });
-                    active.cast[person.id] = old;
-                    return old;
-                }
-                const actor = missions.person(person, x, z, yaw, state);
-                if (!actor) return null;
-                own({ actor });
-                active.cast[person.id] = actor;
-                return actor;
-            },
-            dismiss(actor, state = 'leave') {
-                if (!actor?.on) return;
-                actor.keep = false;
-                actor.role = '';
-                game.life.actors.set(actor, state);
-            },
-            /** Carro da missão. `heading` +1 leste, −1 oeste. */
-            car(kind, x, z, heading, { tint = 0x15181c, crew = 0, role = 'story' } = {}) {
-                const f = traffic.spawn(kind, x, z, (heading * Math.PI) / 2, { role, tint, crew, must: true });
-                if (!f) lost('A rua estava cheia demais. Tente de novo.');
-                f.v.off = !crew;
-                f.input.handbrake = !crew;
-                own({ car: f });
-                return f;
-            },
-            lane: (x, heading) => ({ x, z: warpZ(x, heading > 0 ? LANE_S : LANE_N) }),
-            timer(s, why = 'O tempo acabou.') {
-                active.limit = s ? { left: s, why } : null;
-                if (!s) panel.timer('');
-            },
-            /** Falas por cima do que vier depois (rádio, telefone). */
-            voice(lines) { for (const [who, text] of lines) panel.say(who, text); },
-            wait(s) {
-                let left = s;
-                return { update: (dt) => ((left -= dt) <= 0 ? true : undefined) };
-            },
-            until(test, text, mark) { return { text, mark, update: () => test() || undefined }; },
-            /** Cena de conversa: barras, câmera nos dois e passo travado. `partner` é o ator. */
-            talk(partner, lines) {
-                let begun = false;
-                return {
-                    text: '',
-                    end() {
-                        game.scene = null;
-                        panel.letterbox(false);
-                    },
-                    update() {
-                        if (!begun) {
-                            begun = true;
-                            panel.hush();
-                            kit.voice(lines);
-                            if (partner && !player.car) {
-                                partner.face = player;
-                                game.frameTwo(partner);
-                                panel.letterbox(true);
-                            }
-                        }
-                        return panel.speaking ? undefined : true;
-                    }
-                };
-            },
-            choose(question, options) {
-                let picked;
-                let begun = false;
-                return {
-                    text: '',
-                    update() {
-                        if (!begun) {
-                            begun = true;
-                            panel.choose(question, options, (i) => { picked = i; });
-                        }
-                        return picked;
-                    }
-                };
-            },
-            /** Entrar num carro: `f` ou qualquer um. */
-            enter(f, text) {
-                return {
-                    text, mark: f && { x: 0, z: 0, kind: 'amigo', near: 1, car: f },
-                    update() {
-                        if (f && !f.on) lost('O carro ficou para trás.');
-                        if (f) Object.assign(this.mark, { x: f.v.x, z: f.v.z });
-                        return (f ? player.car === f : player.car) ? true : undefined;
-                    }
-                };
-            },
-            /** Ir até o ponto. `car`: tem de chegar dirigindo (este carro, se for um); `foot`: a pé. */
-            go(at, text, { r = 5, car = null, foot = false, stop = !!car } = {}) {
-                return {
-                    text, mark: { ...at, kind: 'alvo', ring: r },
-                    update() {
-                        if (car?.v?.damage >= 1) lost('O carro não aguentou.');
-                        const wrong = car ? (car.v ? player.car !== car : !player.car) : foot && player.car;
-                        panel.goal(wrong ? (car ? 'Volte para o *carro*.' : 'Desça do carro.') : text);
-                        if (wrong || !near(at, r) || (stop && player.speed > 2)) return undefined;
-                        return true;
-                    }
-                };
-            },
-            /** Procurar algo a pé dentro de um círculo. As dicas abrem com o tempo. */
-            search(at, text, { area = 110, hints = [], label = 'Examinar', reach = 5 } = {}) {
-                let t = 0;
-                let shown = 0;
-                let hit = false;
-                const drift = { x: at.x + Math.sin(at.z) * area * 0.4, z: at.z };
-                return {
-                    text, mark: { ...drift, r: area, kind: 'busca' },
-                    end() { game.prompt = null; },
-                    update(dt) {
-                        if (near(at, area * 1.2)) t += dt;
-                        if (shown < hints.length && t > 30 * (shown + 1)) panel.help(`Pista: ${hints[shown++]}`, 11000);
-                        if (t > 30 * (hints.length + 1) && this.mark.r) {
-                            this.mark = active.mark = { ...(at.view || at), kind: 'alvo', ring: 3 };
-                            game.radar.pathT = 0;
-                        }
-                        game.prompt = (near(at, reach) || (at.view && near(at.view, 4))) && !player.car ? { label, act: () => { hit = true; } } : null;
-                        return hit || undefined;
-                    }
-                };
-            },
-            /** Bando em volta de `at` (pontos.js). */
-            gang(n, at, options) {
-                const gang = new Gang(game, n, at, options);
-                own({ gang, tick: (dt) => gang.update(dt) });
-                return gang;
-            },
-            /** Derrubar todos. */
-            fight(gang, text) {
-                return {
-                    text, mark: { x: 0, z: 0, kind: 'inimigo', moving: true },
-                    end() { panel.timer(''); },
-                    update() {
-                        if (gang.down) return true;
-                        Object.assign(this.mark, { x: gang.front.x, z: gang.front.z });
-                        panel.timer(gang.left > 1 ? `Faltam ${gang.left}` : 'Falta 1');
-                        return undefined;
-                    }
-                };
-            },
-            /** Zerar as estrelas. */
-            shake(text = 'Despiste a *polícia*.') {
-                return { text, update: () => (game.police.level ? undefined : true) };
-            },
-            /** Fugir de perseguidores até ficar a `far` m de todos por 4 s. */
-            evade(cars, text, far = 130) {
-                let t = 0;
-                return {
-                    text,
-                    update(dt) {
-                        const close = cars.some((c) => c.car.on && c.car.v.damage < 1 && Math.hypot(c.car.v.x - player.x, c.car.v.z - player.z) < far);
-                        t = close ? 0 : t + dt;
-                        return t > 4 || undefined;
-                    }
-                };
-            },
-            /** Carro com piloto: { car, pilot }. `hunt` persegue o visitante. */
-            drive(car, { speed = 14, to = null, hunt = false, polite = false, ram = false } = {}) {
-                const pilot = new Pilot(car, { speed, polite });
-                if (to) pilot.to(to.x, to.z);
-                let think = 0;
-                const o = own({
-                    car: null, pilot,
-                    tick(dt) {
-                        if (!car.on || player.car === car) return;
-                        if (car.v.damage >= 1) pilot.done = true;
-                        else if (hunt) {
-                            pilot.prey = player.car;
-                            pilot.through = true;
-                            if ((think -= dt) <= 0) {
-                                const d = Math.hypot(car.v.x - player.x, car.v.z - player.z);
-                                think = d < 45 ? 0.15 : 1.3;
-                                if (d < 45) pilot.aim(player.x + player.vx * 0.5, player.z + player.vz * 0.5 + (ram ? 0 : 2.8));
-                                else pilot.to(player.x, player.z, true);
-                            }
-                            const d = Math.hypot(car.v.x - player.x, car.v.z - player.z);
-                            pilot.speed = Math.min(speed, player.speed + (ram ? 9 : 3) + Math.max(0, d - 20) * 0.5);
-                        }
-                        pilot.update(dt, traffic);
-                    }
-                });
-                return { car, pilot, o };
-            },
-            /** Seguir sem ser visto até o piloto chegar. */
-            tail({ car, pilot }, text, { min = 22, max = 130 } = {}) {
-                let sus = 0;
-                let away = 0;
-                return {
-                    text, mark: { x: 0, z: 0, kind: 'inimigo', moving: true },
-                    end() { panel.timer(''); },
-                    update(dt) {
-                        const { v } = car;
-                        Object.assign(this.mark, { x: v.x, z: v.z });
-                        const dx = player.x - v.x;
-                        const dz = player.z - v.z;
-                        const d = Math.hypot(dx, dz);
-                        const ahead = dx * Math.sin(v.yaw) + dz * Math.cos(v.yaw) > 0;
-                        sus = Math.max(0, sus + (d < min ? (ahead ? 1.1 : 0.55) * (1.3 - d / min) : -0.2) * dt);
-                        away = d > max ? away + dt : 0;
-                        if (v.damage > 0.05 && d < 12) sus = 1;
-                        if (sus >= 1) lost('Perceberam você.');
-                        if (away > 6) lost('Você perdeu o carro de vista.');
-                        panel.timer(d > max ? 'Longe demais' : sus > 0.05 ? `Suspeita ${Math.round(sus * 100)} %` : 'Boa distância', sus > 0.5 || d > max);
-                        return pilot.done || undefined;
-                    }
-                };
-            },
-            /** Bater até o carro parar. */
-            ram({ car, pilot }, text, { hits = 0.5, max = 260, far = 'O carro escapou.' } = {}) {
-                let away = 0;
-                const base = car.v.damage;
-                return {
-                    text, mark: { x: 0, z: 0, kind: 'inimigo', moving: true },
-                    end() { panel.timer(''); },
-                    update(dt) {
-                        const { v } = car;
-                        Object.assign(this.mark, { x: v.x, z: v.z });
-                        away = Math.hypot(v.x - player.x, v.z - player.z) > max ? away + dt : 0;
-                        if (away > 5 || pilot.done) lost(far);
-                        const left = 1 - (v.damage - base) / hits;
-                        panel.timer(`Lataria ${Math.max(0, Math.round(left * 100))} %`, left < 0.35);
-                        if (left > 0) return undefined;
-                        v.damage = 1;
-                        pilot.done = true;
-                        return true;
-                    }
-                };
-            },
-            /** Corrida até o ponto. `rivals`: { car, speed, name }. Só o primeiro lugar serve se `win`. */
-            race(points, rivals, text, { win = true } = {}) {
-                const total = (x, z, i) => Math.hypot(points[i].x - x, points[i].z - z) + points.slice(i).reduce((n, p, k, a) => (k ? n + Math.hypot(p.x - a[k - 1].x, p.z - a[k - 1].z) : 0), 0);
-                const field = rivals.map((r) => {
-                    const pilot = new Pilot(r.car, { speed: r.speed });
-                    pilot.through = true;
-                    const path = [[r.car.v.x, r.car.v.z]];
-                    for (const p of points) path.push(...route(...path.at(-1), p.x, p.z).slice(1));
-                    pilot.follow(path);
-                    own({ car: null, pilot });
-                    r.car.input.handbrake = false;
-                    return { ...r, pilot };
-                });
-                let i = 0;
-                let count = 3.99;
-                return {
-                    text, mark: { ...points[0], kind: 'alvo', ring: 9 },
-                    end() { panel.timer(''); },
-                    update(dt) {
-                        if (count > 0) {
-                            const was = Math.ceil(count);
-                            count -= dt;
-                            if (Math.ceil(count) !== was) panel.splash(count > 0 ? String(Math.ceil(count)) : 'Vai!', '', 'plain', 900);
-                            if (player.car) {
-                                player.car.v.u = player.car.v.w = 0;
-                            }
-                            return undefined;
-                        }
-                        if (!player.car) panel.goal('Volte para o *carro*.');
-                        else panel.goal(text);
-                        if (player.car?.v.damage >= 1) lost('O carro não aguentou.');
-                        const mine = total(player.x, player.z, i);
-                        let place = 1;
-                        for (const r of field) {
-                            r.pilot.speed = r.speed * rubber(r.pilot.left - mine);
-                            r.pilot.update(dt, traffic);
-                            if (r.pilot.left < mine) place++;
-                            if (win && r.pilot.done) lost(`${r.name} chegou primeiro.`);
-                        }
-                        panel.timer(`${place}º de ${field.length + 1} · ${mine > 950 ? `${(mine / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(mine / 10) * 10} m`}`, place > 1);
-                        if (!near(points[i], 13)) return undefined;
-                        i++;
-                        if (i === points.length) return place;
-                        this.mark = active.mark = { ...points[i], kind: 'alvo', ring: 9 };
-                        game.radar.pathT = 0;
-                        game.sound.cash();
-                        return undefined;
-                    }
-                };
-            },
-            distance: (a, b) => routeLength(route(a.x, a.z, b.x, b.z)),
-            ground: driveY
-        };
-        return kit;
+        const depth = seaDepth(unwarpZ(s.x, s.z), s.x);
+        s.y = worldGroundY(s.x, s.z);
+        s.ry = Math.atan2(p.x - s.x, p.z - s.z);
+        s.waving = this.stage !== 2;
+        const y = Math.max(s.y + 0.94, a.world.ocean.surfaceAt(s.x, s.z, a.time, depth) + 0.13);
+        const d = dist(s, p);
+        let goal;
+        if (this.stage === 0) {
+            ring.rotation.x = 0;
+            ring.rotation.y = p.yaw + Math.PI / 2;
+            ring.position.set(p.x - 0.44 * Math.cos(p.yaw), p.y + 0.98, p.z + 0.44 * Math.sin(p.yaw));
+            ring.visible = !a.rig.inside;
+            goal = d >= 27 ? 'Alcance o banhista' : this.aimed() ? 'Lance a boia' : 'Olhe para o banhista';
+        } else {
+            // Lançamento em arco, com altura máxima 1,7 m acima da interpolação.
+            const u = this.stage === 2 ? 1 : Math.min(1, this.wait += dt);
+            ring.visible = true;
+            ring.rotation.x = Math.PI / 2;
+            ring.rotation.y = 0;
+            ring.position.set(s.x, y, s.z);
+            if (u < 1) ring.position.lerp(this.from, 1 - u);
+            ring.position.y += 6.8 * u * (1 - u);
+            if (u === 1) this.stage = 2;
+            goal = this.stage === 2 ? 'Puxe até a areia seca' : 'Boia a caminho';
+        }
+        this.display('Resgate · Posto 3', goal, Math.ceil(this.stage === 2 ? dist(s, this.shore) : d) + ' m');
     }
 }

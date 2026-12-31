@@ -21,17 +21,13 @@
  *   Não entra no mar (> 0,25 m de água). Parada: dá para empurrar para trás.
  *
  * Colisão (círculo de raio r no plano XZ), legível e sem prender:
- *   - fachadas (z ≥ −30 + r) fora das ruas transversais (malha.js), limites leste/oeste,
- *     profundidade máxima no mar;
+ *   - fachadas (z ≥ −30 + r), limites leste/oeste, profundidade máxima no mar;
  *   - tudo que tem corpo no cenário e os canteiros: mapa de ocupação (space.js);
  *   - carros (retângulos) e pessoas (círculos), que se mexem;
  *   - canais abertos (jardim e areia): atravessa-se pela calçada, passarela ou passeio;
  *   - mureta da praia: só passa pelos acessos (rampas), canais e plataformas;
  *   - desliza: tenta o rumo pedido e desvios de ±25°, ±50° e ±75° (passo · cos); se já estiver dentro de algo (teleporte), o passo é liberado
  *     para ele sair — nunca trava. A velocidade vira o deslocamento real (bater zera).
- *
- * Dirigindo: `car` é o veículo solto de traffic.js; quem move é a física dele (veiculo.js) e o
- *   visitante só acompanha. `drive(car)` entra, `leave(x, z)` sai pela porta.
  *
  * Sentar: `sit(lugar)` leva o corpo até o assento em 0,6 s misturando a pose em pé com a
  *   sentada; qualquer comando de andar levanta para o lado livre mais próximo.
@@ -53,7 +49,7 @@ import {
     warpZ, unwarpZ, hasSand, fitsPlatform, MONUMENTS
 } from './config.js';
 import { isOpening } from './terrain.js';
-import { inlandBlocked, trunkAt } from './malha.js';
+import { streetAt } from './travessas.js';
 import { SharedBike, WHEEL_R, ride } from './bike.js';
 
 const G = 9.81;
@@ -115,6 +111,8 @@ export class Player {
         this.vz = 0;
         this.phase = 0;
         this.idleT = 0;
+        this.vehicle = null;
+        this.freeLook = 0;
         this.riding = false;
         this.bv = 0;              // velocidade da bike ao longo do yaw (m/s, + = frente)
         this.steer = 0;           // guidão (rad, + = esquerda)
@@ -129,7 +127,6 @@ export class Player {
         this.blockers = [];       // carros
         this.people = [];         // quem está por perto { x, z, r }
         this.space = null;        // mapa de ocupação do cenário
-        this.car = null;          // veículo que está dirigindo
         this.seat = null;
         this.seated = 0;          // 0 em pé … 1 sentado
         this.bather = false;
@@ -159,8 +156,10 @@ export class Player {
     }
 
     reset(x = this.spawn.x, z = this.spawn.z, yaw = Math.PI * 0.5) {
-        this.car = null;
-        this.seat = null;
+        this.vehicle = null;
+        this.freeLook = 0;
+        this.root.visible = true;
+        this.seat = this.rise = null;
         this.seated = 0;
         this.x = x;
         this.z = z;
@@ -192,6 +191,10 @@ export class Player {
     turnLook(a) {
         if (Math.abs(a) < 1e-5) return; // o resto da suavização não tira a bike do guidão
         this.look += a;
+        if (this.vehicle) {
+            this.freeLook = 0.85;
+            return;
+        }
         if (this.riding) {
             if (!this.byHand) this.steerBy = 'look';
         } else if (!this.seat) {
@@ -200,46 +203,32 @@ export class Player {
         }
     }
 
+    /** O guidão e o volante são independentes do olhar. No carro a vista volta
+     * ao eixo da pista quando o jogador solta a câmera e segue em frente. */
+    drive(car, dt) {
+        this.vehicle = car;
+        // No bote o piloto usa o próprio avatar. No carro fica visível o
+        // ocupante do lote de veículos, sentado atrás do para-brisa.
+        this.root.visible = !!car.boat;
+        this.x = car.x;
+        this.z = car.z;
+        this.cz = car.cz;
+        this.alt = car.y;
+        this.vx = car.vx;
+        this.vz = car.vz;
+        this.yaw = car.yaw;
+        this.speed = Math.abs(car.v);
+        if (!dt) {
+            this.look = car.yaw;
+            this.freeLook = 0;
+        } else if ((this.freeLook -= dt) <= 0 && this.speed > 0.2) {
+            this.look += wrap(this.yaw - this.look) * (1 - Math.exp(-5.2 * dt));
+        }
+    }
+
     /** Onde dá para pegar a bike: calçadão/jardim/passeio ou plataformas (não na areia). */
     canRide() {
         return this.cz <= ZONES.wall || !!platformAt(this.x, this.cz);
-    }
-
-    /** Assume o volante. */
-    drive(car) {
-        this.stand();
-        this.seated = 0;
-        if (this.riding) this.toggleBike();
-        this.car = car;
-        this.vault = null;
-        this.air = false;
-        this.follow();
-    }
-
-    /** Desce do carro em (x, z), levando parte do embalo. */
-    leave(x, z) {
-        const { v } = this.car;
-        this.car = null;
-        this.x = x;
-        this.z = z;
-        this.cz = unwarpZ(x, z);
-        this.alt = this.ground;
-        this.vx = v.vx * 0.4;
-        this.vz = v.vz * 0.4;
-        this.yaw = this.look;
-        this.sync(0);
-    }
-
-    follow() {
-        const { v } = this.car;
-        this.x = v.x;
-        this.z = v.z;
-        this.cz = unwarpZ(v.x, v.z);
-        this.alt = v.y ?? this.ground;
-        this.yaw = v.yaw;
-        this.vx = v.vx;
-        this.vz = v.vz;
-        this.speed = v.speed;
     }
 
     /** Senta em { x, y, z, ry, lift, mode, name } (coordenadas reais). */
@@ -319,7 +308,6 @@ export class Player {
 
     /** Rótulo do andar atual (HUD). */
     get gait() {
-        if (this.car) return this.speed < 0.3 ? 'Parado' : 'Dirigindo';
         if (this.seat) return 'Sentado';
         if (this.riding) return this.speed < 0.2 ? 'Bike parada' : 'Pedalando';
         if (this.air || this.vault) return 'Pulando';
@@ -330,7 +318,6 @@ export class Player {
     }
 
     sync(dt) {
-        this.root.visible = !this.car;
         this.root.position.set(this.x, this.alt, this.z);
         this.root.rotation.y = this.yaw;
         this.tilt.rotation.z = -this.lean;
@@ -375,8 +362,7 @@ export class Player {
             return;
         }
         // A malha segue o deslocamento real. A câmera mantém a direção do olhar.
-        // mirando (`square`), o corpo fica de frente para o alvo e anda de lado
-        const angle = this.square ? 0 : this.speed > 0.15 ? Math.atan2(this.vx, this.vz) - this.yaw : this.outside ? this.mesh.rotation.y : 0;
+        const angle = this.speed > 0.15 ? Math.atan2(this.vx, this.vz) - this.yaw : this.outside ? this.mesh.rotation.y : 0;
         const delta = angle - this.mesh.rotation.y;
         this.mesh.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-13 * dt));
         if (motionReady()) {
@@ -404,10 +390,6 @@ export class Player {
         }
         this.airK = damp(this.airK, this.air || this.vault ? 1 : 0, 14, dt);
         if (this.airK > 0.01) this.leap(this.airK);
-        this.arms?.pose();
-        this.fallK = damp(this.fallK || 0, this.fallen ? 1 : 0, 6, dt);
-        this.tilt.rotation.x = -this.pitch - 1.5 * this.fallK;
-        this.tilt.position.y = 0.12 * this.fallK;
     }
 
     /** No ar: joelhos recolhidos e braços abertos, misturados à pose do passo. */
@@ -440,7 +422,12 @@ export class Player {
     /** (nx, nz) no corte canônico; os obstáculos são testados na posição real correspondente. */
     blocked(nx, nz, r) {
         const rz = warpZ(nx, nz);
-        if (this.space?.solid(nx, rz, r) || inlandBlocked(nx, rz, r, true) || (nz < ZONES.buildFront && trunkAt(nx, rz, r))) return true;
+        if (nz < ZONES.buildFront + r && !streetAt(nx, rz, r)) return true;
+        if (this.space?.solid(nx, rz, r)) return true;
+        // Os contatos das missões ficam fora do fluxo de pedestres.
+        const contact = this.pickup;
+        if (contact && !contact.water && (nx - contact.x) ** 2 +
+            (rz - (contact.sidewalk ?? contact.z)) ** 2 < (r + 0.31) ** 2) return true;
         // degrau alto logo à frente do corpo
         const dx = nx - this.x;
         const dz = nz - this.cz;
@@ -452,17 +439,8 @@ export class Player {
         }
         for (let i = 0; i < this.blockers.length; i++) {
             const b = this.blockers[i];
-            if (b.r) {
-                if ((nx - b.x) ** 2 + (rz - b.z) ** 2 < (b.r + r) ** 2) return true;
-                continue;
-            }
-            if (nx < b.x0 - r || nx > b.x1 + r || rz < b.z0 - r || rz > b.z1 + r) continue;
-            // carro solto: a caixa gira com ele
-            const o = b.box;
-            if (!o) return true;
-            const px = nx - o.x;
-            const pz = rz - o.z;
-            if (Math.abs(px * o.s + pz * o.c) < o.hl + r && Math.abs(px * o.c - pz * o.s) < o.hw + r) return true;
+            if (b.r ? (nx - b.x) ** 2 + (rz - b.z) ** 2 < (b.r + r) ** 2
+                : nx > b.x0 - r && nx < b.x1 + r && rz > b.z0 - r && rz < b.z1 + r) return true;
         }
         // plataformas: só se entra/sai pelo passeio; laterais e ponta têm guarda-corpo
         const here = platformAt(this.x, this.cz);
@@ -512,8 +490,7 @@ export class Player {
             nz = clamp(nz, ZONES.bike[0] + 0.53 + shift, ZONES.bike[1] - 0.53 + shift);
         }
         const onDeck = platformAt(this.x, this.cz);
-        const inStreet = this.cz < ZONES.buildFront + r + 0.3 || !inlandBlocked(nx, warpZ(nx, nz), r, true);
-        nz = clamp(nz, inStreet && !this.onCourse ? -Infinity : ZONES.buildFront + r + 0.3, onDeck ? (onDeck.area ? Infinity : onDeck.z1) : ZONES.walkMax + shoreline(nx) - ZONES.waterline);
+        nz = clamp(nz, ZONES.inland + r, onDeck ? (onDeck.area ? Infinity : onDeck.z1) : ZONES.walkMax + shoreline(nx) - ZONES.waterline);
 
         // mureta: só nos acessos
         const crossing = (this.cz - ZONES.wall) * (nz - ZONES.wall) < 0 || Math.abs(nz - ZONES.wall) < 0.45;
@@ -521,7 +498,8 @@ export class Player {
             nz = this.cz < ZONES.wall ? Math.min(nz, ZONES.wall - 0.45) : Math.max(nz, ZONES.wall + 0.45);
         }
         // obstáculos: desliza pelo desvio que mais avança; se já estiver dentro, deixa sair
-        if (this.blocked(nx, nz, r) && !this.blocked(this.x, this.cz, r)) {
+        if (this.blocked(nx, nz, r) && (!this.blocked(this.x, this.cz, r) ||
+            (nz < ZONES.buildFront + r && !streetAt(nx, warpZ(nx, nz), r)))) {
             const dx = nx - this.x;
             const dz = nz - this.cz;
             nx = this.x;
@@ -568,11 +546,6 @@ export class Player {
     update(dt, input, locked = false) {
         if (dt <= 0) {
             this.sync(0);
-            return;
-        }
-        if (this.car) {
-            this.follow();
-            this.sync(dt);
             return;
         }
         if (locked) {

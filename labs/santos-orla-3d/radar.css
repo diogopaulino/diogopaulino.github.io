@@ -1,0 +1,225 @@
+/* Carta de bolso. O mapa gira dentro do aro, o norte acompanha a carta. */
+.radar {
+    --dial: clamp(132px, min(16vw, 23dvh), 184px);
+    position: absolute;
+    left: max(1rem, var(--safe-left));
+    bottom: calc(1rem + var(--safe-bottom));
+    width: var(--dial);
+    height: var(--dial);
+    border-radius: 50%;
+    border: 1px solid #ffffff80;
+    background: #0b1c26;
+    padding: 3px;
+    box-shadow: 0 3px 14px #02121bb3;
+    pointer-events: auto;
+}
+.radar canvas { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.radar::after {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    border: 1px solid #ffffff48;
+    box-shadow: inset 0 0 12px #02121ba8;
+}
+.radar:focus-visible { outline-color: var(--sun); }
+@media (hover: hover) { .radar:hover { border-color: var(--sun); } }
+@media (max-width: 720px) {
+    .radar { --dial: 100px; left: max(.75rem, var(--safe-left)); bottom: calc(9rem + var(--safe-bottom)); }
+}
+.is-touch .radar {
+    --dial: clamp(90px, 14dvh, 140px);
+    bottom: calc(12.3rem + var(--safe-bottom));
+}
+@media (max-width: 620px) and (min-height: 521px) {
+    /* Deixa o centro livre para o botão de ação e a esquerda para o analógico. */
+    .is-touch .hud:not(.driving) .radar { bottom: calc(17.6rem + var(--safe-bottom)); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .radar { --dial: clamp(72px, 100dvh - 252px, 116px); bottom: calc(4.75rem + var(--safe-bottom)); }
+    .is-touch .radar {
+        --dial: clamp(72px, 100dvh - 302px - var(--safe-top) - var(--safe-bottom), 106px);
+        bottom: calc(8.25rem + var(--safe-bottom));
+    }
+}
+@media (max-height: 410px) and (orientation: landscape) {
+    /* Em telas curtas, guia e bússola dividem a mesma linha. */
+    .is-touch .radar { --dial: 72px; }
+    .is-touch .driving .radar { --dial: clamp(56px, 100dvh - 266px - var(--safe-top) - var(--safe-bottom), 80px); }
+    .is-touch .hud:has(.radar:not([hidden])) .guide {
+        left: calc(max(.75rem, var(--safe-left)) + 80px);
+        max-width: min(36vw, 260px);
+    }
+}
+@media (max-height: 620px) and (orientation: portrait) {
+    .is-touch .hud:has(.toast:not([hidden]), .hint-bar:not([hidden], .is-faded)) .radar { visibility: hidden; }
+}
+
+/* Em telas largas, a ocorrência divide a primeira linha com o título. A barra
+   mede a fuga ou a abordagem. No contato visual, as duas cores ficam acesas. */
+.wanted {
+    --signal: #ff9283;
+    --progress: 0;
+    position: absolute;
+    top: calc(max(4px, var(--safe-top)) + 2px);
+    right: calc(max(12px, var(--safe-right)) + 58px);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    width: 266px;
+    height: 40px;
+    padding: 4px 11px 6px;
+    border-radius: 8px;
+    color: white;
+    background: #061520ed;
+    box-shadow: 0 4px 16px #0e111b42, inset 0 0 0 1px #ffffff30;
+    overflow: hidden;
+    pointer-events: none;
+}
+.wanted[hidden], .radar[hidden] + .wanted,
+.hud:is([hidden], [inert], [data-mode="cinematic"], [data-mode="map"], .flying) .wanted { display: none; }
+.wanted[data-alert="search"] { --signal: #8ddcff; }
+.wanted[data-alert="stop"] { --signal: #ffc56c; }
+.wanted > div { display: flex; gap: 2px; grid-row: 1 / 3; }
+.wanted svg {
+    width: 21px;
+    height: 21px;
+    stroke: #b7c6d2a8;
+    stroke-width: 1.7;
+    stroke-linejoin: round;
+    fill: none;
+}
+.wanted svg.lit { fill: var(--signal); stroke: var(--signal); }
+.wanted b, .wanted span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.05;
+}
+.wanted b { font-size: .87rem; font-weight: 700; }
+.wanted span { font-size: .72rem; color: #d1dfea; }
+.wanted span:empty { display: none; }
+.wanted b:has(+ span:empty) { grid-row: 1 / 3; }
+.wanted i { position: absolute; inset: auto 0 0; height: 3px; background: #ffffff30; }
+.wanted i::before {
+    content: '';
+    display: block;
+    height: 100%;
+    background: var(--signal);
+    transform-origin: left;
+    transform: scaleX(var(--progress));
+}
+.wanted[data-alert="chase"] i { background: linear-gradient(90deg, #7acfff 30%, #ffd9cd 50%, #ff817d 70%); }
+.wanted[data-alert="idle"] {
+    width: auto;
+    height: 30px;
+    top: calc(max(4px, var(--safe-top)) + 7px);
+    grid-template-columns: auto;
+    padding: 4px 9px;
+    background: #06152095;
+    box-shadow: inset 0 0 0 1px #ffffff30;
+}
+.wanted[data-alert="idle"] svg { width: 16px; height: 16px; }
+.wanted[data-alert="idle"] :is(b, span, i) { display: none; }
+.radar[data-alert="search"]::after { border: 2px dashed #9cdcff; }
+.radar[data-alert="stop"]::after { border: 2px solid #ffc56c; box-shadow: inset 0 0 20px #ffac45ac; }
+.radar[data-alert="chase"]::after {
+    border: 2px solid;
+    border-color: #ff908d #ff908d #8ad3ff #8ad3ff;
+    box-shadow: inset 0 0 16px #fc7e76a8;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .radar[data-alert="chase"]::after { animation: pursuit 1.8s infinite alternate ease-in-out; }
+    .wanted i::before { transition: transform .12s linear; }
+    @keyframes pursuit {
+        to {
+            border-color: #8ad3ff #8ad3ff #ff908d #ff908d;
+            box-shadow: inset 0 0 16px #7ccfff99;
+        }
+    }
+}
+@media (max-width: 899px) {
+    /* Em telas estreitas, trocar apenas o letreiro preserva os dois comandos
+       das pontas e não move o mapa, a missão ou os controles de direção. */
+    .wanted { right: auto; left: 50%; translate: -50% 0; }
+    .game-shell.is-playing:has(.hud:not([hidden], [inert], .flying, [data-mode=cinematic], [data-mode=map]) .radar:not([hidden]) + .wanted:not([hidden], [data-alert=idle])) header .app-logo {
+        visibility: hidden;
+    }
+    .wanted[data-alert="idle"] { right: calc(max(12px, var(--safe-right)) + 58px); left: auto; translate: none; }
+}
+@media (max-width: 620px) {
+    .wanted[data-alert="idle"] { display: none; }
+}
+@media (max-width: 415px) {
+    .wanted {
+        width: min(242px, 100vw - 130px);
+        padding-inline: 8px;
+        column-gap: 8px;
+    }
+    .wanted > div { gap: 1px; }
+    .wanted svg { width: clamp(15px, 5vw, 19px); height: clamp(15px, 5vw, 19px); }
+    .wanted b { font-size: .79rem; }
+    .wanted span { font-size: .69rem; }
+}
+
+/* Informação da próxima manobra. Faz parte do atalho do mapa. */
+.radar-nav {
+    position: absolute;
+    bottom: calc(100% + 7px);
+    left: 0;
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 1px 8px;
+    align-items: center;
+    max-width: 220px;
+    width: max-content;
+    padding: 7px 11px;
+    border-radius: 10px;
+    background: #071a24e8;
+    box-shadow: 0 2px 9px #06161e60, inset 0 0 0 1px #ffffff24;
+    color: #fff;
+    text-align: left;
+    line-height: 1.12;
+    pointer-events: none;
+}
+.radar-nav[hidden] { display: none; }
+.radar-nav svg {
+    width: 23px;
+    height: 23px;
+    grid-row: 1 / 3;
+    fill: none;
+    stroke: #ffd58c;
+    stroke-width: 2.4;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+.radar-nav b { color: #ffd58c; font-size: .87rem; }
+.radar-nav small { font-size: .76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px), (max-height: 520px) {
+    .radar-nav { grid-template-columns: 19px auto; max-width: 182px; padding: 5px 8px; gap: 0 6px; }
+    .radar-nav svg { width: 19px; height: 19px; }
+    .radar-nav b { font-size: .78rem; }
+    .radar-nav small { font-size: .68rem; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .radar-nav { bottom: 0; left: calc(100% + 6px); max-width: min(25vw, 151px); }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+    .is-touch .hud.aiming .radar-nav {
+        bottom: calc(50% - 18px);
+        left: calc(100% + 6px);
+        max-width: 44vw;
+    }
+}
+@media (max-height: 640px) and (orientation: portrait) {
+    .is-touch .hud:not(.driving) .radar-nav {
+        bottom: calc(50% - 18px);
+        left: calc(100% + 6px);
+        max-width: 44vw;
+    }
+}
+@media (max-height: 345px) and (orientation: landscape) {
+    .is-touch .hud:not(.driving) .radar-nav { bottom: -13px; padding-block: 3px; }
+    .is-touch .hud:not(.driving) .radar-nav small { display: none; }
+}

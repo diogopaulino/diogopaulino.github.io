@@ -269,14 +269,14 @@ function emissario(site) {
     // postes do passeio de contorno e bancos do mirante da ponta (modelos do mobiliário)
     const poles = [];
     for (let z = 76; z < z1 - 6; z += 30) for (const x of [x0 + 7, x1 - 7]) poles.push({ x, y: Y, z });
-    batch.add(batch.kit.walkPole, poles, { loose: 'luminaria' });
+    batch.add(batch.kit.walkPole, poles);
     for (const p of poles) {
         batch.halos.push({ x: p.x, y: Y + 4.42, z: p.z, s: 1.5 });
         site.solids.push({ x: p.x, z: warpZ(p.x, p.z), r: 0.14 });
     }
     const seats = [];
     for (let k = -3; k <= 3; k++) seats.push({ x: cx + k * 11, y: Y, z: z1 - 7.2 });
-    batch.add(batch.kit.bench, seats, { small: true, loose: 'banco' });
+    batch.add(batch.kit.bench, seats, { small: true });
     for (const b of seats) site.solids.push({ x: b.x, z: warpZ(b.x, b.z), r: 0.9 });
 
     // ----- Escultura de Tomie Ohtake: ~15 m de altura × 20 m, fita de 2 m, aço vermelho -----

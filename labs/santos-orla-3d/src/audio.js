@@ -27,7 +27,7 @@ export class OrlaAudio {
             const data = this.noise.getChannelData(0);
             for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
             for (const [name, freq] of Object.entries({
-                waves: 950, city: 190, birds: 0, 'summer-night': 0, wind: 390, 'coffee-shop': 0, tires: 600, passing: 450
+                waves: 950, city: 190, birds: 0, 'summer-night': 0, wind: 390, 'coffee-shop': 0, tires: 600, passing: 450, rain: 2400
             })) this._layer(name, freq);
             this.started = true;
             this.resume();
@@ -64,7 +64,7 @@ export class OrlaAudio {
             layer.pad = pad;
             layer.fade = fade;
         }
-        if (name === 'tires' || name === 'passing') return;
+        if (name === 'tires' || name === 'passing' || name === 'rain') return;
         const file = new URL('../assets/audio/' + name + '.mp3', import.meta.url);
         fetch(file).then((res) => {
             if (!res.ok) throw new Error(name);
@@ -130,6 +130,52 @@ export class OrlaAudio {
         osc.stop(start + dur + 0.05);
     }
 
+    /** Motor de quatro cilindros, quatro tempos: dois pulsos de escape por
+     * volta. As trocas baixam a rotação, a carga abre o filtro. Só cria o
+     * oscilador no primeiro embarque e reaproveita a mesma voz nas trocas. */
+    engine(car, t) {
+        if (!this.motor && !car) return;
+        if (!this.motor) {
+            const osc = this.ctx.createOscillator();
+            const filter = this.ctx.createBiquadFilter();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            filter.type = 'lowpass';
+            gain.gain.value = 0;
+            osc.connect(filter).connect(gain).connect(this.master);
+            osc.start();
+            this.motor = { osc, filter, gain };
+        }
+        const { osc, filter, gain } = this.motor;
+        if (!car) {
+            if (this.running) gain.gain.setTargetAtTime(0, t, 0.06);
+            this.running = false;
+            return;
+        }
+        this.running = true;
+        const speed = Math.abs(car.v);
+        const gear = speed < 7 ? 1 : speed < 14 ? 0.58 : speed < 21 ? 0.36 : 0.25;
+        const rpm = 850 + speed * 415 * gear + 22 * Math.sin(t * 7);
+        const load = car.brake ? 0.1 : unit(speed / 12);
+        osc.frequency.setTargetAtTime(rpm / 30, t, 0.09);
+        filter.frequency.setTargetAtTime(125 + load * 210, t, 0.12);
+        gain.gain.setTargetAtTime(0.065 + load * 0.047, t, 0.07);
+    }
+
+    shot() {
+        if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
+        this._step(2250, 0.055, 0.68, 0);
+        this._step(220, 0.2, 1.45, 0);
+        this._step(680, 0.26, 0.18, -1, 0.08);
+    }
+
+    bump(speed) {
+        if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
+        const amp = unit(speed / 12);
+        this._step(110, 0.32, 1.6 * amp, 0);
+        this._step(980, 0.15, 0.42 * amp, 0, 0.015);
+    }
+
     /** Buzina de carro a d metros do visitante. */
     honk(d = 10) {
         if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
@@ -163,14 +209,81 @@ export class OrlaAudio {
         }
     }
 
-    update(player, camera, night, parts, walking) {
+    /** Sirene e rotor compartilham o barramento do mundo. A modulação roda
+     * no relógio do áudio, inclusive em celulares que desenham poucos quadros.
+     * Só a viatura mais próxima é audível para não somar cinco sirenes. */
+    patrolMix(state, eye, pan, t) {
+        if (!this.sirens && !state?.level) return;
+        const ctx = this.ctx;
+        if (!this.sirens) {
+            const channel = () => {
+                const gain = ctx.createGain();
+                const balance = ctx.createStereoPanner();
+                gain.gain.value = 0;
+                gain.connect(balance).connect(this.master);
+                return { gain, balance };
+            };
+            const patrol = channel();
+            const sweep = ctx.createOscillator();
+            const range = ctx.createGain();
+            const carrier = ctx.createOscillator();
+            carrier.type = 'triangle';
+            carrier.frequency.value = 875;
+            carrier.connect(patrol.gain);
+            range.gain.value = 265;
+            sweep.connect(range).connect(carrier.frequency);
+            sweep.start();
+            carrier.start();
+            const rotor = channel();
+            const fan = ctx.createOscillator();
+            fan.frequency.value = 18;
+            const flutter = ctx.createGain();
+            flutter.gain.value = 0.85;
+            const air = ctx.createBufferSource();
+            air.buffer = this.noise;
+            air.loop = true;
+            const muffler = ctx.createBiquadFilter();
+            muffler.type = 'lowpass';
+            muffler.frequency.value = 210;
+            const chop = ctx.createGain();
+            fan.connect(flutter).connect(chop.gain);
+            air.connect(muffler).connect(chop).connect(rotor.gain);
+            fan.start();
+            air.start();
+            this.sirens = { patrol, sweep, carrier, rotor };
+        }
+        const { patrol, sweep, carrier, rotor } = this.sirens;
+        let near = null;
+        let distance = 160;
+        if (state?.level) for (const c of state.patrols) {
+            if (c.off || !c.responding) continue;
+            const d = Math.hypot(c.x - eye.x, c.z - eye.z);
+            if (d < distance) { near = c; distance = d; }
+        }
+        if (near) {
+            const dx = near.x - eye.x;
+            const dz = near.z - eye.z;
+            // Correção Doppler na direção radial da viatura em relação ao ouvinte.
+            const radial = (near.dir * near.v * dx) / Math.max(1, distance);
+            carrier.frequency.setTargetAtTime(875 * 343 / (343 + radial), t, 0.15);
+            sweep.frequency.setTargetAtTime(distance < 21 ? 2.85 : 0.48, t, 0.10);
+            patrol.balance.pan.setTargetAtTime(pan(dx, dz), t, 0.10);
+        }
+        patrol.gain.gain.setTargetAtTime(0.105 * (1 - distance / 160) ** 2, t, 0.12);
+        const h = state?.level >= 4 && state.heli;
+        const power = h ? unit(1 - Math.hypot(h.x - eye.x, h.z - eye.z) / 180) : 0;
+        rotor.gain.gain.setTargetAtTime(power * 0.75, t, 0.25);
+        if (h) rotor.balance.pan.setTargetAtTime(pan(h.x - eye.x, h.z - eye.z), t, 0.18);
+    }
+
+    update(player, camera, night, parts, walking, police, rain = 0) {
         if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
         const t = this.ctx.currentTime;
         // as faixas (areia, jardim, pista) são as do corte canônico; a posição real só entra na distância
         const { x, cz: z, speed, riding } = player;
         const beach = shoreline(x);
         const foot = Math.floor(player.phase / Math.PI + 0.5);
-        if (walking && !riding && speed > 0.3 && foot !== this.lastStep) {
+        if (walking && !player.vehicle && !riding && speed > 0.3 && foot !== this.lastStep) {
             const side = foot % 2 ? 1 : -1;
             const isle = onIsland(z);
             const slab = !isle && platformAt(x, z);
@@ -183,10 +296,12 @@ export class OrlaAudio {
         this.lastStep = foot;
         if (t < this.mixAt) return;
         this.mixAt = t + 0.08;
+        this.engine(walking && player.vehicle, t);
         const eye = camera.position;
         const ez = unwarpZ(eye.x, eye.z);
         const right = camera.matrixWorld.elements;
         const pan = (dx, dz) => (dx * right[0] + dz * right[2]) / Math.max(1, Math.hypot(dx, dz));
+        this.patrolMix(police, eye, pan, t);
         const height = unit(1 - (eye.y - 6) / 95);
         const mix = (name, level, direction = 0) => {
             const l = this.layers[name];
@@ -219,11 +334,12 @@ export class OrlaAudio {
         }
         mix('passing', weight * 0.42, side * 0.88);
         this.layers.passing.filter.frequency.setTargetAtTime(820 * doppler, t, 0.08);
-        mix('wind', 0.044 + (1 - height) * 0.12 + speed * 0.016);
-        mix('birds', 0.20 * garden * (1 - night), 0.25 * pan(0, 23 - ez));
+        mix('rain', rain * (player.vehicle && !player.vehicle.boat ? .19 : .32) * height);
+        mix('wind', 0.044 + .11 * rain + (1 - height) * 0.12 + speed * 0.016);
+        mix('birds', 0.20 * (1 - rain) * garden * (1 - night), 0.25 * pan(0, 23 - ez));
         mix('summer-night', 0.14 * garden * night);
         mix('coffee-shop', height * (1 - nearest / 19) ** 2 * 0.42, dir * 0.8);
-        mix('tires', riding && walking ? unit(speed / 6) * 0.32 : 0);
+        mix('tires', player.vehicle && !player.vehicle.boat && walking ? unit(speed / 18) * (0.42 + rain * .19) : riding && walking ? unit(speed / 6) * 0.32 : 0);
         this.layers.tires.filter.frequency.setTargetAtTime(300 + speed * 92, t, 0.08);
         if (riding && walking && speed > 1.4 && t >= (this.clickAt || 0)) {
             this._step(3800, 0.045, 0.036, 1);

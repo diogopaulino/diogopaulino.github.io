@@ -984,7 +984,7 @@ export function createProps(quality, terrain, batch) {
         }
     }
     batch.add(T.avenuePole, avenue);
-    batch.add(T.walkPole, walk, { loose: 'luminaria' });
+    batch.add(T.walkPole, walk);
 
     const towers = [];
     for (const [x] of lattice(LAMPS.flood.step, LAMPS.flood.x0)) {
@@ -996,13 +996,13 @@ export function createProps(quality, terrain, batch) {
 
     // totens azuis da ciclovia a cada 51 m (96 em 4,9 km)
     batch.add(T.totem, lattice(51, 12).filter(([x]) => gardenKind(x) === 0 && !inCanal(x, 4))
-        .map(([x]) => ({ x, y: LAND_Y, z: ZONES.bike[1] + 0.22, ry: Math.PI / 2 })), { small: true, loose: 'totem' });
+        .map(([x]) => ({ x, y: LAND_Y, z: ZONES.bike[1] + 0.22, ry: Math.PI / 2 })), { small: true });
 
     // ---------- placas das sete praias, encostadas na mureta ----------
     BEACHES.forEach((b, i) => {
         let x = (b.x0 + b.x1) / 2;
         while (inCanal(x, 6) || onPlatform(x, 6)) x += 9;
-        if (x >= X_WEST && x < X_EAST) batch.add(T.beachSign[i], [{ x, y: LAND_Y, z: ZONES.promenade[1] - 0.5 }], { loose: 'letreiro' });
+        if (x >= X_WEST && x < X_EAST) batch.add(T.beachSign[i], [{ x, y: LAND_Y, z: ZONES.promenade[1] - 0.5 }]);
     });
 
     // ---------- bancos e lixeiras ----------
@@ -1023,8 +1023,8 @@ export function createProps(quality, terrain, batch) {
         if (mod(k, 2) === 0) bins.push({ x: x + 1.6, y: LAND_Y, z: ZONES.walk[0] + 0.6 });
         else if (gardenKind(x + 4.2) !== 2) bins.push({ x: x + 4.2, y: LAND_Y, z: ZONES.promenade[0] + 0.7 });
     }
-    batch.add(T.bench, benches, { small: true, loose: 'banco' });
-    batch.add(T.bin, bins, { small: true, loose: 'lixeira' });
+    batch.add(T.bench, benches, { small: true, removable: true });
+    batch.add(T.bin, bins, { small: true, removable: true });
 
     // ---------- quiosques ----------
     batch.add(T.kiosk, kiosks);
@@ -1061,7 +1061,7 @@ export function createProps(quality, terrain, batch) {
         root.add(buoys);
     }
     for (const p of postos) batch.add(T.postoSign[p.id - 1], [p]);
-    batch.add(T.chairTower, postos.filter((p) => hasSand(p.x + 9)).map((p) => ({ x: p.x + 9, y: groundY(p.x + 9, 78), z: 78 })), { small: true, loose: 'cadeirao' });
+    batch.add(T.chairTower, postos.filter((p) => hasSand(p.x + 9)).map((p) => ({ x: p.x + 9, y: groundY(p.x + 9, 78), z: 78 })), { small: true });
 
     // ---------- chuveiros: um conjunto a cada três acessos (~100 m) ----------
     batch.add(T.shower, openings.filter((x) => mod(Math.round((x - 8) / 34), 3) === 0)
@@ -1095,8 +1095,8 @@ export function createProps(quality, terrain, batch) {
         const at = { x: t.x, y: groundY(t.x, t.z) - 0.03, z: t.z, ry: (rnd() - 0.5) * 0.16 };
         if (inCanal(t.x, 6) || onPlatform(t.x, 4)) return;
         tents.push(at);
-        batch.add(T.tent[mod(Math.round(t.x / 7), 4)], [at], { loose: 'barraca' });
-        if (t.name) batch.add(T.tentSign(t.name), [at], { cast: false, loose: 'barraca' });
+        batch.add(T.tent[mod(Math.round(t.x / 7), 4)], [at]);
+        if (t.name) batch.add(T.tentSign(t.name), [at], { cast: false });
     });
 
     // ---------- carrinhos (milho, sorvete, coco) no passeio ----------
@@ -1105,12 +1105,12 @@ export function createProps(quality, terrain, batch) {
         const spots = lattice(186, 40 + i * 62).filter(([x]) => gardenKind(x) === 0 && !inCanal(x, 3) && !nearOpening(x, 2.5) && !taken(x, ZONES.promenade[1] - 1.7, 0))
             .map(([x]) => ({ x, y: LAND_Y, z: ZONES.promenade[1] - 1.7, ry: (rnd() - 0.5) * 0.3 }));
         carts.push(...spots);
-        batch.add(parts, spots, { small: true, day: true, loose: 'carrinho' });
+        batch.add(parts, spots, { small: true, day: true });
     });
 
     // ---------- bancas de jornal na calçada dos prédios ----------
     const stands = lattice(410, 150).filter(([x]) => !inCanal(x, 16)).map(([x]) => ({ x, y: LAND_Y, z: ZONES.cityWalk[0] + 1.75 }));
-    batch.add(T.stand, stands, { loose: 'banca' });
+    batch.add(T.stand, stands);
 
     // ---------- quadras e traves: reservam a areia antes dos guarda-sóis ----------
     const goals = [];
@@ -1184,21 +1184,19 @@ export function createProps(quality, terrain, batch) {
     }
     const plain = (list) => list.map(({ color, ...it }) => it);
     const small = { small: true, day: true };
-    const shade = { day: true, loose: 'guardaSol' };
-    const lounger = { ...small, loose: 'espreguicadeira' };
-    batch.add(T.goreParts, umbrellas, shade);
-    batch.add(T.whiteParts, plain(umbrellas), shade);
-    batch.add(T.rainbowParts, rentals, shade);
+    batch.add(T.goreParts, umbrellas, { day: true });
+    batch.add(T.whiteParts, plain(umbrellas), { day: true });
+    batch.add(T.rainbowParts, rentals, { day: true });
     batch.add(T.danger, lattice(230, 95).filter(([x]) => hasSand(x) && !inCanal(x, 8) && !onPlatform(x, 8))
-        .map(([x]) => ({ x, y: groundY(x, shoreline(x) + 3), z: shoreline(x) + 3, ry: Math.PI })), { small: true, loose: 'placa' });
-    batch.add(T.chairCloth, chairs, lounger);
-    batch.add(T.chairFrame, plain(chairs), lounger);
+        .map(([x]) => ({ x, y: groundY(x, shoreline(x) + 3), z: shoreline(x) + 3, ry: Math.PI })), { small: true });
+    batch.add(T.chairCloth, chairs, small);
+    batch.add(T.chairFrame, plain(chairs), small);
     batch.add(T.towelGeo, towels, small);
-    batch.add(T.cooler, coolers, { ...small, loose: 'cooler' });
+    batch.add(T.cooler, coolers, small);
     batch.add(T.bucket, buckets, small);
 
     // ---------- traves e redes de vôlei/futevôlei (redes numa malha só) ----------
-    batch.add(T.goal, goals, { loose: 'trave' });
+    batch.add(T.goal, goals);
     if (nets.length) {
         const netPlanes = nets.map((n) => new THREE.PlaneGeometry(9, 1).rotateY(Math.PI / 2).translate(n.x, groundY(n.x, n.z) + 1.95, warpZ(n.x, n.z)));
         const net = new THREE.Mesh(mergeGeometries(netPlanes), T.netMat);
@@ -1212,10 +1210,10 @@ export function createProps(quality, terrain, batch) {
     // ---------- abrigos de ônibus: os pontos do mapa na avenida ----------
     const stops = inRange(BUS_STOPS).filter((b) => !inCanal(b.x, 14)).map((b) => (b.side < 0
         ? { x: b.x, y: LAND_Y, z: ZONES.cityWalk[1] - 0.9, ry: 0 }
-        : { x: b.x, y: LAND_Y, z: ZONES.walk[0] + 0.3, ry: Math.PI }));
+        : { x: b.x, y: LAND_Y, z: ZONES.walk[0] + 0.82, ry: Math.PI }));
     const green = (b) => Math.abs(b.x + S0 - 5046) < 30;
-    batch.add(T.stop, stops.filter((b) => !green(b)), { loose: 'abrigo' });
-    batch.add(T.stopGreen, stops.filter(green), { loose: 'abrigo' });
+    batch.add(T.stop, stops.filter((b) => !green(b)));
+    batch.add(T.stopGreen, stops.filter(green));
     if (stops.length) {
         const panes = instances(T.stopPane, T.stopGlass, stops, { cast: false });
         panes.name = 'abrigoVidro';
@@ -1250,7 +1248,9 @@ export function createProps(quality, terrain, batch) {
         solids: [
             ...tents.map((t) => ({ x0: t.x - 2.5, x1: t.x + 2.5, z0: t.z - 1.5, z1: t.z - 0.6, h: 0.9 })),
             ...stands.map((s) => ({ x0: s.x - 1.75, x1: s.x + 1.75, z0: s.z - 1.2, z1: s.z + 1.2, h: 2.6 })),
-            ...stops.map((s) => ({ x0: s.x - 2.1, x1: s.x + 2.1, z0: s.z - 0.85, z1: s.z + 0.2, h: 2.5 })),
+            // A parede de vidro fica no fundo. No lado do mar o abrigo está
+            // girado e o retângulo de colisão também precisa acompanhar a rotação.
+            ...stops.map((s) => ({ x0: s.x - 2.1, x1: s.x + 2.1, z0: s.z + (s.ry ? -0.2 : -0.85), z1: s.z + (s.ry ? 0.85 : 0.2), h: 2.5 })),
             ...toilets.map((s) => ({ x0: s.x - 2.4, x1: s.x + 2.4, z0: s.z - 1.7, z1: s.z + 1.7, h: 2.8 }))
         ],
         update() {},

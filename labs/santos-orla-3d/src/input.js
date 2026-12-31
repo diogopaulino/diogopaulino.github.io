@@ -3,14 +3,11 @@
  *
  * Teclado: WASD ou setas andam para onde apontam na tela (na bike: pedal, freio e guidão)
  *          Em primeira pessoa A/D dão passo lateral e ←/→ viram.
- *          PgUp/PgDn inclinar a câmera · Espaço pula · Shift dispara (na bike: sprint) · C caminha.
- *          Dirigindo: W/S acelera e freia (parado, ré), A/D volante, Espaço freio de mão, C olha
- *          para trás. No toque o stick é o volante e os pedais são botões (`pedals`).
- * Controle: analógico esquerdo anda ou esterça, direito olha, gatilhos aceleram e freiam (a pé, miram e atiram).
+ *          R/F inclinar a câmera · Espaço pula · Shift dispara (na bike: sprint) · C caminha.
  * Sem teclas presas: `blur`, aba oculta e perda de foco limpam tudo (clear()).
  */
 
-const BLOCK_DEFAULT = new Set(['PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
+const BLOCK_DEFAULT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
 
 /** O pulo do botão vale por este tempo, para quem aperta um instante antes de pousar (ms). */
 const JUMP_BUFFER = 120;
@@ -27,11 +24,11 @@ export class Input {
         this.run = false;
         this.walk = false;
         this.jump = false;
+        this.braking = false;
+        this.accelerating = false;
+        this.reversing = false;
         this.runToggle = false; // botão "Correr" do toque
         this.keys = new Set();
-        this.pedals = { gas: false, brake: false, hand: false, left: false, right: false };
-        this.pad = null;        // { x, y, gas, brake, hand, back, run, jump } do controle
-        this.car = { throttle: 0, steer: 0, handbrake: false, back: false };
         this.touch = { active: false, x: 0, y: 0, sprint: false, jumpAt: -JUMP_BUFFER };
         this._bound = false;
     }
@@ -55,11 +52,9 @@ export class Input {
 
     /** Solta tudo (troca de aba, perda de foco, pausa). */
     clear = () => {
+        this.braking = this.accelerating = this.reversing = false;
         this.keys.clear();
         this.setTouchMove(0, 0);
-        this.pedals.gas = this.pedals.brake = this.pedals.hand = this.pedals.left = this.pedals.right = false;
-        this.runToggle = false;
-        this.pad = null;
         this.touch.jumpAt = -JUMP_BUFFER;
         this.forward = this.strafe = this.turn = this.lookY = 0;
         this.run = this.walk = this.jump = false;
@@ -113,8 +108,8 @@ export class Input {
         const arrow = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0);
         if (inside && !riding) turn -= arrow;
         else strafe += arrow;
-        if (k.has('PageUp')) lookY += 1;
-        if (k.has('PageDown')) lookY -= 1;
+        if (k.has('KeyR')) lookY += 1;
+        if (k.has('KeyF')) lookY -= 1;
 
         if (this.touch.active) {
             const { x, y } = this.touch;
@@ -122,36 +117,18 @@ export class Input {
             forward -= y;
             strafe += (Math.sign(x) * Math.max(0, Math.abs(x) - slack)) / (1 - slack);
         }
-
-        if (this.pad) {
-            forward -= this.pad.y;
-            strafe += this.pad.x;
-        }
+        // Independentes do dedo que esterça e dos comandos de teclado.
+        if (this.accelerating) forward++;
+        if (this.reversing) forward--;
 
         this.forward = Math.max(-1, Math.min(1, forward));
         this.strafe = Math.max(-1, Math.min(1, strafe));
         this.turn = inside || riding ? turn : -this.strafe * Math.abs(this.strafe) * FOLLOW;
         this.lookY = lookY;
-        this.run = k.has('ShiftLeft') || k.has('ShiftRight') || this.runToggle || this.touch.sprint || !!this.pad?.run;
+        this.run = k.has('ShiftLeft') || k.has('ShiftRight') || this.runToggle || this.touch.sprint;
         this.walk = k.has('KeyC') && !this.run;
-        this.jump = k.has('Space') || !!this.pad?.jump || performance.now() - this.touch.jumpAt < JUMP_BUFFER;
+        this.jump = this.braking || (this.accelerating && this.reversing) || k.has('Space') || performance.now() - this.touch.jumpAt < JUMP_BUFFER;
 
         return this;
-    }
-
-    /** Comandos do carro: { throttle −1 … 1, steer + = esquerda, handbrake, back }. */
-    drive() {
-        const k = this.keys;
-        const { car, pedals, pad, touch } = this;
-        const gas = k.has('KeyW') || k.has('ArrowUp') || pedals.gas ? 1 : pad?.gas || 0;
-        const brake = k.has('KeyS') || k.has('ArrowDown') || pedals.brake ? 1 : pad?.brake || 0;
-        car.throttle = brake > 0.05 ? -brake : gas;
-        const side = (k.has('KeyA') || k.has('ArrowLeft') || pedals.left ? 1 : 0) - (k.has('KeyD') || k.has('ArrowRight') || pedals.right ? 1 : 0);
-        // no analógico e no toque a resposta é quadrática: fina no centro, cheia na borda
-        const stick = -(touch.active ? touch.x : pad?.x || 0);
-        car.steer = side || stick * Math.abs(stick);
-        car.handbrake = k.has('Space') || pedals.hand || !!pad?.hand;
-        car.back = k.has('KeyC') || !!pad?.back;
-        return car;
     }
 }
