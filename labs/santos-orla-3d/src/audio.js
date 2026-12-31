@@ -197,6 +197,29 @@ export class OrlaAudio {
         } catch { /* sem som */ }
     }
 
+    /** Marcha de retreta: melodia em oitavas, tuba no tempo e acorde no contratempo. */
+    concert() {
+        if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
+        const hz = n => 440 * 2 ** ((n - 69) / 12);
+        const beat = 60 / 104;
+        const t0 = this.ctx.currentTime + 1.1;
+        const line = [[65, 1], [69, .5], [72, .5], [77, 1.5], [76, .5], [74, 1], [72, 1], [69, 2], [70, 1], [74, .5], [77, .5], [79, 1.5], [77, .5], [76, 1], [74, 1], [72, 2],
+            [65, 1], [69, .5], [72, .5], [81, 1.5], [79, .5], [77, 1], [74, 1], [70, 1], [72, 1], [69, 1], [67, 1], [65, 3]];
+        const bass = [41, 41, 46, 41, 46, 43, 48, 48, 41, 41, 46, 46, 46, 41, 48, 41];
+        let at = 0;
+        try {
+            for (const [n, d] of line) {
+                this._tone('sawtooth', hz(n), t0 + at * beat, d * beat * 1.05, .05, 1900);
+                this._tone('triangle', hz(n - 12), t0 + at * beat, d * beat * 1.05, .05);
+                at += d;
+            }
+            for (let i = 0; i * 2 < at; i++) {
+                this._tone('sawtooth', hz(bass[i % 16]), t0 + i * 2 * beat, beat * .8, .07, 500);
+                for (const n of [12, 16, 19]) this._tone('sawtooth', hz(bass[i % 16] + n), t0 + (i * 2 + 1) * beat, beat * .35, .018, 1500);
+            }
+        } catch { /* sem som */ }
+    }
+
     setEnabled(on) {
         this.enabled = on;
         if (this.master) this.master.gain.setTargetAtTime(on ? this.volume : 0, this.ctx.currentTime, 0.05);

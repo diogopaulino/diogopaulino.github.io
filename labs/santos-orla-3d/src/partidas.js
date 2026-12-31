@@ -8,6 +8,7 @@ import { validVehicle } from './direcao.js';
 import { STORAGE_KEY, BEACHES, DAY_STOPS, WALK, BIKE } from './config.js';
 import { beachAt } from './utils.js';
 import { spotById } from './catalogo.js';
+import { LAST } from './retreta.js';
 
 const $ = id => document.getElementById(id);
 const key = index => STORAGE_KEY + '.save.' + index;
@@ -15,7 +16,7 @@ const title = i => i ? 'Partida ' + i : 'Automático';
 const date = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const finite = Number.isFinite;
 const point = p => !!p && finite(p.x) && finite(p.z) && Math.abs(p.x) < 10000 && Math.abs(p.z) < 15000;
-const campaign = ['cash', 'ledger', 'completed', 'tape', 'mare', 'baia', 'rides', 'stops', 'escapes', 'pedalBest'];
+const campaign = ['cash', 'ledger', 'completed', 'tape', 'mare', 'retreta', 'baia', 'rides', 'stops', 'escapes', 'pedalBest'];
 const record = (o, fields) => Object.fromEntries(fields.map(f => [f, o[f]]));
 
 export function snapshot(a) {
@@ -33,6 +34,7 @@ export function snapshot(a) {
         if (m.tape?.el.open) task.radio = true;
     }
     if (id === 'mare') task.take = m.mare.take;
+    if (id === 'retreta') task.elapsed = m.elapsed;
     if (id === 'foto') task.photos = m.foto.archive();
     return {
         version: 1, at: Date.now(), task, day: a.world.dayIndex, climate: a.world.climate?.archive(),
@@ -66,9 +68,10 @@ export function validSave(data, tasks) {
         finite(t.heading) && finite(t.elapsed) && t.elapsed >= 0 && finite(t.delay) && t.delay >= 0;
     if (t.id === 'pedal') return Number.isInteger(t.next) && t.next >= 0 && t.next < 5 && finite(t.elapsed) && finite(t.faults);
     if (t.id === 'taxi') return !!car && point(t.pickup) && point(t.drop);
+    if (t.id === 'retreta' && !finite(t.elapsed)) return false;
     if (t.id === 'resgate' && !point(t.swimmer)) return false;
     if (t.id === 'expresso' && (!car || !finite(t.elapsed))) return false;
-    return !t.id || Number.isInteger(t.stage) && t.stage >= 0 && t.stage <= (t.id === 'mare' ? 3 : 2);
+    return !t.id || Number.isInteger(t.stage) && t.stage >= 0 && t.stage <= ({ mare: 3, retreta: LAST }[t.id] ?? 2);
 }
 
 function activity(a, d, image) {
@@ -115,6 +118,7 @@ function activity(a, d, image) {
         m.mare.take = !!t.take;
     }
     if (id === 'placa') m.stage = t.stage;
+    if (id === 'retreta') m.retreta.restore(t.stage, t.elapsed);
     if (id === 'resgate') {
         // Uma boia no ar conclui o lançamento no ponto salvo do banhista.
         m.stage = t.stage ? 2 : 0;
@@ -241,6 +245,7 @@ export class Partidas {
             a.patrol.clear();
             a.patrol.units.reset();
             a.robbery.reset();
+            a.street.reset();
             a.world.sectors.restoreFurniture(d.broken);
             a.effects.reset();
             a.actionKit.reset();

@@ -37,6 +37,7 @@ import { Input } from './input.js';
 import { Aim } from './mira.js';
 import { OrlaAudio } from './audio.js';
 import { Assalto } from './assalto.js';
+import { Rua } from './rua.js';
 import { Barracas } from './lona.js';
 import { Controles } from './controles.js';
 import { Partidas } from './partidas.js';
@@ -374,8 +375,8 @@ class App {
     }
 
     goal() {
-        if (this.missions.id === 'placa' || this.missions.id === 'baia') return this.missions.target;
-        return this.missions.target || this.driver.fare?.target ||
+        if (['placa', 'baia', 'retreta'].includes(this.missions.id)) return this.missions.target;
+        return this.missions.target || this.driver.fare?.target || this.street?.target ||
             (this.mode === 'tourist' ? (this.driver.car ? this.pinned : this.target) : null);
     }
 
@@ -449,6 +450,7 @@ class App {
     /** Teleporte para um marco (menu "Roteiro", rótulo no mapa) ou para o início. */
     goTo(x, z, yaw, pitch = 0.2) {
         this.robbery.reset();
+        this.street.reset();
         this.effects.reset();
         this.actionKit.reset();
         this.caderno.hide();
@@ -529,6 +531,7 @@ class App {
     /** Passeio guiado: a câmera enquadra o ponto e o visitante espera no lugar de chegada. */
     visitSpot(spot) {
         this.robbery.reset();
+        this.street.reset();
         this.effects.reset();
         this.actionKit.reset();
         this.caderno.hide();
@@ -563,6 +566,7 @@ class App {
         this.actionKit = new Acao(this);
         this.caderno = new Caderno(this);
         this.robbery = new Assalto(this);
+        this.street = new Rua(this);
         this.saves = new Partidas(this);
         for (const id of ['radar', 'mapButton', 'pauseMap']) $(id).addEventListener('click', () => this.openMap());
         $('missionsButton').addEventListener('click', () => this.openMap(true));
@@ -830,6 +834,7 @@ class App {
     backToMenu() {
         this.saves.auto();
         this.robbery.reset();
+        this.street.reset();
         this.effects.reset();
         this.actionKit.reset();
         this.caderno.hide();
@@ -1254,6 +1259,7 @@ class App {
             this.effects.update(step);
             if (!locked) this.patrol.update(step);
             if (!locked && !this.paused) this.missions.update(step);
+            if (!locked && !this.paused) this.street.update(step);
             this.ui.syncLabels(this.camera, SPOTS, ((!this.driver.car && !this.missions.id) || this.mode === 'map') && this.ui.showLabels && cam.landed && !this.race.active && this.rig.phase !== 'visit', this.player);
             if (cam.landed && !locked && !this.player.vehicle?.boat && !this.race.active && !this.patrol.active && !this.actionKit.armed) this.updateTour(step);
             this.caderno.update(step);

@@ -2386,7 +2386,7 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 .hud:has(.toast:not([hidden])) #bulletin,
 .hud:has(.hint-bar:not([hidden], .is-faded)) #bulletin,
 .hud:has(#actionButton:not([hidden])) #bulletin,
-#taxiButton[hidden], .hud[data-mission=placa] #taxiButton { display: none; }
+#taxiButton[hidden], .hud:is([data-mission=placa], [data-mission=retreta]) #taxiButton { display: none; }
 @media (max-width: 920px) {
     #bulletin { left: calc(var(--safe-left) + 12px); width: min(370px, calc(100% - 90px)); top: calc(var(--safe-top) + 10.5rem); transform: none; font-size: .88rem; }
 }

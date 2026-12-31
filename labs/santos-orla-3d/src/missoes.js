@@ -8,6 +8,7 @@ import { Mare, MARE } from './mare.js';
 import { Placa, PLATE } from './placa.js';
 import { Tape, TAPE } from './fita.js';
 import { FOTO, Foto } from './foto.js';
+import { RETRETA, Retreta } from './retreta.js';
 
 const point = (name, x, cz) => ({ name, x, z: warpZ(x, cz) });
 const post = 2240 - S0; // Posto 3, Gonzaga
@@ -19,7 +20,7 @@ const DROPS = [
     point('Terminal de balsas', PLACES.balsa.x, -7.75)
 ];
 const TASKS = [
-    TAPE, PLATE, MARE,
+    RETRETA, TAPE, PLATE, MARE,
     { ...START, id: 'resgate', description: 'Dani avistou alguém pedindo ajuda em frente ao Posto 3. Lance a boia e traga o banhista à areia. R$ 120.' },
     { ...RELEASE, id: 'expresso', description: 'A equipe de Dani vai filmar a travessia. Busque câmera e lentes e chegue à balsa em 3 min. Batidas custam tempo. R$ 180.' },
     { ...FOTO, description: 'Jô quer montar uma exposição sobre o surfe. ' + FOTO.description + ' R$ 90.' },
@@ -58,6 +59,7 @@ export class Missions {
         this.placa = new Placa(this);
         this.mare = new Mare(this);
         this.baia = new Baia(this);
+        this.retreta = new Retreta(this);
         this.foto = new Foto(app, () => this.finish(90));
         this.refresh();
     }
@@ -76,12 +78,13 @@ export class Missions {
     }
 
     get allowDriving() {
-        return !this.id || this.id === 'fita' || this.id === 'placa';
+        return !this.id || this.id === 'fita' || this.id === 'placa' || this.id === 'retreta';
     }
 
     get target() {
         if (this.id === 'baia') return this.baia.target;
         if (this.id === 'mare') return this.mare.target;
+        if (this.id === 'retreta') return this.retreta.target;
         if (this.id === 'placa') return this.placa.target;
         if (this.id === 'fita') return this.tape.target;
         if (this.id === 'foto') return this.foto.target;
@@ -94,6 +97,7 @@ export class Missions {
         const a = this.app;
         if (a.patrol?.locked) return;
         a.robbery?.reset();
+        a.street?.reset();
         a.effects?.reset();
         a.actionKit?.reset();
         a.caderno?.hide();
@@ -119,6 +123,7 @@ export class Missions {
         }
         if (id === 'placa' && !this.placa.start()) return;
         if (id === 'mare') this.mare.start();
+        if (id === 'retreta') this.retreta.arrive();
         if (id === 'fita') this.tape.start();
         if (id === 'foto') this.foto.start();
         if (id === 'expresso') {
@@ -145,6 +150,7 @@ export class Missions {
         this.hud.dataset.mission = id;
         this.panel.hidden = id === 'foto';
         if (id === 'baia') this.baia.start(save);
+        if (id === 'retreta') this.retreta.start();
         a.ui.setHint('');
         a.ui.els.toast.hidden = true;
         a.actionT = 0;
@@ -153,6 +159,7 @@ export class Missions {
     stop() {
         if (this.id === 'baia') this.baia.stop();
         if (this.id === 'mare') this.mare.stop();
+        if (this.id === 'retreta') this.retreta.stop();
         if (this.id === 'placa') this.placa.stop();
         if (!this.id) return;
         if (this.id === 'fita') this.tape.stop();
@@ -181,6 +188,7 @@ export class Missions {
 
     get action() {
         if (this.id === 'mare') return this.mare.action;
+        if (this.id === 'retreta') return this.retreta.action;
         if (this.id === 'placa') return this.placa.action;
         if (this.id === 'fita') return this.tape.action;
         if (this.id === 'foto') return this.foto.action;
@@ -198,6 +206,7 @@ export class Missions {
     act() {
         if (this.id === 'baia') return this.baia.radio();
         if (this.id === 'mare') return this.mare.act();
+        if (this.id === 'retreta') return this.retreta.act();
         if (this.id === 'placa') return this.placa.act();
         if (this.id === 'fita') return this.tape.act();
         if (this.id === 'foto') return this.foto.act();
@@ -211,6 +220,7 @@ export class Missions {
     update(dt) {
         if (this.id === 'baia') return this.baia.update(dt);
         if (this.id === 'mare') return this.mare.update(dt);
+        if (this.id === 'retreta') return this.retreta.update(dt);
         if (this.id === 'placa') return this.placa.update();
         if (!this.id) return;
         if (this.id === 'fita') return this.tape.update();

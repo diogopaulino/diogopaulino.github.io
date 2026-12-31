@@ -156,10 +156,16 @@ const KIDS = ['c1', 'c2', 'c3'];
 // aparelhos modestos carregam só nove avatares (menos memória e menos lotes)
 const LITE = new Set(['h1', 'h3', 'h5', 'h6', 'm1', 'm2', 'm5', 'm6', 'c1']);
 // Mantêm o corpo e a roupa mesmo se a história reencontrar a pessoa em outro bairro.
+// Só modelos de LITE: os outros não carregam em aparelhos modestos.
 const STORY = new Map([
     ['Lia', { who: 31001, roster: ['m6'] }],
     ['Beto', { who: 31002, roster: ['h6'] }],
-    ['Nina', { who: 31003, roster: ['m1'] }]
+    ['Nina', { who: 31003, roster: ['m1'] }],
+    ['Nair', { who: 31004, roster: ['m2'] }],
+    ['Cris', { who: 31005, roster: ['m1'] }],
+    ['Brandão', { who: 31006, roster: ['h3'] }],
+    ['Capanga', { who: 31007, roster: ['h1'] }],
+    ['Ladrão', { who: 31008, roster: ['h5'] }]
 ]);
 // ocupação dos lugares dos setores e da areia (fração dos lugares com alguém)
 const P_BENCH = 0.3;
@@ -1382,6 +1388,10 @@ export function createLife(quality) {
         if (pickup && Math.abs(pickup.x - cam.x) < maxDist) {
             if (passenger.stop !== pickup) {
                 passenger.stop = pickup;
+                pickup.body = passenger;
+                passenger.take = null;
+                passenger.phase = 0;
+                passenger.run = true;
                 const actor = STORY.get(pickup.who);
                 if (actor) identify(passenger, actor.who, actor.roster);
                 else identify(passenger, Math.round(pickup.x * 10), pickup.water ? ROSTER.beach : ROSTER.street);
@@ -1393,8 +1403,12 @@ export function createLife(quality) {
                 reactions.register(passenger);
                 const distance = sight(h.object.position);
                 if (distance >= 0) {
-                    pose(h, 'idle', t, passenger.sex, passenger.who >>> 0);
-                    if (!passenger.fall) notice(h, h.object.rotation.y, pickup.x, h.object.position.z, player);
+                    if (pickup.speed > 0 && motionReady()) {
+                        if (!passenger.take) gait(passenger);
+                        passenger.cur = pickup.speed;
+                        step(passenger, dt, t);
+                    } else pose(h, 'idle', t, passenger.sex, passenger.who >>> 0);
+                    if (!passenger.fall && !(pickup.speed > 0)) notice(h, h.object.rotation.y, pickup.x, h.object.position.z, player);
                     // Acena para o carro que se aproxima.
                     if (pickup.waving !== false) {
                         h.bones.armR.rotation.x = -2.35;
