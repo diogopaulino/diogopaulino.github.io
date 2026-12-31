@@ -6,9 +6,9 @@
     <meta name="viewport"
         content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#0a1620">
-    <title>Santos Orla 3D — explore a orla de Santos em 3D | Diogo Paulino</title>
+    <title>Santos Orla 3D — mundo aberto na orla de Santos em 3D | Diogo Paulino</title>
     <meta name="description"
-        content="Explore a orla de Santos em 3D e em escala real: 7,5 km de jardins, canais 1–7, praias e prédios da avenida, do José Menino à Ponta da Praia.">
+        content="Jogo de mundo aberto na orla de Santos, em 3D e escala real: dirija, cumpra missões, fuja da Guarda e descubra os canais, os jardins e as histórias da cidade.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/santos-orla-3d/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow, max-image-preview:large">
@@ -18,28 +18,28 @@
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/santos-orla-3d/">
-    <meta property="og:title" content="Santos Orla 3D — explore a orla de Santos em 3D | Diogo Paulino">
+    <meta property="og:title" content="Santos Orla 3D — mundo aberto na orla de Santos em 3D | Diogo Paulino">
     <meta property="og:description"
-        content="Réplica 3D navegável da orla de Santos em escala real, com jardins, canais, praias e os prédios da avenida, do José Menino à Ponta da Praia.">
+        content="Mundo aberto em 7,5 km da orla de Santos em escala real: carros, missões, polícia, pontos na areia e as histórias da cidade, do José Menino à Ponta da Praia.">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
-    <meta property="og:image:alt" content="Orla de Santos ao pôr do sol vista do alto: baía, faixa de areia, jardins e prédios da avenida">
+    <meta property="og:image:alt" content="Perseguição na avenida da praia em Santos: sedã vermelho com duas viaturas da Guarda atrás, jardim e palmeiras ao fundo">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Santos Orla 3D — explore a orla de Santos em 3D | Diogo Paulino">
+    <meta name="twitter:title" content="Santos Orla 3D — mundo aberto na orla de Santos em 3D | Diogo Paulino">
     <meta name="twitter:description"
-        content="Réplica 3D navegável da orla de Santos em escala real, com jardins, canais, praias e os prédios da avenida, do José Menino à Ponta da Praia.">
+        content="Mundo aberto em 7,5 km da orla de Santos em escala real: carros, missões, polícia, pontos na areia e as histórias da cidade, do José Menino à Ponta da Praia.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
-    <meta name="twitter:image:alt" content="Orla de Santos ao pôr do sol vista do alto: baía, faixa de areia, jardins e prédios da avenida">
+    <meta name="twitter:image:alt" content="Perseguição na avenida da praia em Santos: sedã vermelho com duas viaturas da Guarda atrás, jardim e palmeiras ao fundo">
 
     <link rel="stylesheet" href="/assets/fonts/dm-sans/font.css">
     <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=22">
+    <link rel="stylesheet" href="style.css?v=23">
 
     <script type="importmap">
     {
@@ -59,10 +59,10 @@
           "@type": "WebApplication",
           "name": "Santos Orla 3D",
           "url": "https://diogopaulino.com.br/labs/santos-orla-3d/",
-          "description": "Explore a orla de Santos em 3D e em escala real: 7,5 km de jardins, canais 1–7, praias e prédios da avenida, do José Menino à Ponta da Praia.",
+          "description": "Jogo de mundo aberto na orla de Santos, em 3D e escala real: dirija, cumpra missões, fuja da Guarda e descubra os canais, os jardins e as histórias da cidade.",
           "datePublished": "2026-10-01",
-          "dateModified": "2026-12-27",
-          "applicationCategory": "EntertainmentApplication",
+          "dateModified": "2026-12-31",
+          "applicationCategory": "GameApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
           "isAccessibleForFree": true,
@@ -487,7 +487,7 @@
                 <button type="button" id="mapClear" class="ghost-button" hidden>Limpar</button>
             </div>
             <ul class="map-legend">
-                <li style="--c:#ffd23c">História</li><li style="--c:#6fe08a">Bicos</li><li style="--c:#7fd4ff">Pedal</li><li style="--c:#4d8dff">Guarda</li><li style="--c:#c17bff">Destino</li>
+                <li style="--c:#ffd23c">História</li><li style="--c:#6fe08a">Bicos</li><li style="--c:#ff5a4d">Pontos</li><li style="--c:#7fd4ff">Pedal</li><li style="--c:#4d8dff">Guarda</li><li style="--c:#c17bff">Destino</li>
             </ul>
             <p class="map-credit">© colaboradores do OpenStreetMap · Overture Maps</p>
         </dialog>
@@ -555,7 +555,7 @@
     </main>
 
     <script src="/labs/shared.js?v=22" defer></script>
-    <script type="module" src="src/main.js?v=27"></script>
+    <script type="module" src="src/main.js?v=28"></script>
 </body>
 
 </html>

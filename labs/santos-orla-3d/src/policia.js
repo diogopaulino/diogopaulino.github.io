@@ -101,15 +101,20 @@ export class Police {
         const { game } = this;
         const { player, traffic, camera } = game;
         const heading = Math.sign(player.vx) || 1;
-        for (let k = 0; k < 6; k++) {
-            const side = block ? heading : Math.random() < 0.6 ? -heading : heading;
-            const x = player.x + side * (block ? 130 : 110 + Math.random() * 60);
+        for (let k = 0; k < 10; k++) {
+            // quem corre dá de cara com reforço; parado, eles vêm por trás. Escondido, chegam onde foi visto
+            const side = block ? heading : Math.random() < (player.speed > 12 ? 0.25 : 0.6) ? -heading : heading;
+            const x = (this.hidden > 1.5 ? this.last.x : player.x) + side * (block ? 130 : 110 + Math.random() * 60);
             if (x < WALK_WEST + 20 || x > WALK_EAST - 20) continue;
             const lane = side > 0 ? LANE_N : LANE_S;
             const z = warpZ(x, lane);
             const p = game.project(x, driveY(x, z) + 1, z);
             if (p && Math.hypot(x - camera.position.x, z - camera.position.z) < 125 && !block) continue;
-            if (offLimits(x, z, 2) || [...traffic.cars, ...traffic.free.filter((f) => f.on)].some((c) => !c.off && Math.hypot(c.x - x, c.z - z) < 8)) continue;
+            if (offLimits(x, z, 2) || [...traffic.cars, ...traffic.free.filter((f) => f.on)].some((c) => {
+                // precisa de pista livre à frente: chega embalado
+                const ahead = (x - c.x) * side;
+                return !c.off && ahead > -8 && ahead < (block ? 8 : 34) && Math.abs(c.z - z) < 3;
+            })) continue;
             const yaw = block ? 0 : side > 0 ? -Math.PI / 2 : Math.PI / 2;
             const f = traffic.spawn(1, x, z, yaw, { role: 'cop', skin: 1, crew: 1, tint: 0xf4f5f6, must: true });
             if (!f) return;
@@ -132,7 +137,7 @@ export class Police {
         for (const side of this.level > 1 ? [1, -1] : [1]) {
             const x = v.x + Math.cos(v.yaw) * side * 1.5;
             const z = v.z - Math.sin(v.yaw) * side * 1.5;
-            const a = life.actors.cast({ roster: life.casting(side > 0 ? ['h7', 'h1'] : ['h2', 'h1']), who: 40100 + Math.floor(Math.random() * 900) }, x, z, v.yaw, 'chase', { uniform: true, prey: player, pace: 4.9 + this.level * 0.15, role: 'cop' }, true);
+            const a = life.actors.cast({ roster: life.casting(side > 0 ? ['h3', 'h1', 'm2'] : ['h2', 'h1', 'm1']), who: 40100 + Math.floor(Math.random() * 900) }, x, z, v.yaw, 'chase', { uniform: true, prey: player, pace: 4.9 + this.level * 0.15, role: 'cop' }, true);
             if (!a) continue;
             a.keep = true;
             a.role = 'cop';
@@ -157,7 +162,7 @@ export class Police {
                 for (const a of u.crew) if (!a.dead) game.life.actors.release(a);
                 return false;
             }
-            if (u.leaving ? far > 140 || u.pilot.done : far > 330) {
+            if (u.leaving ? far > 140 || u.pilot.done : far > (this.hidden > 1.5 ? 330 : 215)) {
                 for (const a of u.crew) if (!a.dead) game.life.actors.release(a);
                 traffic.release(u.f);
                 return false;
@@ -239,6 +244,20 @@ export class Police {
                 u.f.input.throttle = 0;
                 u.f.input.handbrake = true;
                 continue;
+            }
+            // sem sair do lugar por 3,5 s: perto, os guardas seguem a pé; longe da vista, outra viatura assume
+            if (!u.at || Math.hypot(v.x - u.at.x, v.z - u.at.z) > 5) u.at = { x: v.x, z: v.z, t: 0 };
+            else if ((u.at.t += dt) > 3.5) {
+                if (onFoot && d < 45) {
+                    this.disembark(u);
+                    continue;
+                }
+                const p = game.project(v.x, driveY(v.x, v.z) + 1, v.z);
+                if (!p || p.d > 90) {
+                    traffic.release(u.f);
+                    this.wait = Math.min(this.wait, 0.4);
+                    continue;
+                }
             }
             if (u.think <= 0) {
                 u.think = d < 45 ? 0.12 : 1.4;

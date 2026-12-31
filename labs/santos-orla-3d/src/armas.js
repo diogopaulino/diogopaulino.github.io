@@ -15,7 +15,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { driveY, inlandBlocked } from './malha.js';
+import { driveY, inlandBlocked, offLimits } from './malha.js';
 import { warpZ } from './config.js';
 
 export const WEAPONS = [
@@ -122,6 +122,13 @@ export class Arms {
     show() { this.game.panel.weapon(this.weapon, this.ammo); }
 
     /** Detido: ficam os punhos e a pistola quase vazia. */
+    /** Arsenal de quem está começando. */
+    renew() {
+        this.seize();
+        this.ammo.spare = 0;
+        this.stock[1].spare = 36;
+    }
+
     seize() {
         this.stock.forEach((s, i) => Object.assign(s, { has: i < 2, clip: i === 1 ? 12 : WEAPONS[i].clip || 0, spare: 0 }));
         this.at = 0;
@@ -390,15 +397,32 @@ export class Arms {
         this.left = !this.left;
         const lock = this.seek(1.05, 1.7);
         if (lock && !lock.car) player.yaw = Math.atan2(lock.x - player.x, lock.z - player.z);
+        // o golpe chega 0,11 s depois; até lá o corpo avança o que falta para o braço alcançar
+        const gap = lock?.p ? Math.hypot(lock.x - player.x, lock.z - player.z) - 0.8 : 0.12;
+        this.blow = { t: 0.11, lock, step: Math.max(0, Math.min(0.8, gap)) / 0.11 };
+    }
+
+    /** Avanço e contato do soco. */
+    connect(dt) {
+        const { game, blow } = this;
+        const { player } = game;
         const s = Math.sin(player.yaw);
         const c = Math.cos(player.yaw);
-        setTimeout(() => {
-            if (!lock?.p || lock.car) return game.sound.whoosh();
-            game.sound.thud(0.9);
-            game.app.rig.shake = 0.03;
-            game.panel.mark(false);
-            this.strike(lock, this.weapon.damage, s * 3, c * 3);
-        }, 110);
+        const x = player.x + s * blow.step * Math.min(dt, blow.t);
+        const z = player.z + c * blow.step * Math.min(dt, blow.t);
+        if (!offLimits(x, z, 0.3) && !game.space.solid(x, z, 0.25)) {
+            player.x = x;
+            player.z = z;
+        }
+        blow.t -= dt;
+        if (blow.t > 0) return;
+        this.blow = null;
+        const { lock } = blow;
+        if (!lock?.p || lock.car) return game.sound.whoosh();
+        game.sound.thud(0.9);
+        game.app.rig.shake = 0.03;
+        game.panel.mark(false);
+        this.strike(lock, this.weapon.damage, s * 3, c * 3);
     }
 
     // ---------- guardas ----------
@@ -489,6 +513,7 @@ export class Arms {
         const { player } = game;
         this.cool = Math.max(0, this.cool - dt);
         this.swing = Math.max(0, this.swing - dt);
+        if (this.blow) this.connect(dt);
         this.kick *= Math.exp(-14 * dt);
         if (this.reloading) {
             this.reloading = Math.max(0, this.reloading - dt);

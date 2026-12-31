@@ -277,7 +277,7 @@ export function crowdAvatarMaterials(avatar, uniform) {
                         k = mix(k, vec3(0.62, 0.66, 0.6), shirt * step(abs(y - 1.24), 0.022));
                         k = mix(k, vec3(0.012), max(shirt, leg) * step(abs(y - 0.985), 0.022));
                         k = mix(k, vec3(0.014), leg * step(y, 0.24));
-                        float cap = step(1.665, y) * (1.0 - shirt);
+                        float cap = step(1.722 - 0.075 * smoothstep(0.05, -0.05, vFarda.w), y) * (1.0 - shirt);
                         diffuseColor.rgb = mix(k, navy * 1.1, cap);
                     } else diffuseColor.rgb = mix(c, avatarHue(c, vAvatarTint.xy), cool) * vAvatarTint.z;
                 }`);

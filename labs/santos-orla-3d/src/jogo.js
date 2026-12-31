@@ -203,8 +203,11 @@ export class Game {
         this.missions.done.clear();
         this.missions.flags = {};
         this.money = 60;
-        this.arms = Object.assign(this.arms, { at: 0, stock: new Arms(this).stock });
-        this.arms.show();
+        this.health = 100;
+        this.arms.renew();
+        this.robbed.clear();
+        this.turf.clear();
+        this.panel.health(this.health);
         this.lore.found.clear();
         this.panel.cash(this.money);
         this.save();
@@ -687,6 +690,7 @@ export class Game {
         }
         if (o.broke) this.sound.snap(o.T.dust === 'glass', v, d);
         else this.sound.crash(Math.min(12, v * Math.min(1, o.T.mass / 60)), d);
+        if (o.type === 'luminaria') this.app.world.pool?.douse(o.x, o.z, 1.6);
         if (o.T.dust) this.effects.burst(o.T.dust, o.x, o.y, o.z, o.T.dust === 'glass' ? 22 : 9, Math.min(5, v * 0.35));
         if (d < 4 && this.car) this.app.rig.shake = Math.max(this.app.rig.shake, Math.min(0.2, v * o.T.mass * 0.00009));
         if (o.T.mass < 40 || !this.life) return;

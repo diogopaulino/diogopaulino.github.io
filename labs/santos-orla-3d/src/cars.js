@@ -478,7 +478,7 @@ float person(vec3 p, float w, float who, out float m) {
 }
 vec3 dress(vec3 p, vec3 n, float m, float w, float seed) {
     vec3 h = p - vec3(0.0, 0.415, 0.015);
-    vec3 col = cloth3(draw1(seed + 11.0));
+    vec3 col = vSkin > 0.5 ? vec3(0.02, 0.045, 0.13) : cloth3(draw1(seed + 11.0));
     if (m > 2.5) col = draw1(seed + 4.0) < 0.14 ? vec3(0.32, 0.31, 0.3) : draw1(seed + 4.0) < 0.34 ? vec3(0.12, 0.06, 0.03) : vec3(0.02, 0.015, 0.012);
     else if (m > 1.5) {
         col = skin3(abs(vCrew - 0.5) < 0.001 ? 0.8 : draw1(seed + 13.0));
@@ -493,7 +493,7 @@ vec3 dress(vec3 p, vec3 n, float m, float w, float seed) {
         if (abs(vCrew - 0.5) < 0.001 && w > 0.5) col = fract(p.x * 16.0 + 0.25) < 0.5 ? vec3(0.7) : vec3(0.02);
         if (p.y < -0.19) col = vec3(0.03, 0.045, 0.08);
         // cinto de segurança, do ombro de fora ao quadril de dentro
-        if (n.z > 0.1 && abs(p.x * 0.78 - p.y * 0.62 + 0.03) < 0.024 && p.y > -0.2) col = vec3(0.018);
+        if (vCar.z < 0.46 && n.z > 0.1 && abs(p.x * 0.78 - p.y * 0.62 + 0.03) < 0.024 && p.y > -0.2) col = vec3(0.018);
     }
     return col * (0.42 + 0.72 * max(0.0, dot(n, normalize(vec3(0.35, 0.75, 0.55)))));
 }
@@ -581,7 +581,7 @@ vec3 cabin(vec3 o, vec3 d, bool bus) {
         if (t < best) { best = t; col = vec3(0.05, 0.05, 0.054) * (0.5 + 0.6 * n.y + 0.45 * abs(n.z)); }
         t = crate(o, d, at + vec3(0.0, 0.37, -0.225), vec3(0.12, 0.08, 0.045), n);
         if (t < best) { best = t; col = vec3(0.045) * (0.5 + 0.6 * n.y + 0.45 * abs(n.z)); }
-        bool here = vCrew > 0.0 && (i == 0 || (abs(vCrew - 0.5) > 0.001 && ((i == 1 && draw1(2.0) < 0.42) || (i > 1 && draw1(float(i) + 5.0) < 0.14))));
+        bool here = vCrew > 0.0 && (i == 0 || (abs(vCrew - 0.5) > 0.001 && ((i == 1 && (vSkin > 0.5 || draw1(2.0) < 0.42)) || (i > 1 && draw1(float(i) + 5.0) < 0.14))));
         if (!here) continue;
         hit = seated(o, d, at, i == 0 ? 1.0 : 0.0, float(i) * 3.0);
         if (hit.a < best) { best = hit.a; col = hit.rgb; }

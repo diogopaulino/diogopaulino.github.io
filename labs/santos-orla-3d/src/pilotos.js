@@ -5,7 +5,7 @@
  * Mira no ponto da rota que está 7 + 0,75·v m à frente (perseguição pura) e entrega o rumo a
  * `chase` (veiculo.js). A velocidade cai com a curva dos próximos 40 m: v = √(a·L / θ), a = 7 m/s².
  * Carro no caminho: se há um a menos de 7 + 0,9·v m, dentro de 1,9 m da linha, o alvo sai 3,1 m
- *   para o lado mais livre; sem lado livre, freia atrás dele.
+ *   para o lado mais livre; sem lado livre, freia atrás dele. Parado à força, dá ré e contorna a 4,2 m.
  */
 import { chase } from './veiculo.js';
 import { route, offLimits } from './malha.js';
@@ -94,6 +94,8 @@ export class Pilot {
             const along = dx * s + dz * c;
             const side = dx * c - dz * s;
             if (along < 1 || along > look + 5 || Math.abs(side) > 5.2) return;
+            // ao passar rente, no máximo 8 m/s a mais que o vizinho, com folga pela distância
+            if (Math.abs(side) < 3.4) want = Math.min(want, speed + 8 + along * 0.45);
             if (Math.abs(side) < 1.9) {
                 if (!block || along < block.along) block = { along, side, speed };
             } else if (side > 0) leftFree = false;
@@ -101,8 +103,14 @@ export class Pilot {
         };
         for (const o of traffic.cars) if (!o.off) see(o, o.v);
         for (const o of traffic.free) if (o.on && o !== f && o !== this.prey) see(o, o.v.speed);
-        this.side += ((block ? (leftFree && (block.side <= 0 || !rightFree) ? 3.1 : rightFree ? -3.1 : 0) : 0) - this.side) * Math.min(1, dt * 4);
-        if (block && !leftFree && !rightFree) want = Math.min(want, block.speed + Math.max(0, block.along - 7) * 0.5);
+        // travou: dá ré e sai por um lado; travou de novo logo depois, tenta o outro
+        this.free = Math.max(0, (this.free || 0) - dt);
+        if (v.back > 0 && !this.backing) this.out = this.free > 0 ? -this.out : block && block.side > 0 ? -1 : 1;
+        this.backing = v.back > 0;
+        if (this.backing) this.free = 3.2;
+        this.side += ((this.free ? this.out * 4.2 : block ? (leftFree && (block.side <= 0 || !rightFree) ? 3.1 : rightFree ? -3.1 : 0) : 0) - this.side) * Math.min(1, dt * 4);
+        if (this.free) want = Math.min(want, 9);
+        else if (block && !leftFree && !rightFree) want = Math.min(want, block.speed + Math.max(0, block.along - 7) * 0.5);
         else if (block && this.polite) want = Math.min(want, block.speed + Math.max(0, block.along - 8) * 0.6);
         chase(v, tx + c * this.side, tz - s * this.side, want, dt, input);
     }

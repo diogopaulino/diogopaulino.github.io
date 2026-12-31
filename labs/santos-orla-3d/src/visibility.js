@@ -174,6 +174,21 @@ export function createVisibility(quality) {
         drop(sector) {
             for (const b of batches.values()) if (b.parts.delete(sector)) rebuild(b);
         },
+        /** Apaga os halos a até `reach` m de (x, z): o poste caiu. */
+        douse(x, z, reach) {
+            for (const b of batches.values()) {
+                if (b.name !== 'halos') continue;
+                let hit = false;
+                for (const { count, matrix: m } of b.parts.values()) {
+                    for (let o = 0; o < count * 16; o += 16) {
+                        if (!m[o] || Math.hypot(m[o + 12] - x, m[o + 14] - z) > reach) continue;
+                        m[o] = m[o + 5] = m[o + 10] = 0;
+                        hit = true;
+                    }
+                }
+                if (hit) rebuild(b);
+            }
+        },
         setNight(k) {
             night = k;
             for (const b of batches.values()) if (b.nightOnly && b.mesh) b.mesh.visible = b.total > 0 && k > 0.04;

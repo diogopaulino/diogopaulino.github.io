@@ -1410,6 +1410,7 @@ dialog::backdrop { background: #02141f6b; backdrop-filter: blur(6px); }
 }
 .hud-top { margin-top: 6px; }
 .hud-actions { top: calc(3.6rem + var(--safe-top)); }
+html:not(.is-touch) .bike-button { margin-top: 3.4rem; }
 .hud-modes {
     background: #061721b5;
     border-radius: 32px;
@@ -2086,7 +2087,7 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     display: grid;
     justify-items: center;
     gap: .3rem;
-    padding: 1.1rem 1rem 1.2rem;
+    padding: 1.1rem 1.5rem 1.2rem;
     text-align: center;
     background: linear-gradient(90deg, #0000, #000a 22%, #000a 78%, #0000);
     animation: splash .5s var(--ease);
@@ -2336,11 +2337,11 @@ html:not(.is-armed) #driveFire { visibility: hidden; }
     .is-touch .corner { top: calc(3.3rem + var(--safe-top)); left: calc(var(--edge) + var(--radar-w) + .7rem); }
     .is-touch .help { top: calc(8.4rem + var(--safe-top)); left: calc(var(--edge) + var(--radar-w) + .7rem); max-width: 42vw; }
     .is-touch .game-timer { top: calc(5.9rem + var(--safe-top)); }
-    .is-touch .hud[data-mode=tourist] .toast { top: calc(8.4rem + var(--safe-top)); left: var(--edge); translate: 0 0; max-width: 40vw; }
+    .is-touch .hud[data-mode=tourist] .toast { top: calc(.55rem + var(--safe-top)); left: 50%; right: auto; translate: -50% 0; max-width: 40vw; padding-block: .4rem; }
     .is-touch .hud[data-mode=tourist] .action-button { bottom: calc(4.6rem + var(--safe-bottom)); }
     .is-touch { --key-e: 52px; }
     .is-touch .enter-car { bottom: calc(.7rem + 52px + 52px * 1.6 + var(--safe-bottom)); }
-        .splash { inset-block-start: 24%; }
+    .splash { inset-block-start: 24%; }
     .choice { bottom: calc(.8rem + var(--safe-bottom)); max-height: 72dvh; }
     .map-credit { top: auto; bottom: .3rem; max-width: none; }
     .map-card { right: auto; max-width: min(420px, 60vw); padding: .5rem .8rem; }

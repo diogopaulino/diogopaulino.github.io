@@ -271,6 +271,13 @@ export function createActors({ n, crowd, identify, dress, sight, show }) {
             if (from) bones[name].quaternion.slerpQuaternions(from, bones[name].quaternion.clone(), k);
         }
         bones.hips.position.y = y + (bones.hips.position.y - y) * k;
+        if (k >= 1) return;
+        // no meio da queda a bacia desce antes de as pernas dobrarem: o corpo sobe o que o pé afundaria
+        const { object } = a.h;
+        crowd.write(a.h);
+        let low = 0;
+        for (const { bone, world } of crowd.joints) if (bone.name === 'footL' || bone.name === 'footR') low = Math.min(low, world.elements[13] - 0.07 - object.position.y);
+        object.position.y -= low;
     }
 
     let onPunch = null;
@@ -343,6 +350,19 @@ export function createActors({ n, crowd, identify, dress, sight, show }) {
                     foreR.rotation.set(-1.7 * (1 - k), 0, 0);
                     armL.rotation.set(-0.8, 0, 0);
                     foreL.rotation.set(-1.8, 0, 0);
+                } else if (a.state === 'reel') {
+                    // tronco cede para o lado do empurrão, braços abrem e a cabeça vai atrás
+                    const k = Math.sin(Math.min(1, a.t / 0.5) ** 0.6 * Math.PI);
+                    const back = -Math.cos(Math.atan2(a.vx, a.vz) - a.yaw);
+                    const { spine, chest, neck, head } = a.h.bones;
+                    if (spine) spine.rotation.x -= 0.3 * back * k;
+                    if (chest) chest.rotation.x -= 0.22 * back * k;
+                    if (neck) neck.rotation.x += 0.28 * back * k;
+                    if (head) head.rotation.y += 0.45 * k * (a.id % 2 ? 1 : -1);
+                    armL.rotation.set(-0.7 * k, 0, 0.55 * k);
+                    armR.rotation.set(-0.5 * k, 0, -0.6 * k);
+                    foreL.rotation.set(-0.9 * k, 0, 0);
+                    foreR.rotation.set(-1.1 * k, 0, 0);
                 } else if (a.state === 'chase' && a.cuff) armR.rotation.x = -1.2;
             }
             show(a, distance);
