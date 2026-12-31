@@ -1847,6 +1847,7 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 }
 @media (max-width: 480px) {
     .guide-tools { flex-direction: column; }
+    .welcome-actions { flex-wrap: wrap; }
     .welcome-actions > * { padding-inline: .95rem; font-size: .9rem; white-space: nowrap; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
@@ -2232,7 +2233,8 @@ body:has(.hud[data-mode=tourist]:not([hidden])) .app-logo { visibility: hidden; 
 }
 .is-touch .radar { bottom: auto; top: calc(3.7rem + var(--safe-top)); }
 .is-touch .radar canvas { aspect-ratio: 1.2; }
-.is-touch .help { left: calc(var(--edge) + var(--radar-w) + .6rem); max-width: calc(100% - var(--radar-w) - 6.6rem); font-size: .82rem; padding: .5rem .65rem; top: calc(7.4rem + var(--safe-top)); }
+.is-touch .help { left: calc(var(--edge) + var(--radar-w) + .6rem); max-width: calc(100% - var(--radar-w) - 2 * var(--edge) - .6rem); font-size: .82rem; padding: .5rem .65rem; top: calc(9.4rem + var(--safe-top)); }
+@media (orientation: portrait) { .is-touch:has(.help:not([hidden])) .zone { visibility: hidden; } }
 .is-touch .hud[data-mode=tourist] .hud-top { display: none; }
 .is-touch .hud[data-mode=tourist] .toast { top: calc(17.4rem + var(--safe-top)); font-size: .84rem; }
 .is-touch :is(.goal, .subtitle) { bottom: calc(15.2rem + var(--safe-bottom)); max-width: calc(100% - 2rem); font-size: 1rem; }
