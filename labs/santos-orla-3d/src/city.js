@@ -5,13 +5,15 @@
  * de Overture/OSM, Google Open Buildings e Microsoft ML Buildings, do lado da cidade, até
  * 500 m da avenida). Pegadas tiradas de imagem aérea desenham a cobertura, não a base: em
  * torre alta podem estar alguns metros fora do lugar. O mapa registra altura ou pavimentos
- * em ~9 % das pegadas. Sem registro ou retrato, a altura é ESTIMATIVA (semente = índice)
- * a partir da tipologia registrada, da área e da distribuição de alturas
- * na 1ª fila (p25 23 m, mediana 34 m, p75 41 m, p95 71 m):
+ * em ~9 % das pegadas. Sem registro ou retrato, a altura é ESTIMATIVA, nesta ordem:
  *
- *   1ª fila, pegada ≥ 220 m²   quantil das medidas entre os 20 % e 100 %  (≈ 7 a 30 pav.)
- *   pegada < 130 m²            casa ou sobrado, 1 a 2 pavimentos
- *   demais                     2 a 16 pavimentos, mais baixos quanto mais longe da praia
+ *   tipologia de casa no OSM   casa ou sobrado, 1 a 2 pavimentos (semente = índice)
+ *   pegada < 130 m²            idem
+ *   leitura de satélite        REAL.buildingSat, erro médio de 2 a 3 pavimentos; até 8 em
+ *                              pegada < 200 m² fora da 1ª fila
+ *   sem leitura (raro)         1ª fila com pegada ≥ 220 m²: quantil das medidas (p25 23 m, mediana
+ *                              34 m, p75 41 m, p95 71 m); demais: 2 a 16 pavimentos, mais
+ *                              baixos quanto mais longe da praia
  *
  * Pegada que invade a calçada da avenida (erro do mapa) é recuada até 1,5 m atrás dela.
  * O horizonte usa uma seleção adicional de pegadas de 530 m a 1,3 km (horizonte.js).
@@ -177,7 +179,8 @@ export const BUILDINGS = (() => {
         }
         const osm = EDIFICIOS[i];
         const known = src[o + 5] > 0;
-        const heightSource = !known ? 'estimativa' : osm?.height ? 'height' : osm?.levels ? 'levels' : 'mapa';
+        const sat = parseInt(REAL.buildingSat[i], 36);
+        const heightSource = !known ? (sat ? 'satelite' : 'estimativa') : osm?.height ? 'height' : osm?.levels ? 'levels' : 'mapa';
         const area = w * d;
         const depth = Math.min(1, Math.max(0, (-z - 60) / 440));
         let floors;
@@ -190,6 +193,7 @@ export const BUILDINGS = (() => {
             const step = (h - 3.4) / (levels - 1);
             floors = levels === 1 || (step >= 2.25 && step <= 6) ? levels : Math.max(1, Math.round(h / FLOOR_H));
         } else if (['house', 'detached', 'semidetached_house'].includes(osm?.type) || area < 130) floors = 1 + Math.floor(hash(i, 1) * 2);
+        else if (sat) floors = Math.min(sat, area < 200 && !first ? 8 : 35);
         else if (first && area >= 220) floors = Math.round(frontFloors(0.2 + 0.8 * hash(i, 1)));
         else floors = Math.round(2 + hash(i, 1) ** 1.6 * (area > 300 ? 14 : 7) * (1 - depth * 0.5));
         const h = known ? src[o + 5] / 10 : osm?.type === 'roof' ? 5.5 : floors * FLOOR_H;
@@ -222,7 +226,7 @@ export const BUILDINGS = (() => {
         if (!b.known || !p.src) {
             if (p.h != null && p.h !== b.h) {
                 b.h = p.h;
-                b.heightSource = p.src ?? 'foto';
+                b.heightSource = p.est ? 'estimativa' : p.src ?? 'foto';
             }
             b.floors = p.fl ?? b.floors;
         }
