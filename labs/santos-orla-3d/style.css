@@ -2437,3 +2437,29 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     .tape .photo-choice { font-size: .9rem; }
     .tape.plate:has(.photo-choice) figure { min-height: 15dvh; }
 }
+
+/* Navegação na baía. O painel do bote aproveita o velocímetro e os pedais. */
+#radioBoat, .hud.driving[data-mission=baia] .drive-keys { display: none; }
+.hud.driving[data-mission=baia] #radioBoat {
+    display: flex;
+    position: absolute;
+    pointer-events: auto;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    left: 50%;
+    bottom: calc(1rem + var(--safe-bottom));
+    transform: translateX(-50%);
+    min-height: 46px;
+    padding: 0 1.1rem;
+    border: 1px solid #fff5;
+    border-radius: 10px;
+    background: #071922ee;
+    color: #82f6c2;
+    font: 750 1rem 'Outfit', sans-serif;
+}
+.hud.driving[data-mission=baia] .toast { top: calc(9.5rem + var(--safe-top)); }
+.is-touch #radioBoat kbd { display: none; }
+@media (max-width: 430px) {
+    .hud.driving[data-mission=baia] #radioBoat { bottom: calc(.42rem + var(--safe-bottom)); }
+}

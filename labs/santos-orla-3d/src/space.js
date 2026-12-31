@@ -14,7 +14,8 @@ import { SECTOR, PLATFORMS, onIsland, sectorOf, worldGroundY } from './config.js
 
 const CELL = 0.25;
 const MARGIN = 6;            // m além das bordas do setor, para o que atravessa a emenda
-const Z0 = -48;
+// Inclui as primeiras quadras e os desvios do eixo da avenida (até 32 m para o norte).
+const Z0 = -190;
 const LEVELS = [0.45, 0.75, 1.05, 1.35, 1.65];
 const LOW = 0.4;
 const HIGH = 1.75;
@@ -94,6 +95,34 @@ export class SolidMap {
         const i = Math.floor((x - this.x0) / CELL);
         const j = Math.floor((z - this.z0) / CELL);
         if (i >= 0 && j >= 0 && i < this.nx && j < this.nz) this.cells[j * this.nx + i] |= this.layer;
+    }
+
+    /** Preenche um lote [x0, z0, x1, z1, …] por linhas. O teste de paridade
+     * preserva recuos e pátios de plantas côncavas. As arestas fecham quinas finas. */
+    polygon(ring) {
+        let low = Infinity, high = -Infinity;
+        for (let k = 0, j = ring.length - 2; k < ring.length; j = k, k += 2) {
+            low = Math.min(low, ring[k + 1]);
+            high = Math.max(high, ring[k + 1]);
+            this.line(ring[j], ring[j + 1], ring[k], ring[k + 1]);
+        }
+        const from = Math.max(0, Math.floor((low - this.z0) / CELL));
+        const to = Math.min(this.nz - 1, Math.floor((high - this.z0) / CELL));
+        const xs = [];
+        for (let j = from; j <= to; j++) {
+            const z = this.z0 + CELL * (j + 0.5);
+            xs.length = 0;
+            for (let k = 0, i = ring.length - 2; k < ring.length; i = k, k += 2) {
+                const a = ring[i + 1], b = ring[k + 1];
+                if ((a > z) !== (b > z)) xs.push(ring[i] + (ring[k] - ring[i]) * (z - a) / (b - a));
+            }
+            xs.sort((a, b) => a - b);
+            for (let k = 0; k + 1 < xs.length; k += 2) {
+                const left = Math.max(0, Math.floor((xs[k] - this.x0) / CELL));
+                const right = Math.min(this.nx - 1, Math.floor((xs[k + 1] - this.x0) / CELL));
+                for (let i = left; i <= right; i++) this.cells[j * this.nx + i] |= this.layer;
+            }
+        }
     }
 
     /** Área cheia: { x, z, r }, { x0, x1, z0, z1 } ou { x, z, rx, rz, rot }. */

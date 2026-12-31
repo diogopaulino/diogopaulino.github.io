@@ -3,6 +3,7 @@
  * Guardamos só estado de jogo serializável. A cidade e os atores temporários
  * são reconstruídos pelo setor. O trânsito volta em repouso num ponto seguro.
  */
+import { atSea } from './navegacao.js';
 import { validVehicle } from './direcao.js';
 import { STORAGE_KEY, BEACHES, DAY_STOPS, WALK, BIKE } from './config.js';
 import { beachAt } from './utils.js';
@@ -14,7 +15,7 @@ const title = i => i ? 'Partida ' + i : 'Automático';
 const date = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const finite = Number.isFinite;
 const point = p => !!p && finite(p.x) && finite(p.z) && Math.abs(p.x) < 10000 && Math.abs(p.z) < 15000;
-const campaign = ['cash', 'ledger', 'completed', 'tape', 'mare', 'rides', 'stops', 'escapes', 'pedalBest'];
+const campaign = ['cash', 'ledger', 'completed', 'tape', 'mare', 'baia', 'rides', 'stops', 'escapes', 'pedalBest'];
 const record = (o, fields) => Object.fromEntries(fields.map(f => [f, o[f]]));
 
 export function snapshot(a) {
@@ -27,10 +28,14 @@ export function snapshot(a) {
     if (id === 'expresso') Object.assign(task, record(m, ['elapsed', 'wait', 'penalty']));
     if (id === 'resgate') task.swimmer = record(m.swimmer, ['x', 'z']);
     if (id === 'fita') Object.assign(task, { place: m.tape.target.id, part: m.tape.part });
+    if (id === 'baia') {
+        Object.assign(task, record(m.baia, ['count', 'elapsed', 'delay']), { heading: m.baia.craft.yaw });
+        if (m.tape?.el.open) task.radio = true;
+    }
     if (id === 'mare') task.take = m.mare.take;
     if (id === 'foto') task.photos = m.foto.archive();
     return {
-        version: 1, at: Date.now(), task, day: a.world.dayIndex,
+        version: 1, at: Date.now(), task, day: a.world.dayIndex, climate: a.world.climate?.archive(),
         x: p.seat ? p.from.x : p.x, z: p.seat ? p.from.z : p.z, yaw: p.look, pitch: a.rig.pitch,
         riding: p.riding, car: a.driver.traffic.saveVehicle(), rounds: a.actionKit.rounds,
         state: { ...record(a.settings, campaign), cash: a.driver.cash }, visited: [...a.visited],
@@ -50,20 +55,32 @@ export function validSave(data, tasks) {
         !Number.isSafeInteger(data.state?.cash) || data.state.cash < 0 || !data.task) return false;
     const { task: t, car, pursuit } = data;
     if (t.id && !tasks.some(m => m.id === t.id)) return false;
+    if (t.photos && (t.id !== 'foto' || ![1, 2].includes(t.photos.index) || typeof t.photos.jpg !== 'string' ||
+        !t.photos.jpg.startsWith('data:image/jpeg;base64,'))) return false;
     if (car && !validVehicle(car)) return false;
     if (pursuit && (!point(pursuit) || !Number.isInteger(pursuit.level) || pursuit.level < 1 || pursuit.level > 5)) return false;
+    if (t.id === 'baia') return !car && !pursuit && !data.riding && atSea(data.x, data.z) &&
+        (!data.target || (t.stage === 3 && atSea(data.target.x, data.target.z) && typeof data.target.name === 'string')) &&
+        Number.isInteger(t.stage) && [0, 1, 2, 3].includes(t.stage) &&
+        (t.stage === 2 ? t.count === 1 || t.count === 2 : t.count === (t.stage === 1 ? 1 : 0)) &&
+        finite(t.heading) && finite(t.elapsed) && t.elapsed >= 0 && finite(t.delay) && t.delay >= 0;
     if (t.id === 'pedal') return Number.isInteger(t.next) && t.next >= 0 && t.next < 5 && finite(t.elapsed) && finite(t.faults);
     if (t.id === 'taxi') return !!car && point(t.pickup) && point(t.drop);
     if (t.id === 'resgate' && !point(t.swimmer)) return false;
     if (t.id === 'expresso' && (!car || !finite(t.elapsed))) return false;
-    if (t.photos && (t.id !== 'foto' || ![1, 2].includes(t.photos.index) || typeof t.photos.jpg !== 'string' ||
-        !t.photos.jpg.startsWith('data:image/jpeg;base64,'))) return false;
     return !t.id || Number.isInteger(t.stage) && t.stage >= 0 && t.stage <= (t.id === 'mare' ? 3 : 2);
 }
 
 function activity(a, d, image) {
     const m = a.missions, t = d.task;
     const id = t.id;
+    if (id === 'baia') {
+        m.start(id, d);
+        a.rig.pitch = d.pitch;
+        a.player.look = d.yaw;
+        a.rig.snap(a.player);
+        return;
+    }
     if (id && id !== 'taxi') m.start(id);
     if (id === 'placa') m.tape.close();
     if (a.driver.car) {
@@ -176,8 +193,9 @@ export class Partidas {
             if (d) {
                 head.textContent += ' · ' + beachAt(d.x, BEACHES).name;
                 const task = a.missions.list.find(m => m.id === d.task.id);
-                const mode = d.car ? (d.car.kind === 3 ? 'Ônibus' : d.car.police ? 'Viatura' : 'Carro') : d.riding ? 'Bicicleta' : 'A pé';
-                sub.textContent = (task?.name || 'Exploração livre') + ' · ' + mode;
+                const mode = d.task.id === 'baia' ? 'Bote' : d.car ? (d.car.kind === 3 ? 'Ônibus' : d.car.police ? 'Viatura' : 'Carro') : d.riding ? 'Bicicleta' : 'A pé';
+                const free = d.task.id === 'baia' && d.task.stage === 3;
+                sub.textContent = (free ? 'Navegação livre' : task?.name || 'Exploração livre') + ' · ' + mode;
                 fine.textContent = date.format(new Date(d.at)) + ' · R$ ' + d.state.cash + (d.pursuit ? ' · ' + '★'.repeat(d.pursuit.level) : '');
             } else sub.textContent = 'Espaço livre';
             desc.append(head, sub, fine);
@@ -237,6 +255,8 @@ export class Partidas {
             a.ui.setTour(a.visited);
             a.race.record(d.state.pedalBest);
             a.missions.refresh();
+            a.world.climate.restore(d.climate);
+            $('weatherSelect').value = a.settings.weather = a.world.climate.mode;
             a.settings.day = d.day;
             a.dayStop = a.world.setDay(d.day, true);
             a.ui.setDay(a.dayStop);

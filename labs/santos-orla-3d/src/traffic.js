@@ -3,7 +3,7 @@
  *
  * Carrocerias em cars.js: um material, um desenho por tipo (3 carros + ônibus). A cada
  * quadro só entram no lote os veículos no campo de visão ou perto o bastante para projetar
- * sombra. Sob cada um, sombra de contato suave; à noite, facho dos faróis no asfalto.
+ * sombra. Há sombra de contato sob cada carro e fachos no asfalto à noite ou na chuva.
  *
  * Dinâmica: Intelligent Driver Model (Treiber, 2000). O obstáculo de cada carro é o mais
  * próximo entre: o da frente; a linha de retenção de semáforo fechado ou de faixa com
@@ -29,6 +29,7 @@
  *   guinada = atan2(sentido, sentido · warpSlope(x, z da faixa)).
  */
 import { canReach } from './space.js';
+import { TRAVESSAS, streetAt, project } from './travessas.js';
 import { sideStreets } from './ruas.js';
 import * as THREE from 'three';
 import { damp, seeded } from '../../shared/gfx/core.js';
@@ -36,7 +37,9 @@ import { ZONES, CANALS, LAND_Y, WORLD_WEST, WORLD_EAST, WALK_WEST, WALK_EAST, WA
 import { BUS_STOPS as STOPS, signTexture } from './props.js';
 import { CROSSINGS, MOUTHS } from './terrain.js';
 import { CAR_KINDS, carBody, carMaterial, vehicleSky } from './cars.js';
-import { atCurb, collide, driver, driveCar, mergeSafe, returnLane, validVehicle } from './direcao.js';
+import {
+    atCurb, collide, driver, driveCar, mergeSafe, returnLane, validVehicle, placeInStreet, streetObstacle, trafficConditions
+} from './direcao.js';
 import { createDispatch, FLEET, laneClear } from './viaturas.js';
 import { lightBars } from './giroflex.js';
 import { shadowSubset } from './flora.js';
@@ -69,7 +72,7 @@ function carShadowTexture() {
     // já combinados em textura para manter uma única instância por veículo.
     const gr = g.createRadialGradient(0, 0, 0.24, 0, 0, 1);
     gr.addColorStop(0, '#000');
-    gr.addColorStop(0.46, '#000a');
+    gr.addColorStop(0.56, '#000d');
     gr.addColorStop(1, '#0000');
     function patch(x, z, w, h, opacity) {
         g.setTransform(w, 0, 0, h, x, z);
@@ -77,8 +80,8 @@ function carShadowTexture() {
         g.globalAlpha = opacity;
         g.fillRect(-1, -1, 2, 2);
     }
-    patch(64, 128, 66, 134, 0.74);
-    for (const x of [16, 112]) for (const z of [58, 198]) patch(x, z, 16, 24, 1);
+    patch(64, 128, 68, 135, 0.94);
+    for (const x of [23, 105]) for (const z of [63, 193]) patch(x, z, 20, 25, 1);
     return new THREE.CanvasTexture(c);
 }
 
@@ -194,14 +197,34 @@ export function createTraffic(quality) {
 
     // ---------- estacionados: vagas com endereço fixo, refeitas quando o foco anda 50 m ----------
     const occupancy = quality.parked / ((2 * OLD_LENGTH) / SLOT);
-    const streets = sideStreets().cars.filter((c, i) => quality.id !== 'low' || i % 3 === 0);
+    // A chapa usa a posição na lista completa. Mudar a qualidade não pode
+    // trocar a vaga que ficou vazia ao salvar um carro da transversal.
+    const taken = new Set();
+    const streets = [];
+    sideStreets().cars.forEach((c, i) => {
+        if (quality.id === 'low' && i % 3) return;
+        const p = { ...c, plateId: 4000 + i, street: null };
+        const street = streetAt(c.x, c.z);
+        if (street) {
+            const { d, offset } = project(c, street);
+            if (d >= 3 && d <= street.length - 4 && Math.abs(offset) <= street.width / 2) {
+                Object.assign(p, { street, depth: d, offset, outbound: Math.cos(c.yaw) > 0 });
+            }
+        }
+        streets.push(p);
+    });
     // o trecho com mais vagas de rua lateral dá a folga da lista
     let crowd = 0;
     for (let a = 0, b = 0; b < streets.length; b++) {
         while (streets[b].x - streets[a].x > span) a++;
         crowd = Math.max(crowd, b - a + 1);
     }
-    const parked = Array.from({ length: Math.ceil((2 * span / SLOT) * Math.min(1, occupancy * 1.5)) + 8 + crowd }, () => ({
+    // Reservas locais. Reusar a mesma frota de instâncias, inclusive ao
+    // estacionar em uma transversal e voltar à rua alguns setores depois.
+    const stops = new Map();
+    const noCars = [];
+    const limit = 12;
+    const parked = Array.from({ length: Math.ceil((2 * span / SLOT) * Math.min(1, occupancy * 1.5)) + 8 + crowd + limit }, () => ({
         x: 0, z: 0, yaw: 0, kind: 0, dir: 1, tint: new THREE.Color(), rect: { x0: 1e9, x1: 1e9, z0: 1e9, z1: 1e9 }
     }));
     let parkedCount = 0;
@@ -251,6 +274,8 @@ export function createTraffic(quality) {
                 const x = slotX(k, side);
                 if (!freeSlot(x, north)) continue;
                 const p = parked[parkedCount++];
+                p.street = null;
+                p.ground = p.y = ROAD_Y;
                 p.slot = 2 * k + side;
                 const moved = moves.get(p.slot);
                 p.private = !moved && hash(k, side + 8) < 1 / 3;
@@ -275,18 +300,33 @@ export function createTraffic(quality) {
                 p.rect.z1 = p.z + body.W / 2;
             }
         }
+        for (const s of stops.values()) {
+            if (Math.abs(s.x - fx) > R) continue;
+            const p = parked[parkedCount++];
+            Object.assign(p, s);
+            p.tint = s.tint.clone();
+            const hx = Math.abs(Math.sin(p.yaw)) * p.len / 2 + Math.abs(Math.cos(p.yaw)) * p.wid / 2;
+            const hz = Math.abs(Math.cos(p.yaw)) * p.len / 2 + Math.abs(Math.sin(p.yaw)) * p.wid / 2;
+            Object.assign(p.rect, { x0: p.x - hx, x1: p.x + hx, z0: p.z - hz, z1: p.z + hz });
+        }
         avenueCount = parkedCount;
         for (let i = 0; i < streets.length; i++) {
             const c = streets[i];
-            if (Math.abs(c.x - fx) > R || parkedCount >= parked.length) continue;
+            if (Math.abs(c.x - fx) > R || parkedCount >= parked.length || taken.has(c.plateId)) continue;
             const p = parked[parkedCount++];
-            p.private = false;
+            p.street = c.street;
+            p.depth = c.depth;
+            p.outbound = c.outbound;
+            p.offset = c.offset;
+            p.ground = p.y = LAND_Y - 0.012;
+            p.cz = unwarpZ(c.x, c.z);
+            p.private = c.r < 1 / 3;
             p.police = false;
             p.slot = null;
-            p.plateId = 4000 + i;
+            p.plateId = c.plateId;
             p.frontDent = p.rearDent = p.damage = 0;
             p.kind = Math.floor(c.r * 2.999);
-            p.dir = 1;
+            p.dir = -1;
             p.x = c.x;
             p.z = c.z;
             p.yaw = c.yaw;
@@ -294,6 +334,12 @@ export function createTraffic(quality) {
             const body = kinds[p.kind];
             p.len = body.L;
             p.wid = body.W;
+            // Algumas fachadas reais avançam sobre o espaço calculado
+            // para a vaga. Descartar essas vagas ao montar a quadra.
+            if (p.street && player?.space && streetObstacle(p, p, noCars, player.space)) {
+                parkedCount--;
+                continue;
+            }
             const hx = Math.abs(Math.sin(c.yaw)) * body.L / 2 + Math.abs(Math.cos(c.yaw)) * body.W / 2;
             const hz = Math.abs(Math.cos(c.yaw)) * body.L / 2 + Math.abs(Math.sin(c.yaw)) * body.W / 2;
             p.rect.x0 = c.x - hx;
@@ -335,9 +381,9 @@ export function createTraffic(quality) {
     }
     function nearbyCar(x, z, range = 3.5) {
         let best = null;
-        for (let i = 0; i < avenueCount; i++) {
+        for (let i = 0; i < parkedCount; i++) {
             const p = parked[i];
-            if (p.x < WALK_WEST || p.x > WALK_EAST) continue;
+            if ((i >= avenueCount && !p.street) || p.x < WALK_WEST || p.x > WALK_EAST) continue;
             const d = Math.hypot(p.x - x, p.z - z);
             if (d < range && canReach(player?.space, x, z, p.x, p.z)) { range = d; best = p; }
         }
@@ -355,11 +401,20 @@ export function createTraffic(quality) {
     function enterCar(p) {
         if (!p || vehicle || p.x < WALK_WEST || p.x > WALK_EAST) return null;
         const index = parked.indexOf(p);
-        if (p.movingTarget ? !cars.includes(p) || !canTake(p) : index < 0 || index >= avenueCount) return null;
+        if (p.movingTarget ? !cars.includes(p) || !canTake(p) : index < 0 || index >= (p.street ? parkedCount : avenueCount)) return null;
         const { slot, kind, frontDent, rearDent, damage, police } = p;
         vehicle = Object.assign(driver(p.x, p.dir, p.len, p.wid), { slot, kind, tint: p.tint.clone(), frontDent, rearDent, damage, police });
         vehicle.plateId = p.plateId;
-        if (p.movingTarget) {
+        if (p.street) {
+            const others = parked.slice(0, parkedCount).filter(o => o !== p);
+            if (!placeInStreet(vehicle, p.street, p.depth, p.outbound, p.offset, others, player?.space)) {
+                vehicle = null;
+                return null;
+            }
+            if (index >= avenueCount) taken.add(p.plateId);
+            stops.delete(p.plateId);
+            park(parkedFocus);
+        } else if (p.movingTarget) {
             Object.assign(vehicle, { cz: p.cz, z: p.z, yaw: p.yaw, v: p.v, pullingOut: false });
             if (p.police) {
                 dispatch.take(p);
@@ -389,6 +444,7 @@ export function createTraffic(quality) {
         // retirá-lo da vaga em que o jogador o deixou evita criar outro clone.
         const story = slot === first || Math.abs(x - PLACES.concha.x) < 1;
         if (story) {
+            stops.delete(0);
             for (const [key, car] of moves) if (car?.plateId === 0) moves.set(key, null);
             if (moves.get(slot)) slot = closestSlot(x, dir, true) ?? slot;
         }
@@ -407,7 +463,9 @@ export function createTraffic(quality) {
     function saveVehicle() {
         if (!vehicle) return null;
         const { x, z, dir, kind, tint, frontDent, rearDent, plateId, police } = vehicle;
-        return { x, z, dir, kind, tint: tint.getHex(), frontDent, rearDent, plateId, police: !!police };
+        const info = { x, z, dir, kind, tint: tint.getHex(), frontDent, rearDent, plateId, police: !!police };
+        if (vehicle.street) Object.assign(info, { street: vehicle.street.id, depth: vehicle.depth, outbound: vehicle.outbound });
+        return info;
     }
 
     // Ônibus não cabem junto à guia. Reserva também a distância para quem vem
@@ -438,6 +496,8 @@ export function createTraffic(quality) {
 
         // Não duplicar o original na vaga, no trânsito ou na frota de reserva,
         // mesmo se a densidade da cidade mudou entre salvar e continuar.
+        stops.delete(plateId);
+        if (plateId >= 4000 && plateId < 10000) taken.add(plateId);
         nextPlate = Math.max(nextPlate, plateId + 1);
         for (const c of [...cars, ...dispatch.pool]) if (c.plateId === plateId && c !== bus) c.plateId = nextPlate++;
         for (const [key, saved] of moves) if (saved?.plateId === plateId) moves.set(key, null);
@@ -452,6 +512,13 @@ export function createTraffic(quality) {
         if (lane) Object.assign(vehicle, {
             pullingOut: false, cz: lane.cz, z: warpZ(at, lane.cz), yaw: Math.atan2(dir, dir * warpSlope(at, lane.cz))
         });
+        const street = info.street && TRAVESSAS.find(s => s.id === info.street);
+        if (street && dir === -1 && kind !== 3 && Number.isFinite(info.depth) && streetAt(x, z) === street) {
+            const obstacles = parked.slice(0, parkedCount);
+            for (let back = 0; back <= 10; back += 2) {
+                if (placeInStreet(vehicle, street, info.depth - back, !!info.outbound, 0, obstacles, player?.space)) break;
+            }
+        }
         if (bus) {
             const source = cars.includes(bus) ? cars : reserve;
             source.splice(source.indexOf(bus), 1);
@@ -499,8 +566,29 @@ export function createTraffic(quality) {
         park(parkedFocus);
         vehicle = null;
     }
+    function exitStreet(c) {
+        if (c.depth < 3) return null;
+        const dx = Math.sin(c.yaw), dz = Math.cos(c.yaw);
+        for (const side of [1.65, -1.65, 2.1, -2.1]) for (const step of [0, -0.9, 0.9]) {
+            const x = c.x + dx * step + dz * side, z = c.z + dz * step - dx * side;
+            const r = WALK.radius;
+            if (!streetAt(x, z, r) || player?.space?.solid(x, z, r) || !canReach(player?.space, x, z, c.x, c.z)) continue;
+            if (player?.people?.some(p => Math.hypot(p.x - x, p.z - z) < p.r + r) ||
+                footprints.some(b => x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r)) continue;
+            const { kind, tint, plateId, frontDent, rearDent, damage, len, wid, yaw, cz, street, depth, offset, outbound, police } = c;
+            if (stops.size >= limit) stops.delete(stops.keys().next().value);
+            stops.set(plateId, { x: c.x, z: c.z, y: c.y, ground: c.y, slot: null, dir: -1, kind, tint, plateId,
+                frontDent, rearDent, damage, len, wid, yaw, cz, street, depth, offset, outbound, police, private: false });
+            vehicle = null;
+            park(c.x);
+            return { x, z, yaw };
+        }
+        return null;
+    }
+
     function exitCar() {
         if (!vehicle || vehicle.onPath || Math.abs(vehicle.v) > 1) return null;
+        if (vehicle.street) return exitStreet(vehicle);
         const { dir } = vehicle;
         const bus = vehicle.busDriver;
         const slot = bus ? busLane() : closestSlot(vehicle.x, dir, true);
@@ -541,6 +629,7 @@ export function createTraffic(quality) {
         const p = actors[actorCount] ??= {};
         actorCount++;
         p.x = x;
+        p.z = z;
         p.cz = unwarpZ(x, z);
         p.vz = actor.vz || 0;
         p.struck = false;
@@ -551,7 +640,8 @@ export function createTraffic(quality) {
     }
     function nearbyObstacles() {
         obstacles.length = 0;
-        for (let i = 0; i < avenueCount; i++) if (Math.abs(parked[i].x - vehicle.x) < 12) obstacles.push(parked[i]);
+        const count = vehicle.street ? parkedCount : avenueCount;
+        for (let i = 0; i < count; i++) if (Math.abs(parked[i].x - vehicle.x) < 12 && (!vehicle.street || Math.abs(parked[i].z - vehicle.z) < 16)) obstacles.push(parked[i]);
         for (const c of cars) if (!c.off && Math.abs(c.x - vehicle.x) < 40) obstacles.push(c);
         actorCount = 0;
         if (life?.forEachTarget) life.forEachTarget(addTarget);
@@ -581,14 +671,16 @@ export function createTraffic(quality) {
         if (!vehicle) return null;
         driveCar(vehicle, dt, input, nearbyObstacles(), player?.space);
         if (vehicle.impact > 1.5) {
-            for (const o of obstacles) if (o.slot !== undefined && o.damage) saveCar(o.slot, o);
+            for (const o of obstacles) if (o.slot != null && o.damage) saveCar(o.slot, o);
         }
         return vehicle;
     }
 
     const capacity = parked.length + cars.length + FLEET + 1;
     const pose = new THREE.Vector4();
-    const material = carMaterial(pose);
+    const weather = trafficConditions();
+    const lamps = { value: 0 };
+    const material = carMaterial(pose, lamps);
     const meshes = kinds.map((k, ki) => {
         const n = ki === 3 ? cars.length : capacity;
         const m = new THREE.InstancedMesh(k.geometry, material, n);
@@ -641,7 +733,7 @@ export function createTraffic(quality) {
         map: headlightBeamTexture(),
         color: 0xffe6b0,
         transparent: true,
-        opacity: 0,
+        opacity: 0.42,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         polygonOffset: true,
@@ -649,6 +741,8 @@ export function createTraffic(quality) {
         polygonOffsetUnits: -4
     });
     const beams = new THREE.InstancedMesh(beamGeo, beamMat, cars.length + FLEET + 1);
+    const beamColor = new THREE.Color();
+    beams.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(beams.count * 3), 3).setUsage(THREE.DynamicDrawUsage);
     beams.frustumCulled = beams.visible = false;
     root.add(beams);
 
@@ -814,6 +908,9 @@ export function createTraffic(quality) {
     let junctionCell = NaN;
     function update(t, dt, ctx) {
         player = ctx?.player;
+        trafficConditions(ctx?.rain, ctx?.wet, night, weather);
+        lamps.value = weather.lamps;
+        beams.visible = lamps.value > 0.05;
         const fx = ctx?.focus ? ctx.focus.x : 0;
         now = t;
         // A folga cobre 90 m de antecipação e meia célula de cada lado. Não
@@ -866,8 +963,10 @@ export function createTraffic(quality) {
                     if (ahead > 0) pg = ahead - (vehicle.len + c.len) / 2 - 0.25;
                     if (pg < gap) { gap = pg; vl = Math.max(0, vehicle.v); }
                 }
-                c.pass = c.lane.v0 < c.lane.other.v0 && gap < 8 + c.v * 2.4 && vl < c.lane.v0 * c.pace - 1.5;
-                if (c.responding && leader && gap === leaderGap && gap < 34 && vl < c.limit - 2) {
+                const normal = c.lane.v0 * c.pace * weather.pace;
+                const cruise = c.limit ? c.limit * weather.pace : normal;
+                c.pass = c.lane.v0 < c.lane.other.v0 && gap < 8 + c.v * 2.4 && vl < normal - 1.5;
+                if (c.responding && leader && gap === leaderGap && gap < 34 && vl < cruise - 2) {
                     // A sirene pede passagem sem forçar quem não tem espaço.
                     if (!leader.police && !leader.from && !leader.giveWay) {
                         leader.giveWay = 2.4;
@@ -895,8 +994,8 @@ export function createTraffic(quality) {
                 if (gap <= 0.05) {
                     acc = -B_MAX * 4;
                 } else {
-                    const ss = S0_GAP + Math.max(0, c.v * c.headway + (c.v * (c.v - vl)) / (2 * Math.sqrt(c.amax * B_COMF)));
-                    acc = c.amax * (1 - (c.v / (c.limit || c.lane.v0 * c.pace)) ** 4 - (ss / gap) ** 2);
+                    const ss = S0_GAP + Math.max(0, c.v * c.headway * weather.headway + (c.v * (c.v - vl)) / (2 * Math.sqrt(c.amax * B_COMF)));
+                    acc = c.amax * (1 - (c.v / cruise) ** 4 - (ss / gap) ** 2);
                 }
                 if (c.v < 0.12 && gap < S0_GAP + 0.25 && vl < 0.1) c.wait = c.reaction;
                 else if (c.wait > 0) c.wait -= dt;
@@ -963,9 +1062,10 @@ export function createTraffic(quality) {
         const plateAndTurn = (v.plateId + 1) * 3 + 1 + (now % 0.7 < 0.36 ? turn : 0);
         mesh.geometry.attributes.aCrew.setXYZW(i, crew, v.frontDent, v.rearDent, plateAndTurn);
         const ground = v.ground ?? ROAD_Y;
-        contactShadows.setMatrixAt(contactShadows.count++, mtx.compose(pos.set(v.x, ground + 0.018, v.z), q, scale.set(k.W * 1.16, 1, k.L * 1.1)));
-        if (lit) {
+        contactShadows.setMatrixAt(contactShadows.count++, mtx.compose(pos.set(v.x, ground + 0.018, v.z), q, scale.set(k.W * 1.38, 1, k.L * 1.22)));
+        if (lit > 0.05) {
             const f = k.L / 2 - 0.14;
+            beams.setColorAt(beams.count, beamColor.setScalar(lit));
             beams.setMatrixAt(beams.count++, mtx.compose(pos.set(v.x + Math.sin(v.yaw) * f, ground + 0.024, v.z + Math.cos(v.yaw) * f), q, one));
         }
     }
@@ -978,7 +1078,7 @@ export function createTraffic(quality) {
         ball.set(pos.set(v.x, ROAD_Y + 1, v.z), kinds[v.kind].L * 0.56);
         const seen = frustum.intersectsSphere(ball);
         if (!seen && !casts) return;
-        put(v, seen && moving && night > 0.05);
+        put(v, seen && moving ? (v === vehicle ? night : weather.lamps) : 0);
         return seen;
     }
     function draw(camera) {
@@ -1025,6 +1125,7 @@ export function createTraffic(quality) {
         contactShadows.visible = contactShadows.count > 0;
         brakes.visible = brakes.count > 0;
         contactShadows.instanceMatrix.needsUpdate = brakes.instanceMatrix.needsUpdate = beams.instanceMatrix.needsUpdate = true;
+        if (beams.count) beams.instanceColor.needsUpdate = true;
     }
 
     return {
@@ -1046,8 +1147,6 @@ export function createTraffic(quality) {
         set onHonk(cb) { onHonk = cb; },
         setNight(k) {
             night = k;
-            beams.visible = k > 0.05;
-            beamMat.opacity = k * 0.42;
             shadowMat.opacity = 0.72 - k * 0.24;
         }
     };

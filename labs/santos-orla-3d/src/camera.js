@@ -206,7 +206,7 @@ export class OrlaCamera {
     }
 
     /** Distância livre (m, ao longo de dir) do pivô até a 1ª colisão, até `max`. */
-    _clearance(px, py, pz, dir, max, cars) {
+    _clearance(px, py, pz, dir, max, cars, space) {
         const ch = Math.hypot(dir.x, dir.z);
         if (ch < 1e-4) return max;
         const hx = dir.x / ch;
@@ -215,7 +215,17 @@ export class OrlaCamera {
         // A avenida faz curvas. Mesmo olhando paralelo à pista, a fachada pode
         // entrar no caminho da câmera alguns metros depois do pivô.
         let gap = pz - warpZ(px, FACADE_Z);
-        if (gap < 2 * tH) {
+        if (gap < 2 * tH && space) {
+            // Na transversal o braço pode passar pela boca da rua e pelas
+            // calçadas. Encosta só na planta física dos lotes e nos muros.
+            for (let at = 0; at < tH; at += 0.23) {
+                const x = px + hx * at, z = pz + hz * at;
+                if (z < warpZ(x, FACADE_Z) && space.solid(x, z, 0.15)) {
+                    tH = at;
+                    break;
+                }
+            }
+        } else if (gap < 2 * tH) {
             for (let at = 0; at < tH;) {
                 const next = Math.min(tH, at + 1);
                 const end = pz + hz * next - warpZ(px + hx * next, FACADE_Z);
@@ -279,7 +289,7 @@ export class OrlaCamera {
         const d = dir.length();
         if (d < 0.05) return;
         dir.multiplyScalar(1 / d);
-        const free = this._clearance(player.x, y, player.z, dir, d + 0.12, player.blockers) - 0.12;
+        const free = this._clearance(player.x, y, player.z, dir, d + 0.12, player.blockers, player.space) - 0.12;
         if (free < d) out.set(player.x, y, player.z).addScaledVector(dir, Math.max(0, free));
     }
 
@@ -343,7 +353,7 @@ export class OrlaCamera {
         this._dir.z += oz - player.z;
         const distance = this._dir.length();
         this._dir.normalize();
-        const free = this._clearance(player.x, py, player.z, this._dir, distance + ARM_MARGIN, player.blockers) - ARM_MARGIN;
+        const free = this._clearance(player.x, py, player.z, this._dir, distance + ARM_MARGIN, player.blockers, player.space) - ARM_MARGIN;
         const want = clamp(free, 0, distance);
         let arm = want;
         if (smooth) {

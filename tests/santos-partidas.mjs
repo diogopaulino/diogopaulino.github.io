@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import './santos-three.mjs';
 const { snapshot, validSave, Partidas } = await import('../labs/santos-orla-3d/src/partidas.js');
 
-const list = ['mare', 'taxi', 'pedal', 'foto', 'resgate', 'fita', 'placa', 'expresso'].map(id => ({ id }));
+const list = ['mare', 'taxi', 'pedal', 'foto', 'resgate', 'fita', 'placa', 'expresso', 'baia'].map(id => ({ id }));
 const scene = () => ({
     missions: { id: 'mare', stage: 3, mare: { take: true }, list },
     player: { x: -1030, z: 84, look: 1.4, riding: false },
@@ -83,4 +83,35 @@ test('retoma uma exposição incompleta e ignora anexos inválidos', () => {
         d.task.photos = { ...photos, ...patch };
         assert.equal(validSave(d, list), false);
     }
+});
+
+test('salva posição, rumo, passageiros e penalidade do bote e recusa combinações impossíveis', async () => {
+    const { BASE } = await import('../labs/santos-orla-3d/src/navegacao.js');
+    const app = scene();
+    app.patrol.state.level = 0;
+    Object.assign(app.player, { x: BASE.x, z: BASE.z });
+    Object.assign(app.missions, { id: 'baia', stage: 2, baia: {
+        count: 2, elapsed: 61.5, delay: 5, craft: { yaw: -1.72 }
+    } });
+    const d = JSON.parse(JSON.stringify(snapshot(app)));
+    assert.deepEqual(d.task, { id: 'baia', stage: 2, count: 2, elapsed: 61.5, delay: 5, heading: -1.72 });
+    assert.equal(validSave(d, list), true);
+    for (const patch of [{ count: 0 }, { heading: NaN }, { delay: -1 }, { elapsed: Infinity },
+        { stage: 0 }, { stage: 1 }, { stage: 3 }, { stage: 4 }, { photos: { jpg: 'foto' } }]) {
+        assert.equal(validSave({ ...d, task: { ...d.task, ...patch } }, list), false);
+    }
+    for (const patch of [{ x: 0 }, { z: 0 }, { riding: true }, { pursuit: scene().patrol.state }]) {
+        assert.equal(validSave({ ...d, ...patch }, list), false);
+    }
+    app.missions.tape = { el: { open: true } };
+    assert.equal(snapshot(app).task.radio, true);
+    app.missions.tape.el.open = false;
+    assert.equal(snapshot(app).task.radio, undefined);
+    app.missions.stage = 3;
+    app.missions.baia.count = 0;
+    app.pinned = { x: BASE.x, z: BASE.z + 15, name: 'Baía de Santos' };
+    const free = snapshot(app);
+    assert.ok(validSave(free, list));
+    free.target.x = 0;
+    assert.equal(validSave(free, list), false);
 });

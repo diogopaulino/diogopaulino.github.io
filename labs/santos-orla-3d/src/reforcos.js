@@ -10,6 +10,7 @@ import { clipOf, locomotion, motionReady, strideLength } from './motion.js';
 import { P, propMaterial } from './props.js';
 import { litByLamps } from './lights.js';
 import { isOpening } from './terrain.js';
+import { streetAt } from './travessas.js';
 import {
     CANALS, FOOTBRIDGE_Z, WALK_EAST, WALK_WEST, ZONES, beachBridgeAt, canalEnd, hasSand,
     platformAt, seaDepth, unwarpZ, warpZ, worldGroundY
@@ -234,7 +235,7 @@ function fly(h, state, t, dt, night, player) {
 function blocked(app, x, z, obstacles) {
     if (x <= WALK_WEST || x >= WALK_EAST || app.player.space?.solid(x, z, radius)) return true;
     const cz = unwarpZ(x, z);
-    if (cz < ZONES.buildFront + radius) return true;
+    if (cz < ZONES.buildFront + radius && !streetAt(x, z, radius)) return true;
     if (cz > ZONES.garden[0]) {
         for (const c of CANALS) {
             if (Math.abs(c.x - x) > c.width / 2 + radius + 0.4) continue;

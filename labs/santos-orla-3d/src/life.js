@@ -51,6 +51,7 @@ import { pose, skate, stride, takeOf } from './people.js';
 import { bikeGeometry, ride, AXLE_Y, HUB } from './bike.js';
 import { lightScene, litByLamps } from './lights.js';
 import { clipOf, loadMotion, locomotion, motionReady, play, strideLength } from './motion.js';
+import { cover, umbrellas } from './chuva-na-rua.js';
 import { Crowd } from './crowd.js';
 import { loadAvatar, loadAvatarIndex, addCrowdKind, crowdHeight } from './avatars.js';
 import { dogRig, dogStride, poseDog } from './dogs.js';
@@ -192,6 +193,7 @@ export function createLife(quality) {
     const passenger = { h: crowd.add() };
     const reactions = new Reacoes();
     root.add(crowd.root);
+    const caps = umbrellas(root, nWalk);
     const HAND_R = crowd.joints.findIndex((j) => j.bone.name === 'handR');
     const FOOT_L = crowd.joints.findIndex((j) => j.bone.name === 'footL');
     const FOOT_R = crowd.joints.findIndex((j) => j.bone.name === 'footR');
@@ -436,7 +438,8 @@ export function createLife(quality) {
         if (w.mate?.kind === w.kind) w.kind = roster.find(id => id !== w.kind) ?? w.kind;
         w.pedestrian = !w.child && !KIDS.includes(w.kind) ? 'via-' + w.who : null;
         w.alert = w.dodge = w.sidestep = w.side = 0;
-        w.seen = false;
+        w.seen = w.covered = false;
+        w.opening = 0;
         w.take = null;
     };
     walkers.forEach(renew);
@@ -1296,7 +1299,9 @@ export function createLife(quality) {
             }
             if (!w.fall) w.sidestep = damp(w.sidestep, w.side, 3.5, dt);
             // Quem acompanha pode frear sozinho e depois retoma a posição ao lado do par.
-            let pace = w.speed;
+            cover(w, ctx.rain, dt);
+            // Sem proteção, cada pessoa aperta o passo em proporção diferente.
+            let pace = w.speed * (1 + (w.covered || w.run ? 0 : ctx.rain * (.15 + .38 * w.caution)));
             if (w.mate) {
                 const lag = (w.mate.x + 0.2 - w.x) * w.dir;
                 pace = w.mate.cur + (Math.abs(lag) < R ? clamp(lag, -0.5, 0.5) : 0);
@@ -1357,13 +1362,17 @@ export function createLife(quality) {
                 (right ? w.h.bones.foreR : w.h.bones.foreL).rotation.x = -0.5;
             }
             if (!w.fall) notice(w.h, w.yaw, w.x, z, player, w.alert);
+            if (w.opening > 0) caps.grip(w);
+            else if (!w.fall && !w.threat) w.h.bones.head.rotation.x += ctx.rain * .18;
             reactions.pose(w);
             crowd.write(w.h);
+            if (w.opening > 0) caps.add(w, crowd.joints[HAND_R].world, t);
             crowd.show(w.h, distance, casts);
             treadCrowd(w, distance);
             if (w.threat) handover(w);
             if (w.dog) walkDog(w, t, dt, distance, casts);
         }
+        caps.finish();
         leashGeo.setDrawRange(0, leashCount * 8);
         leashGeo.attributes.position.needsUpdate = leashCount > 0;
         leashes.visible = leashCount > 0;
@@ -1440,7 +1449,7 @@ export function createLife(quality) {
         const riding = !player?.onCourse;
         for (let i = 0; i < cyclists.length; i++) {
             const c = cyclists[i];
-            let target = c.speed;
+            let target = c.speed * (1 - ctx.wet * (.12 + .22 * c.caution));
             if (Math.abs(pcz - c.zc) < 0.9) {
                 const gap = (px - c.x) * c.dir;
                 if (gap > 0 && gap < 9) target *= Math.min(1, Math.max(0, (gap - 1.5) / 6));

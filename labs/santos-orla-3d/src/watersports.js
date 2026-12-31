@@ -240,8 +240,9 @@ export function createWatersports(quality) {
 
     const eye = new THREE.Vector3();
     const look = new THREE.Vector3();
-    function update(t, dt, { ocean, focus, camera }) {
-        root.visible = night < 0.55;
+    function update(t, dt, { ocean, focus, camera, world, player }) {
+        // A raia é liberada para o bote quando a equipe de apoio entra na água.
+        root.visible = night < 0.55 && !player?.vehicle?.boat && !(world?.climate.rain > .68);
         if (!root.visible) return;
         uRow.value = t;
         camera.getWorldPosition(eye);

@@ -28,6 +28,7 @@ import { sharpRatio, ratioFloor } from '../../shared/gfx/resolution.js';
 import { canReach } from './space.js';
 import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, LAND_Y, ZONES, worldGroundY, warpZ, shoreline, hasSand, onIsland } from './config.js';
 import { boatAt } from './palmas.js';
+import { Clima } from './clima.js';
 import { World, SPAWN } from './world.js';
 import { Pedal, startX as RACE_START } from './pedal.js';
 import { Player, loadHero, loadBather } from './player.js';
@@ -46,6 +47,7 @@ import { Patrulha } from './patrulha.js';
 import { Driver } from './volante.js';
 import { Mapa } from './mapa.js';
 import { Missions } from './missoes.js';
+import { atSea } from './navegacao.js';
 import { Radar } from './radar.js';
 import { UI } from './ui.js';
 import { bindTaps, toSegment } from './toque.js';
@@ -229,6 +231,7 @@ class App {
         this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.35, this.quality.far);
 
         this.world = new World(this.scene, this.renderer, this.quality);
+        this.world.climate = new Clima(this.settings.weather);
         this.world.dayIndex = Number.isInteger(this.settings.day) && DAY_STOPS[this.settings.day] ? this.settings.day : 1;
         this.world.hour = DAY_STOPS[this.world.dayIndex].hour;
         // o avatar do visitante baixa enquanto o mundo é montado
@@ -351,7 +354,14 @@ class App {
             onGuide: () => this.city.showGuide(),
             onWaypoint: (point) => {
                 if (this.paused) this.setPaused(false);
-                if (this.missions.id === 'placa') return this.ui.toast('Encerre a missão na pausa para trocar o destino.');
+                if (this.missions.id === 'baia' && this.missions.baia.free) {
+                    if (point && !atSea(point.x, point.z)) return this.ui.toast('Escolha um ponto dentro da área de navegação.');
+                    this.pinned = this.target = point;
+                    return this.ui.toast(point ? 'Destino marcado no mar' : 'Destino removido');
+                }
+                if (this.missions.id || this.driver.fare || this.race.active) {
+                    return this.ui.toast('Encerre a atividade na pausa para trocar o destino.');
+                }
                 if (this.state === 'menu') this.start({ skipIntro: true });
                 this.cancelTask();
                 this.applyMode('tourist');
@@ -364,7 +374,7 @@ class App {
     }
 
     goal() {
-        if (this.missions.id === 'placa') return this.missions.target;
+        if (this.missions.id === 'placa' || this.missions.id === 'baia') return this.missions.target;
         return this.missions.target || this.driver.fare?.target ||
             (this.mode === 'tourist' ? (this.driver.car ? this.pinned : this.target) : null);
     }
@@ -402,7 +412,7 @@ class App {
     }
 
     toggleBike() {
-        if (this.missions.id === 'resgate' || this.driver.car || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk') return;
+        if (this.missions.id === 'resgate' || this.player.vehicle || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk') return;
         if (this.race.active) this.race.stop(this.player);
         const msg = this.player.toggleBike();
         this.ui.setHint(coarsePointer() && this.player.riding ? 'Bike · empurre para pedalar, puxe para frear, arraste a tela para virar' : msg, 2800);
@@ -415,7 +425,7 @@ class App {
         const inside = this.rig.toggleEyes(this.player);
         this.settings.firstPerson = { ...this.rig.eyes };
         this.saveSettings();
-        this.ui.toast(inside ? (this.driver.car ? 'Vista do capô' : 'Primeira pessoa') : 'Terceira pessoa', 1200);
+        this.ui.toast(inside ? (this.driver.car ? 'Vista do capô' : this.player.vehicle?.boat ? 'Vista da proa' : 'Primeira pessoa') : 'Terceira pessoa', 1200);
     }
 
     syncBikeUi() {
@@ -563,6 +573,16 @@ class App {
         });
         $('raceRetry').addEventListener('click', () => this.startRace());
         const settings = $('settingsSheet');
+        const weather = $('weatherSelect');
+        weather.value = this.world.climate.mode;
+        weather.onchange = () => {
+            // A abertura é uma imagem estática. Em jogo, a frente chega aos poucos.
+            if (this.state === 'menu') this.world.climate = new Clima(weather.value);
+            else this.world.climate.mode = weather.value;
+            this.settings.weather = weather.value;
+            this.saveSettings();
+            this.menuDirty = true;
+        };
         for (const id of ['settingsButton', 'pauseSettings']) $(id).addEventListener('click', () => {
             this.aim.clear();
             this.input.clear();
@@ -617,6 +637,7 @@ class App {
         $('dayButton')?.addEventListener('click', () => this.cycleDay());
         $('viewButton').addEventListener('click', () => this.toggleView());
         $('jumpButton').addEventListener('click', () => this.input.tapJump());
+        $('radioBoat').addEventListener('click', () => this.act());
         $('actionButton').addEventListener('click', () => this.act());
         $('bikeButton')?.addEventListener('click', () => this.toggleBike());
         $('bikeTouchButton')?.addEventListener('click', () => this.toggleBike());
@@ -1058,6 +1079,7 @@ class App {
         }
         this.ui.setAction(action);
 
+        if (player.vehicle?.boat) return;
         const sea = shoreline(player.x) - player.cz;
         if (!this.bather && sea < 60 && hasSand(player.x) && !onIsland(player.z)) {
             this.bather = loadBather().then((avatar) => { this.bather.avatar = avatar; }).catch(() => {});
@@ -1203,11 +1225,14 @@ class App {
             cam = this.rig.update(step, this.player, aspect);
             this.ui.syncLabels(this.camera, SPOTS, false);
         } else if (!frozen) {
-            const input = this.input.poll(this.player.riding || !!this.driver.car, this.rig.inside);
+            const input = this.input.poll(this.player.riding || !!this.player.vehicle, this.rig.inside);
             const locked = this.rig.phase !== 'walk';
             this.player.outside = !this.rig.inside;
             if (!locked) this.aim.update(step);
-            if (this.driver.car) {
+            if (this.player.vehicle?.boat) {
+                if (!locked) this.missions.baia.step(step, input);
+            } else if (this.driver.car) {
+                this.driver.car.wetness = this.world.climate.wet;
                 if (!locked) this.driver.update(step, input);
             } else this.player.update(step, input, locked);
             if (this.race.active) {
@@ -1230,13 +1255,14 @@ class App {
             if (!locked) this.patrol.update(step);
             if (!locked && !this.paused) this.missions.update(step);
             this.ui.syncLabels(this.camera, SPOTS, ((!this.driver.car && !this.missions.id) || this.mode === 'map') && this.ui.showLabels && cam.landed && !this.race.active && this.rig.phase !== 'visit', this.player);
-            if (cam.landed && !locked && !this.race.active && !this.patrol.active && !this.actionKit.armed) this.updateTour(step);
+            if (cam.landed && !locked && !this.player.vehicle?.boat && !this.race.active && !this.patrol.active && !this.actionKit.armed) this.updateTour(step);
             this.caderno.update(step);
             if (this.rig.phase === 'visit') this.city.update(step);
             if (cam.landed) this.updateActions(step);
             const radarOn = this.rig.phase === 'walk' && !this.race.active && this.coachT < 0;
             const missions = this.missions.id || this.driver.fare ? null : this.missions.list;
-            this.radar.update(this.time, radarOn ? this.player : null, this.goal(), this.driver.traffic, !!this.driver.car, missions);
+            this.radar.update(this.time, radarOn ? this.player : null, this.goal(), this.driver.traffic, !!this.player.vehicle, missions);
+            if (radarOn && this.driver.car) this.driver.syncTurn(this.radar.path?.turn);
             if (this.coachT >= 0) {
                 this.coachT += step;
                 if (this.coachT > 16 || this.player.travelled - this.coachStart > 25) this.dismissCoach();
@@ -1249,7 +1275,16 @@ class App {
         const showGuide = !this.patrol.active && !this.missions.id && !this.driver.car && this.state === 'playing' && cam.landed && this.mode === 'tourist' && this.rig.phase === 'walk' && this.target;
         if (showGuide) {
             const t = this.target;
-            this.guide.update(this.camera, this.player.x, this.player.z, { x: t.x, z: t.z, name: t.name, near: DISCOVER_RADIUS * 0.6 });
+            const { x, z } = this.player;
+            const { path, tx, tz } = this.radar;
+            // A seta do roteiro segue o primeiro trecho à frente. Seu comprimento
+            // representa a distância total restante, inclusive nas transversais.
+            const next = tx === t.x && tz === t.z && path?.points.find(p => Math.hypot(p.x - x, p.z - z) > 4);
+            const k = next ? path.length / Math.hypot(next.x - x, next.z - z) : 1;
+            this.guide.update(this.camera, x, z, {
+                x: next ? x + (next.x - x) * k : t.x, z: next ? z + (next.z - z) * k : t.z,
+                name: t.name, near: DISCOVER_RADIUS * 0.6
+            });
         } else this.guide.hide();
         const t = this.goal();
         const drivingTask = !!this.driver.fare || this.missions.id === 'expresso';
@@ -1257,12 +1292,13 @@ class App {
             this.rig.phase !== 'visit' && ((!drivingTask && !this.missions.id) || this.rig.phase === 'walk');
         this.beacon.group.visible = !!beaconOn;
         if (beaconOn) {
-            this.beacon.group.position.set(t.x, Math.max(0, worldGroundY(t.x, t.z)), t.z);
+            const y = this.player.vehicle?.boat ? this.world.ocean.surfaceAt(t.x, t.z, this.time, 10) : Math.max(0, worldGroundY(t.x, t.z));
+            this.beacon.group.position.set(t.x, y, t.z);
             this.beacon.update(this.time, Math.hypot(t.x - this.camera.position.x, t.z - this.camera.position.z), drivingTask);
         }
 
         if (!frozen && this.state === 'playing') {
-            this.audio.update(this.player, this.camera, this.world.sky.night, this.world.parts, this.rig.phase === 'walk', this.patrol.state);
+            this.audio.update(this.player, this.camera, this.world.sky.night, this.world.parts, this.rig.phase === 'walk', this.patrol.state, this.world.climate.rain);
         }
         // Velocidade no HUD a 4 Hz
         this.hudAccum += dt;
@@ -1282,6 +1318,10 @@ class App {
         }
         const radius = Math.min(420, Math.max(this.quality.shadowRadius, camH * 3.6));
         this.world.update(this.time, step, this.camera, this.rig.focus, radius, this.player);
+        // O bote fica longe do canal e reutiliza a esteira da balsa fora de vista.
+        const vessel = this.player.vehicle;
+        if (vessel?.boat) this.world.ocean.setWake(1, vessel.x, vessel.z, vessel.yaw + (vessel.v < 0 ? Math.PI : 0),
+            Math.min(1, Math.abs(vessel.v) / 8) * .56, 1.1, 16);
         if (this.state === 'playing' && !frozen) {
             this.robbery.update(step);
             this.saves.update(step);
@@ -1289,16 +1329,20 @@ class App {
 
         const p = this.post.params;
         const env = this.world.env;
-        p.exposure = env.exposure;
+        const rain = this.world.climate.rain;
+        p.exposure = env.exposure * (1 + .075 * rain);
+        p.rays = .19 * (1 - rain);
+        p.saturation = .93 - .145 * rain;
+        p.fogSunGlow = .042 * (1 - rain);
         // no mapa a câmera sobe a quilômetros: a névoa cede na proporção da altura
         const thin = this.rig.phase === 'map' ? Math.min(1, 240 / Math.max(240, camH)) : 1;
-        p.fogDensity = env.fog * thin;
-        p.haze = env.haze * thin;
+        p.fogDensity = (env.fog + rain * .0026) * thin;
+        p.haze = (env.haze + rain * .00048) * thin;
         const drone = this.rig.phase === 'cinematic';
         p.dofRange = drone ? Math.max(30, this.rig.focusDist * 0.9) : 0;
         p.dofFocus = this.rig.focusDist;
         p.dofMax = 0.12;
-        const light = this.world.warmth;
+        const light = this.world.warmth * (1 - rain);
         const night = this.world.sky.night;
         p.fogTint.setRGB(
             (0.45 + light * 0.38) * (1 - night * 0.35),

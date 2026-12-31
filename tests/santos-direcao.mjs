@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WALK_EAST, WALK_WEST, ZONES, warpZ } from '../labs/santos-orla-3d/src/config.js';
-import { collide, driver, driveCar, mergeSafe, returnLane } from '../labs/santos-orla-3d/src/direcao.js';
+import { collide, driver, driveCar, mergeSafe, returnLane, trafficConditions } from '../labs/santos-orla-3d/src/direcao.js';
 
 const sedan = (dir = 1, x = 0) => driver(x, dir, 4.5, 1.78);
 function drive(c, seconds, input, obstacles = [], hz = 60) {
@@ -202,4 +202,30 @@ test('mantendo o acelerador, um contato real atinge pessoa, bicicleta ou agente 
         assert.equal(c.victimImpact, null);
         assert.equal(calls, 1);
     }
+});
+
+test('sob chuva forte, 22% menos aderência aumenta a distância de frenagem dos carros e ônibus', () => {
+    for (const kind of [1, 3]) for (const brake of [{ forward: -1 }, { jump: true }]) {
+        const distance = wetness => {
+            const c = Object.assign(sedan(), { kind, v: 20, wetness, cz: -7.75, pullingOut: false });
+            for (let i = 0; i < 300 && c.v > 0; i++) driveCar(c, 1 / 60, brake, []);
+            assert.equal(c.v, 0);
+            return c.x;
+        };
+        const dry = distance(0), damp = distance(.5), wet = distance(1);
+        assert.ok(dry < damp && damp < wet);
+        assert.ok(Math.abs(wet / dry - 1 / .78) < .01);
+    }
+});
+
+test('trânsito reduz o ritmo, amplia o intervalo e acende o farol baixo sob chuva', () => {
+    const dry = trafficConditions();
+    const rain = trafficConditions(1, 1);
+    const wet = trafficConditions(0, .8);
+    assert.deepEqual(dry, { pace: 1, headway: 1, lamps: 0 });
+    assert.ok(rain.pace < wet.pace && wet.pace < dry.pace);
+    assert.ok(rain.headway > wet.headway && wet.headway > dry.headway);
+    assert.ok(rain.lamps > .5 && wet.lamps === 0);
+    assert.equal(trafficConditions(1, 1, 1).lamps, 1);
+    assert.deepEqual(trafficConditions(0, 0, 0, rain), dry);
 });

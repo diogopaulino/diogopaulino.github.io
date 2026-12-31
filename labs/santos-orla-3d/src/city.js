@@ -34,7 +34,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ZONES, LAND_Y, S0, N0, X_WEST, X_EAST, PLACES, warpZ, warpSlope, unwarpZ } from './config.js';
+import { ZONES, LAND_Y, S0, N0, X_WEST, X_EAST, PLACES, CANALS, warpZ, warpSlope, unwarpZ } from './config.js';
 import { REAL } from './orla-real.js';
 import { EDIFICIOS } from './edificios-osm.js';
 import { HORIZONTE } from './horizonte.js';
@@ -44,7 +44,8 @@ import { P } from './props.js';
 import { NAMES, LOOKS, LOOK, PALETTE, SHOPS, streetNumber } from './fachadas.js';
 import { RETRATOS } from './retratos.js';
 import { sideStreets } from './ruas.js';
-import { Shell, raise, towerSkin } from './torres.js';
+import { TRAVESSAS, streetAt } from './travessas.js';
+import { Shell, raise, towerSkin, streetFloor } from './torres.js';
 import { portaria } from './portaria.js';
 import { hipRoofGeo } from './masonry.js';
 import { prepareGarden } from './garden.js';
@@ -105,6 +106,51 @@ const OWNED = [[PLACES.basilica, 44], [PLACES.pinacoteca, 26], [PLACES.museuPesc
 
 /** Desenho dos prédios sem foto: a maioria lisa, com molduras, painéis, fitas e grelhas na proporção das fotos. */
 const lookOf = (r, kind) => (kind === 2 ? LOOK.plain : r < 0.5 ? LOOK.plain : r < 0.68 ? LOOK.trim : r < 0.78 ? LOOK.panel : r < 0.88 ? LOOK.ribbon : LOOK.grid);
+
+/** O retângulo estimado pela cobertura às vezes entra na transversal
+ * (paralaxe da imagem aérea). O leito mapeado tem precedência nesse caso.
+ * Recorta só a lateral que o invade, sem mudar contornos vetoriais do OSM. */
+function clearStreet(b) {
+    if (b.osm?.outline || b.known || b.osm?.type === 'roof') return;
+    const cs = Math.cos(b.ry), sn = Math.sin(b.ry);
+    const radius = Math.hypot(b.w, b.d) / 2 + 7;
+    for (const s of TRAVESSAS) {
+        if (b.z > s.z + radius || b.z < s.points.at(-1).z - radius || Math.abs(b.x - s.x) > radius + 70) continue;
+        let near = Infinity;
+        for (const p of s.points) {
+            const dx = p.x - b.x, dz = p.z - b.z;
+            const v = dx * sn + dz * cs;
+            if (Math.abs(v) > b.d / 2 + 1.5) continue;
+            const u = dx * cs - dz * sn;
+            if (Math.abs(u) < Math.abs(near)) near = u;
+        }
+        const over = b.w / 2 + s.width / 2 + 0.25 - Math.abs(near);
+        if (over <= 0 || over > 7) continue;
+        // As casas mais estreitas conservam pelo menos 4 m de frente.
+        const trim = Math.min(over, Math.max(0, b.w - 4));
+        const offset = (over - trim / 2) * Math.sign(near || 1);
+        b.w -= trim;
+        b.x -= cs * offset;
+        b.z += sn * offset;
+    }
+}
+
+// Lateral que dá para uma transversal acessível, inclusive em prédios
+// sem fachada para a orla. Não sobrepõe portas a contornos assimétricos.
+function sideFacingStreet(b) {
+    if ((!b.first && b.osm?.outline) || b.d < 6 || b.h < 2.7 || b.osm?.type === 'roof' ||
+        b.z + b.d / 2 < warpZ(b.x, ZONES.buildFront) - 110) return 0;
+    const cs = Math.cos(b.ry), sn = Math.sin(b.ry);
+    for (const side of [-1, 1]) {
+        const x = b.x + side * b.w / 2 * cs;
+        const z = b.z - side * b.w / 2 * sn;
+        const street = streetAt(x, z, -9);
+        if (!street) continue;
+        const axis = street.points.find(p => p.z <= z) || street.points.at(-1);
+        if ((axis.x - x) * side > street.width / 2 - 0.4) return side;
+    }
+    return 0;
+}
 
 /** Prédios do mapa, já em coordenadas do mundo e com o que o modelo estima. */
 export const BUILDINGS = (() => {
@@ -198,6 +244,7 @@ export const BUILDINGS = (() => {
         return b.h < f.h && b.w * b.d < f.w * f.d * 0.4 && Math.abs(u) < f.w / 2 && Math.abs(v) < f.d / 2;
     });
     for (let k = list.length - 1; k >= 0; k--) if (gone.has(list[k].i) || swallowed(list[k])) list.splice(k, 1);
+    for (const b of list) clearStreet(b);
     // fachadas conhecidas: nome, cor, desenho e comércio do térreo
     const front = list.filter((b) => b.first);
     const nearest = (s, n, max) => {
@@ -220,6 +267,7 @@ export const BUILDINGS = (() => {
         if (b) b.name ??= name;
     }
     for (const b of list) {
+        b.sideStreet = sideFacingStreet(b);
         b.name ??= REAL.buildingNames[b.i];
         b.roofColor = mappedPaint(b.osm?.roof) ?? clayRoof(b) ?? 0xaeaba4;
         b.known = b.heightSource === 'height' || b.heightSource === 'mapa' || b.heightSource === 'levels';
@@ -257,6 +305,39 @@ export function buildingFrame(b, out) {
     _e.set(Math.sin(b.leanDir) * b.lean, 0, Math.cos(b.leanDir) * b.lean);
     _q.setFromEuler(_e).multiply(_qy.setFromAxisAngle(UP, b.ry));
     return out.compose(_p.set(b.x, LAND_Y, b.z), _q, _s.set(1, 1, 1));
+}
+
+/** A silhueta distante fica em lotes globais, fora da varredura do setor.
+ * Projeta no solo inclusive as casas que ficam só nessa camada no celular.
+ * Cruza a divisa pelo tamanho da planta, não pelo setor que contém o centro. */
+export function occupyCity(space) {
+    const ring = [];
+    for (const b of BUILDINGS) {
+        const margin = (b.w + b.d) * 0.5;
+        if (b.x < space.x0 - margin || b.x > space.x1 + margin || b.z < space.z0 - margin || b.osm?.type === 'roof') continue;
+        const c = Math.cos(b.ry), s = Math.sin(b.ry);
+        ring.length = 0;
+        const point = (x, z) => ring.push(b.x + c * x + s * z, b.z + c * z - s * x);
+        const outline = b.osm?.outline;
+        if (outline && !b.first) {
+            for (let i = 0; i < outline.length; i += 2) point(outline[i] / 10, outline[i + 1] / 10);
+        } else {
+            const x = b.w / 2, z = b.d / 2;
+            point(-x, -z);
+            point(x, -z);
+            point(x, z);
+            point(-x, z);
+        }
+        space.polygon(ring);
+    }
+    for (const t of sideStreets().trees) {
+        if (t.x >= space.x0 - 1 && t.x <= space.x1 + 1) space.fill({ x: t.x, z: t.z, r: 0.19 });
+    }
+    for (const c of CANALS) {
+        const half = c.width / 2 + 0.41;
+        if (c.x + half < space.x0 || c.x - half > space.x1) continue;
+        space.fill({ x0: c.x - half, x1: c.x + half, z0: space.z0, z1: warpZ(c.x, ZONES.buildFront) });
+    }
 }
 
 /**
@@ -555,6 +636,11 @@ function cityKit() {
     ]);
     return kit = {
         box, rail,
+        treeBed: [
+            P.cyl(0.76, 0.77, 0.085, 0, -0.024, 0, 0x8e8878, 14),
+            P.cyl(0.68, 0.68, 0.024, 0, 0.009, 0, 0x64543e, 14),
+            P.cyl(0.42, 0.5, 0.018, 0, 0.022, 0, 0x493f31, 10)
+        ],
         facade: facadeMaterial(uNight),
         railMat: railMaterial(),
         tpl: new Map()
@@ -646,8 +732,7 @@ export function createCity(quality) {
  */
 export function citySector({ quality, batch, terrain }) {
     const K = cityKit();
-    const near = BUILDINGS.filter((b) => b.x >= X_WEST && b.x < X_EAST && (b.first || b.z > warpZ(b.x, ZONES.buildFront) - 70));
-    if (!near.length) return null;
+    const near = BUILDINGS.filter((b) => b.x >= X_WEST && b.x < X_EAST && (b.first || b.sideStreet || b.z > warpZ(b.x, ZONES.buildFront) - 70));
     const root = new THREE.Group();
     root.name = 'cityDetail';
     const boxes = new Map();
@@ -683,6 +768,10 @@ export function citySector({ quality, batch, terrain }) {
         const r = (k) => hash(b.i, 10 + k);
         const clay = clayRoof(b);
         const built = b.first || (deep && (floors >= 5 || b.z > HOUSES_Z));
+        if (b.sideStreet) {
+            shell.m.copy(base);
+            streetFloor(shell, b);
+        }
         if (built) solid.push(b);
         if (!built) {
             pb(w + 0.34, 0.95, d + 0.34, 0, h, 0, tint);
@@ -735,6 +824,12 @@ export function citySector({ quality, batch, terrain }) {
         const faceX = b.x + sn * (d / 2);
         const faceZ = b.z + cs * (d / 2);
         const gap = warpZ(faceX, ZONES.buildFront) - faceZ;
+        // Nas esquinas, esticar o jardim de um prédio recuado até a avenida
+        // pode atravessar o leito da rua. Não cria o gradil nesse trecho.
+        if (gap > 4 && [-w / 2, 0, w / 2].some(u => {
+            const x = faceX + cs * u;
+            return streetAt(x, warpZ(x, ZONES.buildFront - 1), 2);
+        })) continue;
         // muro e gradil são retos e paralelos à fachada: em prédio enviesado vale o menor recuo
         // entre o meio e as pontas, senão a quina do muro sai pela calçada e entra na pista
         const reach = Math.min(...[-w / 2, 0, w / 2].map((u) => {
@@ -797,6 +892,7 @@ export function citySector({ quality, batch, terrain }) {
     terrain.ground.add(paths, S.concrete, 0xcfcac0);
     for (const t of sideStreets().trees) {
         if (t.x < X_WEST || t.x >= X_EAST) continue;
+        batch.add(K.treeBed, { x: t.x, y: LAND_Y, z: t.z }, { real: true, small: true, cast: false });
         const kind = t.r < 0.55 ? 'round:0' : t.r < 0.8 ? 'amendoeira:1' : 'ipe:' + (t.r < 0.9 ? 0 : 1);
         (plants[kind] ||= []).push({ x: t.x, y: LAND_Y, z: t.z, real: true, rot: t.r * 40, scale: 0.62 + ((t.r * 9.7) % 1) * 0.3 });
     }
@@ -824,6 +920,7 @@ export function citySector({ quality, batch, terrain }) {
     let shown = false;
     return {
         root,
+        occupy: occupyCity,
         update() {
             if (shown) return;
             shown = true;

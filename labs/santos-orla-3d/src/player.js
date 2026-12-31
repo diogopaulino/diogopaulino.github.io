@@ -49,6 +49,7 @@ import {
     warpZ, unwarpZ, hasSand, fitsPlatform, MONUMENTS
 } from './config.js';
 import { isOpening } from './terrain.js';
+import { streetAt } from './travessas.js';
 import { SharedBike, WHEEL_R, ride } from './bike.js';
 
 const G = 9.81;
@@ -111,6 +112,7 @@ export class Player {
         this.phase = 0;
         this.idleT = 0;
         this.vehicle = null;
+        this.freeLook = 0;
         this.riding = false;
         this.bv = 0;              // velocidade da bike ao longo do yaw (m/s, + = frente)
         this.steer = 0;           // guidão (rad, + = esquerda)
@@ -155,6 +157,7 @@ export class Player {
 
     reset(x = this.spawn.x, z = this.spawn.z, yaw = Math.PI * 0.5) {
         this.vehicle = null;
+        this.freeLook = 0;
         this.root.visible = true;
         this.seat = this.rise = null;
         this.seated = 0;
@@ -204,7 +207,9 @@ export class Player {
      * ao eixo da pista quando o jogador solta a câmera e segue em frente. */
     drive(car, dt) {
         this.vehicle = car;
-        this.root.visible = false;
+        // No bote o piloto usa o próprio avatar. No carro fica visível o
+        // ocupante do lote de veículos, sentado atrás do para-brisa.
+        this.root.visible = !!car.boat;
         this.x = car.x;
         this.z = car.z;
         this.cz = car.cz;
@@ -417,6 +422,7 @@ export class Player {
     /** (nx, nz) no corte canônico; os obstáculos são testados na posição real correspondente. */
     blocked(nx, nz, r) {
         const rz = warpZ(nx, nz);
+        if (nz < ZONES.buildFront + r && !streetAt(nx, rz, r)) return true;
         if (this.space?.solid(nx, rz, r)) return true;
         // Os contatos das missões ficam fora do fluxo de pedestres.
         const contact = this.pickup;
@@ -484,7 +490,7 @@ export class Player {
             nz = clamp(nz, ZONES.bike[0] + 0.53 + shift, ZONES.bike[1] - 0.53 + shift);
         }
         const onDeck = platformAt(this.x, this.cz);
-        nz = clamp(nz, ZONES.buildFront + r + 0.3, onDeck ? (onDeck.area ? Infinity : onDeck.z1) : ZONES.walkMax + shoreline(nx) - ZONES.waterline);
+        nz = clamp(nz, ZONES.inland + r, onDeck ? (onDeck.area ? Infinity : onDeck.z1) : ZONES.walkMax + shoreline(nx) - ZONES.waterline);
 
         // mureta: só nos acessos
         const crossing = (this.cz - ZONES.wall) * (nz - ZONES.wall) < 0 || Math.abs(nz - ZONES.wall) < 0.45;
@@ -492,7 +498,8 @@ export class Player {
             nz = this.cz < ZONES.wall ? Math.min(nz, ZONES.wall - 0.45) : Math.max(nz, ZONES.wall + 0.45);
         }
         // obstáculos: desliza pelo desvio que mais avança; se já estiver dentro, deixa sair
-        if (this.blocked(nx, nz, r) && !this.blocked(this.x, this.cz, r)) {
+        if (this.blocked(nx, nz, r) && (!this.blocked(this.x, this.cz, r) ||
+            (nz < ZONES.buildFront + r && !streetAt(nx, warpZ(nx, nz), r)))) {
             const dx = nx - this.x;
             const dz = nz - this.cz;
             nx = this.x;

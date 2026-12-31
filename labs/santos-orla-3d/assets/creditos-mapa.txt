@@ -54,6 +54,17 @@ Cobertura dos edifícios
   a qualidade gráfica. São 308 do OpenStreetMap e 1.998 da Microsoft. Os centros
   e ângulos são aproximados pela projeção no eixo retificado da avenida.
 
+Limites dos trajetos
+- 28 entradas de rua usam os eixos do mapa. O trecho acessível termina no
+  primeiro obstáculo, descontinuidade ou a 100 m da avenida. Os cavaletes,
+  as vagas laterais e o sentido de circulação são escolhas da simulação.
+- Para abrir essas passagens, 29 plantas retangulares aproximadas receberam
+  ajustes laterais. O lote estimado do Edifício Portovelho foi deslocado 7 m
+  para liberar a Rua Quintino Bocaiúva. Os 227 contornos foram preservados.
+- Janelas, acessos e toldos nas laterais dos edifícios são ilustrativos.
+- A área de treino do bote, as boias da missão e as condições do mar são
+  fictícias. O traçado no jogo não serve de carta náutica.
+
 O que é estimativa do modelo
 - a enseada está desenrolada: o eixo da avenida virou uma reta (as distâncias ao
   longo da orla e na perpendicular são as reais, a curva da baía não)

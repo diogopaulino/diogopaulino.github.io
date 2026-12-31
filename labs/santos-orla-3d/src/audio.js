@@ -27,7 +27,7 @@ export class OrlaAudio {
             const data = this.noise.getChannelData(0);
             for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
             for (const [name, freq] of Object.entries({
-                waves: 950, city: 190, birds: 0, 'summer-night': 0, wind: 390, 'coffee-shop': 0, tires: 600, passing: 450
+                waves: 950, city: 190, birds: 0, 'summer-night': 0, wind: 390, 'coffee-shop': 0, tires: 600, passing: 450, rain: 2400
             })) this._layer(name, freq);
             this.started = true;
             this.resume();
@@ -64,7 +64,7 @@ export class OrlaAudio {
             layer.pad = pad;
             layer.fade = fade;
         }
-        if (name === 'tires' || name === 'passing') return;
+        if (name === 'tires' || name === 'passing' || name === 'rain') return;
         const file = new URL('../assets/audio/' + name + '.mp3', import.meta.url);
         fetch(file).then((res) => {
             if (!res.ok) throw new Error(name);
@@ -276,7 +276,7 @@ export class OrlaAudio {
         if (h) rotor.balance.pan.setTargetAtTime(pan(h.x - eye.x, h.z - eye.z), t, 0.18);
     }
 
-    update(player, camera, night, parts, walking, police) {
+    update(player, camera, night, parts, walking, police, rain = 0) {
         if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
         const t = this.ctx.currentTime;
         // as faixas (areia, jardim, pista) são as do corte canônico; a posição real só entra na distância
@@ -334,11 +334,12 @@ export class OrlaAudio {
         }
         mix('passing', weight * 0.42, side * 0.88);
         this.layers.passing.filter.frequency.setTargetAtTime(820 * doppler, t, 0.08);
-        mix('wind', 0.044 + (1 - height) * 0.12 + speed * 0.016);
-        mix('birds', 0.20 * garden * (1 - night), 0.25 * pan(0, 23 - ez));
+        mix('rain', rain * (player.vehicle && !player.vehicle.boat ? .19 : .32) * height);
+        mix('wind', 0.044 + .11 * rain + (1 - height) * 0.12 + speed * 0.016);
+        mix('birds', 0.20 * (1 - rain) * garden * (1 - night), 0.25 * pan(0, 23 - ez));
         mix('summer-night', 0.14 * garden * night);
         mix('coffee-shop', height * (1 - nearest / 19) ** 2 * 0.42, dir * 0.8);
-        mix('tires', player.vehicle && walking ? unit(speed / 18) * 0.42 : riding && walking ? unit(speed / 6) * 0.32 : 0);
+        mix('tires', player.vehicle && !player.vehicle.boat && walking ? unit(speed / 18) * (0.42 + rain * .19) : riding && walking ? unit(speed / 6) * 0.32 : 0);
         this.layers.tires.filter.frequency.setTargetAtTime(300 + speed * 92, t, 0.08);
         if (riding && walking && speed > 1.4 && t >= (this.clickAt || 0)) {
             this._step(3800, 0.045, 0.036, 1);

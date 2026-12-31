@@ -4,7 +4,8 @@
  * O motorista controla a posição lateral dentro da pista e o carro segue a curva da
  * via quando o volante volta ao centro. A marcha a ré inverte também o esterço.
  */
-import { LAND_Y, WALK_WEST, WALK_EAST, ZONES, groundY, warpSlope, warpZ } from './config.js';
+import { LAND_Y, WALK_WEST, WALK_EAST, ZONES, groundY, streetY, warpSlope, warpZ, unwarpZ } from './config.js';
+import { TURN_LANE, TURN_SPEED, corner, nextStreet, streetPoint, streetPose } from './travessas.js';
 
 const road = (dir) => dir > 0 ? ZONES.roadS : ZONES.roadN;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -13,6 +14,17 @@ const curb = (dir) => dir > 0 ? ZONES.roadS[1] : ZONES.roadN[0];
 
 export function atCurb(dir) {
     return curb(dir) - dir * 1.15;
+}
+
+/** A visibilidade acompanha a chuva, enquanto a aderência volta mais
+ * devagar. Aplicar uma vez por quadro aos perfis de todos os motoristas. */
+export function trafficConditions(rain = 0, wet = 0, night = 0, out = {}) {
+    rain = clamp(rain, 0, 1);
+    wet = clamp(wet, 0, 1);
+    out.pace = 1 - 0.14 * rain - 0.06 * wet;
+    out.headway = 1 + 0.2 * rain + 0.25 * wet;
+    out.lamps = Math.max(night, 0.75 * clamp((rain - 0.04) * 2.4, 0, 1));
+    return out;
 }
 
 /** Mesmas restrições na listagem de partidas e na reconstrução do tráfego. */
@@ -178,6 +190,15 @@ function yieldToPeople(c, obstacles, previous, dt, accelerate) {
 /** Retorno assistido: precisa caber na pista oposta, sem cortar a frente de quem vem. */
 export function returnLane(c, obstacles) {
     if (Math.abs(c.v) > 1 || c.onPath) return false;
+    if (c.street) {
+        if (c.depth < 3) return false;
+        c.outbound = !c.outbound;
+        c.corner = corner(c.street, c.outbound);
+        c.yaw += c.outbound ? Math.PI : -Math.PI;
+        c.v = c.steer = 0;
+        c.end = false;
+        return true;
+    }
     const dir = -c.dir;
     const z = road(dir);
     const w = (z[1] - z[0]) / 3;
@@ -196,6 +217,142 @@ export function returnLane(c, obstacles) {
     return false;
 }
 
+// Colisão no referencial local da rua. Os discos sobrepostos seguem a
+// carroceria inclusive na curva, sem tratar carro estacionado como eixo X.
+const pose = {};
+export function streetObstacle(c, point, obstacles, space) {
+    const radius = c.wid * 0.5;
+    const half = c.len * 0.5 - radius;
+    const dx = Math.sin(point.yaw), dz = Math.cos(point.yaw);
+    for (let k = -2; k <= 2; k++) {
+        const x = point.x + dx * k * half * 0.5;
+        const z = point.z + dz * k * half * 0.5;
+        if (space?.solid(x, z, radius)) return true;
+        for (const o of obstacles) {
+            if (o.struck || Math.abs(x - o.x) > 8) continue;
+            const px = x - o.x, pz = z - (o.z ?? warpZ(o.x, o.cz));
+            if (!o.wid) {
+                if (px * px + pz * pz < (radius + 0.43) ** 2) return o;
+            } else if (Math.abs(pz) < 8) {
+                const sn = Math.sin(o.yaw), cs = Math.cos(o.yaw);
+                const u = Math.max(0, Math.abs(px * sn + pz * cs) - o.len / 2);
+                const v = Math.max(0, Math.abs(px * cs - pz * sn) - o.wid / 2);
+                if (u * u + v * v < radius * radius) return o;
+            }
+        }
+    }
+    return null;
+}
+
+function locate(c, depth, offset, point) {
+    c.x = point.x;
+    c.z = point.z;
+    c.yaw = point.yaw;
+    c.cz = unwarpZ(c.x, c.z);
+    c.depth = depth;
+    c.offset = offset;
+    c.ground = c.y = streetY(c.cz);
+}
+
+export function placeInStreet(c, street, depth, outbound, offset, obstacles, space) {
+    if (depth < 3 || depth > street.length - 4 || c.kind === 3) return false;
+    streetPoint(street, depth, offset, pose);
+    if (streetObstacle(c, pose, obstacles, space)) return false;
+    c.street = street;
+    c.outbound = outbound;
+    c.pullingOut = Math.abs(offset) > 0.3;
+    c.corner = corner(street, outbound);
+    if (outbound) pose.yaw += Math.PI;
+    locate(c, depth, offset, pose);
+    return true;
+}
+
+function enterStreet(c, street) {
+    c.street = street;
+    c.outbound = c.pullingOut = false;
+    c.corner = corner(street, false, c.x - street.x, c.cz);
+    c.depth = -c.corner.length;
+    c.offset = 0;
+    c.centerSteering = true;
+}
+
+function streetStep(c, dt, hand, accelerate, obstacles, space) {
+    // Há 4 m de reserva para desembarcar, inverter o sentido e ver o fim
+    // do trecho. Na volta, alinhar com a guia antes de ceder à avenida.
+    const end = c.street.length - 4;
+    const sign = c.outbound ? -1 : 1;
+    const motion = c.v * sign;
+    const limit = c.depth < 3 ? 6 : 12;
+    const remaining = motion > 0 ? end - c.depth : c.depth + c.corner.length;
+    c.v = Math.sign(c.v) * Math.min(Math.abs(c.v), limit, Math.sqrt(14 * Math.max(0, remaining)));
+    const d = clamp(c.depth + c.v * sign * dt, -c.corner.length, end);
+    if (Math.abs(hand) < 0.35) c.centerSteering = false;
+    const steering = c.pullingOut ? -Math.sign(c.offset * motion) : c.centerSteering || d < 2 ? 0 : hand;
+    c.steer = smooth(c.steer, d < 0 ? 0.9 : steering, 12, dt);
+    const edge = (c.street.width - c.wid) / 2 - 0.2;
+    const lateral = c.pullingOut ? -Math.sign(c.offset) * Math.min(Math.abs(c.offset), Math.abs(c.v) * dt, 3 * dt)
+        : steering * Math.sign(motion) * Math.min(Math.abs(c.v) * 0.45, 2.4) * dt;
+    const offset = clamp(c.offset + lateral, -edge, edge) * (d < 5 && d < c.depth ? Math.max(0, d - 1) / Math.max(0.001, c.depth - 1) : 1);
+    streetPose(c, d, offset, pose);
+    let hit = streetObstacle(c, pose, obstacles, space);
+    let next = offset;
+    // Mesmo numa vaga curta, terminar o deslocamento lateral antes
+    // de avançar sobre o próximo para-choque da fila.
+    if (hit && c.pullingOut && lateral) {
+        streetPose(c, c.depth, offset, pose);
+        if (!streetObstacle(c, pose, obstacles, space)) {
+            locate(c, c.depth, offset, pose);
+            c.v = clamp(c.v, -2, 2);
+            if (!offset) c.pullingOut = false;
+            return;
+        }
+    }
+    if (hit && lateral) {
+        // Deixar o motorista soltar a lateral e seguir paralelo à fila.
+        streetPose(c, d, c.offset, pose);
+        const straight = streetObstacle(c, pose, obstacles, space);
+        if (!straight) {
+            next = c.offset;
+            c.v *= 0.985;
+            hit = null;
+        }
+    }
+    if (hit?.actor && accelerate && Math.abs(c.v) >= 1.5) {
+        const direction = Math.sign(c.v);
+        hit.struck = hit.owner.hit(hit.actor, hit.type, Math.sin(c.yaw) * direction, Math.cos(c.yaw) * direction, Math.abs(c.v));
+        if (hit.struck) {
+            c.victimImpact = hit.type;
+            c.impact = Math.max(c.impact, Math.abs(c.v) * 0.6);
+            c.v *= 0.85;
+            return;
+        }
+    }
+    c.contact = !!hit;
+    if (hit) {
+        if (hit === true || hit.wid) {
+            reportHit(c, hit, Math.abs(c.v));
+            dent(c, c.v > 0, Math.abs(c.v));
+            if (hit.wid) dent(hit, false, Math.abs(c.v) * 0.6);
+        }
+        c.v = 0;
+        c.brake = 1;
+        return;
+    }
+    locate(c, d, next, pose);
+    if (!next) c.pullingOut = false;
+    c.end = d >= end;
+    if (c.end) c.v = 0;
+    if (d <= -c.corner.length && motion < 0) {
+        c.pullingOut = true;
+        c.street = null;
+        c.cooldown = 1;
+        c.steer = 0;
+        c.reverseT = 0;
+        c.v = Math.max(0, c.v);
+        c.yaw = Math.atan2(-1, -warpSlope(c.x, c.cz));
+    }
+}
+
 function step(c, input, obstacles, dt, space) {
     const { forward = 0, strafe = 0, jump } = input;
     const bus = c.kind === 3;
@@ -206,7 +363,9 @@ function step(c, input, obstacles, dt, space) {
     if (forward >= 0 || jump || c.v > 0) c.reverseT = 0;
     else c.reverseT += dt;
     if (braking || !forward || (forward < 0 && c.reverseT < 0.3)) {
-        const decel = jump ? (bus ? 8 : 11) : braking ? (bus ? 6.5 : 9) * Math.abs(forward) : 0.85 + 0.002 * v * v;
+        // Aderência 22% menor sob chuva forte, sem mudar o arrasto ao soltar o pedal.
+        const grip = 1 - 0.22 * clamp(c.wetness || 0, 0, 1);
+        const decel = jump ? (bus ? 8 : 11) * grip : braking ? (bus ? 6.5 : 9) * Math.abs(forward) * grip : 0.85 + 0.002 * v * v;
         c.v = Math.sign(c.v) * Math.max(0, v - decel * dt);
     } else {
         const power = bus ? 2.4 : 5.4;
@@ -215,6 +374,13 @@ function step(c, input, obstacles, dt, space) {
     }
     c.brake = smooth(c.brake, braking || (forward < 0 && c.v === 0) ? 1 : 0, 16, dt);
     const accelerate = !jump && forward * c.v > 0;
+    if (c.cooldown > 0) c.cooldown -= dt;
+    if (!c.street && !bus && c.dir < 0 && !jump && forward >= 0 && strafe > 0.7 &&
+        c.v > 0 && c.v <= TURN_SPEED && c.cz < TURN_LANE && !(c.cooldown > 0)) {
+        const street = nextStreet(c, 5.1);
+        if (street) enterStreet(c, street);
+    }
+    if (c.street) return streetStep(c, dt, strafe, accelerate, obstacles, space);
     if (c.v && !jump) yieldToPeople(c, obstacles, v, dt, accelerate);
 
     // Ao arrancar da vaga, alinhar com a primeira faixa. Entre dois carros

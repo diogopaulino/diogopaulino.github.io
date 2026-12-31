@@ -2,30 +2,16 @@
  * Mapa de navegação da orla. A câmera olha para baixo, norte no topo. O canvas só é
  * redesenhado ao abrir, mudar a seleção, arrastar, ampliar ou redimensionar a tela.
  */
-import { paintMap, missionPin, policeUnits, searchArea, SYMBOL } from './radar.js';
+import { paintMap, paintRoute, missionPin, policeUnits, searchArea, SYMBOL } from './radar.js';
+import { route, metric, district, waypoint } from './rotas.js';
+import { TRAVESSAS, streetAt, streetPoint } from './travessas.js';
 import { SPOTS, CATEGORIES } from './catalogo.js';
-import {
-    BEACHES, CANALS, MOUTHS, WALK_WEST, WALK_EAST, ZONES, platformAt, hasSand,
-    warpZ, unwarpZ, shoreline, onIsland
-} from './config.js';
+import { BEACHES, CANALS, WALK_WEST, WALK_EAST, warpZ, onIsland } from './config.js';
 
 const GOLD = '#ffd58c';
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const metric = (m) => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
-const place = (x, z) => onIsland(z) ? 'Ilha das Palmas' : BEACHES.find(b => x >= b.x0 && x <= b.x1)?.name || 'Santos';
 const icon = (d) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
-
-// O mapa também mostra quadras e mar além dos limites. Nesses casos, encaixa o
-// destino na calçada ou na beira da praia. Píeres e a ilha conservam o próprio contorno.
-function waypoint(px, pz) {
-    const x = clamp(px, WALK_WEST, WALK_EAST);
-    const cz = unwarpZ(x, pz);
-    if (onIsland(pz) && !platformAt(x, cz)) return null;
-    const max = hasSand(x) ? shoreline(x) + ZONES.walkMax - ZONES.waterline : ZONES.wall - 1;
-    const z = platformAt(x, cz) ? pz : warpZ(x, clamp(cz, ZONES.buildFront + 1, max));
-    return { id: 'destino-livre', name: place(x, z), x, z, adjusted: Math.hypot(x - px, z - pz) > 1 };
-}
 
 function text(g, label, x, y, font, color = '#fafcff') {
     g.font = font;
@@ -50,6 +36,7 @@ const layout = `
             <h3>Missões <span data-count></span></h3>
             <div data-list></div>
             <div class="map-key"><span>Você</span><span>Destino</span><span>Guia</span></div>
+            <div class="map-street-key"><i></i>Rua acessível<i></i>Trecho a pé</div>
             <div class="map-police-key" hidden><span>Viatura</span><span>Agente</span><span>Helicóptero</span></div>
         </aside>
         <div class="map-view">
@@ -122,6 +109,7 @@ export class Mapa {
             this.list.append(button);
         });
         this.el.showModal();
+        this.list.parentElement.scrollTop = 0;
         this.resize.observe(this.canvas);
         this.home();
         this.select(null);
@@ -151,12 +139,21 @@ export class Mapa {
         }
         const { player, target } = this.options;
         const mark = point || target;
-        const name = mark?.name || place(player.x, player.z);
-        this.el.querySelector('.map-info b').textContent = name + (mark ? ' · ' + metric(distance(player, mark)) : '');
+        this.path = route(player, mark);
+        const name = mark?.name || (player.vehicle?.boat ? 'Baía de Santos' : streetAt(player.x, player.z)?.name || district(player.x, player.z));
+        const turn = this.path?.turn;
+        const instruction = turn && ({
+            right: 'À direita · ' + turn.label, left: 'À esquerda · ' + turn.label, return: 'Faça o retorno',
+            reverse: 'Dê ré', cross: 'Cruze na ' + turn.label.toLowerCase(), walk: 'Continue a pé',
+            goal: mark.water || player.vehicle?.boat ? 'Rumo direto' : 'Siga a rota'
+        })[turn.kind];
+        const total = mark && (player.vehicle?.boat ? Math.ceil(this.path.length) + ' m' : metric(this.path.length));
+        this.el.querySelector('.map-info b').textContent = name + (mark ? ' · ' + total : '');
         const blocked = this.mission && this.police?.level > 0;
         this.el.querySelector('.map-info span').textContent = blocked ? 'Encerre a busca para iniciar esta missão.'
             : this.mission ? point.description || 'Missão da orla'
-            : point?.adjusted ? 'Ajustado ao limite da área jogável' : point ? 'Destino selecionado' : 'Toque no mapa para marcar um destino.';
+            : point?.adjusted ? 'Ajustado à área acessível' : turn ? instruction + (turn.kind !== 'goal' && turn.at > 4 ? ' em ' + metric(turn.at) : '')
+            : 'Toque para marcar. Segure para ignorar os ícones.';
         const go = this.el.querySelector('[data-cmd=go]');
         go.hidden = !mark;
         go.disabled = !!blocked;
@@ -222,7 +219,7 @@ export class Mapa {
 
     get minZoom() { return this.canvas.clientWidth / 8500; }
     zoom(factor, dx = 0, dz = 0) {
-        const next = clamp(this.k * factor, this.minZoom, 4);
+        const next = clamp(this.k * factor, this.minZoom, 7);
         // O ponto sob o cursor ou entre os dedos permanece no lugar.
         this.x += dx * (1 / this.k - 1 / next);
         this.z += dz * (1 / this.k - 1 / next);
@@ -236,6 +233,7 @@ export class Mapa {
             e.preventDefault();
             this.zoom(Math.exp(-e.deltaY * 0.002), e.offsetX - c.clientWidth / 2, e.offsetY - c.clientHeight / 2);
         }, { passive: false });
+        c.addEventListener('contextmenu', e => e.preventDefault());
         c.addEventListener('pointerdown', (e) => {
             if (e.button !== 0 || this.touch.size >= 2) return;
             c.setPointerCapture(e.pointerId);
@@ -262,17 +260,20 @@ export class Mapa {
         c.addEventListener('pointerup', (e) => {
             if (!this.touch.delete(e.pointerId) || this.dragged) return;
             if (this.el.classList.contains('show-tasks') && this.el.querySelector('[data-cmd=missions]').offsetWidth) return this.tasks(false);
-            this.pick(e.offsetX, e.offsetY);
+            this.pick(e.offsetX, e.offsetY, e.shiftKey || e.timeStamp - this.start.timeStamp > 420);
         });
         c.addEventListener('lostpointercapture', (e) => this.touch.delete(e.pointerId));
     }
 
-    pick(x, y) {
-        const hit = this.hits.find(h => Math.hypot(h.x - x, h.y - y) <= h.r);
-        if (hit) return this.select(hit.point);
+    pick(x, y, exact = false) {
+        const hit = !exact && this.hits.find(h => Math.hypot(h.x - x, h.y - y) <= h.r);
+        const boat = !!this.options.player.vehicle?.boat;
+        // A bordo, os pontos turísticos em terra servem de referência. Todo
+        // destino manual passa pelos limites da baía, mesmo sob um ícone.
+        if (hit && (!boat || this.options.missions?.includes(hit.point))) return this.select(hit.point);
         const px = this.x + (x - this.canvas.clientWidth / 2) / this.k;
         const pz = this.z + (y - this.canvas.clientHeight / 2) / this.k;
-        this.select(waypoint(px, pz));
+        this.select(waypoint(px, pz, boat));
     }
 
     refresh() {
@@ -290,7 +291,7 @@ export class Mapa {
         const dpr = Math.min(devicePixelRatio, 2);
         if (canvas.width !== Math.round(w * dpr)) canvas.width = Math.round(w * dpr);
         if (canvas.height !== Math.round(h * dpr)) canvas.height = Math.round(h * dpr);
-        const k = this.k = clamp(this.k, this.minZoom, 4);
+        const k = this.k = clamp(this.k, this.minZoom, 7);
         this.x = clamp(this.x, WALK_WEST, WALK_EAST);
         this.z = clamp(this.z, -300, 2450);
         const ox = w / 2 - this.x * k;
@@ -298,7 +299,7 @@ export class Mapa {
         const X = x => x * k + ox;
         const Y = z => z * k + oy;
         g.setTransform(k * dpr, 0, 0, k * dpr, ox * dpr, oy * dpr);
-        paintMap(g, -ox / k, -oy / k, (w - ox) / k, (h - oy) / k, k);
+        paintMap(g, -ox / k, -oy / k, (w - ox) / k, (h - oy) / k, k, !!this.options.player.vehicle?.boat);
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         // Quadrícula métrica com espaçamento legível em qualquer nível de zoom.
         const grid = k > 0.8 ? 100 : k > 0.2 ? 250 : 1000;
@@ -324,14 +325,17 @@ export class Mapa {
     labels(X, Y, w, h) {
         const { g, k } = this;
         let last = -100;
-        for (const m of MOUTHS) {
-            const x = X(m.x);
-            if (!m.name || x < 0 || x > w || x - last < 42 || k < 0.48) continue;
+        if (k >= .44) for (const street of TRAVESSAS) {
+            const at = streetPoint(street, Math.max(48, street.length * .65));
+            const x = X(at.x);
+            if (x < 0 || x > w || x - last < 28) continue;
             last = x;
             g.save();
-            g.translate(x + 3, Y(warpZ(m.x, -137)));
-            g.rotate(-Math.PI / 2);
-            text(g, m.name.replace('Avenida ', 'Av. ').replace('Rua ', 'R. '), 0, 0, '600 11px system-ui', '#e4e9ef');
+            g.translate(x, Y(at.z));
+            g.rotate(Math.PI / 2 - at.yaw);
+            const label = street.name.replace('Avenida ', 'Av. ').replace('Rua ', 'R. ');
+            const offset = street.width * k / 2 + 8;
+            text(g, label, Math.max(0, 68 - street.length * .45 * k), offset, '600 11px system-ui', '#aafee6');
             g.restore();
         }
         for (const c of CANALS) {
@@ -346,7 +350,7 @@ export class Mapa {
             const anchor = k < 0.35 ? Y(-520) - 18 : y;
             if (anchor < h - 42) text(g, b.name.toLocaleUpperCase('pt-BR'), x, anchor, k < 0.35 ? '800 12px system-ui' : '800 17px system-ui');
         }
-        if (Y(300) < h - 70 && !onIsland(this.z)) {
+        if (Y(300) > 0 && Y(300) < h - 70 && !onIsland(this.z)) {
             text(g, 'B A Í A   D E   S A N T O S', w / 2, (Y(300) + h - 50) / 2, '600 12px system-ui', '#8db6c4');
         }
     }
@@ -357,22 +361,11 @@ export class Mapa {
         const mark = this.point || target;
         const px = X(player.x);
         const py = Y(player.z);
-        if (mark) {
-            const dir = Math.sign(mark.x - player.x);
-            const lane = player.vehicle ? (dir > 0 ? -8 : -24) : player.riding ? 5 : 0;
-            g.beginPath();
-            g.moveTo(px, py);
-            if (Math.abs(mark.x - player.x) > 40 && !onIsland(player.z) && !onIsland(mark.z)) {
-                for (let x = player.x; dir * (mark.x - x) > 0; x += 20 * dir) g.lineTo(X(x), Y(warpZ(x, lane)));
-                g.lineTo(X(mark.x), Y(warpZ(mark.x, lane)));
-            }
-            g.lineTo(X(mark.x), Y(mark.z));
-            g.strokeStyle = '#191611';
-            g.lineWidth = 7;
-            g.stroke();
-            g.strokeStyle = GOLD;
-            g.lineWidth = 4;
-            g.stroke();
+        if (this.path) {
+            g.save();
+            g.translate(px, py);
+            paintRoute(g, this.path, player, k);
+            g.restore();
         }
         for (const m of missions) {
             let x = X(m.x);

@@ -219,6 +219,10 @@
 @media (max-height: 520px) and (orientation: landscape) {
     .is-touch .hud { --pad: clamp(47px, 13.4dvh, 60px); --floor: calc(.86rem + var(--safe-bottom)); }
     .is-touch .hud.driving .dashboard { bottom: calc(var(--floor) + 1.8 * var(--pad)); }
+    /* O nome dos bairros no bote alarga o painel até a coluna da ré. */
+    .is-touch .hud.driving[data-mission=baia] .dashboard {
+        bottom: calc(var(--floor) + 1.17 * var(--pad) + max(44px, .86 * var(--pad)) + 7px);
+    }
     .is-touch .hud.driving #reverseButton {
         right: max(127px, 2.4 * var(--pad));
         bottom: calc(1.17 * var(--pad));

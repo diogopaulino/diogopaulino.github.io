@@ -206,8 +206,14 @@ export class CityGuide {
         if (this.app.paused) this.app.setPaused(false);
     }
 
+    get busy() {
+        const { missions, driver, race } = this.app;
+        return !!(missions.id || driver.fare || race.active);
+    }
+
     showGuide() {
         const { player } = this.app;
+        $('tourButton').hidden = $('raceButton').hidden = this.busy;
         this._show(this.sheet);
         paintChart($('coastChart'), player);
         this._apply();
@@ -241,7 +247,14 @@ export class CityGuide {
         $('spotFactBox').hidden = !spot.fact;
         // Ilha Porchat, Urubuqueçaba e o forte ficam do outro lado da água: o visitante vai ao ponto de onde se vê
         setLabel($('spotGo'), Math.hypot(spot.lx - spot.x, spot.lz - spot.z) > 200 ? 'Ir ao mirante' : 'Ir até lá');
-        $('spotDrive').hidden = !!this.app.driver.car || onIsland(this.app.player.z);
+        const { missions, driver, player } = this.app;
+        const busy = this.busy;
+        // Consultar uma ficha durante a missão não deve perder o passageiro ou o objetivo.
+        $('spotFollow').hidden = $('spotGo').hidden = $('spotView').hidden = busy;
+        $('spotDrive').hidden = busy || !!driver.car || onIsland(player.z);
+        text('spotRouteHint', !busy ? '' : missions.id === 'baia' && missions.baia.free
+            ? 'Marque o destino no mar pelo mapa. Para voltar à areia, use o rádio.'
+            : 'Para viajar a outro ponto, conclua a atividade ou use Encerrar missão na pausa.');
         setLabel($('spotFollow'), this.app.driver.car ? 'Traçar rota' : 'Seguir a seta');
         $('spotSources').replaceChildren(...spot.sources.map(([title, url]) => {
             const a = document.createElement('a');

@@ -664,12 +664,13 @@ vec3 patrolPaint(vec3 paint) {
     return paint;
 }`;
 
-export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0)) {
+export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { value: 0 }) {
     const material = new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.24, metalness: 0.3, envMapIntensity: 1.25 });
     material.name = 'orlaCars';
     const hub = '(vCar.z - (vCar.z > 0.5 ? 0.08 : 0.055))';
     material.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = night;
+        sh.uniforms.uTrafficLamps = lamps;
         sh.uniforms.uBadge = { value: badge() };
         sh.uniforms.uCarHorizon = horizon;
         sh.uniforms.uCarZenith = zenith;
@@ -718,7 +719,7 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0)) {
                     }
                 }`);
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', `#include <common>\nuniform vec4 uDrive;\nuniform vec3 uCarHorizon, uCarZenith;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec3 vDent;\nvec4 carMask;\nfloat carGloss;\n${CABIN}\n${PATROL}`)
+            .replace('#include <common>', `#include <common>\nuniform vec4 uDrive;\nuniform float uTrafficLamps;\nuniform vec3 uCarHorizon, uCarZenith;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec3 vDent;\nvec4 carMask;\nfloat carGloss;\n${CABIN}\n${PATROL}`)
             .replace('#include <map_fragment>', `carMask = texture2D(map, vMapUv);
                 if (carMask.r + carMask.b > 1.4) carMask = vec4(0.0, 0.0, 0.0, plateInk(map));
                 carGloss = 0.0;`)
@@ -788,7 +789,8 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0)) {
                         totalEmissiveRadiance += light * reflection * carGloss;
                     }
                     vec3 glow = board ? vec3(2.4, 1.05, 0.12) : vBody.z < 0.0 ? vec3(3.4, 0.12, 0.05) : vec3(6.4, 5.8, 4.8);
-                    totalEmissiveRadiance += glow * carMask.b * (board ? 0.35 + uNight : uNight);
+                    float lights = vCrew > 0.0 && vCrew < 2.0 ? max(uNight, uTrafficLamps) : uNight;
+                    totalEmissiveRadiance += glow * carMask.b * (board ? 0.35 + uNight : lights);
                     if (vBody.x * vDent.y > 0.55) totalEmissiveRadiance += vec3(6.8, 2.1, 0.04) * carMask.b;
                     if (vCrew >= 2.0 && vBody.z < 0.0 && !board) {
                         totalEmissiveRadiance += glow * carMask.b * max(0.0, uDrive.w);

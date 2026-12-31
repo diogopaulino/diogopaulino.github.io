@@ -105,6 +105,7 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         const space = new SolidMap(x0);
         const street = furniture(group, props, space, broken);
         parts.push(street);
+        for (const part of parts) part.occupy?.(space);
         for (const b of [...blockers, ...solids]) space.fill(b);
         space.on(DAY, (s) => {
             for (const b of props.beachSpots) s.fill(real({ x: b.x, z: b.z, r: 0.14 }));

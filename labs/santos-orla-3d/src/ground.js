@@ -30,6 +30,7 @@ import { clamp, lerp, smoothstep, seeded } from '../../shared/gfx/core.js';
 import { LAND_Y, ZONES, PLACES, warpZ } from './config.js';
 import { shadowSubset } from './flora.js';
 import { WASH_GLSL } from './batch.js';
+import { wetGround } from './clima.js';
 import { night } from './lights.js';
 import { SWASH_GLSL } from './surf.js';
 
@@ -505,6 +506,7 @@ export function groundMaterial(size, uTime) {
         sh.uniforms.uRelief = { value: tex.relief };
         sh.uniforms.uSandTime = uTime;
         sh.uniforms.uNight = night;
+        sh.uniforms.uWetRoad = wetGround;
         sh.vertexShader = sh.vertexShader
             .replace('#include <common>', '#include <common>\nattribute vec2 aUv;\nattribute vec4 aGround;\nattribute float aCz;\nvarying vec4 vGround;\nvarying vec3 vWp;\nvarying vec3 vCp;\nvarying vec2 vGuv;')
             .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -521,6 +523,7 @@ export function groundMaterial(size, uTime) {
                 uniform sampler2D uAsphalt;
                 uniform highp sampler2DArray uRelief;
                 uniform float uSandTime;
+                uniform float uWetRoad;
                 ${SWASH_GLSL}
                 uniform float uNight;
                 varying vec4 vGround;
@@ -735,6 +738,16 @@ export function groundMaterial(size, uTime) {
                     base = mix(vGround.rgb * 0.92, base, 0.3) * (1.0 - 0.3 * joint * sharp);
                     groundBump = 0.25;
                 } else if (groundCode == 5) groundBump = 0.4;
+                // Superfícies porosas escurecem e o relevo ainda aparece nas zonas
+                // altas. A água nos sulcos reduz a rugosidade e reflete o céu.
+                if (uWetRoad > .005 && (layer <= 2 || groundCode == 12)) {
+                    float puddle = texture(uColor, vec3(vWp.xz * .062, 3.)).g;
+                    float pooled = smoothstep(.1, .24, puddle + .075 * (1. - relief.a));
+                    float wash = uWetRoad * (.58 + .42 * pooled);
+                    base *= 1. - wash * .49;
+                    groundGloss = mix(groundGloss, .91, wash);
+                    groundBump *= 1. - wash * .73;
+                }
                 diffuseColor.rgb = groundCode == 8 ? vGround.rgb : base;`)
             .replace('#include <roughnessmap_fragment>', `
                 float roughnessFactor = groundCode == 8 ? 0.36 : mix(relief.b, 0.05, groundGloss);`)

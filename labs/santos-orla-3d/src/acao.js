@@ -8,6 +8,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp } from '../../shared/gfx/core.js';
 import { ZONES, worldGroundY, warpZ, onIsland } from './config.js';
+import { streetAt } from './travessas.js';
 
 const MAG = 12;
 const RELOAD = 1.15;
@@ -187,7 +188,7 @@ export class Impact {
         for (let t = .05; t < this.distance; t += .1) {
             const { x, y, z } = this.ray.at(t, this.point);
             const ground = worldGroundY(x, z);
-            if (y <= Math.max(0, ground) || (!onIsland(z) && z < warpZ(x, ZONES.buildFront)) ||
+            if (y <= Math.max(0, ground) || (!onIsland(z) && z < warpZ(x, ZONES.buildFront) && !streetAt(x, z)) ||
                 (y < ground + 2.7 && player.space?.solid(x, z, .055))) {
                 this.type = 'object';
                 this.target = null;

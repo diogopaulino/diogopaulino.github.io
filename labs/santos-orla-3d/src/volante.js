@@ -3,6 +3,8 @@
 import { transact } from './caderno.js';
 import { JUNCTIONS, carLight } from './signals.js';
 import { Fare, requestFare, STOP_RADIUS } from './taxi.js';
+import { TURN_LANE, TURN_SPEED, nextStreet, project, streetAt } from './travessas.js';
+import { metric } from './rotas.js';
 import { BEACHES } from './config.js';
 import { beachAt } from './utils.js';
 
@@ -90,7 +92,7 @@ export class Driver {
         const { player, ui, rig, input, aim } = this.app;
         const point = force ? player.spawn : this.traffic.exitCar();
         if (!point) {
-            ui.toast(this.car.onPath ? 'Volte à pista e pare antes de sair' : 'Pare junto a um trecho livre da calçada para sair', 2400);
+            ui.toast(this.car.street ? 'Pare mais adiante, com espaço ao lado da porta' : this.car.onPath ? 'Volte à pista e pare antes de sair' : 'Pare junto a um trecho livre da calçada para sair', 2400);
             return;
         }
         this.cancelFare();
@@ -108,7 +110,7 @@ export class Driver {
 
     turn() {
         if (!this.traffic.turnAround()) {
-            this.app.ui.toast(this.car?.onPath ? 'Volte à pista antes de fazer o retorno' : 'Pare e aguarde uma brecha na outra pista', 2200);
+            this.app.ui.toast(this.car?.street ? 'Avance até a rua e pare para inverter o sentido' : this.car?.onPath ? 'Volte à pista antes de fazer o retorno' : 'Pare e aguarde uma brecha na outra pista', 2200);
             return;
         }
         this.app.player.drive(this.car, 0);
@@ -169,14 +171,25 @@ export class Driver {
     update(dt, input) {
         const { player, ui, time, audio, settings } = this.app;
         const before = this.car.x;
+        const street = this.car.street;
         const car = this.traffic.drive(dt, input);
         player.drive(car, dt);
         if (car.impact > 1.5) audio.bump(car.impact);
         // Mesma leitura para o taxímetro e a câmera de trânsito, sem contar o retorno.
-        const red = LIGHTS.some((j) => (j.x - before) * car.dir > 0 && (car.x - j.x) * car.dir >= 0 && carLight(j, time) === 2);
+        const red = !street && !car.street && LIGHTS.some((j) => (j.x - before) * car.dir > 0 && (car.x - j.x) * car.dir >= 0 && carLight(j, time) === 2);
         this.app.patrol.driving(dt, red);
         if (this.fare) {
-            const event = this.fare.update(car, dt, red);
+            // Uma transversal pode passar pela mesma coordenada x da corrida.
+            // Só embarcar e cobrar quando estiver de volta à avenida.
+            let event;
+            if (!car.street) event = this.fare.update(car, dt, red);
+            else {
+                this.fare.wait = 0;
+                if (this.fare.bonus && car.impact > 1.5) {
+                    this.fare.bonus = 0;
+                    event = 'impact';
+                }
+            }
             if (event === 'pickup') {
                 player.pickup = null;
                 ui.toast('A bordo · ' + this.fare.target.name, 2200);
@@ -198,6 +211,14 @@ export class Driver {
         if (this.clock <= 0) this.refresh();
     }
 
+    /** O radar conhece o comprimento do arco até a curva. A primeira leitura
+     * do painel usa a distância à boca até a rota correspondente ficar pronta. */
+    syncTurn(turn) {
+        if (!this.turnName || turn?.kind !== 'right' || turn.label !== this.turnName || this.lastTurn === turn) return;
+        this.lastTurn = turn;
+        set($('driveTask'), 'Direita · ' + (turn.at < 4 ? 'Agora' : metric(turn.at)));
+    }
+
     /** Instrumentos a 10 Hz. O sinal é o mesmo que orienta os motoristas da simulação. */
     refresh() {
         this.clock = 0.1;
@@ -207,6 +228,8 @@ export class Driver {
         set($('gear'), car.v < -0.05 ? 'R' : 'D');
         $('speedBar').style.transform = `scaleX(${Math.min(1, speed / 100)})`;
         const fare = this.fare;
+        const goal = !fare && (this.app.missions.target || this.app.pinned);
+        const street = goal && car.kind !== 3 && streetAt(goal.x, goal.z);
         const beach = beachAt(car.x, BEACHES).name;
         set($('drivePlace'), beach);
         let title = car.dir === 1 ? 'Ponta da Praia' : 'José Menino';
@@ -228,16 +251,45 @@ export class Driver {
         } else if (this.app.missions.id === 'placa' && !this.app.missions.target) {
             detail = 'Placa fria';
             title = this.app.patrol.active ? 'Despiste a patrulha' : 'Saia da Concha';
-        } else if (this.app.missions.target || this.app.pinned) {
-            const goal = this.app.missions.target || this.app.pinned;
+        } else if (street) {
+            title = street.name;
+            const gap = car.x - street.x;
+            if (car.dir > 0) detail = gap >= 10 ? 'Faça o retorno' : 'Retorno em ' + Math.round(14 - gap) + ' m';
+            else if (gap < 2) detail = gap < -28 ? 'Faça o retorno' : 'Dê ré por ' + Math.ceil(9 - gap) + ' m';
+            else detail = 'Direita · ' + Math.round(gap) + ' m';
+        } else if (goal) {
             const d = (goal.x - car.x) * car.dir;
             title = goal.short || goal.name;
             detail = Math.abs(d) < 28 ? 'Estacione e siga a pé'
                 : d < 0 ? 'Faça o retorno' : `Destino · ${Math.round(d)} m`;
         }
+        const turn = nextStreet(car);
+        if (car.street) {
+            title = car.street.name;
+            const left = Math.max(0, Math.round(car.street.length - 4 - car.depth));
+            detail = car.depth < 0 ? 'Curva · reduza' : car.outbound ? 'Orla · ' + Math.round(car.depth) + ' m'
+                : left ? 'Retorno em ' + left + ' m' : 'Pare e faça o retorno';
+            set($('drivePlace'), car.outbound ? 'Volta à avenida' : touch() ? 'Pare e toque em Retorno' : 'Pare e use Q para voltar');
+            if (street === car.street && car.depth >= 0) {
+                const d = project(goal, street).d - car.depth;
+                detail = Math.abs(d) < 6 ? 'Estacione e siga a pé' : (d < 0) !== car.outbound
+                    ? 'Faça o retorno' : 'Destino · ' + Math.round(Math.abs(d)) + ' m';
+            }
+        } else if (turn && (turn === street || (!fare && !this.app.missions.id && !this.app.pinned))) {
+            title = turn.name;
+            detail = 'Direita · ' + Math.round(car.x - turn.x) + ' m';
+            set($('drivePlace'), Math.abs(car.v) > TURN_SPEED ? 'Reduza a 36 km/h'
+                : car.cz >= TURN_LANE || car.x - turn.x > 13 ? 'Use a faixa da direita'
+                : touch() ? 'Segure à direita' : 'Segure D para entrar');
+        }
         set($('driveGoal'), title);
-        set($('driveTask'), car.end ? 'Fim da pista · Retorno' : detail);
+        this.turnName = street && title === street.name && !car.street && !car.end &&
+            car.dir < 0 && car.x - street.x >= 2 ? title : null;
+        this.lastTurn = null;
+        this.syncTurn(this.app.radar?.path?.turn);
+        if (!this.lastTurn) set($('driveTask'), car.end && !car.street ? 'Fim da pista · Retorno' : detail);
         set($('meterCash'), fare ? `R$ ${fare.fare}${fare.bonus ? ' + 4' : ''}` : `R$ ${this.cash}`);
+        if (car.street) { $('driveLight').hidden = true; return; }
         let next = null;
         let dist = 125;
         for (const j of LIGHTS) {

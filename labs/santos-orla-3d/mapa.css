@@ -100,7 +100,7 @@ dialog.street-map {
 #mapTasks [data-list] button {
     position: relative;
     width: 100%;
-    padding: clamp(9px, 1.8vh, 18px) 10px;
+    padding: clamp(6px, .85dvh, 12px) 10px;
     justify-content: flex-start;
     text-align: left;
     gap: 12px;
@@ -272,3 +272,15 @@ dialog.street-map {
     font-size: .71rem;
     font-weight: 500;
 }
+.map-street-key {
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    font-size: .72rem;
+    margin: 12px 8px 0;
+    color: #e7f0f2;
+}
+.map-street-key i { width: 15px; height: 5px; background: #d8dfe1; border-block: 1px solid #76dec1; }
+.map-street-key i + i { margin-left: auto; height: 0; border-top: 2px dashed #ffd58c; border-bottom: 0; }
+.map-info b, .map-info span { overflow-wrap: anywhere; }
+.map-view canvas { -webkit-touch-callout: none; }

@@ -3,6 +3,7 @@ import { transact } from './caderno.js';
 import * as THREE from 'three';
 import { PLACES, S0, warpZ, unwarpZ, worldGroundY, shoreline, seaDepth } from './config.js';
 import { startX } from './pedal.js';
+import { Baia, BAIA } from './baia.js';
 import { Mare, MARE } from './mare.js';
 import { Placa, PLATE } from './placa.js';
 import { Tape, TAPE } from './fita.js';
@@ -23,7 +24,8 @@ const TASKS = [
     { ...RELEASE, id: 'expresso', description: 'A equipe de Dani vai filmar a travessia. Busque câmera e lentes e chegue à balsa em 3 min. Batidas custam tempo. R$ 180.' },
     { ...FOTO, description: 'Jô quer montar uma exposição sobre o surfe. ' + FOTO.description + ' R$ 90.' },
     { ...point('Táxi do Gonzaga', PLACES.bandeiras.x, -4.15), id: 'taxi', description: 'Busque um passageiro e leve-o ao destino. Dirija sem bater nem passar no vermelho para ganhar o bônus.' },
-    { ...point('Pedal dos canais', startX, 5.78), id: 'pedal', description: 'Cruze os cinco arcos na ciclovia até o Canal 6. Cada acerto rende R$ 15 na chegada.' }
+    { ...point('Pedal dos canais', startX, 5.78), id: 'pedal', description: 'Cruze os cinco arcos na ciclovia até o Canal 6. Cada acerto rende R$ 15 na chegada.' },
+    BAIA
 ];
 
 function buoy() {
@@ -55,6 +57,7 @@ export class Missions {
         this.tape = new Tape(this);
         this.placa = new Placa(this);
         this.mare = new Mare(this);
+        this.baia = new Baia(this);
         this.foto = new Foto(app, () => this.finish(90));
         this.refresh();
     }
@@ -77,6 +80,7 @@ export class Missions {
     }
 
     get target() {
+        if (this.id === 'baia') return this.baia.target;
         if (this.id === 'mare') return this.mare.target;
         if (this.id === 'placa') return this.placa.target;
         if (this.id === 'fita') return this.tape.target;
@@ -86,7 +90,7 @@ export class Missions {
         return null;
     }
 
-    start(id) {
+    start(id, save = null) {
         const a = this.app;
         if (a.patrol?.locked) return;
         a.robbery?.reset();
@@ -140,12 +144,14 @@ export class Missions {
         this.stage = this.wait = this.elapsed = this.penalty = 0;
         this.hud.dataset.mission = id;
         this.panel.hidden = id === 'foto';
+        if (id === 'baia') this.baia.start(save);
         a.ui.setHint('');
         a.ui.els.toast.hidden = true;
         a.actionT = 0;
     }
 
     stop() {
+        if (this.id === 'baia') this.baia.stop();
         if (this.id === 'mare') this.mare.stop();
         if (this.id === 'placa') this.placa.stop();
         if (!this.id) return;
@@ -190,6 +196,7 @@ export class Missions {
     }
 
     act() {
+        if (this.id === 'baia') return this.baia.radio();
         if (this.id === 'mare') return this.mare.act();
         if (this.id === 'placa') return this.placa.act();
         if (this.id === 'fita') return this.tape.act();
@@ -202,6 +209,7 @@ export class Missions {
     }
 
     update(dt) {
+        if (this.id === 'baia') return this.baia.update(dt);
         if (this.id === 'mare') return this.mare.update(dt);
         if (this.id === 'placa') return this.placa.update();
         if (!this.id) return;

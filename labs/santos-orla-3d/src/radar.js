@@ -2,6 +2,9 @@
  * Minimapa orientado pela câmera. A carta usa metros do mundo jogável, inclusive o desvio
  * das pistas e das margens. Os símbolos permanecem do mesmo tamanho em todas as escalas.
  */
+import { TRAVESSAS } from './travessas.js';
+import { route, metric } from './rotas.js';
+import { WEST, EAST, GATES } from './navegacao.js';
 import { REAL } from './orla-real.js';
 import { CATEGORIES, SPOTS } from './catalogo.js';
 import {
@@ -28,7 +31,7 @@ function polygon(g, points, color) {
 }
 
 // Mesma base cartográfica em metros para a bússola e o mapa de tela cheia.
-export function paintMap(g, x0, z0, x1, z1, zoom) {
+export function paintMap(g, x0, z0, x1, z1, zoom, boat = false) {
     g.fillStyle = SEA;
     g.fillRect(x0, z0, x1 - x0, z1 - z0);
     if (onIsland(z0)) {
@@ -61,7 +64,7 @@ export function paintMap(g, x0, z0, x1, z1, zoom) {
         g.moveTo(line[0] - S0, line[1] - N0);
         for (let i = 2; i < line.length; i += 2) g.lineTo(line[i] - S0, line[i + 1] - N0);
     };
-    g.strokeStyle = ROAD;
+    g.strokeStyle = '#616f78';
     for (const [kind, width] of Object.entries({ residential: 8, tertiary: 9, secondary: 11, primary: 14 })) {
         g.lineWidth = Math.max(width * 0.82, 0.95 / zoom);
         g.beginPath();
@@ -126,6 +129,27 @@ export function paintMap(g, x0, z0, x1, z1, zoom) {
         const y = Math.max(z0, -510);
         if (front > y) g.fillRect(c.x - c.width / 2, y, c.width, front - y);
     }
+    // Somente os trechos abertos têm o mesmo pavimento claro da avenida.
+    // As ruas do levantamento fora do jogo continuam como referência urbana.
+    g.lineCap = 'butt';
+    for (const street of TRAVESSAS) {
+        if (street.x < left - 75 || street.x > right + 75 || street.z < z0 || street.z - street.length > z1) continue;
+        const pts = street.points;
+        g.beginPath();
+        g.moveTo(street.x, street.z + 1);
+        for (const p of pts) g.lineTo(p.x, p.z);
+        g.strokeStyle = '#76dec1';
+        g.lineWidth = Math.max(street.width + 3, 2.6 / zoom);
+        g.stroke();
+        g.strokeStyle = ROAD;
+        g.lineWidth = Math.max(street.width, 1.35 / zoom);
+        g.stroke();
+        const end = pts.at(-1);
+        g.fillStyle = '#86ffdb';
+        const size = Math.max(2, 2.1 / zoom);
+        g.fillRect(end.x - size, end.z - size, 2 * size, 2 * size);
+    }
+    g.lineCap = 'round';
     g.fillStyle = '#cccebb';
     for (const bridge of BEACH_BRIDGES) g.fillRect(bridge.x - bridge.half, bridge.zr - bridge.wide, bridge.half * 2, bridge.wide * 2);
     g.fillStyle = ROAD;
@@ -135,6 +159,27 @@ export function paintMap(g, x0, z0, x1, z1, zoom) {
         g.fillRect(x - 4, north, 8, warpZ(x, ZONES.roadS[0] + 1) - north);
     }
     if (z1 > 1000 && ISLAND.area) polygon(g, ISLAND.area, '#315847');
+    if (boat && right > WEST && left < EAST) {
+        // Mesmas margens e boias usadas pela física do bote.
+        g.save();
+        g.beginPath();
+        for (let x = WEST; x < EAST; x += 10) g.lineTo(x, warpZ(x, shoreline(x) + 70));
+        g.lineTo(EAST, warpZ(EAST, shoreline(EAST) + 70));
+        for (let x = EAST; x > WEST; x -= 10) g.lineTo(x, warpZ(x, shoreline(x) + 450));
+        g.lineTo(WEST, warpZ(WEST, shoreline(WEST) + 450));
+        g.closePath();
+        g.fillStyle = '#3099bf45';
+        g.fill();
+        g.setLineDash([6 / zoom, 5 / zoom]);
+        g.strokeStyle = '#96e5fa';
+        g.lineWidth = 1.5 / zoom;
+        g.stroke();
+        for (const b of GATES) {
+            disc(g, b.x, b.z, Math.max(2, 3.7 / zoom), '#091c2a');
+            disc(g, b.x, b.z, Math.max(1.3, 2.2 / zoom), '#ff8868');
+        }
+        g.restore();
+    }
     if (zoom < 0.5) return;
     g.fillStyle = '#fff9';
     for (const x of CROSSINGS) {
@@ -178,33 +223,70 @@ function parked(g, dx, dz, angle, reserved) {
     g.restore();
 }
 
-function destination(g, dx, dz) {
-    const d = Math.hypot(dx, dz);
+// O contexto já está centrado no jogador. No radar, o marcador de saída
+// segue o primeiro segmento que cruza o aro, inclusive antes de um retorno.
+export function paintRoute(g, path, player, k, compact = false) {
+    const { points, foot } = path;
+    const limit = 68;
+    let x = 0, z = 0, angle = null;
     g.save();
-    g.strokeStyle = GOLD;
-    g.lineWidth = 2.5;
-    if (d < 16) {
-        // O aro continua visível quando o carro cobre o ponto de embarque.
+    g.lineJoin = g.lineCap = 'round';
+    const stroke = () => {
+        g.lineWidth = compact ? 8 : 7;
+        g.strokeStyle = '#171922';
+        g.stroke();
+        g.lineWidth = compact ? 5 : 4;
+        g.strokeStyle = GOLD;
+        g.stroke();
+    };
+    g.beginPath();
+    g.moveTo(0, 0);
+    for (let i = 1; i < points.length; i++) {
+        if (i === foot + 1) {
+            stroke();
+            g.beginPath();
+            g.moveTo(x, z);
+            g.setLineDash([5, 6]);
+        }
+        const nx = (points[i].x - player.x) * k;
+        const nz = (points[i].z - player.z) * k;
+        if (compact && nx * nx + nz * nz > limit * limit) {
+            const dx = nx - x, dz = nz - z;
+            const a = dx * dx + dz * dz;
+            const b = x * dx + z * dz;
+            const t = (Math.sqrt(b * b + a * (limit * limit - x * x - z * z)) - b) / a;
+            x += dx * t;
+            z += dz * t;
+            g.lineTo(x, z);
+            angle = Math.atan2(dz, dx);
+            break;
+        }
+        x = nx;
+        z = nz;
+        g.lineTo(x, z);
+    }
+    stroke();
+    g.restore();
+    if (!compact) return;
+    g.save();
+    g.translate(x, z);
+    if (x * x + z * z < 16 * 16) {
         g.beginPath();
-        g.arc(dx, dz, 16, 0, Math.PI * 2);
+        g.arc(0, 0, 16, 0, Math.PI * 2);
+        g.strokeStyle = GOLD;
+        g.lineWidth = 3;
         g.stroke();
     } else {
-        g.rotate(Math.atan2(dz, dx));
-        const end = Math.min(68, d);
-        g.setLineDash([5, 4]);
-        g.beginPath();
-        g.moveTo(10, 0);
-        g.lineTo(end, 0);
-        g.stroke();
-        g.translate(end, 0);
-        disc(g, 0, 0, 9, INK);
-        polygon(g, d > 68 ? ARROW : PIN, GOLD);
+        if (angle !== null) g.rotate(angle);
+        disc(g, 0, 0, 10, INK);
+        polygon(g, angle !== null ? ARROW : PIN, GOLD);
     }
     g.restore();
 }
 
 // Os mesmos pictogramas e cores no mapa, nas missões e no radar.
 export const SYMBOL = {
+    baia: 'M3 13L12 9L21 13L18 19H6ZM7 10V5H17V10M12 5V2M2 21L7 20L12 22L17 20L22 21',
     mare: 'M2 9L4 4H20L22 9H2M4 9V20H20V9M8 20V14H13V20M8 4L7 9M16 4L17 9',
     placa: 'M12 2L21 6V11C21 16 17 20 12 22C7 20 3 16 3 11V6ZM12 7L13.3 10L16.5 10.3L14 12.5L14.8 15.7L12 14L9.2 15.7L10 12.5L7.5 10.3L10.7 10Z',
     fita: 'M2 5H22V19H2ZM6 19L8 15H16L18 19M9 10A2 2 0 1 1 5 10A2 2 0 1 1 9 10M19 10A2 2 0 1 1 15 10A2 2 0 1 1 19 10M7 8H17M7 12H17',
@@ -340,10 +422,25 @@ class Wanted {
     }
 }
 
+const TURN = {
+    left: 'M19 20V11Q19 7 15 7H4M9 2L4 7L9 12',
+    right: 'M5 20V11Q5 7 9 7H20M15 2L20 7L15 12',
+    return: 'M19 21V11A7 7 0 0 0 5 11V17M1 13L5 17L9 13',
+    reverse: 'M12 3V20M5 13L12 20L19 13',
+    cross: 'M3 6H21M3 18H21M6 10V14M10 10V14M14 10V14M18 10V14',
+    walk: 'M16 4A2 2 0 1 1 12 4A2 2 0 1 1 16 4M5 12L9 8H14L16 12H21M13 8L10 14L15 16L16 21M10 14L8 19L4 21',
+    goal: 'M5 21V4H19L16 8L19 12H5'
+};
+
 export class Radar {
     constructor(button) {
         this.button = button;
         this.wanted = new Wanted(button);
+        this.nav = document.createElement('span');
+        this.nav.className = 'radar-nav';
+        this.nav.hidden = true;
+        this.nav.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><b></b><small></small>';
+        button.append(this.nav);
         const canvas = button.querySelector('canvas');
         canvas.width = canvas.height = R * 4;
         this.g = canvas.getContext('2d');
@@ -354,6 +451,47 @@ export class Radar {
         this.next = 0;
     }
 
+    // A rosa gira a 20 Hz. Recalcula os trechos apenas quando a posição,
+    // o alvo ou o sentido mudam, inclusive no retorno com o veículo parado.
+    navigate(player, target) {
+        if (!target) {
+            if (this.path) {
+                this.nav.hidden = true;
+                this.path = null;
+                this.button.setAttribute('aria-label', 'Minimapa · Abrir mapa e missões');
+            }
+            return;
+        }
+        const car = player.vehicle;
+        const direction = car?.street ? (car.outbound ? 2 : -2) : car?.dir || 0;
+        if (this.path && this.dir === direction && this.car === car && this.bike === player.riding &&
+            this.tx === target.x && this.tz === target.z && this.name === target.name &&
+            Math.hypot(player.x - this.px, player.z - this.pz) < .65) return;
+        this.px = player.x;
+        this.pz = player.z;
+        this.tx = target.x;
+        this.tz = target.z;
+        this.name = target.name;
+        this.dir = direction;
+        this.car = car;
+        this.bike = player.riding;
+        this.path = route(player, target);
+        const { kind, label, at } = this.path.turn;
+        const next = car?.boat ? Math.ceil(at) + ' m' : kind !== 'goal' && at < 4 ? 'Agora' : metric(at);
+        this.nav.hidden = false;
+        if (this.nav.dataset.kind !== kind) {
+            this.nav.dataset.kind = kind;
+            this.nav.querySelector('path').setAttribute('d', TURN[kind]);
+        }
+        if (this.nav.lastChild.textContent !== label) this.nav.lastChild.textContent = label;
+        if (this.nav.children[1].textContent !== next || this.label !== label) {
+            this.label = label;
+            this.nav.children[1].textContent = next;
+            const side = kind === 'right' ? 'À direita · ' : kind === 'left' ? 'À esquerda · ' : '';
+            this.button.setAttribute('aria-label', side + label + ' · ' + next + ' · Abrir mapa e missões');
+        }
+    }
+
     update(time, player, target, traffic, driving, missions) {
         if (!this.g || !this.base) return;
         if (this.button.hidden !== !player) this.button.hidden = !player;
@@ -361,15 +499,17 @@ export class Radar {
         this.next = time + 1 / 20;
         this.wanted.update(this.police);
         const { x, z, look } = player;
-        const radius = driving ? 144 : player.riding ? 112 : 84;
+        const boat = !!player.vehicle?.boat;
+        const radius = driving || boat ? 144 : player.riding ? 112 : 84;
         const k = R / radius;
-        if (Math.abs(x - this.cx) > TILE - radius - 4 || Math.abs(z - this.cz) > TILE - radius - 4) {
+        if (boat !== this.boat || Math.abs(x - this.cx) > TILE - radius - 4 || Math.abs(z - this.cz) > TILE - radius - 4) {
+            this.boat = boat;
             this.cx = Math.round(x);
             this.cz = Math.round(z);
             const x0 = this.cx - TILE;
             const z0 = this.cz - TILE;
             this.base.setTransform(2, 0, 0, 2, -2 * x0, -2 * z0);
-            paintMap(this.base, x0, z0, this.cx + TILE, this.cz + TILE, 2);
+            paintMap(this.base, x0, z0, this.cx + TILE, this.cz + TILE, 2, boat);
         }
 
         // +Z aponta para o sul. O topo acompanha o olhar até na marcha à ré.
@@ -405,7 +545,8 @@ export class Radar {
             missionPin(g, mission, 10);
             g.restore();
         }
-        if (target) destination(g, k * (target.x - x), k * (target.z - z));
+        this.navigate(player, target);
+        if (this.path) paintRoute(g, this.path, player, k, true);
         const car = !driving && traffic.nearbyCar(x, z, radius * 0.75);
         if (car) parked(g, k * (car.x - x), k * (car.z - z), angle, car.private);
         policeUnits(g, this.police, k, player, angle);
@@ -420,7 +561,7 @@ export class Radar {
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillText('N', nx, nz + 0.5);
-        if (driving || player.riding) g.rotate(look - player.yaw);
+        if (driving || boat || player.riding) g.rotate(look - player.yaw);
         polygon(g, PLAYER, '#fff');
         g.strokeStyle = INK;
         g.lineWidth = 2.5;
