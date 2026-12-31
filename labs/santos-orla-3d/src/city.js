@@ -4,15 +4,20 @@
  * Posição, largura, profundidade e rumo de cada prédio vêm de REAL.buildings (5.145 pegadas
  * de Overture/OSM, Google Open Buildings e Microsoft ML Buildings, do lado da cidade, até
  * 500 m da avenida). Pegadas tiradas de imagem aérea desenham a cobertura, não a base: em
- * torre alta podem estar alguns metros fora do lugar. A altura é real em ~9 % dos prédios;
- * no resto é ESTIMATIVA sorteada (semente = índice do prédio) a partir das alturas medidas
- * na 1ª fila (p25 23 m, mediana 34 m, p75 41 m, p95 71 m) e da área da pegada:
+ * torre alta podem estar alguns metros fora do lugar. Pavimentos e altura, na ordem:
  *
- *   1ª fila, pegada ≥ 220 m²   quantil das medidas entre os 20 % e 100 %  (≈ 7 a 30 pav.)
- *   pegada < 130 m²            casa ou sobrado, 1 a 2 pavimentos
- *   demais                     2 a 16 pavimentos, mais baixos quanto mais longe da praia
+ *   FOTO        retrato com pavimentos contados (retratos.js)
+ *   REGISTRO    building:levels do OpenStreetMap (REAL.buildingLevels); a altura é a do mapa ou,
+ *               sem ela, 3 m por pavimento
+ *   MEDIDA      só a altura do mapa: pavimentos = altura ÷ 3 m
+ *   ESTIMATIVA  altura vista por satélite (REAL.buildingSat), com erro médio de 2 a 3 pavimentos;
+ *               limitada a 3 pavimentos em pegada < 130 m² (60 m² na 1ª fila) e, atrás dela, a 8
+ *               em pegada < 200 m²
+ *   SORTEIO     os 5 prédios sem leitura de satélite
  *
- * Pegada que invade a calçada da avenida (erro do mapa) é recuada até 1,5 m atrás dela.
+ * `b.fonte` guarda qual delas valeu. Pegada que invade a calçada da avenida (erro do mapa) é
+ * recuada até 1,5 m atrás dela, e a que invade o leito de uma rua é aparada ou afastada
+ * (`clearRoads`). A casa atrás da 1ª fila olha para a rua mais próxima (`faceStreet`).
  * Além dos 500 m mapeados, até 1,3 km da avenida, a cidade é ENCHIMENTO genérico em quadras
  * de 104 × 90 m (só para o horizonte do drone e do mapa); não representa prédios reais.
  *
@@ -92,6 +97,124 @@ function frontFloors(r) {
     return 30;
 }
 
+/** Largura do leito por classe de rua, em metros (a mesma de ruas.js). */
+const ROAD_W = { primary: 14, secondary: 11, tertiary: 9, residential: 8 };
+/** Folga entre o meio-fio e o prédio: cabe a árvore do passeio, a 0,9 m do meio-fio. */
+const KERB = 1.6;
+/** Calçada da rua lateral: o muro da casa fica a esta distância do meio-fio. */
+const SIDEWALK = 2;
+let segs = null;
+/** Trechos de rua [ax, az, bx, bz, meia largura] em quadras de 50 m, no mundo. */
+function roadsNear(x, z) {
+    if (!segs) {
+        segs = new Map();
+        for (const [kind, width] of Object.entries(ROAD_W)) for (const road of REAL.roads[kind] || []) {
+            const line = Array.isArray(road[2]) ? road[2] : road;
+            for (let i = 0; i + 3 < line.length; i += 2) {
+                const it = [line[i] - S0, line[i + 1] - N0, line[i + 2] - S0, line[i + 3] - N0, width / 2];
+                const cell = (a, b, f) => [Math.floor((Math.min(a, b) - 60) / 50), Math.floor((Math.max(a, b) + 60) / 50)][f];
+                for (let u = cell(it[0], it[2], 0); u <= cell(it[0], it[2], 1); u++) for (let v = cell(it[1], it[3], 0); v <= cell(it[1], it[3], 1); v++) {
+                    const key = u * 4096 + v;
+                    if (!segs.has(key)) segs.set(key, []);
+                    segs.get(key).push(it);
+                }
+            }
+        }
+    }
+    return segs.get(Math.floor(x / 50) * 4096 + Math.floor(z / 50)) || [];
+}
+
+/** Polígono cortado pelo semiplano a·x + b·y ≤ c. */
+function clip(poly, a, b, c) {
+    const out = [];
+    poly.forEach((p, k) => {
+        const q = poly[(k + 1) % poly.length];
+        const [e, f] = [a * p[0] + b * p[1] - c, a * q[0] + b * q[1] - c];
+        if (e <= 0) out.push(p);
+        if (e * f < 0) out.push([p[0] + ((q[0] - p[0]) * e) / (e - f), p[1] + ((q[1] - p[1]) * e) / (e - f)]);
+    });
+    return out;
+}
+
+/**
+ * Tira o prédio do leito das ruas. O corredor de cada trecho (leito + KERB) é recortado no
+ * retângulo do prédio; sobra o maior dos quatro pedaços à frente, atrás ou aos lados dele. Quando o
+ * corte levaria mais de 40 % do lote, o prédio inteiro anda na perpendicular da rua. Devolve
+ * false para a pegada que está quase toda dentro da rua (erro do mapa).
+ */
+function clearRoads(b) {
+    const area = b.w * b.d;
+    const [x0, z0] = [b.x, b.z];
+    for (let turn = 0; turn < 16; turn++) {
+        let worst = null;
+        const [c, s] = [Math.cos(b.ry), Math.sin(b.ry)];
+        const [hw, hd] = [b.w / 2, b.d / 2];
+        for (const [ax, az, bx, bz, half] of roadsNear(b.x, b.z)) {
+            const len = Math.hypot(bx - ax, bz - az);
+            if (len < 0.5) continue;
+            const [tx, tz] = [(bx - ax) / len, (bz - az) / len];
+            // trecho no referencial do prédio (u à direita, v à frente)
+            const to = (x, z) => [(x - b.x) * c - (z - b.z) * s, (x - b.x) * s + (z - b.z) * c];
+            const [p, q] = [to(ax, az), to(bx, bz)];
+            const [du, dv] = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
+            const e = half + KERB;
+            const mid = -dv * p[0] + du * p[1];
+            const run = du * p[0] + dv * p[1];
+            let poly = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
+            for (const [a, k, lim] of [[-dv, du, mid + e], [dv, -du, e - mid], [du, dv, run + len + 1], [-du, -dv, 1 - run]]) poly = clip(poly, a, k, lim);
+            if (poly.length < 3) continue;
+            const us = poly.map((it) => it[0]);
+            const vs = poly.map((it) => it[1]);
+            const cuts = [[Math.max(...us), hw, -hd, hd], [-hw, Math.min(...us), -hd, hd], [-hw, hw, Math.max(...vs), hd], [-hw, hw, -hd, Math.min(...vs)]];
+            const left = cuts.map(([u0, u1, v0, v1]) => Math.max(0, u1 - u0) * Math.max(0, v1 - v0));
+            const best = left.indexOf(Math.max(...left));
+            const loss = 1 - left[best] / (4 * hw * hd);
+            if (loss * 4 * hw * hd < 0.3 || (worst && worst.loss >= loss)) continue;
+            // quanto andar para sair do corredor pelo lado em que o centro do prédio já está
+            const off = tx * (b.z - az) - tz * (b.x - ax);
+            const side = off < 0 ? -1 : 1;
+            const ext = Math.abs(du) * hd + Math.abs(dv) * hw;
+            worst = { loss, cut: cuts[best], go: Math.max(0, e + ext - Math.abs(off)) + 0.02, nx: -tz * side, nz: tx * side };
+        }
+        if (!worst) return true;
+        const [u0, u1, v0, v1] = worst.cut;
+        const [w, d] = [u1 - u0, v1 - v0];
+        const slim = Math.min(w, d) < 5;
+        if (!b.partes && !slim && (w * d >= area * 0.6 || ((worst.go > 9 || area > 1500) && w * d >= Math.min(400, area * 0.35)))) {
+            const [u, v] = [(u0 + u1) / 2, (v0 + v1) / 2];
+            Object.assign(b, { x: b.x + s * v + c * u, z: b.z + c * v - s * u, w, d });
+        } else if (worst.go <= 9 || b.fixo) {
+            b.x += worst.nx * worst.go;
+            b.z += worst.nz * worst.go;
+            if (!b.fixo && Math.hypot(b.x - x0, b.z - z0) > 16) return false;
+        } else return worst.loss < 0.5;
+    }
+    return area >= 130;
+}
+
+/** Vira a casa para a rua mais próxima, em quartos de volta; `b.rua` = metros da fachada ao meio-fio. */
+function faceStreet(b) {
+    let best = null;
+    for (const [ax, az, bx, bz, half] of roadsNear(b.x, b.z)) {
+        const l2 = (bx - ax) ** 2 + (bz - az) ** 2;
+        const t = l2 ? Math.min(1, Math.max(0, ((b.x - ax) * (bx - ax) + (b.z - az) * (bz - az)) / l2)) : 0;
+        const [dx, dz] = [ax + (bx - ax) * t - b.x, az + (bz - az) * t - b.z];
+        const dist = Math.hypot(dx, dz) - half;
+        if (!best || dist < best.dist) best = { dist, dx, dz, half };
+    }
+    if (!best || best.dist > Math.max(b.w, b.d) / 2 + 14) return;
+    const turn = ((Math.round((Math.atan2(best.dx, best.dz) - b.ry) / (Math.PI / 2)) % 4) + 4) % 4;
+    b.ry += (turn * Math.PI) / 2;
+    if (turn % 2) [b.w, b.d] = [b.d, b.w];
+    b.rua = (best.dist + best.half) * Math.cos(Math.atan2(best.dx, best.dz) - b.ry) - best.half - b.d / 2;
+}
+/** Ponto sobre o leito de alguma rua? */
+const onRoad = (x, z) => roadsNear(x, z).some(([ax, az, bx, bz, half]) => {
+    const l2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
+    const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l2));
+    return Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) < half + 0.6;
+});
+
 // marcos com modelo próprio (landmarks.js): a pegada do mapa fica de fora
 // O ponto do Museu de Pesca cai no miolo do lote; o bloco da frente (61,3 × 16 m no mapa) tem
 // centro próprio e sai pelo último item.
@@ -107,6 +230,9 @@ const lookOf = (r, kind) => (kind === 2 ? LOOK.plain : r < 0.5 ? LOOK.plain : r 
 export const BUILDINGS = (() => {
     const src = REAL.buildings;
     const list = [];
+    const levels = new Map();
+    for (let k = 0; k < REAL.buildingLevels.length; k += 2) levels.set(REAL.buildingLevels[k], REAL.buildingLevels[k + 1]);
+    const tiled = new Set(REAL.buildingTile);
     const c3 = CANALS[2].x;
     const c6 = CANALS[5].x;
     for (let i = 0; i * 7 < src.length; i++) {
@@ -129,20 +255,28 @@ export const BUILDINGS = (() => {
             z -= over;
         }
         const known = src[o + 5] > 0;
+        const lv = levels.get(i);
+        const sat = parseInt(REAL.buildingSat[i], 36);
         const area = w * d;
         const depth = Math.min(1, Math.max(0, (-z - 60) / 440));
         let floors;
-        if (known) floors = Math.max(1, Math.round(src[o + 5] / 10 / FLOOR_H));
+        if (lv) floors = lv;
+        else if (known) floors = Math.max(1, Math.round(src[o + 5] / 10 / FLOOR_H));
+        else if (sat) floors = Math.min(sat, area < (first ? 60 : 130) ? 3 : area < 200 && !first ? 8 : 35);
         else if (area < 130) floors = 1 + Math.floor(hash(i, 1) * 2);
         else if (first && area >= 220) floors = Math.round(frontFloors(0.2 + 0.8 * hash(i, 1)));
         else floors = Math.round(2 + hash(i, 1) ** 1.6 * (area > 300 ? 14 : 7) * (1 - depth * 0.5));
         const h = known ? src[o + 5] / 10 : floors * FLOOR_H;
         const tall = floors >= 5;
         const r = hash(i, 2);
+        // telhado de água no mapa: a semente cai na faixa que clayRoof e o shader pintam de telha
+        let seed = hash(i, 4);
+        if (tiled.has(i) && (seed * 5.3) % 1 < TILE_SKIP) seed += seed < 0.9 ? 0.1 : -0.1;
         const kind = !tall ? 1 : first ? (r < 0.72 ? 0 : r < 0.89 ? 1 : 2) : (r < 0.4 ? 0 : r < 0.75 ? 1 : 2);
         list.push({
-            i, x, z, w, d, ry: -src[o + 4] / 1000, h, floors, known, first, kind,
-            tint: paint(hash(i, 3)), seed: hash(i, 4), look: lookOf(hash(i, 12), kind), lean: 0, leanDir: 0
+            i, x, z, w, d, ry: -src[o + 4] / 1000, h, floors, known: known || !!lv, first, kind,
+            fonte: lv ? 'registro' : known ? 'medida' : sat ? 'satelite' : 'sorteio',
+            tint: paint(hash(i, 3)), seed, look: lookOf(hash(i, 12), kind), lean: 0, leanDir: 0
         });
     }
     // retratos: prédios identificados em foto, com pegada, altura e desenho próprios (retratos.js)
@@ -161,6 +295,7 @@ export const BUILDINGS = (() => {
             list.push(b);
         }
         if (!b) return;
+        if (p.fl) b.fonte = p.est || p.src === 'texto' ? 'estimativa' : 'foto';
         Object.assign(b, { h: p.h ?? b.h, floors: p.fl ?? b.floors, known: true, fixo: true, retrato: p.st, partes: p.partes, style: p.style, loja: p.loja, frente: p.frente, numero: p.numero });
         if (p.nome) b.name = p.nome;
         for (const key of ['tint', 'accent']) if (p[key] !== undefined) b[key] = p[key];
@@ -177,6 +312,12 @@ export const BUILDINGS = (() => {
         return b.h < f.h && b.w * b.d < f.w * f.d * 0.4 && Math.abs(u) < f.w / 2 && Math.abs(v) < f.d / 2;
     });
     for (let k = list.length - 1; k >= 0; k--) if (gone.has(list[k].i) || swallowed(list[k])) list.splice(k, 1);
+    // ninguém no leito das ruas; a casa de trás olha para a rua dela
+    for (let k = list.length - 1; k >= 0; k--) {
+        const b = list[k];
+        if (!clearRoads(b)) list.splice(k, 1);
+        else if (!b.first && b.floors < 5 && b.z > -190) faceStreet(b);
+    }
     // os 65 prédios tortos: antigos, de 10 a 18 pavimentos, na 1ª fila entre os canais 3 e 6
     list.filter((b) => b.first && !b.fixo && b.x > c3 && b.x < c6 && b.floors >= 10 && b.floors <= 18)
         .sort((a, b) => hash(a.i, 5) - hash(b.i, 5)).slice(0, 65)
@@ -285,16 +426,19 @@ function facadeMaterial(nightUniform) {
                 varying vec3 vInfo;
                 varying vec3 vFacN;
                 varying vec3 vFacP;
-                varying float vFacTile;`)
+                varying float vFacTile;
+                varying float vFacHome;`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 // torre instanciada: caixa unitária; vãos × pavimentos saem da escala da instância
                 vec3 facSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-                float facFloors = max(1.0, floor(facSize.y / ${FLOOR_H.toFixed(1)} + 0.5));
+                float facFloors = max(1.0, floor(aInfo.z / 8.0));
                 float facRun = abs(normal.x) > 0.5 ? facSize.z : facSize.x;
                 vFacUv = abs(normal.y) > 0.5 ? uv * facSize.xz * 0.25 : uv * vec2(max(2.0, floor(facRun / ${BAY.toFixed(1)} + 0.5)), facFloors);
-                vInfo = aInfo;
+                vInfo = vec3(aInfo.xy, mod(aInfo.z, 8.0));
                 // casario de até 3 pavimentos: 7 em 10 têm telhado de telha (mesma conta de clayRoof)
                 vFacTile = step(facSize.y, ${TILE_MAX_H.toFixed(1)}) * step(${TILE_SKIP.toFixed(1)}, fract(aInfo.x * 5.3));
+                // casa: em 8 de 10 casos o térreo é de moradia, com janela e porta (ESTIMATIVA)
+                vFacHome = step(facFloors, 4.0) * step(0.2, fract(aInfo.x * 11.3));
                 vFacN = normalize(mat3(instanceMatrix) * normal);
                 vFacP = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;`);
         sh.fragmentShader = sh.fragmentShader
@@ -305,6 +449,7 @@ function facadeMaterial(nightUniform) {
                 varying vec3 vFacN;
                 varying vec3 vFacP;
                 varying float vFacTile;
+                varying float vFacHome;
                 float facGlass;
                 float facRough;
                 vec3 facEmit;
@@ -337,7 +482,10 @@ function facadeMaterial(nightUniform) {
                         float detail = 1.0 - smoothstep(0.02, 0.11, max(aa.x, aa.y));
                         float h1 = facHash(cell + seed * 17.0);
                         float h2 = facHash(cell * 1.7 + seed * 5.0 + 3.0);
-                        float ground = step(vFacUv.y, 1.0);
+                        float street = step(vFacUv.y, 1.0) * step(0.5, vFacHome);
+                        float ground = step(vFacUv.y, 1.0) - street;
+                        // porta de madeira ou portão da garagem no lugar de uma das janelas
+                        float door = street * step(abs(mod(cell.x + floor(seed * 7.0), 3.0)), 0.5);
                         float col3 = mod(cell.x + floor(seed * 3.0), 3.0);
 
                         // proporção do vão por tipologia; a cada três colunas, banheiro ou serviço
@@ -359,7 +507,7 @@ function facadeMaterial(nightUniform) {
                         b = mix(b, vec2(0.64, 0.8), service);
                         a = mix(a, vec2(0.12, 0.02), ground);
                         b = mix(b, vec2(0.88, 0.86), ground);
-                        float open = facBox(f, a, b, aa);
+                        float open = facBox(f, a, b, aa) * (1.0 - door);
 
                         // ---- parede: pintura, faixas de pastilha, laje, escorridos ----
                         float band = step(0.7, facHash(vec2(cell.x, seed * 13.0)));
@@ -392,10 +540,13 @@ function facadeMaterial(nightUniform) {
                         w *= 1.0 - 0.09 * streak * streak;
                         w *= 0.82 + 0.18 * smoothstep(0.6, 4.0, vFacUv.y);
                         w = mix(w, mix(vec3(0.2, 0.2, 0.205), wall * 0.72, step(0.55, fract(seed * 5.1))), ground * 0.8);
+                        float gateW = fract(seed * 23.0) < 0.4 ? 0.4 : 0.15;
+                        vec3 leaf = gateW > 0.3 ? vec3(0.62, 0.62, 0.6) * (0.8 + 0.2 * step(0.2, fract(f.y * 18.0))) : vec3(0.24, 0.14, 0.09);
+                        w = mix(w, leaf, door * facBox(f, vec2(0.5 - gateW, -0.1), vec2(0.5 + gateW, 0.74), aa));
                         // sombra curta sob o peitoril
                         w *= 1.0 - 0.18 * facBox(f, vec2(a.x, a.y - 0.05), vec2(b.x, a.y), aa) * detail;
 
-                        if (kind > 0.5 && kind < 1.5 && ground < 0.5 && h1 > 0.5) {
+                        if (kind > 0.5 && kind < 1.5 && ground + street < 0.5 && h1 > 0.5) {
                             // condensadora de ar sob a janela
                             float ac = facBox(f, vec2(0.24, 0.07), vec2(0.46, 0.23), aa);
                             float fan = length((f - vec2(0.38, 0.15)) * vec2(3.4, 3.0));
@@ -470,7 +621,7 @@ function facadeMaterial(nightUniform) {
             .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
                 totalEmissiveRadiance += facEmit;`);
     };
-    m.customProgramCacheKey = () => 'orlaFacadeV4';
+    m.customProgramCacheKey = () => 'orlaFacadeV5';
     return m;
 }
 
@@ -578,7 +729,8 @@ export function createCity(quality) {
         mesh.setColorAt(k, col.set(b.tint));
         info[k * 3] = b.seed;
         info[k * 3 + 1] = b.kind;
-        info[k * 3 + 2] = b.look;
+        // desenho (0 a 7) e pavimentos no mesmo número
+        info[k * 3 + 2] = b.look + 8 * b.floors;
     });
     // o atributo por instância fica numa cópia da caixa (a original serve aos coroamentos)
     const geo = K.box.clone();
@@ -620,11 +772,13 @@ export function createCity(quality) {
 /**
  * Prédios do setor que se veem da avenida. A 1ª fila troca a caixa instanciada por uma torre com
  * volume (torres.js) e ganha portaria, jardim de frente e gradil (portaria.js); a caixa some só
- * quando a torre entra na tela. Quem está atrás, a até 70 m da calçada, ganha coroamento.
+ * quando a torre entra na tela. Quem está atrás, a até 70 m da calçada, ganha coroamento; a casa
+ * de rua lateral, até 115 m, ganha telhado de água, muro, gradil e portão (ESTIMATIVA: o mapa só
+ * traz o contorno). O muro fica onde sobra recuo entre a fachada e a calçada de 2 m.
  */
 export function citySector({ quality, batch, terrain }) {
     const K = cityKit();
-    const near = BUILDINGS.filter((b) => b.x >= X_WEST && b.x < X_EAST && (b.first || b.z > warpZ(b.x, ZONES.buildFront) - 70));
+    const near = BUILDINGS.filter((b) => b.x >= X_WEST && b.x < X_EAST && (b.first || b.z > warpZ(b.x, ZONES.buildFront) - (b.floors < 5 ? 115 : 70)));
     if (!near.length) return null;
     const root = new THREE.Group();
     root.name = 'cityDetail';
@@ -653,6 +807,26 @@ export function citySector({ quality, batch, terrain }) {
     const plants = {};
     const kits = prepareGarden(quality);
 
+    /** Muro baixo com gradil e portão na divisa com a calçada da rua lateral. */
+    const houseFront = (b, r) => {
+        const z = b.d / 2 + Math.min(5, b.rua - SIDEWALK);
+        const hw = b.w / 2;
+        const [c, s] = [Math.cos(b.ry), Math.sin(b.ry)];
+        // casa de esquina ou de rua curva: o muro não atravessa a pista nem a calçada da avenida
+        if ([-hw, 0, hw].some((u) => {
+            const [x, y] = [b.x + s * z + c * u, b.z + c * z - s * u];
+            return onRoad(x, y) || y > warpZ(x, ZONES.buildFront);
+        })) return;
+        const gate = Math.min(3, b.w * 0.45);
+        const right = r(70) < 0.5;
+        const [a, e] = right ? [-hw, hw - gate] : [gate - hw, hw];
+        const iron = r(71) < 0.6 ? 0x1f2426 : 0xe6e6e2;
+        const full = r(72) < 0.3;
+        // parte das casas fecha a frente com muro alto; as outras, mureta e gradil
+        pb(e - a, full ? 2.1 : 0.8, 0.16, (a + e) / 2, 0, z, r(73) < 0.5 ? b.tint : 0xe6e1d6);
+        if (!full) rail((a + e) / 2, 0.8, z, e - a, 1.2, 0.04, 0, 1, iron);
+        rail(right ? hw - gate / 2 : gate / 2 - hw, 0.05, z, gate, 1.95, 0.04, 0, full ? 2 : 1, iron);
+    };
     for (const b of near) {
         buildingFrame(b, base);
         const { w, d, h, seed, tint, floors } = b;
@@ -660,10 +834,17 @@ export function citySector({ quality, batch, terrain }) {
         const clay = clayRoof(b);
         const built = b.first || (deep && (floors >= 5 || b.z > HOUSES_Z));
         if (built) solid.push(b);
+        const tiledRoof = clay && floors < 4 && !b.retrato;
+        if (tiledRoof) {
+            const g = hipRoofGeo(w, d, Math.min(2.4, Math.min(w, d) * 0.24), 0, built ? h + 0.45 : h - 0.02, 0, 0.5);
+            g.applyMatrix4(base);
+            g.userData.real = true;
+            terrain.ground.add([g], S.tile, 0xc98a70, true);
+        }
+        if (b.rua > SIDEWALK + 0.8) houseFront(b, r);
         if (!built) {
-            pb(w + 0.34, 0.95, d + 0.34, 0, h, 0, tint);
-            // casario com telha: a cobertura fica um palmo acima da platibanda, com beiral
-            if (clay) pb(w + 0.7, 0.14, d + 0.7, 0, h + 0.95, 0, clay);
+            // casario com telha: o beiral cobre o topo da parede; sem telha, platibanda
+            if (!tiledRoof) pb(w + 0.34, floors < 5 ? 0.5 : 0.95, d + 0.34, 0, h, 0, tint);
             if (floors >= 5) {
                 pb(w * 0.34, 3.1, d * 0.38, (r(1) - 0.5) * w * 0.28, h + 0.95, (r(2) - 0.5) * d * 0.2, ACCENTS[Math.floor(r(0) * ACCENTS.length)]);
                 pb(w * 0.18, 2.2, d * 0.22, (r(3) - 0.5) * w * 0.46, h + 0.95, (r(4) - 0.5) * d * 0.45, 0xc8cac6);
@@ -695,12 +876,6 @@ export function citySector({ quality, batch, terrain }) {
                     if (made.lobby.garage) made.lobby.garage = made.lobby.garage.map((u) => u + off);
                 }
             }
-        }
-        if (clay && floors < 4 && !b.retrato) {
-            const g = hipRoofGeo(w, d, Math.min(2.4, Math.min(w, d) * 0.24), 0, h + 0.45, 0, 0.5);
-            g.applyMatrix4(base);
-            g.userData.real = true;
-            terrain.ground.add([g], S.tile, 0xc98a70, true);
         }
         if (!b.first) continue;
 

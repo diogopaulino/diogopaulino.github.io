@@ -3,8 +3,14 @@
  *
  * MEDIDA: posição e lote (OpenStreetMap, Overture e fotos com câmera projetada), número da avenida,
  * pavimentos contados na foto e cores amostradas nela.
- * ESTIMATIVA: largura de cada vão, laterais que a foto não mostra e o que `src: 'ordem'` marca:
- * a fachada existe na sequência fotografada, mas o lote exato foi escolhido pela ordem.
+ * ESTIMATIVA: largura de cada vão, laterais que a foto não mostra e o que `src` marca:
+ *   'numero' — fachada vista na foto pública do próprio condomínio, com nome e endereço (páginas
+ *              de edifício do QuintoAndar e da Lopes, 2026); o lote é o do número na avenida;
+ *   'ordem'  — a fachada existe na sequência fotografada ou ao lado de um vizinho certo, mas o lote
+ *              exato foi escolhido pela ordem;
+ *   'texto'  — só nome, número e porte vêm de fonte escrita; o desenho é estimado.
+ * `est` marca pavimentos que a foto não deixa contar (corte ou árvore). Sem `fl`, valem os
+ * pavimentos do OpenStreetMap ou do satélite (city.js).
  * FOTOS (Wikimedia Commons): SantosTiltedBuildings, SantosLeaningHouses2, Canal 4 e Canal 5
  * (Panoramio), Santos felipepitta 2009, Av. Bartolomeu de Gusmão 2008, Edifício Parque Verde Mar,
  * Edifício Enseada, Início da av. Saldanha da Gama, Hotel Avenida Palace, Bonde Turístico, Av. Ana
@@ -15,7 +21,7 @@
  * substitui. `fl` pavimentos, `h` altura. `st(b, r)` descreve a fachada nos termos de torres.js;
  * `partes` compõe o prédio de corpos com `st`, `fl` e `h` próprios: `dx` do eixo, `df` metros atrás
  * da frente, `y0` acima do chão. Sem `st`, `style` escolhe um tipo de torres.js com `tint` e `accent`.
- * `loja` descreve o comércio do térreo (shops.js); `frente`, o muro e a portaria (portaria.js).
+ * `loja` descreve o comércio do térreo (shops.js; vazio = há loja registrada, sem cor na foto); `frente`, o muro e a portaria (portaria.js).
  */
 import { MAT, PANE, FRAME } from './fachada.js';
 import { wave, bend, pillar, strip, plate, profile, arched, grow, roof as telhado } from './varandas.js';
@@ -346,12 +352,6 @@ const esplendor = () => ({
     front: () => [wall(0.5, { wall: 0xc07a70, d: 0.14 }), win(4.8, { ww: 2.6, ledge: 0xe6d6cb, panes: 4 }), wall(0.5, { wall: 0xc07a70, d: 0.14 }), win(4.8, { ww: 2.6, ledge: 0xe6d6cb, panes: 4 }), wall(0.5, { wall: 0xc07a70, d: 0.14 })],
     side: lado(),
     coroa(K) { telhado(K.F, 0, K.w, -K.d * 0.5, 0, K.top, 2.2, 0.5, 0xd9d3c6); }
-});
-const marrom21 = () => ({
-    code: tile, wall: 0x6f4e42, slab: 0xe8e4da, accent: 0xe8e4da, frame: FRAME.white,
-    front: (L) => [win(3.4, { ww: 1.9, ledge: 0xe8e4da }), balc(L - 7, { rail: 'wall', railTint: 0x6f4e42, railCode: tile, edge: 0xe8e4da, closed: 0.15, depth: 1.5 }), win(3.4, { ww: 1.9, ledge: 0xe8e4da })],
-    west: lado(), east: (L) => [wall(L)],
-    coroa(K) { testeira(K, 0xe8e4da, 1.3, 0.2); caixa(K, 1.5, K.w - 1.5, -K.d * 0.8, -2.4, K.roof, 3, 0x6f4e42, tile); }
 });
 const veleiro = () => ({
     wall: 0xeceff3, slab: 0xeceff3, accent: 0x2f3b5c, frame: FRAME.white, closedFrame: FRAME.white,
@@ -702,30 +702,12 @@ const aureo = () => ({
     side: lado(),
     coroa(K) { caixa(K, K.w * 0.2, K.w * 0.5, -9, -3, K.roof, 3, 0xdccbb0); caixa(K, K.w * 0.52, K.w * 0.82, -11, -4.5, K.roof, 4.2, 0xdccbb0); }
 });
-const vinhoQuina = () => ({
-    wall: 0xf2f2ee, slab: 0xf2f2ee, accent: 0x9b2f3a, frame: FRAME.white,
-    front: (L) => [win(L * 0.46, { gap: 0.3, sill: 0.7, hh: 1.75, panes: 4, opt: BAND }), wall(1.4, { wall: 0x9b2f3a, d: 0.2 }), win(L * 0.4, { ww: 2, panes: 3 })], east: lado(),
-    west: (L) => [win(3.4, { gap: 0.3, sill: 0.7, hh: 1.75, panes: 4, opt: BAND }), ...lado()(L - 3.4)],
-    pele(K) {
-        const { F, faces, w, d } = K;
-        // moldura vinho de cada pavimento, que dobra a quina oeste
-        cada(K, (v) => { for (const y of [0.42, 2.5]) { F.box(-0.14, w * 0.46, v + y, v + y + 0.2, 0, 0.14, 0x9b2f3a); faces[3].box(d - 3.4, d + 0.14, v + y, v + y + 0.2, 0, 0.14, 0x9b2f3a); } });
-    },
-    coroa(K) { testeira(K, 0xb5534f, 0.7, 0.12); caixa(K, K.w * 0.3, K.w * 0.7, -10, -4, K.roof, 4, 0x8a2832); }
-});
-const iris = () => ({
+const salinas = () => ({
     wall: 0xe9e8df, slab: 0xd9d8cf, accent: 0x4e5a44, frame: FRAME.black,
     front: (L) => [corpo(L * 0.42, (W) => [[0, -3], [-0.5, -3], [-0.5, 0.5], [W, 0.5], [W, 0]], { sill: 0.5, hh: 2.0, pane: 1, opt: CORT | PANE.dark, parapet: 0x4a4f49, solid: (k, n) => k === 1 || k === n }), win(L * 0.58, { ww: 3.4, sill: 1.05, hh: 1.3, panes: 4, spandrel: 0x4e5a44, spandrelCode: tile, pop: 0.05 })],
     east: (L) => [wall(L * 0.4, { wall: 0xc9c4b6 }), wall(0.4, { wall: 0x3e4640, d: 0.04 }), ...lado({ wall: 0xc9c4b6 })(L * 0.6)], west: lado(),
     coroa(K) { pergola(K, 0.4, K.w - 0.4, -0.4, K.roof + 0.3, 2.4, 4, 0xe9e8df, 5); caixa(K, 2, K.w - 2, -K.d * 0.7, -7, K.roof, 2.8, 0xe9e8df); },
     terreo: (K) => aberto(K, { deep: 7, forma: 'r', pilar: 0xc9c8c0, r: 0.3, n: 3, parede: 0x8a7f70, pc: concrete, hall: [0.55, 0.95] })
-});
-const paineis84 = () => ({
-    wall: 0xdfe9ee, slab: 0xa9b6bd, accent: 0xa9b6bd, frame: FRAME.white,
-    front: (L) => [wall(0.8), win(L - 1.6, { gap: 0, sill: 0.08, hh: 2.6, panes: 4, opt: BAND | PANE.low, frame: FRAME.white }), wall(0.8)],
-    west: lado(), east: (L) => [wall(1), ...vezes(Math.round((L - 1) / 4), () => win(4, { gap: 0, sill: 1, hh: 1.4, panes: 4, spandrel: 0xe3d6bd, pop: 0.16 }))],
-    pele(K) { cada(K, (v) => K.F.box(0, K.w, v - 0.05, v + 0.05, 0, 0.03, 0xa9b6bd)); },
-    coroa(K) { caixa(K, 0.6, K.w * 0.5, -8, -2, K.roof, 5, 0xf4f8fa); caixa(K, K.w * 0.4, K.w - 0.6, -14, -9, K.roof, 3.4, 0xf4f8fa); }
 });
 const tijolo = () => {
     const CONC = 0x8f9285;
@@ -889,8 +871,135 @@ const casarao11 = () => ({
     }
 });
 
+/* ---------- fachadas dos anúncios de condomínio (src 'numero'): cor, ritmo e volumes da foto ---------- */
+/** Fachada lisa de pastilha ou pintura, com os módulos `mods` da esquerda para a direita. */
+const liso = (base, ...mods) => () => ({ code: tile, slab: 0xe9e9e4, accent: base.wall, frame: FRAME.white, side: lado(), ...base, front: () => mods.flat() });
+/** Janela corrida; com `c`, o peitoril é um painel dessa cor. */
+const corr = (w, c, o = {}) => win(w, { gap: 0.12, sill: 0.95, hh: 1.4, panes: Math.max(2, Math.round(w / 0.9)), opt: CORT, ...(c === undefined ? {} : { spandrel: c }), ...o });
+/** Pilastra ou painel cego colorido, saliente `d` metros. */
+const pil = (w, c, d = 0.1, code = tile) => wall(w, { wall: c, code, d });
+const BRANCO = 0xf2f2ee;
+const CREME = 0xeee4cb;
+
+const miami = liso({ wall: BRANCO }, corr(3, 0xf2f2ee), corr(3, 0xf2f2ee), pil(1.3, 0x1f4f4a), corr(3, 0xf2f2ee));
+const torreAlta = liso({ wall: BRANCO }, pil(1.5, 0x26365c, 0.06, block), corr(6, 0x4f97cf));
+const saintPeter = () => ({
+    ...liso({ wall: 0xf1f0ea, code: paint }, bath(), wall(2), bath(), wall(4))(),
+    // relevos em S na empena: caixas que alternam de lado a cada pavimento
+    pele(K) { const a = K.w * 0.6; cada(K, (v, k) => K.F.box(a + (k % 2) * 0.9, a + 1.5 + (k % 2) * 0.9, v, v + K.H, 0, 0.16, k % 2 ? 0x7a2f38 : 0xc08a3e)); }
+});
+const riviera = liso({ wall: CREME }, corr(3.4, 0x3f7a5a), pil(1.5, 0x7a2a22, 0.04, block), corr(3.4, 0x6a9a72));
+const nice = liso({ wall: BRANCO }, corr(3.4), corr(3.4), pil(1.4, 0x4a4c4e, 0.05, block), corr(3.4));
+const capri = liso({ wall: BRANCO }, ...vezes(3, () => [win(2.4, { ww: 1.8, panes: 2, opt: PERS }), pil(1, 0x2f5f7d, 0.05)]), win(2.4, { ww: 1.8, panes: 2, opt: PERS }));
+const guanabara = () => ({
+    ...liso({ wall: CREME, code: paint }, varanda(6, (W) => [[0, -4], [-1.2, -4], ...bend(1.4, -1, 2.6, true, 6), [W, 1.6], [W, 0]], { rail: 'wall', railTint: CREME, edge: CREME, closed: 0.4 }), ...vezes(3, () => corr(3.2, 0x9fc3d6)))()
+});
+const veraCruz = () => ({
+    ...liso({ wall: BRANCO }, pil(0.7, 0x2c5a48), win(3.2, { ww: 2.2, ring: 0x2c5a48 }), win(3.2, { ww: 2.2, ring: 0x2c5a48 }), pil(0.7, 0x2c5a48))(),
+    coroa(K) { testeira(K, 0x2c5a48, 0.6, 0.1); casaMaq(K, BRANCO); }
+});
+const sacadaPreta = (w) => balc(w, { rail: 'glass', railTint: 0x3a4246, edge: 0x1d1f21, depth: 1.3, frame: FRAME.black, closed: 0.3 });
+const paraci = liso({ wall: BRANCO, code: paint, frame: FRAME.black, penthouse: true }, sacadaPreta(4), wall(0.8), sacadaPreta(4));
+const nobrega = liso({ wall: BRANCO }, wall(0.5), win(3, { ww: 2.1, wall: 0x3f6fa8, ring: 0xf4f4f0 }), win(3, { ww: 2.1, wall: 0x3f6fa8, ring: 0xf4f4f0 }), wall(0.5));
+const siena = liso({ wall: CREME, code: paint, frame: FRAME.bronze }, balc(5, { rail: 'wall', railTint: 0x4f3226, railCode: wood, edge: CREME, depth: 1.4, closed: 0.25 }), win(2.4, { ww: 1.5, panes: 2 }));
+const juanLesPins = liso({ wall: 0xd8c7ab, frame: FRAME.blue }, pil(1.1, 0x5a4034, 0.3), win(7, { gap: 0, sill: 0.7, hh: 2, panes: 7, spandrel: 0x1d2f52, frame: FRAME.blue, opt: PANE.dark | CORT }), pil(1.1, 0x5a4034, 0.3));
+const costaEsmeralda = () => ({
+    ...liso({ wall: 0xeadfca, code: paint, frame: FRAME.green }, balc(4.4, { rail: 'glass', railTint: 0x4f8f7a, edge: 0xe4e6dd, closed: 0.7, depth: 1.4 }), pil(1.3, 0x8d9a92, 1.5, granite), balc(4.4, { rail: 'glass', railTint: 0x4f8f7a, edge: 0xe4e6dd, closed: 0.7, depth: 1.4 }))(),
+    closedFrame: FRAME.green, side: lado({ ac: 0.9 })
+});
+const rioNegro = () => ({ ...liso({ wall: 0xd9cbb0, code: paint, frame: FRAME.bronze }, ...vezes(6, () => win(3.1, { gap: 0.1, sill: 0.6, hh: 1.9, panes: 3, opt: BAND })))(), grid: 0xd9cbb0 });
+const cordilheiras = liso({ wall: 0xd8c8a8, code: paint, frame: FRAME.blue }, balc(9, { rail: 'wall', railTint: 0x6b4a38, railCode: tile, edge: 0x6b4a38, closed: 0.6, depth: 1.3 }));
+const brumar = liso({ wall: 0xdccdaa, code: paint }, corr(4.6, 0xc99a4a), wall(0.7), corr(4.6, 0xc99a4a));
+const monteBranco = liso({ wall: 0xa9805c, accent: 0x5b4438 }, win(3, { ww: 2.1, panes: 3 }), pil(1.6, 0x4a352b, 0.12), win(3, { ww: 2.1, panes: 3 }));
+const laguna = liso({ wall: BRANCO }, corr(4, 0x3a3d42), wall(0.6), corr(4, 0x3a3d42));
+const estoril = liso({ wall: BRANCO, code: paint }, corr(3.6, 0x2f6fa8), wall(0.8), corr(3.6, 0x2f6fa8));
+const brickmann = liso({ wall: 0xe6c9c2 }, corr(5, 0x8f4a52), wall(2.4));
+const jandaia = liso({ wall: 0x7d4a35, frame: FRAME.blue }, corr(3.4, undefined, { frame: FRAME.blue, opt: BAND }), wall(0.8), corr(3.4, undefined, { frame: FRAME.blue, opt: BAND }));
+const piratininga = liso({ wall: 0xaeb3b5, frame: FRAME.alu }, balc(5, { rail: 'iron', railTint: 0x5a5f62, edge: 0xc6cacb, closed: 0.6 }), corr(3, 0xaeb3b5, { frame: FRAME.alu }));
+const antares = liso({ wall: BRANCO }, ...vezes(3, () => [corr(2.8, 0x1f4a3c), wall(0.5)]));
+const veneza = () => ({
+    ...liso({ wall: 0xf4f3ee }, corr(3), corr(3), corr(3))(),
+    pele(K) { for (let k = 0; k <= 3; k++) K.F.box((K.w - 0.24) * k / 3, (K.w - 0.24) * k / 3 + 0.24, K.G, K.top, 0, 0.16, 0x2f5fa0, tile, { bottom: false }); }
+});
+const portoVelho = () => ({
+    ...liso({ wall: 0xe9eaea }, corr(3.2), wall(0.6), corr(3.2))(),
+    // sacadinhas cúbicas em xadrez
+    pele(K) { cada(K, (v, k) => { const a = k % 2 ? 0.5 : K.w - 3.3; K.F.box(a, a + 2.8, v - 0.1, v + 0.9, 0, 0.75, k % 2 ? 0xb9bec0 : 0xf6f6f3); }); }
+});
+const palma = liso({ wall: 0xb79a7c, code: paint }, win(3, { ww: 2, panes: 2 }), balc(4, { rail: 'wall', railTint: 0xe9dcc4, edge: 0xe9dcc4, closed: 0.3 }), win(3, { ww: 2, panes: 2 }));
+const mandarim = liso({ wall: 0xf1f1ee, frame: FRAME.black }, balc(5, { rail: 'glass', railTint: 0x2f383d, edge: 0xf1f1ee, closed: 0.7, depth: 1.4, frame: FRAME.black }), win(2.6, { ww: 1.6, panes: 2, opt: PERS }), win(2.6, { ww: 1.6, panes: 2, opt: PERS }));
+const bruxelas = () => ({
+    ...liso({ wall: BRANCO }, win(3, { ww: 2.2, panes: 3, opt: PERS }), win(3, { ww: 2.2, panes: 3, opt: PERS }), pil(1.6, 0x6f93a8, 0.05), win(3, { ww: 2.2, panes: 3, opt: PERS }))(),
+    coroa(K) { testeira(K, 0x6f93a8, 2, 0.12); casaMaq(K, 0x6f93a8); }
+});
+const raquelDenise = liso({ wall: BRANCO, code: paint }, balc(4.2, { rail: 'wall', railTint: 0x4a3024, railCode: wood, edge: BRANCO, closed: 0.35 }), win(2.4, { ww: 1.5, panes: 2 }), balc(4.2, { rail: 'wall', railTint: 0x4a3024, railCode: wood, edge: BRANCO, closed: 0.35 }));
+const sereia = () => ({
+    ...liso({ wall: 0xd9a441, slab: 0xf2f1ec, frame: FRAME.alu }, pil(1.4, 0x6b3a35, 0.1), balc(7, { rail: 'glass', railTint: 0x5f9a83, edge: 0xf2f1ec, closed: 0.35, depth: 1.6 }), pil(1.4, 0x6b3a35, 0.1), win(3, { ww: 1.9, panes: 3 }))(),
+    west: lado(), east: (L) => [wall(L)],
+    coroa(K) { testeira(K, 0xf2f1ec, 1.3, 0.2); caixa(K, 1.5, K.w - 1.5, -K.d * 0.8, -2.4, K.roof, 3, 0x6b3a35, tile); },
+    terreo: (K) => aberto(K, { deep: 5, forma: 'q', pilar: 0xd9a441, r: 0.35, parede: 0x6b3a35, vigaCor: 0xf2f1ec })
+});
+/* Gonzaga e Boqueirão */
+const sacadinha = (o = {}) => balc(2.4, { rail: 'iron', railTint: 0xdfe2e2, edge: BRANCO, depth: 0.9, closed: 0.15, ...o });
+const paulistania = liso({ wall: BRANCO }, sacadinha(), pil(0.4, 0xdcdcd6, 0.2), win(2.8, { ww: 2, panes: 3 }), pil(0.4, 0xdcdcd6, 0.2), win(2.8, { ww: 2, panes: 3 }), pil(0.4, 0xdcdcd6, 0.2), sacadinha());
+const morena = liso({ wall: 0xdccbaa }, wall(3), win(2.8, { ww: 2, panes: 3 }), win(2.8, { ww: 2, panes: 3 }));
+const belmar = liso({ wall: 0xf4f4f1, code: paint }, ...vezes(3, () => win(2.8, { ww: 1.9, panes: 3 })));
+const indaia = liso({ wall: 0xeceeed, code: paint }, corr(3, 0xa9afb1), corr(3, 0xe8d98e), corr(3, 0xa9afb1));
+const chile = () => ({
+    ...liso({ wall: 0xf3f4f3, code: paint }, corr(4, 0x5f86b5, { wall: 0x5f86b5 }), corr(4, 0x5f86b5, { wall: 0x5f86b5 }))(),
+    pele(K) { cada(K, (v) => K.F.box(0, K.w, v + 2.36, v + 2.9, 0, 0.08, 0xf3f4f3)); },
+    terreo: (K) => aberto(K, { deep: 5, forma: 'r', pilar: 0xe9e9e4, parede: 0x5f86b5, vigaCor: 0xf3f4f3 })
+});
+const praiaPalace = liso({ wall: BRANCO }, win(2.6, { ww: 1.7, panes: 2 }), pil(1, 0x9b5f58, 0.25), win(4.6, { gap: 0, sill: 0.4, hh: 2.2, panes: 5, spandrel: BRANCO, opt: BAND }), pil(1, 0x9b5f58, 0.25), win(2.6, { ww: 1.7, panes: 2 }));
+const igarata = liso({ wall: 0xb9b0bd, frame: FRAME.green }, balc(8, { rail: 'wall', railTint: 0xb9b0bd, edge: 0xb9b0bd, closed: 0.8, depth: 1.2 }));
+/* Boqueirão a Embaré */
+const nuncio = liso({ wall: 0xd6d9da }, corr(4, 0x8fa3b0), corr(4, 0x8fa3b0));
+const graussas17 = () => ({ ...graussas(), front: () => [pil(1.5, 0xc8752f, 0.1), { t: 'bay', w: 8.6, depth: 0.8, ph: 0.8, frame: FRAME.alu }, wall(1.6)] });
+const lucy = () => ({ ...liso({ wall: 0xcfae76 }, ...vezes(3, () => corr(3, 0xf0eee6)))(), grid: 0xcfae76 });
+const atlante = liso({ wall: 0xb9bdbd }, ...vezes(3, () => [corr(2.8, 0x4f8589), pil(0.4, 0xe6e7e4, 0.18)]));
+const guarau = liso({ wall: 0xf3f3f0, code: paint }, win(3, { ww: 2, panes: 3 }), pil(0.6, 0xb4282d, 0.1), balc(3.2, { rail: 'wall', railTint: 0xf3f3f0, edge: 0xf3f3f0, closed: 0.4 }), pil(0.6, 0xb4282d, 0.1), win(3, { ww: 2, panes: 3 }));
+const moradaSol = liso({ wall: CREME }, balc(4, { rail: 'wall', railTint: 0xd8c8a4, railCode: block, edge: CREME, closed: 0.15 }), win(2.6, { ww: 1.7, panes: 2 }));
+const tuttoBelo = liso({ wall: 0xf3f4f5, code: paint }, varanda(3, curva(0.7, 1.1), { rail: 'iron', railTint: 0x3a3f42, edge: 0xf3f4f5, closed: 0 }), win(2.6, { ww: 1.5, panes: 2, ring: 0xdfe3e6, opt: PERS }), win(2.6, { ww: 1.5, panes: 2, ring: 0xdfe3e6, opt: PERS }), win(2.6, { ww: 1.5, panes: 2, ring: 0xdfe3e6, opt: PERS }));
+const saoGabriel = liso({ wall: 0x8a9468 }, corpo(5, (W) => [[0, -3], [-0.4, -3], [-0.4, 0.5], [W, 0.5], [W, 0]], { sill: 0.8, hh: 1.7, pane: 0.9, parapet: 0xf1f1ec }), win(3, { ww: 2, panes: 3 }), win(3, { ww: 2, panes: 3 }));
+const iris = () => ({
+    ...liso({ wall: 0xeadfc8, accent: 0xc0673f }, win(4.6, { gap: 0.3, sill: 0.7, hh: 1.75, panes: 4, opt: BAND }), pil(1.2, 0xc0673f, 0.2), win(4, { ww: 2.2, panes: 3 }))(),
+    pele(K) { const { F, faces, w, d } = K; cada(K, (v) => { for (const y of [0.42, 2.5]) { F.box(-0.14, w * 0.46, v + y, v + y + 0.2, 0, 0.14, 0xc0673f); faces[3].box(d - 3.4, d + 0.14, v + y, v + y + 0.2, 0, 0.14, 0xc0673f); } }); },
+    coroa(K) { testeira(K, 0xc0673f, 0.7, 0.12); casaMaq(K, 0xeadfc8); }
+});
+const marMediterraneo = () => ({
+    ...liso({ wall: 0xf1efe9, code: paint, slab: 0x7a5548 }, win(2.4, { ww: 1.5, panes: 2 }), balc(3.6, { rail: 'wall', railTint: 0xf1efe9, edge: 0x7a5548, closed: 0.5 }), win(2.4, { ww: 1.5, panes: 2 }))(),
+    band: 0x7a5548
+});
+/* Aparecida */
+const lesteAmerica = () => ({ ...liso({ wall: 0xa5503c }, balc(6, { rail: 'wall', railTint: 0xa5503c, railCode: tile, edge: 0xd9ccb0, closed: 0.3 }))(), band: 0xd9ccb0 });
+const granPiazza = liso({ wall: 0x8b8c76 }, corr(3.2, 0x9c5a62), wall(0.6), corr(3.2, 0x9c5a62));
+const grandeSP = liso({ wall: BRANCO }, ...vezes(3, () => win(3, { ww: 2.1, panes: 3, ring: 0x2f7db5 })));
+const villaFiori = liso({ wall: BRANCO, frame: FRAME.black }, balc(5, { rail: 'wall', railTint: BRANCO, edge: BRANCO, closed: 0.4, depth: 1.3 }), win(4.4, { gap: 0, sill: 0.06, hh: 2.7, panes: 5, frame: FRAME.black, opt: PANE.dark | PANE.low }));
+const jardimAtlantico = liso({ wall: BRANCO, frame: FRAME.blue }, corr(4, 0x26365c), win(2, { ww: 1, hh: 0.9, sill: 1.3, panes: 2, frame: FRAME.blue }), corr(4, 0x26365c));
+const ilhasSul = () => ({
+    ...liso({ wall: BRANCO, code: paint }, ...vezes(4, () => win(2.8, { ww: 1.9, panes: 2 })))(),
+    pele(K) { cada(K, (v, k) => { for (let c = 0; c < 4; c++) if ((c + k) % 2) K.F.box((K.w * c) / 4 + 0.1, (K.w * (c + 1)) / 4 - 0.1, v + 0.02, v + 0.85, 0, 0.06, 0xa9cba5); }); }
+});
+const maisonRoyalle = liso({ wall: 0xf3f3f0, code: paint, frame: FRAME.black }, varanda(12, arredonda(1.5, 1.2), { rail: 'wall', railTint: 0xf3f3f0, edge: 0xf3f3f0, closed: 0.7, closedFrame: FRAME.black }));
+const saintHonore = liso({ wall: 0x9fb0bb, code: paint, slab: 0xf1f3f4 }, balc(4, { rail: 'glass', railTint: 0xb5d0d4, edge: 0xf1f3f4, closed: 0.4 }), win(2.8, { ww: 1.8, panes: 2 }), balc(4, { rail: 'glass', railTint: 0xb5d0d4, edge: 0xf1f3f4, closed: 0.4 }));
+const costaBlanca = liso({ wall: 0xf3f2ed, code: paint }, balc(4, { rail: 'wall', railTint: 0xc99a4f, edge: 0xf3f2ed, closed: 0.3 }), win(2.6, { ww: 1.7, panes: 2 }), balc(4, { rail: 'wall', railTint: 0xc99a4f, edge: 0xf3f2ed, closed: 0.3 }));
+const cristalPark = () => ({
+    ...liso({ wall: 0xf2f3f3, code: paint, frame: FRAME.black }, corpo(9, (W) => [[0, 0], ...wave(0, W, (t) => 2.4 * Math.sin(t * Math.PI), 12)], { sill: 0.5, hh: 2.2, pane: 0.9, parapet: 0x1c2023, opt: CORT | PANE.dark }))()
+});
+/* Ponta da Praia */
+const roma = liso({ wall: BRANCO }, ...vezes(3, () => win(3, { ww: 1.9, panes: 3, ring: 0x2f62a8 })));
+const viena = liso({ wall: 0xe2c9b8, code: paint, slab: 0xf4f1ec }, balc(4, { rail: 'wall', railTint: 0xf4f1ec, edge: 0xf4f1ec, closed: 0.35 }), win(2.8, { ww: 1.8, panes: 2 }));
+const danubio = liso({ wall: 0x93a496 }, corr(3.4), corr(3.4), corr(3.4));
+const madrid = liso({ wall: 0x55595c }, win(2.8, { ww: 1.8, panes: 2 }), corr(4.6, 0xf1f1ee, { wall: 0xf1f1ee }), win(2.8, { ww: 1.8, panes: 2 }));
+const prudente = liso({ wall: BRANCO, code: paint }, balc(4.2, { rail: 'wall', railTint: 0xa8323a, edge: BRANCO, closed: 0.3 }), win(2.6, { ww: 1.7, panes: 2 }), balc(4.2, { rail: 'wall', railTint: 0xa8323a, edge: BRANCO, closed: 0.3 }));
+const barraLinda = liso({ wall: 0xe3d4b4 }, wall(1.4), corr(4, 0x1f7a72), corr(4, 0x1f7a72), wall(1.4));
+const barramar = liso({ wall: 0xf2f4f1, code: paint }, balc(4, { rail: 'wall', railTint: 0xb5d1b2, edge: 0xf2f4f1, closed: 0.35 }), win(2.6, { ww: 1.7, panes: 2 }));
+const bg174 = liso({ wall: 0x8b7a70 }, balc(3.6, { rail: 'wall', railTint: 0xc69a4c, edge: 0x8b7a70, closed: 0.3 }), corr(4), balc(3.6, { rail: 'wall', railTint: 0xc69a4c, edge: 0x8b7a70, closed: 0.3 }));
+const pontalBarra = liso({ wall: BRANCO, frame: FRAME.black }, varanda(3.6, curva(0.5, 1.3), { rail: 'glass', railTint: 0xa9c3c6, edge: BRANCO, closed: 0.1 }), win(3, { gap: 0, sill: 0.05, hh: 2.7, panes: 3, frame: FRAME.black, opt: PANE.dark | PANE.low }), varanda(3.6, curva(0.5, 1.3), { rail: 'glass', railTint: 0xa9c3c6, edge: BRANCO, closed: 0.1 }));
+const vistaMarina = liso({ wall: 0xe6dcc6, code: paint, slab: 0xf4f3ee, frame: FRAME.alu, penthouse: true }, balc(12, { rail: 'glass', railTint: 0xb5d3d0, edge: 0xf4f3ee, closed: 0.3, depth: 1.8 }));
+
 export const RETRATOS = [
-    { i: 582, fl: 17, h: 52.7, numero: 154, st: marajoara },
+    { i: 582, fl: 17, h: 52.7, numero: 153, st: marajoara },
     { i: 615, fl: 22, h: 60, numero: 151, st: oceanic },
     { i: 644, fl: 19, h: 58.9, numero: 143, st: universo },
     { i: 758, fl: 15, h: 45, st: portoFino },
@@ -907,28 +1016,28 @@ export const RETRATOS = [
     { i: 1004, style: 'painel', tint: 0xefe6cf, accent: 0xb5703c, src: 'ordem' },
     { i: 1031, fl: 7, h: 22, style: 'corrida', tint: 0x8a2a3a, src: 'ordem' },
     { i: 1038, style: 'painel', tint: 0xd3c07a, accent: 0xb06f35, nome: 'Edifício Monte Carlo', numero: 80, src: 'ordem' },
-    { i: 1064, fl: 14, h: 42, style: 'corrida', tint: 0x5b4438, nome: 'Edifício Monte Branco', numero: 78, src: 'ordem' },
+    { i: 1064, fl: 14, h: 42, nome: 'Edifício Monte Branco', numero: 78, st: monteBranco, src: 'numero' },
     { i: 1075, style: 'chanfrado', tint: 0xefe8d4, accent: 0x4f74b5, src: 'ordem' },
-    { i: 1121, style: 'moldura', tint: 0xdda78a, accent: 0xc98a84, nome: 'Edifício Laguna', numero: 76, src: 'ordem' },
-    { i: 1151, style: 'fita', tint: 0xf2f3f4, accent: 0x4f74b5, src: 'ordem' },
-    { i: 1168, fl: 9, h: 27, style: 'corrida', tint: 0xc01f33, nome: 'Edifício Jandaia', numero: 70, src: 'ordem' },
-    { i: 1190, fl: 9, h: 27, style: 'peitoril', tint: 0xe6d8bf, accent: 0xc97f4f, nome: 'Edifício Piratininga', numero: 68, src: 'ordem' },
+    { i: 1121, fl: 17, h: 51, nome: 'Edifício Laguna', numero: 76, st: laguna, src: 'numero' },
+    { i: 1151, fl: 16, h: 48, nome: 'Edifício Brickmann', numero: 72, st: brickmann, src: 'ordem' },
+    { i: 1168, fl: 9, h: 27, nome: 'Edifício Jandaia', numero: 70, st: jandaia, src: 'numero' },
+    { i: 1190, fl: 9, h: 27, nome: 'Edifício Piratininga', numero: 68, st: piratininga, src: 'numero' },
     { i: 1207, style: 'painel', tint: 0xe9dfc9, accent: 0xc0643f, nome: 'Edifício Porto Feliz', numero: 64, src: 'ordem' },
-    { i: 1255, fl: 13, h: 39, style: 'grelha', tint: 0xf1f1ed, accent: 0x1f3b33, src: 'ordem' },
+    { i: 1255, fl: 17, h: 51, nome: 'Edifício Antares', numero: 61, st: antares, src: 'numero' },
     { i: 1268, fl: 9, h: 27, style: 'peitoril', tint: 0xf3f2ee, accent: 0xa8323a, src: 'ordem' },
     { i: 1288, style: 'peitoril', tint: 0xefe6d2, accent: 0x7d5a45, src: 'ordem' },
-    { i: 1323, style: 'ondas', tint: 0xf5f3ec, accent: 0xb99a55, nome: 'Edifício Veneza', numero: 52, src: 'ordem' },
-    // lotes sem pegada no mapa, com nome e número conhecidos; o desenho é estimado
-    { lote: [1966, 1974], recuo: 5, fundo: 26, fl: 12, h: 36, nome: 'Edifício Portovelho', numero: 45, style: 'moldura', src: 'texto' },
-    { lote: [2002, 2016], recuo: 5, fundo: 24, fl: 11, h: 33, nome: 'Palma de Mallorca', numero: 41, style: 'chanfrado', src: 'texto' },
-    { lote: [2024, 2042], recuo: 6, fundo: 26, fl: 24, h: 74, nome: 'Marajá Mandarim', numero: 40, style: 'contemporaneo', src: 'texto' },
-    { lote: [2049, 2063], recuo: 5, fundo: 24, fl: 13, h: 39, nome: 'Edifício Bruxelas', numero: 39, style: 'corrida', src: 'texto' },
+    { i: 1323, nome: 'Edifício Veneza', numero: 52, st: veneza, loja: { corpo: 0xc0282d, marquise: 0xe8b423 }, src: 'numero' },
+    // lotes sem pegada no mapa, com nome e número conhecidos; posição pela ordem dos números
+    { lote: [1979.5, 1991], recuo: 5, fundo: 26, fl: 17, h: 51, nome: 'Porto Velho Porto Novo', numero: 45, st: portoVelho, src: 'ordem' },
+    { lote: [2002, 2016], recuo: 5, fundo: 24, fl: 11, h: 33, est: true, nome: 'Palma de Mallorca', numero: 41, st: palma, loja: {}, src: 'ordem' },
+    { lote: [2024, 2042], recuo: 6, fundo: 26, fl: 24, h: 74, est: true, nome: 'Marajá Mandarim', numero: 40, st: mandarim, loja: {}, src: 'ordem' },
+    { lote: [2049, 2063], recuo: 5, fundo: 24, fl: 16, h: 48, nome: 'Edifício Bruxelas', numero: 39, st: bruxelas, src: 'ordem' },
     { lote: [2069, 2089], recuo: 5, fundo: 28, fl: 26, h: 80, nome: 'PW36', numero: 36, style: 'contemporaneo', src: 'texto' },
-    { i: 1492, nome: 'Edifício Raquel e Denise', numero: 33, style: 'moldura', src: 'texto' },
+    { i: 1492, nome: 'Edifício Raquel e Denise', numero: 33, st: raquelDenise, src: 'numero' },
     { lote: [2137, 2166], recuo: 8, fundo: 26, tira: [1513, 1524, 1530], fl: 30, h: 95, nome: 'Prime Plaza', numero: 29, st: primePlaza, src: 'ordem' },
     { lote: [2174, 2185], recuo: 4, fundo: 24, fl: 11, h: 33, nome: 'Edifício Pérola', numero: 25, st: perola, src: 'ordem' },
-    { lote: [2187, 2199], recuo: 4, fundo: 22, fl: 9, h: 28, nome: 'Edifício Esplendor', numero: 23, st: esplendor, src: 'ordem' },
-    { lote: [2201, 2219], recuo: 4, fundo: 26, tira: [1570], fl: 10, h: 31, numero: 21, st: marrom21, src: 'ordem' },
+    { lote: [2187, 2199], recuo: 4, fundo: 22, fl: 10, h: 31, nome: 'Edifício Esplendor', numero: 23, st: esplendor, src: 'ordem' },
+    { lote: [2201, 2219], recuo: 4, fundo: 26, tira: [1570], fl: 10, h: 31, nome: 'Edifício Sereia', numero: 18, st: sereia, src: 'ordem' },
     { lote: [2221, 2247], recuo: 9, fundo: 28, fl: 11, h: 35, nome: 'Edifício Veleiro', numero: 16, st: veleiro, src: 'ordem' },
     { lote: [2261, 2279], recuo: 11, fundo: 16, tira: [1602], fl: 2, h: 7.6, numero: 11, st: casarao11, src: 'ordem' },
     {
@@ -943,13 +1052,13 @@ export const RETRATOS = [
     },
     { i: 1670, fl: 13, h: 50, numero: 555, st: parqueHotel, frente: { marquise: 0x1d2024, letra: '#c9a75a', letreiro: 'HOTEL', semMuro: true } },
     { i: 1686, fl: 4, h: 14, st: shoppingParque },
-    ...[1675, 1695, 1707].map((i) => ({ i, fl: 11, h: 31, numero: 94, style: 'parque', frente: { muro: 0xf4f4f1, grade: 0xf4f4f1, pilares: true, marquise: 0xf4f3ef } })),
-    ...[1718, 1725].map((i) => ({ i, fl: 16, h: 47, numero: 81, style: 'verdeAgua', accent: 0x9cc4c4, loja: { marquise: 0x8cc7c4, corpo: 0xcfccc2 } })),
+    ...[[1675, 96], [1695, 94], [1707, 92]].map(([i, numero]) => ({ i, fl: 11, h: 31, numero, style: 'parque', frente: { muro: 0xf4f4f1, grade: 0xf4f4f1, pilares: true, marquise: 0xf4f3ef } })),
+    ...[1718, 1725].map((i) => ({ i, fl: 16, h: 47, numero: 75, style: 'verdeAgua', accent: 0x9cc4c4, loja: { marquise: 0x8cc7c4, corpo: 0xcfccc2 } })),
     { i: 1747, fl: 10, h: 31, nome: 'Edifício Ronchamp', numero: 74, style: 'brutal' },
     { i: 2138, fl: 14, h: 43, nome: 'Edifício Astro', numero: 10, st: astro, frente: { marquise: 0x5c6650, curva: true } },
     { lote: [3287, 3330], recuo: 13.5, fundo: 17, tira: [2147, 2154, 2158], fl: 14, h: 45, nome: 'Edifício Parque Verde Mar', numero: 6, st: verdeMar, frente: { muro: 0xc9b04a, grade: 0x1d1e20, marquise: 0xb04a50, espelho: true } },
     { i: 2172, nome: 'Edifício Brasília', numero: 4, st: brasilia },
-    { lote: [3635, 3648], recuo: 4.5, fundo: 26, fl: 15, h: 45, nome: 'Edifício Graussás', numero: 17, st: graussas, src: 'ordem' },
+    { lote: [3635, 3648], recuo: 4.5, fundo: 26, fl: 17, h: 51, nome: 'Edifício Graussás', numero: 17, st: graussas17, src: 'ordem' },
     { lote: [3654.5, 3668.5], recuo: 9, fundo: 28, tira: [2472, 2480], fl: 14, h: 45, nome: 'Villa d’Este', numero: 18, st: villaDeste, frente: { grade: 0x4a2f2a, marquise: 0x3d2a28, letra: '#c9c6bd' } },
     { lote: [3679, 3711], recuo: 9.5, fundo: 29, tira: [2490, 2499, 2501, 2507, 2516], fl: 17, h: 54, torto: [1.3, Math.PI], nome: 'Edifício Excelsior', numero: 22, st: excelsior, frente: { grade: 0x33312e, marquise: 0xeef0f2 } },
     { lote: [3742, 3758], recuo: 12, fundo: 20, tira: [2537], fl: 14, h: 43, torto: [0.8, 0.4], nome: 'Edifício Santo Antônio', numero: 24, st: santoAntonio },
@@ -963,10 +1072,10 @@ export const RETRATOS = [
     { i: 2974, fl: 14, h: 43, numero: 56, st: gaivota },
     { i: 2997, fl: 17, h: 51, numero: 57, st: jardimAmerica, frente: { grade: 0x26292a } },
     { i: 3022, fl: 9, h: 30, nome: 'Edifício Áureo', numero: 59, st: aureo },
-    { lote: [4254, 4265], recuo: 11, fundo: 26, tira: [3045, 3049], fl: 11, h: 34, st: vinhoQuina, frente: { muro: 0x3a3634 } },
-    { lote: [4268, 4278], recuo: 12, fundo: 24, tira: [3069], fl: 8, h: 26, nome: 'Edifício Íris', numero: 60, st: iris, frente: { muro: 0x8a7f70 } },
-    { lote: [4280, 4289], recuo: 12, fundo: 26, tira: [3095, 3110, 3101], fl: 11, h: 35, numero: 62, st: paineis84, src: 'ordem' },
-    { lote: [4294, 4309], recuo: 12, fundo: 26, tira: [3134, 3114, 3115], fl: 13, h: 42, numero: 63, st: tijolo },
+    { lote: [4254, 4265], recuo: 11, fundo: 26, tira: [3045, 3049], fl: 12, h: 36, nome: 'Edifício Íris', numero: 60, st: iris, frente: { muro: 0x3a3634 } },
+    { lote: [4268, 4278], recuo: 12, fundo: 24, tira: [3069], fl: 8, h: 26, nome: 'Edifício Salinas', numero: 61, st: salinas, frente: { muro: 0x8a7f70 } },
+    { lote: [4280, 4289], recuo: 12, fundo: 26, tira: [3095, 3110, 3101], fl: 12, h: 37, nome: 'Mar Mediterrâneo', numero: 62, st: marMediterraneo, src: 'numero' },
+    { lote: [4294, 4309], recuo: 12, fundo: 26, tira: [3134, 3114, 3115], fl: 13, h: 42, nome: 'Edifício Ópera', numero: 63, st: tijolo },
     { lote: [4313, 4327], recuo: 7, fundo: 30, tira: [3151, 3142], fl: 12, h: 37, nome: 'Mirage Ocean Front', numero: 64, style: 'contemporaneo', src: 'texto' },
     { lote: [4330, 4342], recuo: 8, fundo: 30, tira: [3167, 3158], fl: 9, h: 31, nome: 'Maembi', numero: 65, st: maembi, frente: { muro: 0xd9cfae, grade: 0xeef0f0, guarita: 0xeef0ee, porta: 0x1f2224 } },
     { lote: [4344.5, 4381], recuo: 4, fundo: 31, tira: [3179, 3201], fl: 11, h: 36, nome: 'Edifício Paineiras', numero: 66, st: paineiras },
@@ -980,5 +1089,62 @@ export const RETRATOS = [
     { i: 4275, fl: 14, h: 41, nome: 'Edifício Estuário', st: estuario, loja: { toldo: 0x2f4f7f, corpo: 0xe9e7de, rua: true, lojas: ['Restaurante Estuário'] } },
     { i: 4299, fl: 16, h: 46, nome: 'Edifício Prelúdio', numero: 167, st: preludio, frente: { muro: 0xe9e8e2, grade: 0xe8eae8, guarita: 0xf4f4f0 } },
     { i: 4340, fl: 16, h: 48, nome: 'Edifício Paysage', numero: 178, st: paysage, frente: { muro: 0xe3dcc0, grade: 0xeeeee8 } },
-    { i: 4347, tira: [4344], fl: 14, h: 44, nome: 'Edifício Enseada', numero: 180, st: enseada, frente: { muro: 0xe3dfd2, marquise: 0x8fa7ad, xadrez: true, baixo: true } }
+    { i: 4347, tira: [4344], fl: 14, h: 44, nome: 'Edifício Enseada', numero: 180, st: enseada, frente: { muro: 0xe3dfd2, marquise: 0x8fa7ad, xadrez: true, baixo: true } },
+    // foto do anúncio do condomínio, com nome e número na avenida
+    { i: 441, fl: 13, h: 39, nome: 'Edifício Miami', numero: 180, st: miami, src: 'numero' },
+    { i: 448, fl: 10, h: 30, nome: 'Torre Alta', numero: 177, st: torreAlta, src: 'ordem' },
+    { i: 461, nome: 'Edifício Saint Peter', numero: 176, st: saintPeter, src: 'numero' },
+    { i: 531, nome: 'Edifício Riviera', numero: 165, st: riviera, src: 'ordem' },
+    { i: 537, fl: 11, h: 33, nome: 'Edifício Nice', numero: 163, st: nice, loja: {}, src: 'numero' },
+    { i: 544, nome: 'Edifício Capri', numero: 161, st: capri, src: 'numero' },
+    { lote: [783, 803], recuo: 5, fundo: 24, tira: [558], fl: 19, h: 57, est: true, nome: 'Edifício Guanabara', numero: 156, st: guanabara, src: 'ordem' },
+    { i: 697, fl: 14, h: 42, nome: 'Edifício Vera Cruz', numero: 136, st: veraCruz, src: 'numero' },
+    { i: 772, fl: 9, h: 27, nome: 'Residencial Paraci', numero: 118, st: paraci, src: 'numero' },
+    { i: 787, fl: 10, h: 30, nome: 'Edifício Nóbrega', numero: 117, st: nobrega, src: 'numero' },
+    { i: 802, nome: 'Edifício Siena', numero: 114, st: siena, src: 'ordem' },
+    { i: 848, fl: 14, h: 42, nome: 'Juan Les Pins', numero: 112, st: juanLesPins, src: 'ordem' },
+    { i: 855, fl: 15, h: 45, nome: 'Costa Esmeralda', numero: 108, st: costaEsmeralda, src: 'numero' },
+    { i: 871, nome: 'Edifício Rio Negro', numero: 106, st: rioNegro, src: 'numero' },
+    { i: 893, nome: 'Edifício Cordilheiras', numero: 103, st: cordilheiras, src: 'numero' },
+    { i: 915, fl: 15, h: 45, nome: 'Edifício Brumar', numero: 100, st: brumar, src: 'numero' },
+    { lote: [1638, 1651], recuo: 5, fundo: 26, tira: [1137, 1142], fl: 18, h: 54, nome: 'Edifício Estoril', numero: 74, st: estoril, loja: { corpo: 0xe9e9e4 }, src: 'ordem' },
+    // Gonzaga e Boqueirão
+    { i: 1887, fl: 12, h: 36, nome: 'Edifício Paulistânia', numero: 46, st: paulistania, src: 'numero' },
+    { i: 1918, nome: 'Edifício Morena', numero: 40, st: morena, src: 'numero' },
+    { i: 1979, nome: 'Edifício Belmar', numero: 36, st: belmar, loja: {}, src: 'numero' },
+    { i: 2011, fl: 9, h: 27, nome: 'Edifício Indaiá', numero: 31, st: indaia, src: 'numero' },
+    { i: 2051, fl: 9, h: 27, nome: 'Edifício Chile', numero: 27, st: chile, src: 'numero' },
+    { i: 2093, fl: 14, h: 42, nome: 'Praia Palace', numero: 22, st: praiaPalace, src: 'numero' },
+    { i: 2119, nome: 'Edifício Igaratá', numero: 14, st: igarata, loja: {}, src: 'numero' },
+    { i: 2380, nome: 'Núncio Malzoni', numero: 14, st: nuncio, src: 'numero' },
+    // Embaré
+    { i: 2632, nome: 'Edifício Lucy', numero: 34, st: lucy, src: 'numero' },
+    { i: 2653, nome: 'Edifício Atlante', numero: 36, st: atlante, src: 'numero' },
+    { i: 2675, fl: 15, h: 45, nome: 'Edifício Guaraú', numero: 37, st: guarau, src: 'numero' },
+    { i: 2695, fl: 13, h: 39, nome: 'Morada do Sol', numero: 39, st: moradaSol, src: 'ordem' },
+    { i: 2721, fl: 11, h: 33, est: true, nome: 'Tutto Belo Tutto Bianco', numero: 41, st: tuttoBelo, src: 'numero' },
+    { i: 2864, nome: 'Edifício São Gabriel', numero: 49, st: saoGabriel, loja: {}, src: 'ordem' },
+    // Aparecida
+    { i: 3285, st: lesteAmerica, loja: {}, src: 'ordem' },
+    { i: 3290, nome: 'Gran Piazza', numero: 74, st: granPiazza, src: 'ordem' },
+    { i: 3295, fl: 15, h: 45, nome: 'Grande São Paulo', numero: 75, st: grandeSP, src: 'numero' },
+    { i: 3331, nome: 'Villa di Fiori', numero: 83, st: villaFiori, src: 'numero' },
+    { i: 3336, nome: 'Jardim do Atlântico', numero: 84, st: jardimAtlantico, loja: {}, src: 'numero' },
+    { i: 3340, nome: 'Jardim do Atlântico', numero: 85, st: jardimAtlantico, loja: {}, src: 'numero' },
+    { i: 3367, nome: 'Ilhas do Sul', numero: 88, st: ilhasSul, loja: {}, src: 'numero' },
+    { i: 3399, nome: 'Maison Royalle', numero: 93, st: maisonRoyalle, src: 'numero' },
+    { i: 3408, nome: 'Edifício Saint Honoré', numero: 95, st: saintHonore, src: 'numero' },
+    { i: 3420, nome: 'Costa Blanca', numero: 97, st: costaBlanca, src: 'numero' },
+    { i: 3459, nome: 'Cristal Park', numero: 106, st: cristalPark, src: 'numero' },
+    // Ponta da Praia; Roma e Danúbio têm números trocados entre o OpenStreetMap e o anúncio
+    { i: 3845, nome: 'Edifício Roma', numero: 132, st: roma, src: 'numero' },
+    { i: 3886, nome: 'Edifício Viena', numero: 133, st: viena, src: 'numero' },
+    { i: 3909, nome: 'Edifício Danúbio', numero: 134, st: danubio, src: 'numero' },
+    { i: 3980, nome: 'Edifício Madrid', numero: 138, st: madrid, loja: {}, src: 'numero' },
+    { i: 3994, nome: 'Presidente Prudente', numero: 144, st: prudente, src: 'numero' },
+    { i: 4001, nome: 'Edifício Barra Linda', numero: 146, st: barraLinda, src: 'numero' },
+    { i: 4070, nome: 'Pontamar Barramar', numero: 151, st: barramar, src: 'numero' },
+    { i: 4322, numero: 174, st: bg174, src: 'numero' },
+    { i: 4468, nome: 'Pontal da Barra', numero: 67, st: pontalBarra, src: 'numero' },
+    ...[4867, 4885].map((i) => ({ i, nome: 'Vista Marina', numero: 175, st: vistaMarina, src: 'numero' }))
 ];

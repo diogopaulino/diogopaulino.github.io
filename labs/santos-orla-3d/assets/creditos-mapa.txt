@@ -8,6 +8,9 @@ Mapa: Overture Maps Foundation (overturemaps.org), release 2026-12-16.0
 Contém dados © colaboradores do OpenStreetMap (ODbL 1.0)
 https://www.openstreetmap.org/copyright
 Microsoft ML Buildings (ODbL) · Google Open Buildings (CC BY 4.0 / ODbL)
+Pavimentos, telhados, números e parte do comércio: API do OpenStreetMap, lida em
+2026-12-31 (422 prédios com building:levels)
+Altura por satélite: Google Open Buildings 2.5D Temporal v1, 2023-06-30 (CC BY 4.0)
 Lugares: Meta, Foursquare e Microsoft (CDLA-Permissive-2.0 / Apache-2.0)
 Relevo: Mapzen Terrain Tiles (Terrarium) via AWS Open Data
 (fontes: SRTM/NASA, GMTED, ETOPO1)
@@ -23,7 +26,12 @@ wood_planks_grey, palm_tree_bark
 Fotos consultadas só como referência de forma e cor (nenhuma foi copiada para
 o projeto): Wikimedia Commons, categorias de Santos, Pinacoteca Benedicto
 Calixto, Basílica do Embaré, Aquário, canais, jardins e praias; e a série de
-monumentos da orla do jornal Novo Milênio (novomilenio.inf.br, 2007).
+monumentos da orla do jornal Novo Milênio (novomilenio.inf.br, 2007). Para a
+fachada, o nome e o número de cerca de 70 edifícios, as páginas públicas de condomínio do
+QuintoAndar e da Lopes (2026).
+
+Porte e data de edifícios: CONDEPASA/Prefeitura de Santos (Atlântico, Verde Mar,
+Enseada, Escolástica Rosa) e skyscrapercenter.com (Unlimited, 129 m).
 
 O que é do mapa
 - comprimento da orla (7,5 km), largura do jardim e da areia a cada 25 m
@@ -33,8 +41,12 @@ O que é do mapa
 O que é estimativa do modelo
 - a enseada está desenrolada: o eixo da avenida virou uma reta (as distâncias ao
   longo da orla e na perpendicular são as reais, a curva da baía não)
-- altura dos prédios sem registro (9 em cada 10): sorteada a partir das alturas
-  medidas na primeira fila
+- altura dos prédios sem registro (9 em cada 10): lida por satélite e ajustada aos
+  prédios com pavimentos registrados; erra 2 a 3 pavimentos em média e mais que
+  isso em torre acima de 20
+- pegada que o mapa põe dentro de uma rua: aparada ou afastada até a calçada
+- casas das ruas laterais: telha, muro, gradil, portão e térreo (o mapa só traz o
+  contorno)
 - quais são os 65 prédios inclinados (a Prefeitura dá a contagem, não a lista)
 - largura das ruas (o mapa traz só o eixo) e dos canais 1 a 4 e 7
 - canais desenhados retos a partir do cruzamento com a avenida
