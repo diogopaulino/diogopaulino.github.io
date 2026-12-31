@@ -39,14 +39,14 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=27">
+    <link rel="stylesheet" href="style.css?v=28">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="radar.css?v=10">
     <link rel="stylesheet" href="mapa.css?v=7">
     <link rel="stylesheet" href="foto.css">
     <link rel="stylesheet" href="acao.css?v=2">
     <link rel="stylesheet" href="salvos.css">
-    <link rel="stylesheet" href="toque.css?v=11">
+    <link rel="stylesheet" href="toque.css?v=12">
 
     <script type="importmap">
     {
@@ -362,6 +362,15 @@
             <button id="repair" type="button"></button>
             <label><input id="factsEnabled" type="checkbox" checked> Curiosidades da Dani pelo caminho</label>
         </dialog>
+        <dialog id="balcao" class="balcao" aria-labelledby="balcaoTitle">
+            <div class="sheet-head">
+                <h2 id="balcaoTitle"></h2>
+                <span class="balcao-cash" data-cash aria-label="Seu dinheiro"></span>
+                <button type="button" class="icon-button" aria-label="Sair do balcão" data-close>×</button>
+            </div>
+            <p class="balcao-line" data-line aria-live="polite"></p>
+            <div class="menu-items" data-items></div>
+        </dialog>
         <dialog id="incident" aria-labelledby="incidentTitle">
             <header>
                 <span>Patrulha da orla</span><strong id="incidentStars" aria-label="Nível de procura"></strong>
@@ -618,7 +627,7 @@
     </main>
 
     <script src="/labs/shared.js?v=22" defer></script>
-    <script type="module" src="src/main.js?v=34"></script>
+    <script type="module" src="src/main.js?v=35"></script>
 </body>
 
 </html>

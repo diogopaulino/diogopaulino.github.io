@@ -244,6 +244,8 @@
 .is-touch .hud.aiming .touch-actions .trigger { background: #c23b2e94; color: #fff; }
 .is-touch .hud .touch-actions #runButton { right: calc(1.5 * var(--pad)); bottom: 0; }
 .is-touch .hud .touch-actions #jumpButton { right: calc(1.4 * var(--pad)); bottom: calc(1.12 * var(--pad)); }
+.is-touch .hud .touch-actions #skateTouchButton { right: calc(.07 * var(--pad)); bottom: calc(3.16 * var(--pad)); }
+.is-touch .hud .touch-actions #trickButton { right: 0; bottom: 0; width: calc(1.32 * var(--pad)); height: calc(1.32 * var(--pad)); }
 .is-touch .hud .touch-actions #bikeTouchButton { display: none; }
 .is-touch .hud .touch-actions #bikeTouchButton[aria-pressed=true] { display: grid; right: 0; bottom: calc(1.5 * var(--pad)); background: var(--glass); color: #fff; }
 .is-touch .hud:has(#bikeTouchButton[aria-pressed=true]) #runButton { right: 0; width: calc(1.32 * var(--pad)); height: calc(1.32 * var(--pad)); }

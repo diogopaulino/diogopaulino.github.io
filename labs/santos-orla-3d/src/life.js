@@ -83,6 +83,8 @@ import { HOLD, createBabies } from './bebes.js';
 import { createPigeons } from './pombas.js';
 import { belongings, createBelongings } from './pertences.js';
 import { ASSENTO, cower, sitOn } from './assento.js';
+import { HAWKS, createHawkers } from './ambulantes.js';
+import { MENUS } from './cardapio.js';
 
 /** Quem treina na estação: séries de repetições e uma pausa com os pés no chão. */
 const WORKOUT = { barra: { time: 2.3, reps: 7, rest: 9 }, flexao: { time: 1.6, reps: 12, rest: 8 } };
@@ -545,6 +547,8 @@ export function createLife(quality) {
         { z: (x) => viaBridge(x, gardenPathA(x)), lo: ZONES.garden[0] + 0.6, hi: ZONES.wall - 0.6, w: 3, dir: 0, ok: garden, spread: 0.45 },
         { z: (x) => viaBridge(x, gardenPathB(x)), lo: ZONES.garden[0] + 0.6, hi: ZONES.wall - 0.6, w: 2, dir: 0, ok: (x) => garden(x) && twoPaths(x), spread: 0.45 },
         { z: (x) => shoreline(x) - 3.5, lo: ZONES.sandTop + 4, hi: 400, w: 4, dir: 0, run: true, ok: beachOk, spread: 1.6, beach: true },
+        // ambulantes: areia firme, acima de quem corre na beira
+        { z: (x) => shoreline(x) - 9, lo: ZONES.sandTop + 4, hi: 400, w: 0, dir: 0, ok: beachOk, spread: 0.7, beach: true, hawk: true },
         { z: () => cityZ, lo: ZONES.cityWalk[0] + 0.4, hi: ZONES.cityWalk[1] - 0.3, w: 3, dir: 0, ok: always, spread: 0.9 },
         // ciclovia: ninguém caminha nela (peso 0), mas o ciclista contorna o que a interrompe
         ...[-1, 1].map((dir) => ({ z: () => bikeMid + dir * 0.7, lo: ZONES.walk[0] + 0.5, hi: ZONES.wall - 0.6, w: 0, dir, ok: always, spread: 0, bike: dir }))
@@ -660,6 +664,15 @@ export function createLife(quality) {
         w.baseDir = w.dir;
         walkers.push(w);
     }
+    // ambulantes: um a cada ~14 pedestres sozinhos, espalhados pelo trecho
+    {
+        const alone = walkers.filter((w, i) => !w.mate && walkers[i + 1]?.mate !== w && walkers[i + 2]?.mate !== w && !w.baby);
+        const n = Math.min(8, alone.length, Math.max(3, Math.round(nWalk / 14))), lane = LANES.find((l) => l.hawk);
+        for (let k = 0; k < n; k++) {
+            const w = alone[Math.floor((k * alone.length) / n)];
+            Object.assign(w, { hawk: HAWKS[k % HAWKS.length], lane, run: false, speed: 0.55 + rnd() * 0.25, off: (rnd() - 0.5) * 1.4, x: ((k + 0.5) / n) * span });
+        }
+    }
     /**
      * Conversa de quem anda junto: a cada ~4 s a palavra troca de lado. Quem fala gesticula com a
      * mão livre e olha para o outro de tempos em tempos; quem ouve vira mais a cabeça e concorda.
@@ -684,12 +697,13 @@ export function createLife(quality) {
     const renew = (w) => {
         w.gen++;
         w.dir = w.baseDir;
-        const roster = w.child ? ROSTER.kids : w.run ? ROSTER.sport : w.lane.beach ? ROSTER.beach : w.lane.z() > ZONES.garden[1] || w.lane.id < 5 ? ROSTER.promenade : ROSTER.street;
-        identify(w, w.id * 131 + w.gen, roster, w.run ? (w.lane.beach ? 'corrida-areia' : 'corrida') : w.child && w.id % 3 ? 'pequeno' : w.lane.beach ? 'areia' : 'calcada');
+        w.left = null;
+        const roster = w.hawk ? ROSTER.promenade : w.child ? ROSTER.kids : w.run ? ROSTER.sport : w.lane.beach ? ROSTER.beach : w.lane.z() > ZONES.garden[1] || w.lane.id < 5 ? ROSTER.promenade : ROSTER.street;
+        identify(w, w.id * 131 + w.gen, roster, w.run ? (w.lane.beach ? 'corrida-areia' : 'corrida') : w.child && w.id % 3 ? 'pequeno' : w.lane.beach && !w.hawk ? 'areia' : 'calcada');
         if (w.mate?.kind === w.kind) w.kind = roster.find(id => id !== w.kind) ?? w.kind;
         w.pedestrian = !w.child && !KIDS.includes(w.kind) ? 'via-' + w.who : null;
         const place = w.lane.beach ? 'areia' : w.lane.id < 5 ? 'calcada' : 'rua';
-        w.item = w.baby || w.dog || (w.child && w.id % 3) ? null : belongings(hash(w.who, 11), hash(w.who, 12), place, w.child, w.run);
+        w.item = w.baby || w.hawk || w.dog || (w.child && w.id % 3) ? null : belongings(hash(w.who, 11), hash(w.who, 12), place, w.child, w.run);
         w.alert = w.dodge = w.sidestep = w.side = 0;
         w.seen = w.covered = false;
         w.opening = 0;
@@ -1079,6 +1093,8 @@ export function createLife(quality) {
     setRunner((h, phase, speed) => stride(h, phase * Math.PI * 2, speed));
     const babies = createBabies(crowd, low);
     root.add(babies.root);
+    const hawkers = createHawkers(low);
+    root.add(hawkers.root);
     const goods = createBelongings(crowd, low);
     root.add(goods.root);
     const pigeons = createPigeons(low);
@@ -1647,6 +1663,7 @@ export function createLife(quality) {
 
         // ---------- pedestres e corredores ----------
         babies.begin();
+        hawkers.begin();
         goods.begin();
         indexPeople();
         for (let i = 0; i < walkers.length; i++) {
@@ -1654,6 +1671,7 @@ export function createLife(quality) {
             if (w.flee) {
                 if (!w.gone && (!player || w.flee.t < 9 || w.flee.foe || (w.flee.x - player.x) ** 2 + (w.flee.z - player.z) ** 2 < 55 ** 2)) {
                     loose(w, t, dt);
+                    if (w.hawk) hawkers.left(w);
                     w.lx = w.x;
                     w.lz = w.z;
                     w.seen = true;
@@ -1760,6 +1778,7 @@ export function createLife(quality) {
                 if (w.item && !w.stagger && !(w.opening > 0)) goods.pose(w, t, Math.sin((w.phase || 0) * Math.PI * 2));
                 if (!w.run && !w.child) chat(w, walkers[i + 1], t);
                 const next = walkers[i + 1], hold = w.child ? w.mate : next?.mate === w && next.child ? next : null;
+                if (w.hawk) hawkers.pose(w);
                 if (w.baby || hold) babies.pose(w, hold?.seen && !hold.fall && !hold.flee ? hold : null);
             }
             if (!w.fall) notice(w.h, w.yaw, w.x, z, player, w.alert);
@@ -1769,6 +1788,7 @@ export function createLife(quality) {
             reactions.pose(w);
             crowd.write(w.h);
             if (w.baby && !w.fall && distance < 90) babies.hold(w);
+            if (w.hawk) w.fall || w.threat ? hawkers.left(w) : distance < 110 && hawkers.hold(w);
             if (w.item && !w.fall && !w.threat && !(w.opening > 0)) goods.hold(w, distance);
             if (w.opening > 0) caps.add(w, crowd.joints[HAND_R].world, t);
             crowd.show(w.h, distance, casts);
@@ -1884,6 +1904,7 @@ export function createLife(quality) {
             }
         }
         babies.end();
+        hawkers.end();
         goods.end();
         scenes.end(night, cam.x, t);
         // ---------- pombos ----------
@@ -2030,6 +2051,10 @@ export function createLife(quality) {
         takeFlutter() { const f = flutter; flutter = null; return f; },
         root, update, ready, cast, stats, radius: R, walkers, spots, cyclists, crossers, bodies, honk,
         trackOfficers(list) { officers = list; },
+        /** Ambulantes ao alcance da conversa, no formato de `comercio.js`. */
+        *hawkers() {
+            for (const w of walkers) if (w.hawk && w.seen && !w.flee && !w.fall && !w.threat) yield { x: w.lx, z: w.lz, menu: w.hawk, name: MENUS[w.hawk].name, seller: { x: w.lx, z: w.lz }, who: w };
+        },
         forEachTarget: reactions.forEachTarget.bind(reactions),
         hasTarget: p => p.targetFrame === reactions.frame,
         hit: reactions.hit.bind(reactions),

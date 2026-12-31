@@ -8,7 +8,7 @@
  *     mesma razão dos que têm os dois preços (÷ 1,3) — ESTIMATIVA.
  *   - Carrinhos de Santos, faixa publicada pela imprensa da região: pastel 12 a 18, água de coco
  *     8 a 12, drinque 18 a 30. Aqui fica o meio da faixa.
- * ESTIMATIVA: milho, sorvete, churros, açaí, porções do carrinho e cerveja em lata.
+ * ESTIMATIVA: milho, sorvete, churros, mate, sucos do ambulante, açaí, porções do carrinho e cerveja em lata.
  *
  * `use`   gesto e o que aparece na mão · `energy` fôlego de volta (0–1) e vida (%)
  * `power` minutos de treino rendendo mais · `drunk` quanto a bebida sobe
@@ -50,5 +50,8 @@ export const MENUS = {
     ] },
     churros: { name: 'Churros', items: [
         item('Churro de doce de leite', 10, 'churro', 0.3, { power: 1 }), item('Churro de chocolate', 10, 'churro', 0.3, { power: 1 }), item('Porção de mini churros', 22, 'porcao', 0.5, { power: 2 })
+    ] },
+    mate: { name: 'Mate e sucos', items: [
+        item('Mate com limão', 8, 'copo', 0.25), item('Suco de abacaxi com hortelã', 12, 'copo', 0.3), item('Suco de limão', 9, 'copo', 0.25), water
     ] }
 };

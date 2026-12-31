@@ -408,6 +408,7 @@ export class Acao {
         const { near, yell } = this.app.world.parts.life.gunfire(player.x, player.z);
         this.app.audio.screams(near);
         this.app.talk?.scare(yell);
+        this.app.trade?.alarm(player.x, player.z);
         patrol.shot(hit);
         this.rounds--;
         this.cool = .23;

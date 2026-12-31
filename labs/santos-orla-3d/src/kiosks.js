@@ -23,7 +23,7 @@ export const KIOSK_GROUPS = [
     { canal: 0, modules: 5, names: ['Edenilson Coco', 'Oásis Lanches', 'Quiosque do Elias', 'Helena Lanches', 'Quiosque Galera', 'Ki Lanches'] },
     { canal: 1, modules: 8, names: ['Milk Shake Mix', 'Diferente Rei das Porções', 'Espetaria da Praia', 'Sandubão', 'Romildo Lanches', 'Quiosque do Marcão', 'Leão do Mar', 'Quiosque Antuérpia', 'Quiosque Apetite', 'Pó-Pi-Di'] },
     { canal: 2, modules: 4, names: ['Coco Itabaiana', 'Chopp Estiva', 'Estiva Club', 'Pakka Lanches', 'Point 3 Lanches', 'Cristina Paladar', 'Yügin', 'Quiosque Itabaiana'] },
-    { canal: 3, modules: 3, mapped: [[3740, 39]], names: ['D’boa', 'Fure Lanches', 'Quiosque do Pastel', 'Ponto dos Shakes', 'Mexicano do Farol', 'Quiosque Burgman'] },
+    { canal: 3, modules: 3, mapped: [[3740, 39]], pin: 'D’boa', names: ['D’boa', 'Fure Lanches', 'Quiosque do Pastel', 'Ponto dos Shakes', 'Mexicano do Farol', 'Quiosque Burgman'] },
     { s: 3848, modules: 4, mapped: [[3817, 43], [3860, 42]], names: ['Boteco Burgman', 'Paladar Lanches', 'Paullus Lanches', 'Quiosque Berggren', 'Tropeço Lanches', 'Quiosque do Chopp', 'Denis Lanches', 'Wilmar Lanches'] },
     { canal: 4, modules: 3, names: ['Arlindo Lanches', 'Quiosque Burgman', 'Edson Lanches'] },
     { canal: 5, modules: 3, names: ['Zé do Coco', 'Romildo Lanches', 'Romildo Sensação', 'Coco Água da Fonte', 'Coco Gelado'] }

@@ -230,6 +230,11 @@ const KIOSKS = (() => {
         own.sort((a, b) => a.x - b.x);
         const names = kioskNames(group);
         own.forEach((k, i) => { k.names = [names[i * 2], names[i * 2 + 1]]; });
+        // o D’boa tem endereço no mapa: o letreiro vai para o módulo desse ponto
+        if (group.pin) {
+            const at = fromMap(...group.mapped[0]).x, home = own.reduce((a, b) => (Math.abs(a.x - at) < Math.abs(b.x - at) ? a : b)), now = own.find((k) => k.names.includes(group.pin));
+            [home.names, now.names] = [now.names, home.names];
+        }
         list.push(...own);
     });
     return list;

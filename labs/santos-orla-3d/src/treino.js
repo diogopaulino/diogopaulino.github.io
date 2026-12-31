@@ -138,7 +138,7 @@ export class Treino {
         w.resting = false;
         w.good = perfect;
         const s = Number(settings.strength) || 0;
-        const gain = (perfect ? 1.1 : 0.6) * (1 - s / 125);
+        const gain = (perfect ? 1.1 : 0.6) * (1 - s / 125) * (settings.fed > 0 ? 1.4 : 1);
         settings.strength = Math.min(100, s + gain);
         w.gained += gain;
         this.breath = Math.max(0, this.breath - (perfect ? 1 / 13 : 1 / 9));
@@ -162,6 +162,8 @@ export class Treino {
         player.speed = 0;
         player.turnLook(input.turn * WALK.turnSpeed * dt);
         this.breathe(dt);
+        // quem comeu bem treina com mais energia por alguns minutos
+        if (this.app.settings.fed > 0) this.app.settings.fed = Math.max(0, this.app.settings.fed - dt / 60);
         const jump = input.jump && !this.held;
         this.held = !!input.jump;
         if (jump) this.press();

@@ -27,6 +27,9 @@ const LINES = {
     filma: ['Grava, grava!', 'Vou chamar a polícia!', 'Que é isso, gente!', 'Carai, brother, olha isso!'],
     assalto: ['Calma, calma, leva!', 'Tá bom, mano, só não atira!', 'Leva tudo, por favor!'],
     policia: ['Parado! Polícia!', 'Mão na cabeça!', 'Encosta aí, cidadão!', 'Não corre que é pior!'],
+    milho: ['Olha o milho! Milho verde quentinho!', 'Milho na espiga, milho no prato!'],
+    sorvete: ['Olha o picolé! Olha o sorvete!', 'Sorvete pra refrescar, freguesia!'],
+    mate: ['Olha o mate! Mate gelado, limão!', 'Suco de abacaxi, olha o mate!'],
     ola: ['E aí, suave?', 'Opa, firmeza?', 'Fala, brother! Beleza?', 'Salve! Tudo certo?'],
     tchau: ['Valeu, é nóis.', 'Tamo junto!', 'Pode crê. Falou!', 'Aproveita a praia aí!']
 };
@@ -219,7 +222,8 @@ export class Falas {
             const q = o.h.object.position, dx = q.x - cam.x, dz = q.z - cam.z, d = Math.hypot(dx, dz);
             if (d > 3 && d < 13 && dx * look.x + dz * look.z > d * 0.72) list.push(o);
         });
-        const o = list[Math.floor(Math.random() * list.length)];
+        // o pregão do ambulante passa na frente da conversa comum
+        const o = list.find((p) => p.hawk && Math.random() < 0.6) ?? list[Math.floor(Math.random() * list.length)];
         if (!o) return;
         const mate = o.mate && !o.mate.child && list.includes(o.mate) ? o.mate : null;
         if (mate && !o.child) {
@@ -232,8 +236,8 @@ export class Falas {
             this.next += at;
             return;
         }
-        const kind = o.child ? 'crianca' : o.item === 'celular' ? 'celular' : o.run ? 'corrida' : a.world.sky.night > 0.6 ? 'noite' : LINES[o.place] ? o.place : 'calcada';
-        this.say(o, pick(LINES[kind], this.last));
+        const kind = o.hawk || (o.child ? 'crianca' : o.item === 'celular' ? 'celular' : o.run ? 'corrida' : a.world.sky.night > 0.6 ? 'noite' : LINES[o.place] ? o.place : 'calcada');
+        this.say(o, pick(LINES[kind], this.last), { voice: !!o.hawk });
     }
 
     update(dt) {

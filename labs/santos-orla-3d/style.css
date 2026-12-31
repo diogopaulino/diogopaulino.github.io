@@ -149,6 +149,24 @@ button {
     accent-color: var(--sun);
 }
 
+/* Balcão: cardápio de quiosque, carrinho e ambulante */
+.balcao { width: min(620px, calc(100% - 1.5rem - var(--safe-left) - var(--safe-right))); }
+.balcao .sheet-head { gap: 0.75rem; }
+.balcao .sheet-head h2 { flex: 1; min-width: 0; font-size: clamp(1.25rem, 5vw, 1.7rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.balcao-cash { font-weight: 800; color: #8ee6a0; font-variant-numeric: tabular-nums; }
+.balcao-line { margin: 0 0 1rem; padding: 0.7rem 0.95rem; border-radius: 14px 14px 14px 4px; background: oklch(98% 0.01 90); color: oklch(24% 0.03 250); font-weight: 600; line-height: 1.35; width: fit-content; max-width: 100%; }
+.menu-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(132px, 44%), 1fr)); gap: 0.6rem; }
+.menu-items button { display: grid; justify-items: center; align-content: start; gap: 0.2rem; padding: 0.5rem 0.5rem 0.7rem; border: 1px solid #ffffff1f; border-radius: 16px; background: linear-gradient(#ffffff14, #ffffff08); color: inherit; font: inherit; cursor: pointer; transition: background 0.2s, border-color 0.2s, translate 0.2s; }
+.menu-items button:is(:hover, :focus-visible) { background: #ffffff22; border-color: var(--sun); translate: 0 -2px; }
+.menu-items img { width: 100%; max-width: 124px; height: auto; aspect-ratio: 1; filter: drop-shadow(0 8px 8px #0008); }
+.menu-items b { font-size: 0.86rem; font-weight: 650; line-height: 1.2; text-align: center; text-wrap: balance; }
+.menu-items span { color: var(--sun); font-weight: 800; font-variant-numeric: tabular-nums; }
+.menu-items .is-short { opacity: 0.5; }
+.menu-how { display: grid; gap: 0.6rem; }
+.menu-how img { width: 132px; height: 132px; margin: 0 auto; filter: drop-shadow(0 10px 10px #0008); }
+.menu-how button { min-height: 48px; border: 0; border-radius: 14px; background: var(--sun); color: oklch(20% 0.04 60); font: inherit; font-weight: 750; cursor: pointer; }
+.menu-how .is-back { background: #ffffff14; color: inherit; font-weight: 600; }
+
 /* Falas da rua: balão preso à cabeça de quem fala */
 .falas {
     position: absolute;

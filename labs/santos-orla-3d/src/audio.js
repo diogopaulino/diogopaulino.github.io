@@ -107,6 +107,21 @@ export class OrlaAudio {
         src.stop(t + length + 0.02);
     }
 
+    /** Mordida crocante ou gole. */
+    munch(drink) {
+        if (!this.live) return;
+        if (drink) for (let i = 0; i < 3; i++) this._step(420 + i * 90, 0.07, 0.14, 0, i * 0.13);
+        else for (let i = 0; i < 4; i++) this._step(1700 + Math.random() * 1500, 0.045, 0.2, Math.random() - 0.5, i * 0.11 + Math.random() * 0.03);
+    }
+
+    /** Troco no balcão. */
+    coin() {
+        if (!this.live) return;
+        const t = this.ctx.currentTime;
+        this._tone('sine', 2350, t, 0.12, 0.05);
+        this._tone('sine', 3130, t + 0.07, 0.22, 0.045);
+    }
+
     /**
      * Gritos da multidão depois do tiro: `n` pessoas por perto, no máximo quatro vozes de cada vez.
      * Voz = dente de serra de 430 a 950 Hz, que sobe e cai, com vibrato de 6 a 9 Hz, passada por dois
