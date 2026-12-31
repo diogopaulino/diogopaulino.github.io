@@ -57,6 +57,7 @@ import { fallPose } from './queda.js';
 import { FROTA, twoWheels } from './frota.js';
 import { pilot, wearHelmet } from './piloto.js';
 import { MOTOS } from './motos.js';
+import { surfaceAt } from './livre.js';
 import { Skate } from './skate.js';
 import { SharedBike, WHEEL_R, ride } from './bike.js';
 

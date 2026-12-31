@@ -1425,7 +1425,7 @@ export function createProps(quality, terrain, batch) {
         daySolids: [],
         poles: [...walk, ...avenue, ...towers],
         solids: [
-            
+
             ...stands.map((s) => ({ x0: s.x - 1.75, x1: s.x + 1.75, z0: s.z - 1.2, z1: s.z + 1.2, h: 2.6 })),
             // A parede de vidro fica no fundo. No lado do mar o abrigo está
             // girado e o retângulo de colisão também precisa acompanhar a rotação.

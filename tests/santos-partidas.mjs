@@ -6,12 +6,12 @@ const { snapshot, validSave, Partidas } = await import('../labs/santos-orla-3d/s
 const list = ['mare', 'taxi', 'pedal', 'foto', 'resgate', 'fita', 'placa', 'expresso', 'baia', 'retreta'].map(id => ({ id }));
 const scene = () => ({
     missions: { id: 'mare', stage: 3, mare: { take: true }, list },
-    player: { x: -1030, z: 84, look: 1.4, riding: false },
+    player: { x: -1030, z: 84, look: 1.4, riding: false, skate: { on: false } },
     world: { dayIndex: 1 }, race: {}, rig: { pitch: .2, phase: 'walk' },
     driver: { cash: 60, traffic: { saveVehicle: () => null } },
     settings: { completed: { fita: true } }, visited: new Set(['concha']),
     robbery: { used: new Set(['via-3']) }, caderno: { shown: new Set(['jardins']) },
-    actionKit: { rounds: 7 },
+    actionKit: { rounds: 7 }, brawl: { hp: 64 },
     patrol: { state: { level: 2, reason: 'Assalto na praia', x: -1030, z: 86, dir: 1, duration: 3, radio: 1, run: 0, search: 0 } }
 });
 
@@ -21,6 +21,8 @@ test('a partida leva a escolha da barraca, a busca e o progresso sem duplicar o 
     assert.deepEqual(d.task, { id: 'mare', stage: 3, take: true });
     assert.equal(d.pursuit.reason, 'Assalto na praia');
     assert.equal(d.rounds, 7);
+    assert.equal(d.hp, 64);
+    assert.equal(d.skating, false);
     assert.equal(d.state.cash, 60);
     assert.deepEqual(d.used, ['via-3']);
     assert.deepEqual(d.visited, ['concha']);

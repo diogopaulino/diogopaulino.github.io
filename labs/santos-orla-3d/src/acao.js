@@ -195,7 +195,7 @@ export class Impact {
         // Passos menores que o diâmetro da sonda cobrem inclusive um canto de
         // célula ou um poste estreito, mesmo num gesto diagonal.
         // Quem está sentado ou no aparelho ocupa a própria célula do móvel: ela não o protege.
-        const seat = this.aimed ?? this.target?.h?.object.position;
+        const seat = this.aimed ?? this.target?.h?.object?.position;
         const held = seat && player.space?.solid(seat.x, seat.z, .055);
         for (let t = .05; t < this.distance; t += .1) {
             const { x, y, z } = this.ray.at(t, this.point);

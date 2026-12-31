@@ -362,6 +362,8 @@
         max-width: calc(100% - var(--l) - var(--r) - var(--dial) - 238px);
     }
     .is-touch .hud:has(.task-panel:not([hidden])) :is(.toast, .hint-bar) { top: calc(var(--t) + 58px); }
+    /* no carro o botão de música ocupa o começo dessa linha */
+    .is-touch .hud.driving :is(.toast, .hint-bar) { left: calc(var(--l) + var(--dial) + 108px); max-width: min(46vw, 340px); transform: none; }
     .is-touch .hud:has(:is(.toast, .hint-bar):not([hidden], .is-faded)) .radar-nav:not([hidden]) { display: grid; }
     .is-touch .hud :is(.hud-top, .drive-nav) { max-width: 30vw; }
     .is-touch .hud .dashboard, .is-touch .hud.driving:not([data-mode="map"], [data-mode="cinematic"]) .dashboard { right: auto; left: 50%; translate: -50% 0; bottom: var(--b); text-align: center; }

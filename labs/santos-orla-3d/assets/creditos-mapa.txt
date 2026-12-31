@@ -106,3 +106,11 @@ Canais na cidade
 Eixo, trechos cobertos, pistas e recuo dos prédios: © colaboradores do OpenStreetMap (ODbL).
 Largura da água (±0,5 m) e lugar das árvores das margens: medidos sobre Esri World Imagery,
 consultado em 31/12/2026. Nenhuma imagem de satélite é redistribuída aqui.
+
+Praia, equipamentos e gente
+Posição de duchas, academias, parquinhos, quiosques e postos com registro: © colaboradores do
+OpenStreetMap (ODbL), consulta de 31/12/2026. Os demais pontos desses tipos são estimados.
+Largura da areia (±10 a 15 m, muda com a maré): medida sobre Esri World Imagery.
+Desenho das academias de inox, dos parquinhos de tronco, dos carrinhos e das barracas: refeito a
+partir de fotos publicadas pela Prefeitura de Santos e pela imprensa local. Nenhuma foto é
+redistribuída. O lava-pés tem desenho estimado.
