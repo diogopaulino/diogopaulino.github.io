@@ -27,34 +27,9 @@
 @media (max-width: 720px) {
     .radar { --dial: 100px; left: max(.75rem, var(--safe-left)); bottom: calc(9rem + var(--safe-bottom)); }
 }
-.is-touch .radar {
-    --dial: clamp(90px, 14dvh, 140px);
-    bottom: calc(12.3rem + var(--safe-bottom));
-}
-@media (max-width: 620px) and (min-height: 521px) {
-    /* Deixa o centro livre para o botão de ação e a esquerda para o analógico. */
-    .is-touch .hud:not(.driving) .radar { bottom: calc(17.6rem + var(--safe-bottom)); }
-}
 @media (max-height: 520px) and (orientation: landscape) {
     .radar { --dial: clamp(72px, 100dvh - 252px, 116px); bottom: calc(4.75rem + var(--safe-bottom)); }
-    .is-touch .radar {
-        --dial: clamp(72px, 100dvh - 302px - var(--safe-top) - var(--safe-bottom), 106px);
-        bottom: calc(8.25rem + var(--safe-bottom));
-    }
 }
-@media (max-height: 410px) and (orientation: landscape) {
-    /* Em telas curtas, guia e bússola dividem a mesma linha. */
-    .is-touch .radar { --dial: 72px; }
-    .is-touch .driving .radar { --dial: clamp(56px, 100dvh - 266px - var(--safe-top) - var(--safe-bottom), 80px); }
-    .is-touch .hud:has(.radar:not([hidden])) .guide {
-        left: calc(max(.75rem, var(--safe-left)) + 80px);
-        max-width: min(36vw, 260px);
-    }
-}
-@media (max-height: 620px) and (orientation: portrait) {
-    .is-touch .hud:has(.toast:not([hidden]), .hint-bar:not([hidden], .is-faded)) .radar { visibility: hidden; }
-}
-
 /* Em telas largas, a ocorrência divide a primeira linha com o título. A barra
    mede a fuga ou a abordagem. No contato visual, as duas cores ficam acesas. */
 .wanted {
@@ -206,22 +181,4 @@
 }
 @media (max-height: 520px) and (orientation: landscape) {
     .radar-nav { bottom: 0; left: calc(100% + 6px); max-width: min(25vw, 151px); }
-}
-@media (max-width: 620px) and (orientation: portrait) {
-    .is-touch .hud.aiming .radar-nav {
-        bottom: calc(50% - 18px);
-        left: calc(100% + 6px);
-        max-width: 44vw;
-    }
-}
-@media (max-height: 640px) and (orientation: portrait) {
-    .is-touch .hud:not(.driving) .radar-nav {
-        bottom: calc(50% - 18px);
-        left: calc(100% + 6px);
-        max-width: 44vw;
-    }
-}
-@media (max-height: 345px) and (orientation: landscape) {
-    .is-touch .hud:not(.driving) .radar-nav { bottom: -13px; padding-block: 3px; }
-    .is-touch .hud:not(.driving) .radar-nav small { display: none; }
 }

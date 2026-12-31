@@ -108,7 +108,6 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         for (const part of parts) part.occupy?.(space);
         for (const b of [...blockers, ...solids]) space.fill(b);
         space.on(DAY, (s) => {
-            for (const b of props.beachSpots) s.fill(real({ x: b.x, z: b.z, r: 0.14 }));
             for (const b of props.daySolids) s.fill(real(b));
         });
         const matter = [];

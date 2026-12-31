@@ -1,0 +1,92 @@
+import './santos-three.mjs';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const image = (a, b, c, d) => ({ data: new Uint8ClampedArray((c ?? a) * (d ?? b) * 4) });
+const context = () => new Proxy({}, {
+    get: (t, k) => k in t ? t[k] : k === 'getImageData' || k === 'createImageData' ? image
+        : k === 'measureText' ? () => ({ width: 10 }) : () => ({ addColorStop() {} }),
+    set: (t, k, v) => (t[k] = v, true)
+});
+globalThis.matchMedia = () => ({ matches: false });
+globalThis.document = { createElement: () => ({ width: 1, height: 1, getContext: context, style: {} }) };
+
+const base = '../labs/santos-orla-3d/src/';
+const { createTraffic } = await import(base + 'traffic.js');
+const { unwarpZ, warpZ } = await import(base + 'config.js');
+const { Ocorrencia } = await import(base + 'ocorrencia.js');
+const { TRAVESSAS } = await import(base + 'travessas.js');
+
+function scene(x, z, driving) {
+    const traffic = createTraffic({ id: 'high', cars: 40, parked: 52, people: 0 });
+    const state = new Ocorrencia();
+    const player = { x, z, cz: unwarpZ(x, z), people: [], blockers: [], vx: 0, vz: 0, speed: 0 };
+    const world = { focus: { x }, player };
+    let now = 0;
+    const tick = () => {
+        now += 1 / 60;
+        if (traffic.vehicle) traffic.drive(1 / 60, {});
+        traffic.update(now, 1 / 60, world);
+    };
+    for (let i = 0; i < 240; i++) tick();
+    if (driving) {
+        let slot;
+        traffic.forEachParked((p) => { if (!slot && p.slot != null && p.kind < 3) slot = p; });
+        player.vehicle = Object.assign(traffic.enterCar(slot), { x, z, yaw: Math.PI / 2 });
+    }
+    const hunters = () => traffic.wrecks.filter((w) => w.active && w.hunt);
+    return { traffic, state, player, hunters, tick };
+}
+
+function chase(s, seconds) {
+    s.state.report(s.player, 'teste', 3, 'Patrulha');
+    s.state.patrols = s.traffic.patrols;
+    let near = Infinity;
+    for (let i = 0; i < seconds * 60; i++) {
+        s.state.search = 0;
+        const result = s.state.update(1 / 60, s.player);
+        s.traffic.setPursuit(s.state);
+        s.tick();
+        for (const w of s.hunters()) {
+            assert.ok(Number.isFinite(w.x + w.z + w.yaw + w.v));
+            near = Math.min(near, Math.hypot(w.x - s.player.x, w.z - s.player.z));
+        }
+        if (result === 'caught') return { near, caught: true };
+    }
+    return { near, caught: false };
+}
+
+test('a patrulha desce para a areia e faz a abordagem', () => {
+    const s = scene(120, warpZ(120, 75), true);
+    const r = chase(s, 28);
+    assert.ok(r.caught && r.near < 9);
+});
+
+test('a patrulha entra na transversal atrás do carro', () => {
+    const street = TRAVESSAS[8];
+    const p = street.points.find((q) => q.d > 60) ?? street.points.at(-1);
+    const r = chase(scene(p.x, p.z, true), 28);
+    assert.ok(r.caught && r.near < 9);
+});
+
+test('encerrada a busca, a viatura larga a perseguição', () => {
+    const s = scene(200, warpZ(200, -24), true);
+    chase(s, 6);
+    assert.ok(s.hunters().length > 0);
+    s.state.clear();
+    s.traffic.setPursuit(s.state);
+    for (let i = 0; i < 240; i++) s.tick();
+    assert.equal(s.hunters().length, 0);
+});
+
+test('o carro fica onde o jogador desceu e pode ser retomado', () => {
+    const s = scene(40, warpZ(40, 80), true);
+    s.tick();
+    const { x, z, plateId } = s.traffic.vehicle;
+    const out = s.traffic.exitCar();
+    assert.ok(out && Math.hypot(out.car.x - x, out.car.z - z) < 0.3 && !s.traffic.vehicle);
+    for (let i = 0; i < 120; i++) s.tick();
+    const again = s.traffic.nearbyCar(out.x, out.z);
+    assert.equal(again.plateId, plateId);
+    assert.ok(s.traffic.enterCar(again));
+});

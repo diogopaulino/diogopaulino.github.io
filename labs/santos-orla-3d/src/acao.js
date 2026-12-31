@@ -2,22 +2,31 @@
  * Ações a pé. A mira usa o eixo óptico da câmera, mas o segundo teste parte do
  * corpo, para que olhar por cima de um obstáculo não permita atravessá-lo.
  * A patrulha recebe só o resultado. Trânsito e vida animam as próprias entidades.
+ *
+ * Disparo: segurar repete a cada 0,23 s. A dispersão parte de 0,2° parado, soma 0,6° andando
+ * e 0,35° por tiro seguido, e se fecha em 0,6 s. Cada tiro ergue a vista 0,9° e devolve 60%.
+ * No toque, a mira se prende a quem estiver a menos de 5° do centro e a até 38 m, sem parede
+ * no meio. O traço percorre a trajetória a 260 m/s.
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp } from '../../shared/gfx/core.js';
-import { ZONES, worldGroundY, warpZ, onIsland } from './config.js';
-import { streetAt } from './travessas.js';
+import { CITY_NORTH, ZONES, onIsland, unwarpZ, worldGroundY } from './config.js';
 
 const MAG = 12;
 const RELOAD = 1.15;
 const RANGE = 85;
+const DEG = Math.PI / 180;
+const LOCK = 5 * DEG;
+const LOCK_RANGE = 38;
+const STREAK = 5;
+const coarse = () => matchMedia('(pointer: coarse)').matches;
 const HEIGHTS = [1.47, 1.45, 1.66, 3.08];
 const vec = () => new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
 const scope = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M2 12H7M17 12H22M12 2V7M12 17V22"/><circle cx="12" cy="12" r="1"/></svg>';
-const fist = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 13V6a2 2 0 0 1 4 0v4-6a2 2 0 0 1 4 0v6-5a2 2 0 0 1 4 0v6-4a2 2 0 0 1 4 0v6l-4 8H9l-7-8a2 2 0 0 1 3-2l4 3h4"/></svg>';
+const fist = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12V7.8a2 2 0 0 1 4 0V6.6a2 2 0 0 1 4 0v.2a2 2 0 0 1 4 0v1a1.7 1.7 0 0 1 3.4 0V14a6.5 6.5 0 0 1-6.5 6.5H11A6.5 6.5 0 0 1 4.5 14v-1.6a1.9 1.9 0 0 1 1.9-1.9h5.2a1.8 1.8 0 0 1 0 3.6H9.4M8.5 7.8v2.6M12.5 6.8v3.7M16.5 7.8v3.6"/></svg>';
 const pistol = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v5h-7v2a3 3 0 0 1-3 3H9l-1 5H3l2-10H3ZM5 10h9m-4 0-1 5M6 5V3M19 5V3"/></svg>';
 
 function button(host, name, label, content, action) {
@@ -188,7 +197,7 @@ export class Impact {
         for (let t = .05; t < this.distance; t += .1) {
             const { x, y, z } = this.ray.at(t, this.point);
             const ground = worldGroundY(x, z);
-            if (y <= Math.max(0, ground) || (!onIsland(z) && z < warpZ(x, ZONES.buildFront) && !streetAt(x, z)) ||
+            if (y <= Math.max(0, ground) || (!onIsland(z) && z < CITY_NORTH) ||
                 (y < ground + 2.7 && player.space?.solid(x, z, .055))) {
                 this.type = 'object';
                 this.target = null;
@@ -242,8 +251,13 @@ export class Acao {
         this.grip = vec();
         this.muzzle = vec();
         this.aim = vec();
+        this.course = vec();
+        this.flight = this.flown = 0;
         this.forward = vec();
         this.tmp = vec();
+        this.side = vec();
+        this.tall = vec();
+        this.normal = vec();
         this.item = weapon();
         const light = new THREE.MeshBasicMaterial({ color: 0xffdf8c, transparent: true, opacity: .76, depthWrite: false });
         this.tracer = new THREE.Mesh(new THREE.CylinderGeometry(.009, .003, 1, 5), light);
@@ -253,19 +267,34 @@ export class Acao {
         app.scene.add(this.item.model, this.item.jabHand, this.tracer, this.spark);
         const hud = app.ui.els.hud;
         const keys = hud.querySelector('.hud-actions');
-        this.toggleButton = button(keys, 'icon-button equip', 'Sacar ou guardar (Q)', pistol, () => this.toggle());
+        this.toggleButton = button(keys, 'icon-button equip', 'Sacar ou guardar (Q)', coarse() ? fist : pistol, () => this.toggle());
         this.ammo = button(keys, 'icon-button ammo', 'Recarregar (K)', '<b></b><small></small>', () => this.reload());
         keys.querySelector('.speed-pill').before(this.toggleButton, this.ammo);
-        this.touch = button(hud.querySelector('.touch-actions'), 'round-button trigger', 'Atirar (J)', scope, () => this.fire());
+        this.touch = button(hud.querySelector('.touch-actions'), 'round-button trigger', 'Atirar (J)', scope, () => {});
         this.reticle = document.createElement('div');
         this.reticle.className = 'reticle';
         this.reticle.setAttribute('aria-hidden', 'true');
         hud.append(this.reticle);
+        this.held = new Set();
+        this.touch.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+            this.touch.setPointerCapture?.(e.pointerId);
+            this.held.add('touch');
+            this.fire();
+        });
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) this.touch.addEventListener(type, () => this.held.delete('touch'));
+        // Teclado e leitor de tela acionam por clique, sem ponteiro.
+        this.touch.addEventListener('click', (e) => { if (e.detail === 0 && !e.pointerType && this.held.size === 0 && !coarse()) this.fire(); });
+        window.addEventListener('keyup', (e) => { if (e.code === 'KeyJ') this.held.delete('key'); });
+        window.addEventListener('blur', () => this.held.clear());
         this.reset();
         window.addEventListener('keydown', e => {
             if (e.repeat || e.altKey || e.metaKey || e.ctrlKey || e.target.closest?.('input,textarea,select,dialog,[contenteditable]')) return;
             if (e.code === 'KeyQ') this.toggle();
-            if (e.code === 'KeyJ') this.fire();
+            if (e.code === 'KeyJ') {
+                this.held.add('key');
+                this.fire();
+            }
             if (e.code === 'KeyK') this.reload();
         });
     }
@@ -283,11 +312,14 @@ export class Acao {
         this.rounds = MAG;
         this.cool = this.loading = this.recoil = this.jab = this.check = 0;
         this.triggered = false;
+        this.held.clear();
+        this.spread = this.climb = this.turnBack = 0;
         this.item.model.visible = this.item.flash.visible = this.tracer.visible = this.spark.visible = false;
         this.item.jabHand.visible = false;
         this.reticle.classList.remove('impact');
         this.toggleButton.hidden = this.ammo.hidden = this.reticle.hidden = this.touch.hidden = true;
         this.toggleButton.setAttribute('aria-pressed', 'false');
+        if (coarse()) this.toggleButton.innerHTML = fist;
         this.app.ui.els.hud.classList.remove('aiming');
     }
 
@@ -301,9 +333,9 @@ export class Acao {
         this.reticle.classList.remove('impact');
         this.ammo.hidden = this.reticle.hidden = !this.armed;
         this.toggleButton.setAttribute('aria-pressed', String(this.armed));
+        if (coarse()) this.toggleButton.innerHTML = this.armed ? pistol : fist;
         this.app.ui.els.hud.classList.toggle('aiming', this.armed);
         this.triggerLabel();
-        this.touch.hidden = !this.armed;
         this.check = 0;
         this.counter();
         if (this.armed) this.app.ui.toast('Arraste para mirar · toque ou J para disparar', 2200);
@@ -340,14 +372,25 @@ export class Acao {
         const { player, patrol, world } = this.app;
         const dx = point.x - player.x, dz = point.z - player.z;
         const k = 1 / Math.max(.01, Math.hypot(dx, dz));
-        if (type === 'person' || type === 'bike') world.parts.life.hit(entity, type, dx * k, dz * k, punch ? 3 : 8);
-        else if (type === 'officer') patrol.hitOfficer(entity, dx * k, dz * k, punch ? 3 : 8);
+        if (type === 'person' || type === 'bike') {
+            // Crianças e personagens da história não são atingidos.
+            if (!world.parts.life.spared(entity)) world.parts.life.hit(entity, type, dx * k, dz * k, punch ? 3 : 8, punch ? 'punch' : 'shot');
+        }
+        else if (type === 'officer') patrol.hitOfficer(entity, dx * k, dz * k, punch ? 3 : 8, punch ? 'punch' : 'shot');
         else if (type === 'police' || type === 'car') world.parts.traffic.hit(entity, dx * k, dz * k, point);
     }
 
     shoot() {
         const { camera, player, patrol } = this.app;
         const direction = camera.getWorldDirection(this.forward);
+        const locked = coarse() && this.lock(camera.position, direction);
+        if (!locked) {
+            const cone = (0.2 + 0.6 * Math.min(1, player.speed / 4) + this.spread) * DEG * Math.sqrt(Math.random());
+            const turn = Math.random() * 2 * Math.PI;
+            this.side.crossVectors(direction, up).normalize();
+            this.tall.crossVectors(this.side, direction);
+            direction.addScaledVector(this.side, Math.cos(turn) * cone).addScaledVector(this.tall, Math.sin(turn) * cone).normalize();
+        }
         this.cast.trace(camera.position, direction, RANGE);
         this.aim.copy(this.cast.point);
         const start = this.tmp.set(player.x, player.y + 1.42, player.z);
@@ -355,7 +398,7 @@ export class Acao {
         const reach = direction.length();
         const hit = this.cast.trace(start, direction.normalize(), reach + .12);
         this.react(hit, false);
-        if (!hit || !['person', 'bike', 'officer'].includes(hit.type)) this.app.world.parts.life.startle(player.x, player.z);
+        this.app.world.parts.life.panic(player.x, player.z);
         patrol.shot(hit);
         this.rounds--;
         this.cool = .23;
@@ -363,17 +406,101 @@ export class Acao {
         this.counter();
         this.reticle.classList.toggle('impact', !!hit && hit.type !== 'object');
         this.aim.copy(this.cast.point);
-        this.spark.visible = !!hit;
-        this.tracer.visible = this.item.flash.visible = true;
+        this.spread = Math.min(1.8, this.spread + .35);
+        const { flash } = this.item;
+        flash.visible = true;
+        flash.material.rotation = Math.random() * 6.28;
+        flash.scale.setScalar(.17 + Math.random() * .11);
+        this.spark.visible = hit?.type === 'car' || hit?.type === 'police';
         const line = this.tmp.subVectors(this.aim, this.muzzle);
-        this.tracer.scale.y = line.length();
-        this.tracer.position.lerpVectors(this.aim, this.muzzle, .5);
-        this.tracer.quaternion.setFromUnitVectors(up, line.normalize());
+        this.flight = line.length();
+        this.flown = 0;
+        this.tracer.visible = this.flight > 3;
+        this.tracer.quaternion.setFromUnitVectors(up, this.course.copy(line).normalize());
+        this.fly(0);
+        this.traces(hit);
+        if (!this.app.rig.reducedMotion) {
+            const lift = .9 * DEG * (.85 + Math.random() * .3);
+            const yaw = (Math.random() - .5) * .5 * DEG;
+            this.app.rig.tilt(-lift);
+            player.turnLook(yaw);
+            this.climb += lift * .6;
+            this.turnBack -= yaw * .6;
+        }
+    }
+
+    /** Quem está mais perto do eixo da mira, com linha livre. Ajusta `direction` para o peito. */
+    lock(origin, direction) {
+        const { player } = this.app;
+        let best = LOCK, found = null;
+        this.cast.people((o, type) => {
+            const p = o.h.object.position;
+            if ((p.x - player.x) ** 2 + (p.z - player.z) ** 2 > LOCK_RANGE ** 2 || (type !== 'officer' && this.app.world.parts.life.spared(o))) return;
+            this.side.set(p.x, p.y + 1.2 * (o.seated ? .7 : 1), p.z).sub(origin).normalize();
+            const angle = this.side.angleTo(direction);
+            if (angle >= best) return;
+            best = angle;
+            found = o;
+            this.tall.copy(this.side);
+        });
+        if (!found) return false;
+        const free = this.cast.trace(origin, this.tall, RANGE);
+        if (free?.entity !== found) return false;
+        direction.copy(this.tall);
+        return true;
+    }
+
+    /** Fumaça e cápsula na arma; furo, reboco, terra, faísca ou vidro onde a bala pegou. */
+    traces(hit) {
+        const { effects, player, world, audio } = this.app;
+        const { muzzle, course, aim } = this;
+        effects.muzzle(muzzle.x, muzzle.y, muzzle.z, course.x, course.y, course.z);
+        effects.casing(muzzle.x - course.x * .16, muzzle.y + .02, muzzle.z - course.z * .16, -course.z * 1.4 + player.vx, course.x * 1.4 + player.vz);
+        if (!hit) return;
+        if (hit.type === 'car' || hit.type === 'police') {
+            const high = aim.y - (hit.entity.y ?? worldGroundY(aim.x, aim.z));
+            if (high > .92 && high < 1.36) {
+                effects.glass(aim.x, aim.y, aim.z, 18);
+                audio.glass();
+            } else audio.clank();
+            return;
+        }
+        const cloth = hit.type !== 'object';
+        const ground = worldGroundY(aim.x, aim.z);
+        if (cloth) {
+            effects.puffAt(aim.x, aim.y, aim.z, { vx: course.x * .5, vz: course.z * .5, vy: .1, life: .4, size: .08, grow: .5, tone: [.5, .47, .44], alpha: .3 });
+            return;
+        }
+        const flat = aim.y < ground + .12;
+        const z = unwarpZ(aim.x, aim.z);
+        const kind = !flat ? 'wall' : z > ZONES.sandTop ? 'sand' : z > ZONES.garden[0] && z < ZONES.garden[1] ? 'earth' : 'wall';
+        const n = this.normal.set(0, 1, 0);
+        if (!flat) {
+            // A parede não informa a face. Sonda as quatro direções e usa a que está livre.
+            const free = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, w]) => x * course.x + w * course.z < 0 && !player.space?.solid(aim.x + x * .3, aim.z + w * .3, .04));
+            free.sort((a, b) => a[0] * course.x + a[1] * course.z - b[0] * course.x - b[1] * course.z);
+            if (free[0]) n.set(free[0][0], 0, free[0][1]);
+            else n.copy(course).negate();
+            // Placa de praia, cadeira, cooler e guarda-sol caem com o tiro.
+            player.space?.breakAt(aim.x + course.x * .1, aim.z + course.z * .1, .12, 1.6, course.x, course.z);
+        }
+        effects.bullet(kind, aim.x, aim.y, aim.z, n);
+        world.parts.life.startle?.(aim.x, aim.z);
+    }
+
+    fly(dt) {
+        this.flown += 260 * dt;
+        const a = Math.min(this.flight, this.flown), b = Math.min(this.flight, this.flown + STREAK);
+        this.tracer.scale.y = Math.max(.01, b - a);
+        this.tracer.position.copy(this.muzzle).addScaledVector(this.course, (a + b) / 2);
+        if (this.flown >= this.flight) this.tracer.visible = false;
     }
 
     effects(dt) {
         this.recoil = Math.max(0, this.recoil - dt);
-        if (this.recoil < .125) this.tracer.visible = this.item.flash.visible = false;
+        if (this.tracer.visible) this.fly(dt);
+        if (this.recoil < .14) this.item.flash.visible = false;
+        if (!this.recoil) this.tracer.visible = false;
         if (!this.recoil) {
             this.reticle.classList.remove('impact');
             this.spark.visible = false;
@@ -448,15 +575,32 @@ export class Acao {
             this.triggerLabel();
         }
         this.cool = Math.max(0, this.cool - dt);
+        this.spread = Math.max(0, this.spread - 1.6 * dt);
+        if (this.climb > 1e-5 || this.turnBack) {
+            const k = 1 - Math.exp(-9 * dt);
+            this.app.rig.tilt(this.climb * k);
+            this.app.player.turnLook(this.turnBack * k);
+            this.climb *= 1 - k;
+            this.turnBack = Math.abs(this.turnBack) < 1e-4 ? 0 : this.turnBack * (1 - k);
+        }
+        if (this.held.size && !this.cool && !this.triggered) this.fire();
         if (!this.armed) {
-            this.check -= dt;
-            if (this.check <= 0) {
-                this.check = .13;
-                this.touch.hidden = !this.cast.close();
-            }
+            this.touch.hidden = false;
             if (this.triggered) {
                 this.jab = .36;
-                this.cool = .56;
+                this.cool = .42;
+                this.left = !this.left;
+                // Vira para quem está ao alcance e dá meio passo.
+                const near = this.cast.close();
+                const { player } = this.app;
+                if (near) {
+                    const p = near.entity.h.object.position;
+                    player.mesh.rotation.y = 0;
+                    const d = Math.hypot(p.x - player.x, p.z - player.z) || 1;
+                    const step = Math.min(1.6, Math.max(0, (d - .8) * 4));
+                    player.vx += (p.x - player.x) / d * step;
+                    player.vz += (p.z - player.z) / d * step;
+                }
             }
             if (this.jab > 0) {
                 const last = this.jab;
@@ -465,9 +609,19 @@ export class Acao {
                 const p = this.app.player;
                 p.mesh.rotation.y *= 1 - reach;
                 const b = p.human.bones;
-                b.chest.rotation.y += .22 * reach;
-                b.armR.rotation.x = damp(b.armR.rotation.x, -1.48, reach, 3);
-                b.foreR.rotation.x = -.16 - 1.34 * (1 - reach);
+                // Direto alternado: quadril e ombro giram com o braço, a outra mão protege o rosto.
+                const w = this.left ? 1 : -1;
+                const guard = Math.min(1, reach * 2.2);
+                const [arm, fore, hold, bent] = this.left ? [b.armL, b.foreL, b.armR, b.foreR] : [b.armR, b.foreR, b.armL, b.foreL];
+                b.spine.rotation.y -= .24 * w * reach;
+                b.chest.rotation.y -= .42 * w * reach;
+                b.spine.rotation.x += .14 * reach;
+                arm.rotation.x = damp(arm.rotation.x, -1.52, reach, 3);
+                arm.rotation.z += (-w * .1 - arm.rotation.z) * reach;
+                fore.rotation.x = -.1 - 1.7 * (1 - reach);
+                hold.rotation.x += (-.95 - hold.rotation.x) * guard;
+                bent.rotation.x += (-2.05 - bent.rotation.x) * guard;
+                (this.left ? b.thighL : b.thighR).rotation.x -= .32 * reach;
                 const hand = this.item.jabHand;
                 hand.visible = this.app.rig.inside && this.jab > 0;
                 if (hand.visible) {
@@ -489,8 +643,15 @@ export class Acao {
                 if (!this.loading) { this.rounds = MAG; this.counter(); }
             }
             this.pose();
+            this.touch.hidden = false;
+            this.check -= dt;
+            if (this.check <= 0) {
+                this.check = .1;
+                const { camera } = this.app;
+                this.reticle.classList.toggle('locked', coarse() && this.lock(camera.position, camera.getWorldDirection(this.forward)));
+            }
             if (this.triggered) this.shoot();
-            if (this.recoil) this.effects(this.triggered ? 0 : dt);
+            if (this.recoil || this.tracer.visible) this.effects(this.triggered ? 0 : dt);
         }
         this.triggered = false;
     }

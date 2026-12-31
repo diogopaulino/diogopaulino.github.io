@@ -164,9 +164,43 @@ export class OrlaAudio {
 
     shot() {
         if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
-        this._step(2250, 0.055, 0.68, 0);
-        this._step(220, 0.2, 1.45, 0);
-        this._step(680, 0.26, 0.18, -1, 0.08);
+        // Estalo, corpo grave e dois ecos nos prédios da avenida.
+        this._step(3100, 0.03, 0.95, 0);
+        this._step(1200, 0.075, 0.9, 0.1);
+        this._step(150, 0.24, 1.7, 0);
+        this._step(700, 0.3, 0.26, -0.9, 0.09);
+        this._step(480, 0.55, 0.13, 0.9, 0.24);
+    }
+
+    get live() { return this.started && this.enabled && this.ctx.state === 'running'; }
+
+    /** Porta de carro: batida grave da chapa e o estalo da fechadura. */
+    door() {
+        if (!this.live) return;
+        this._step(150, 0.16, 1.1, -0.4);
+        this._step(1500, 0.05, 0.4, -0.4, 0.02);
+    }
+
+    /** Bala na lataria. */
+    clank() {
+        if (!this.live) return;
+        this._step(2600, 0.05, 0.6, 0.2, 0.02);
+        this._step(900, 0.09, 0.42, 0.2, 0.02);
+    }
+
+    /** Vidro temperado: estouro seco e cacos caindo. */
+    glass() {
+        if (!this.live) return;
+        this._step(3400, 0.12, 0.9, 0);
+        for (let i = 0; i < 6; i++) this._step(4200 + 700 * (i % 3), 0.07, 0.24, i % 2 ? 0.7 : -0.7, 0.06 + i * 0.055);
+    }
+
+    /** Alarme de carro: dois tons por 7 s. */
+    alarm() {
+        if (!this.live) return;
+        try {
+            for (let i = 0; i < 14; i++) this._tone('square', i % 2 ? 1180 : 860, this.ctx.currentTime + 0.05 + i * 0.5, 0.42, 0.035, 2600);
+        } catch { /* sem som */ }
     }
 
     bump(speed) {

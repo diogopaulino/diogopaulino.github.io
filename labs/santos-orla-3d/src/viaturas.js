@@ -4,7 +4,7 @@
  * posição secreta do jogador. A posição atual só serve para não criar um carro
  * junto a ele. As viaturas usam as mesmas pistas, colisões e freios do trânsito.
  */
-import { WORLD_EAST, WORLD_WEST, unwarpZ, warpZ } from './config.js';
+import { WORLD_EAST, WORLD_WEST, unwarpZ, warpSlope, warpZ } from './config.js';
 
 export const FLEET = 7;
 const parkOutside = (p) => {
@@ -44,7 +44,7 @@ function dispatch(p, state, cars, lanes, fx, radius, playerX, junctions) {
         if (Math.abs(x - playerX) < 55 || Math.abs(x - center) < 55 || junctions.some(q => Math.abs(q.x - x) < 8)) continue;
         if (!laneClear(x, lane, cars, 2 * radius)) continue;
         Object.assign(p, {
-            lane, dir, x, cz: lane.z, z: warpZ(x, lane.z), v: response && i % 2 === 0 ? 14 : 9,
+            lane, dir, x, cz: lane.z, z: warpZ(x, lane.z), yaw: Math.atan2(dir, dir * warpSlope(x, lane.z)), v: response && i % 2 === 0 ? 14 : 9,
             gen: p.gen + 1, active: true, from: null, sideSpeed: 0, wait: 0, brake: 0,
             deployed: false, held: null, returnRight: false, retry: 0, pass: false, off: false,
             damage: 0, frontDent: 0, rearDent: 0, impact: 0, blockAt: null, giveWay: 0,

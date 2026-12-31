@@ -1,7 +1,7 @@
 import './santos-three.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BIKE, CANALS, LAND_Y, RAMP, WALK, ZONES, groundY, streetY, unwarpZ, warpZ } from '../labs/santos-orla-3d/src/config.js';
+import { BIKE, CANALS, CITY_NORTH, LAND_Y, RAMP, WALK, ZONES, groundY, streetY, unwarpZ, warpZ } from '../labs/santos-orla-3d/src/config.js';
 import { SolidMap } from '../labs/santos-orla-3d/src/space.js';
 import { TRAVESSAS, streetAt, streetPoint } from '../labs/santos-orla-3d/src/travessas.js';
 import { canalX, openSpans } from '../labs/santos-orla-3d/src/canais.js';
@@ -77,7 +77,7 @@ test('a cota do corpo e a das rodas sobem juntas até o asfalto da quadra', () =
     assert.ok(Math.abs(streetY(edge + RAMP / 2) - LAND_Y + 0.076) < 1e-6);
 });
 
-test('a pé e de bike, entra pela boca da rua e para no fim da quadra', () => {
+test('a pé e de bike, entra pela boca da rua e segue bairro adentro, sem atravessar parede', () => {
     const s = TRAVESSAS.find(s => s.name === 'Rua Jorge Tibiriçá');
     const p = new Player(null);
     p.space = sector(s.x);
@@ -91,11 +91,12 @@ test('a pé e de bike, entra pela boca da rua e para no fim da quadra', () => {
             p.look = Math.atan2(dest.x - p.x, dest.z - p.z);
             p.update(0.04, { forward: 1, strafe: 0, turn: 0, run: true });
         }
-        assert.equal(streetAt(p.x, p.z), s);
-        assert.ok(p.z >= s.points.at(-1).z && p.z < s.points.at(-1).z + 1.2);
-        const side = streetPoint(s, 30, s.width / 2 + 3);
-        assert.equal(p.blocked(side.x, unwarpZ(side.x, side.z), WALK.radius), true);
-        assert.equal(p.blocked(s.x + 14, ZONES.buildFront - 1, WALK.radius), true);
+        assert.ok(p.z < s.points.at(-1).z, 'passa do fim da quadra');
+        assert.ok(p.z > CITY_NORTH);
+        assert.equal(p.space.solid(p.x, p.z, WALK.radius), false);
+        // Recuo de prédio é terreno aberto; a parede atrás dele barra.
+        const walls = [1, 3, 5].map(w => streetPoint(s, 30, -s.width / 2 - w));
+        assert.ok(walls.some(w => p.blocked(w.x, unwarpZ(w.x, w.z), WALK.radius)));
     }
 });
 

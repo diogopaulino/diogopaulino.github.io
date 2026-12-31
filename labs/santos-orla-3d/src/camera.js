@@ -88,6 +88,7 @@ export class OrlaCamera {
         this.swapT = 1;      // troca de vista em curso (0 → 1)
         this.inside = false;
         this.blendT = 1;
+        this.blendFor = 0.9;
         this.menuT = 0;
         this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
         this.blockers = [];
@@ -161,7 +162,15 @@ export class OrlaCamera {
         this.phase = 'visit';
     }
 
+    /** Leva a vista de onde está até o jogador em 0,55 s (entrar e sair do carro, tombos). */
+    glide(player) {
+        if (this.reducedMotion || this.camera.position.distanceTo(this._b.set(player.x, player.y, player.z)) > 30) return this.snap(player);
+        this._beginBlend();
+        this.blendFor = 0.55;
+    }
+
     _beginBlend() {
+        this.blendFor = 0.9;
         this.fromPos.copy(this.camera.position);
         this.fromLook.copy(this.look);
         this.blendT = 0;
@@ -550,7 +559,7 @@ export class OrlaCamera {
         this._walkPose(player, this.pos, this.look, true);
 
         if (this.blendT < 1) {
-            this.blendT = Math.min(1, this.blendT + dt / 0.9);
+            this.blendT = Math.min(1, this.blendT + dt / this.blendFor);
             const e = this.blendT * this.blendT * (3 - 2 * this.blendT);
             cam.position.lerpVectors(this.fromPos, this.pos, e);
             this._b.lerpVectors(this.fromLook, this.look, e);

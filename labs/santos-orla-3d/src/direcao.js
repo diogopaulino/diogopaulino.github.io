@@ -23,6 +23,7 @@ export function trafficConditions(rain = 0, wet = 0, night = 0, out = {}) {
     wet = clamp(wet, 0, 1);
     out.pace = 1 - 0.14 * rain - 0.06 * wet;
     out.headway = 1 + 0.2 * rain + 0.25 * wet;
+    out.wet = Math.max(wet, 0.6 * rain);
     out.lamps = Math.max(night, 0.75 * clamp((rain - 0.04) * 2.4, 0, 1));
     return out;
 }
@@ -111,8 +112,8 @@ function streetFurniture(c, x, cz, space, side = false) {
 
 // Massas aproximadas em toneladas. Ao encostar em fila sem velocidade relativa
 // não há dano. A deformação plástica cresce com a energia dissipada (Δv²).
-const MASS = [1.1, 1.35, 1.68, 11.7];
-function dent(c, front, delta) {
+export const MASS = [1.1, 1.35, 1.68, 11.7];
+export function dent(c, front, delta) {
     if (delta < 1.5) return;
     const key = front ? 'frontDent' : 'rearDent';
     c[key] = Math.min(1, (c[key] || 0) + (delta / 13) ** 2);
@@ -121,7 +122,7 @@ function dent(c, front, delta) {
 
 // A IA também pode atingir o carro do jogador. Som e suspensão respondem
 // aos dois casos, mas só uma manobra do jogador gera infração.
-function reportHit(c, other, closing) {
+export function reportHit(c, other, closing) {
     c.impact = Math.max(c.impact, closing);
     if (c.faultImpact === undefined) return;
     c.faultImpact = Math.max(c.faultImpact, closing);

@@ -117,6 +117,16 @@ export function createGames(crowd, max) {
         step(t, dt, cam, reach, night) {
             paddles = 0;
             let count = 0;
+            // Alguém caiu ou correu: o jogo acaba ali.
+            for (let i = matches.length - 1; i >= 0; i--) {
+                const players = matches[i].hits.map((h) => h.p);
+                if (!players.some((p) => p.fall || p.flee)) continue;
+                for (const p of players) {
+                    p.game = null;
+                    if (p.mode === 'play') p.mode = 'idle';
+                }
+                matches.splice(i, 1);
+            }
             for (const g of matches) {
                 const now = t + g.phase;
                 const lap = Math.floor(now / g.period);

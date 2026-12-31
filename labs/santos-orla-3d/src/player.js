@@ -45,11 +45,14 @@ import { loadAvatar, createAvatarHuman } from './avatars.js';
 import { poseHuman } from '../../shared/gfx/human.js';
 import { clamp, damp, smoothstep, lerp } from '../../shared/gfx/core.js';
 import {
-    WALK_WEST, WALK_EAST, LAND_Y, CANALS, WALK, BIKE, ZONES, FOOTBRIDGE_Z, beachBridgeAt, PLATFORMS, platformAt, groundY, seaDepth, shoreline, canalEnd,
+    WALK_WEST, WALK_EAST, CITY_NORTH, LAND_Y, CANALS, WALK, BIKE, ZONES, FOOTBRIDGE_Z, beachBridgeAt, PLATFORMS, platformAt, groundY, seaDepth, shoreline, canalEnd,
     warpZ, unwarpZ, hasSand, fitsPlatform, MONUMENTS
 } from './config.js';
 import { isOpening } from './terrain.js';
-import { streetAt } from './travessas.js';
+import { covers } from './space.js';
+import { Relevo, TREAD } from './relevo.js';
+import { carTop } from './cars.js';
+import { fallPose } from './queda.js';
 import { SharedBike, WHEEL_R, ride } from './bike.js';
 
 const G = 9.81;
@@ -105,6 +108,12 @@ export class Player {
         this.airK = 0;            // 0 no chão … 1 no ar (pose)
         this.dip = 0;             // m que a vista afunda ao aterrissar
         this.vault = null;        // passagem por cima da mureta em curso
+        this.climb = null;        // subida com as mãos em curso
+        this.relief = null;       // cotas em volta, enquanto está fora do chão
+        this.lookup = new Relevo();
+        this.scenery = () => [];  // grupos do cenário em volta
+        this.down = null;         // tombo em curso
+        this.parked = null;       // onde a bike ficou
         this.pushT = 0;
         this.speed = 0;           // m/s medido (deslocamento real / dt)
         this.vx = 0;
@@ -168,9 +177,9 @@ export class Player {
         this.speed = 0;
         this.vx = this.vz = this.vy = this.turning = 0;
         this.air = false;
-        this.vault = null;
+        this.vault = this.climb = this.relief = this.down = null;
         this.alt = this.ground;
-        this.mesh.rotation.y = 0;
+        Object.assign(this.mesh.rotation, { x: 0, y: 0, z: 0 });
         this.bv = 0;
         this.steer = this.lean = this.pitch = 0;
         this.steerBy = 'look';
@@ -184,7 +193,39 @@ export class Player {
 
     get ground() {
         const depth = platformAt(this.x, this.cz) ? 0 : Math.max(0, seaDepth(this.cz, this.x));
-        return groundY(this.x, this.cz) - Math.min(depth, 0.05);
+        return Math.max(groundY(this.x, this.cz) - Math.min(depth, 0.05), this.standing(this.x, this.z));
+    }
+
+    /** Carro sob (x, z) e a cota da lataria ali, ou −1e9. */
+    carAt(b, x, z, r = 0) {
+        const c = b.car;
+        if (!c || b.x0 > 1e8) return -1e9;
+        const dx = x - c.x, dz = z - c.z;
+        const s = Math.sin(c.yaw), k = Math.cos(c.yaw);
+        const u = dx * s + dz * k, w = dx * k - dz * s;
+        if (Math.abs(u) > c.len / 2 + r || Math.abs(w) > c.wid / 2 + r) return -1e9;
+        return (c.y ?? groundY(c.x, unwarpZ(c.x, c.z))) + carTop(c.kind, clamp(u, -c.len / 2, c.len / 2));
+    }
+
+    /** Topo do que está sob os pés, até onde o pé alcança; −1e9 no chão comum. */
+    standing(x, z) {
+        if (!this.relief && !this.air) return -1e9;
+        const limit = this.alt + TREAD;
+        let best = this.relief ? this.relief.top(x, z, 0.12, limit) : -1e9;
+        for (let i = 0; i < this.blockers.length; i++) {
+            const y = this.carAt(this.blockers[i], x, z);
+            if (y > best && y <= limit) best = y;
+        }
+        return best;
+    }
+
+    /** Matéria no caminho. Fora do chão vale a altura de cada coisa, não só a planta. */
+    solidAt(x, z, r) {
+        if (!this.space?.solid(x, z, r)) return false;
+        if (!this.relief?.covers(x, z)) return true;
+        if (this.relief.top(x, z, r) > this.alt + TREAD) return true;
+        // Volume sem malha na grade (miolo de prédio, canteiro fechado) continua barrando.
+        return this.relief.top(x, z, r + 0.2) < groundY(x, unwarpZ(x, z)) + 0.25;
     }
 
     /** Gira a vista `a` rad (+ = esquerda). */
@@ -228,7 +269,7 @@ export class Player {
 
     /** Onde dá para pegar a bike: calçadão/jardim/passeio ou plataformas (não na areia). */
     canRide() {
-        return this.cz <= ZONES.wall || !!platformAt(this.x, this.cz);
+        return !!platformAt(this.x, this.cz) || seaDepth(this.cz, this.x) < 0.1;
     }
 
     /** Senta em { x, y, z, ry, lift, mode, name } (coordenadas reais). */
@@ -292,10 +333,12 @@ export class Player {
             this.mesh.rotation.y = wrap(this.yaw - this.look);
             this.yaw = this.look;
             this.sync(0);
-            return 'Bike devolvida, seguindo a pé';
+            this.dropBike();
+            return 'Bike no descanso, seguindo a pé';
         }
-        if (this.vault || this.air) return '';
-        if (!this.canRide()) return 'Na areia não dá para pegar a bike, volte ao calçadão';
+        if (this.vault || this.air || this.climb || this.down) return '';
+        if (!this.canRide()) return 'Na água não dá para pedalar';
+        this.pickBike();
         this.stand();
         this.seated = 0;
         this.riding = true;
@@ -306,10 +349,69 @@ export class Player {
         return 'Bike · ↑ pedala · ↓ freia · ← → viram';
     }
 
+    /** A bike fica onde o ciclista desceu: em pé no descanso ou caída de lado. */
+    dropBike(lying = false, x = this.x, z = this.z, yaw = this.yaw) {
+        const { object } = this.bike;
+        const y = groundY(x, unwarpZ(x, z));
+        (this.root.parent ?? this.root).add(object);
+        object.position.set(x, y + (lying ? 0.2 : 0), z);
+        object.rotation.set(0, yaw, lying ? 1.42 : 0.14, 'YXZ');
+        object.visible = true;
+        this.bike.pose(this.roll, lying ? 0.5 : 0.35, this.pedal);
+        this.parked = { x, z, yaw };
+    }
+
+    pickBike() {
+        const { object } = this.bike;
+        object.position.set(0, 0, 0);
+        object.rotation.set(0, 0, 0);
+        this.tilt.add(object);
+        this.parked = null;
+    }
+
+    /** Perde o equilíbrio com o embalo (vx, vz), rola no chão e se levanta em 2,5 s. */
+    tumble(vx, vz) {
+        if (this.down || this.vehicle) return;
+        const v = Math.hypot(vx, vz);
+        if (this.riding) {
+            this.riding = false;
+            this.dropBike(true);
+            this.lean = this.pitch = this.bv = this.steer = 0;
+        }
+        this.seat = this.vault = this.climb = null;
+        this.seated = 0;
+        const fly = clamp((v - 5) / 12, 0, 1);
+        this.down = {
+            vx, vz, body: { h: { bones: null, object: { rotation: { y: 0 } } }, fall: {
+                age: 0, duration: 2.5 + 0.5 * fly, strength: clamp(v / 14, 0.25, 1), slide: 0, fly, turn: 0,
+                dx: v ? vx / v : 0, dz: v ? vz / v : 1, side: vx * Math.cos(this.yaw) - vz * Math.sin(this.yaw) > 0 ? 1 : -1
+            } }
+        };
+    }
+
+    _updateDown(dt) {
+        const d = this.down;
+        const { fall } = d.body;
+        fall.age += dt;
+        const v = Math.hypot(d.vx, d.vz);
+        const k = v > 0 ? Math.max(0, v - 9 * dt) / v : 0;
+        d.vx *= k;
+        d.vz *= k;
+        const x0 = this.x, z0 = this.z;
+        this._move(this.x + d.vx * dt, this.z + d.vz * dt, WALK.radius);
+        this.vx = (this.x - x0) / dt;
+        this.vz = (this.z - z0) / dt;
+        this.speed = 0;
+        this._fall(dt, false);
+        if (fall.age >= fall.duration) this.down = null;
+    }
+
     /** Rótulo do andar atual (HUD). */
     get gait() {
         if (this.seat) return 'Sentado';
         if (this.riding) return this.speed < 0.2 ? 'Bike parada' : 'Pedalando';
+        if (this.down) return 'No chão';
+        if (this.climb) return 'Subindo';
         if (this.air || this.vault) return 'Pulando';
         if (this.speed < 0.15) return 'Parado';
         const depth = platformAt(this.x, this.cz) ? 0 : seaDepth(this.cz, this.x);
@@ -322,7 +424,7 @@ export class Player {
         this.root.rotation.y = this.yaw;
         this.tilt.rotation.z = -this.lean;
         this.tilt.rotation.x = -this.pitch;
-        this.bike.object.visible = this.riding;
+        this.bike.object.visible = this.riding || !!this.parked;
         if (this.riding) {
             this.mesh.rotation.set(0, 0, 0);
             this.bike.pose(this.roll, this.steer, this.pedal);
@@ -331,6 +433,17 @@ export class Player {
             return;
         }
         this.human.bones.hips.position.z = 0;
+        if (this.down) {
+            const { body } = this.down;
+            this.mesh.rotation.set(0, 0, 0);
+            const rest = clipOf('m', 'idle1');
+            if (rest) play(this.human, rest, 0);
+            else poseHuman(this.human, 'idle', 0);
+            body.h.bones = this.human.bones;
+            body.h.object.rotation.y = this.yaw;
+            fallPose(body);
+            return;
+        }
         this.seated = clamp(this.seated + (this.seat ? dt : -dt) / 0.6, 0, 1);
         const s = this.seat;
         if (s || this.seated > 0) {
@@ -388,8 +501,34 @@ export class Player {
             this.idleT += dt;
             poseHuman(this.human, 'idle', this.idleT);
         }
+        if (this.climb) return this.haul();
         this.airK = damp(this.airK, this.air || this.vault ? 1 : 0, 14, dt);
         if (this.airK > 0.01) this.leap(this.airK);
+    }
+
+    /** Subida: mãos na borda, corpo puxado, joelho em cima e o tronco se ergue. */
+    haul() {
+        const { t, rise } = this.climb;
+        const b = this.human.bones;
+        const reach = smoothstep(0, 0.22, t) * (1 - smoothstep(0.62, 0.95, t));
+        const tuck = smoothstep(0.3, 0.6, t) * (1 - smoothstep(0.75, 1, t));
+        // Começa com os braços no alto; ao passar da borda eles empurram para baixo.
+        const high = lerp(-2.75, -0.55, smoothstep(0.25, 0.7, t)) * (rise > 1.1 ? 1 : 0.62);
+        this.mesh.rotation.y = damp(this.mesh.rotation.y, 0, 1, 1);
+        const bend = (bone, x, z, k) => {
+            bone.rotation.x = lerp(bone.rotation.x, x, k);
+            bone.rotation.z = lerp(bone.rotation.z, z, k);
+        };
+        bend(b.armL, high, 0.12, reach);
+        bend(b.armR, high, -0.12, reach);
+        bend(b.foreL, -0.35 - 0.7 * tuck, 0, reach);
+        bend(b.foreR, -0.35 - 0.7 * tuck, 0, reach);
+        bend(b.thighL, -1.75, 0.1, tuck);
+        bend(b.shinL, 1.9, 0, tuck);
+        bend(b.thighR, 0.2, -0.05, tuck);
+        bend(b.shinR, 0.7, 0, tuck);
+        b.spine.rotation.x += 0.55 * tuck;
+        b.head.rotation.x -= 0.35 * reach;
     }
 
     /** No ar: joelhos recolhidos e braços abertos, misturados à pose do passo. */
@@ -422,8 +561,8 @@ export class Player {
     /** (nx, nz) no corte canônico; os obstáculos são testados na posição real correspondente. */
     blocked(nx, nz, r) {
         const rz = warpZ(nx, nz);
-        if (nz < ZONES.buildFront + r && !streetAt(nx, rz, r)) return true;
-        if (this.space?.solid(nx, rz, r)) return true;
+        if (rz < CITY_NORTH + r) return true;
+        if (this.solidAt(nx, rz, r)) return true;
         // Os contatos das missões ficam fora do fluxo de pedestres.
         const contact = this.pickup;
         if (contact && !contact.water && (nx - contact.x) ** 2 +
@@ -438,9 +577,9 @@ export class Player {
             if ((nx - p.x) ** 2 + (rz - p.z) ** 2 < (p.r + r) ** 2) return true;
         }
         for (let i = 0; i < this.blockers.length; i++) {
-            const b = this.blockers[i];
-            if (b.r ? (nx - b.x) ** 2 + (rz - b.z) ** 2 < (b.r + r) ** 2
-                : nx > b.x0 - r && nx < b.x1 + r && rz > b.z0 - r && rz < b.z1 + r) return true;
+            if (!covers(this.blockers[i], nx, rz, r)) continue;
+            if ((this.air || this.relief) && this.blockers[i].car && this.carAt(this.blockers[i], nx, rz, r) <= this.alt + TREAD) continue;
+            return true;
         }
         // plataformas: só se entra/sai pelo passeio; laterais e ponta têm guarda-corpo
         const here = platformAt(this.x, this.cz);
@@ -490,7 +629,7 @@ export class Player {
             nz = clamp(nz, ZONES.bike[0] + 0.53 + shift, ZONES.bike[1] - 0.53 + shift);
         }
         const onDeck = platformAt(this.x, this.cz);
-        nz = clamp(nz, ZONES.inland + r, onDeck ? (onDeck.area ? Infinity : onDeck.z1) : ZONES.walkMax + shoreline(nx) - ZONES.waterline);
+        nz = Math.min(nz, onDeck ? (onDeck.area ? Infinity : onDeck.z1) : ZONES.walkMax + shoreline(nx) - ZONES.waterline);
 
         // mureta: só nos acessos
         const crossing = (this.cz - ZONES.wall) * (nz - ZONES.wall) < 0 || Math.abs(nz - ZONES.wall) < 0.45;
@@ -498,8 +637,7 @@ export class Player {
             nz = this.cz < ZONES.wall ? Math.min(nz, ZONES.wall - 0.45) : Math.max(nz, ZONES.wall + 0.45);
         }
         // obstáculos: desliza pelo desvio que mais avança; se já estiver dentro, deixa sair
-        if (this.blocked(nx, nz, r) && (!this.blocked(this.x, this.cz, r) ||
-            (nz < ZONES.buildFront + r && !streetAt(nx, warpZ(nx, nz), r)))) {
+        if (this.blocked(nx, nz, r) && (!this.blocked(this.x, this.cz, r) || warpZ(nx, nz) < CITY_NORTH + r)) {
             const dx = nx - this.x;
             const dz = nz - this.cz;
             nx = this.x;
@@ -554,7 +692,7 @@ export class Player {
             const k = v > 0 ? Math.max(0, v - Math.max(v, WALK.stopSpeed) * WALK.friction * dt) / v : 0;
             this.vx *= k;
             this.vz *= k;
-            this.vault = null;
+            this.vault = this.climb = null;
             this.air = false;
             this.alt = this.ground;
             this.bv = Math.sign(this.bv) * Math.max(0, Math.abs(this.bv) - BIKE.brake * dt);
@@ -565,6 +703,12 @@ export class Player {
         }
         this.turning = damp(this.turning, input.turn, 8, dt);
         this.turnLook(this.turning * WALK.turnSpeed * dt);
+        if (this.parked && Math.hypot(this.parked.x - this.x, this.parked.z - this.z) > 160) this.pickBike();
+        if (this.down) {
+            this._updateDown(dt);
+            this.sync(dt);
+            return;
+        }
         if (this.seat) {
             if (this.seated < 1 || Math.hypot(input.forward, input.strafe) < 0.4) {
                 this.speed = 0;
@@ -590,6 +734,9 @@ export class Player {
             this.air = true;
             this.vy = 0;
         }
+        // De volta ao chão comum, a grade de cotas não serve mais.
+        if (this.relief && !this.air && ground - groundY(this.x, this.cz) < 0.2 && !this.space?.solid(this.x, this.z, WALK.radius)) this.relief = null;
+        else if (this.relief && !this.relief.covers(this.x, this.z)) this.survey();
         if (!this.air) {
             // degrau e rampa são amaciados, sem o pé entrar mais que 6 cm no piso
             this.alt = Math.max(ground - 0.06, damp(this.alt, ground, 22, dt));
@@ -598,11 +745,80 @@ export class Player {
         this.vy -= WALK.gravity * dt;
         this.alt += this.vy * dt;
         if (this.alt <= ground && this.vy <= 0) {
+            // Queda de mais de 3 m derruba.
+            if (this.vy < -9.8) this.tumble(this.vx, this.vz);
             this.dip = Math.min(0.16, -this.vy * 0.018);
             this.alt = ground;
             this.vy = 0;
             this.air = false;
         }
+    }
+
+    /** Lê as cotas em volta. */
+    survey() {
+        this.relief = this.lookup.build(this.scenery(), this.x, this.z, this.alt);
+    }
+
+    /** Cota mais alta num disco: cenário e carros. */
+    topAt(x, z, r) {
+        let y = Math.max(this.relief.top(x, z, r), groundY(x, unwarpZ(x, z)));
+        for (const b of this.blockers) y = Math.max(y, this.carAt(b, x, z));
+        return y;
+    }
+
+    /**
+     * Algo no caminho a até 1,1 m. De 0,6 a 2,35 m de altura: sobe com as mãos; se for estreito
+     * e baixo (até 1,35 m), passa para o outro lado. Mais baixo que isso o pulo resolve.
+     */
+    _climb(dx, dz) {
+        const { x, z, alt } = this;
+        let near = this.relief || this.space?.solid(x + dx * 0.7, z + dz * 0.7, 0.45);
+        near ||= this.blockers.some(b => b.car && covers(b, x + dx * 0.7, z + dz * 0.7, 0.45));
+        if (!near) return false;
+        this.survey();
+        let at = 0, h = 0;
+        for (let d = 0.3; d <= 1.1; d += 0.1) {
+            const y = this.topAt(x + dx * d, z + dz * d, 0.1);
+            if (y > alt + 0.6) { at = d; h = y; break; }
+        }
+        const rise = h - alt;
+        if (!at || rise > 2.35) return false;
+        const spot = (d) => ({ x: x + dx * d, z: z + dz * d, y: this.topAt(x + dx * d, z + dz * d, 0.14) });
+        const free = (p, r) => this.topAt(p.x, p.z, r) < p.y + 0.45 && p.x > WALK_WEST && p.x < WALK_EAST && p.z > CITY_NORTH + r;
+        let to = spot(at + 0.34);
+        let over = false;
+        if (Math.abs(to.y - h) > 0.45) {
+            const beyond = spot(at + 0.8);
+            if (rise < 1.35 && beyond.y < alt + 0.45 && free(beyond, 0.34) && !(seaDepth(unwarpZ(beyond.x, beyond.z), beyond.x) > 0.3)) {
+                to = beyond;
+                over = true;
+            } else to = spot(at + 0.06);
+        }
+        if (!over && (to.y - alt > 2.4 || !free(to, 0.2))) return false;
+        this.climb = { t: 0, time: over ? 0.5 : 0.42 + 0.28 * rise, x0: x, z0: z, y0: alt, ...to, h, rise, over, dx, dz };
+        this.vx = this.vz = this.vy = this.pushT = 0;
+        this.air = false;
+        return true;
+    }
+
+    _updateClimb(dt) {
+        const c = this.climb;
+        c.t = Math.min(1, c.t + dt / c.time);
+        const go = c.over ? c.t : smoothstep(0.42, 1, c.t);
+        this.x = lerp(c.x0, c.x, go);
+        this.z = lerp(c.z0, c.z, go);
+        this.cz = unwarpZ(this.x, this.z);
+        if (c.over) {
+            const crest = c.h + 0.06;
+            this.alt = c.t < 0.45 ? lerp(c.y0, crest, smoothstep(0, 0.45, c.t)) : lerp(crest, c.y, smoothstep(0.5, 1, c.t));
+        } else this.alt = lerp(c.y0, c.y, smoothstep(0.08, 0.8, c.t));
+        this.speed = 0;
+        if (c.t < 1) return;
+        this.climb = null;
+        this.alt = c.y;
+        this.vx = c.dx * (c.over ? 3.6 : 1.2);
+        this.vz = c.dz * (c.over ? 3.6 : 1.2);
+        this.dip = 0.06;
     }
 
     /** Passa por cima da mureta no rumo (dx, dz), se ela estiver logo ali e o outro lado livre. */
@@ -645,6 +861,10 @@ export class Player {
             this._updateVault(dt);
             return;
         }
+        if (this.climb) {
+            this._updateClimb(dt);
+            return;
+        }
 
         const depth = platformAt(this.x, this.cz) ? 0 : Math.max(0, seaDepth(this.cz, this.x));
         const wade = 1 - clamp(depth / 0.9, 0, 1) * 0.55;
@@ -656,8 +876,13 @@ export class Player {
         const dz = len > 1e-3 ? (fz * input.forward + fx * input.strafe) / len : 0;
         const wish = Math.min(1, len) * vmax;
 
-        const jump = input.jump && !this.air && !this._vault(dx || fx, dz || fz);
+        let jump = input.jump && !this.air && !this._vault(dx || fx, dz || fz);
         if (this.vault) return;
+        // No ar também dá para agarrar uma borda.
+        if (jump || (this.air && this.vy < 1.5 && wish > 1 && (this.grabT = (this.grabT || 0) - dt) <= 0)) {
+            this.grabT = 0.12;
+            if (this._climb(dx || fx, dz || fz)) return;
+        }
         if (!this.air && !jump) {
             const v = Math.hypot(this.vx, this.vz);
             const k = v > 0 ? Math.max(0, v - Math.max(v, W.stopSpeed) * W.friction * dt) / v : 0;

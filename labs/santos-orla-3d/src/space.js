@@ -14,14 +14,18 @@ import { SECTOR, PLATFORMS, onIsland, sectorOf, worldGroundY } from './config.js
 
 const CELL = 0.25;
 const MARGIN = 6;            // m além das bordas do setor, para o que atravessa a emenda
-// Inclui as primeiras quadras e os desvios do eixo da avenida (até 32 m para o norte).
-const Z0 = -190;
+// Vai até o fundo do bairro levantado. A geometria montada só é varrida até as primeiras
+// quadras: dali para dentro valem os contornos dos lotes (city.js).
+const Z0 = -440;
+const DETAIL = -190;
 const LEVELS = [0.45, 0.75, 1.05, 1.35, 1.65];
 const LOW = 0.4;
 const HIGH = 1.75;
 const FIXED = 1;
 export const DAY = 2;
 const REMOVABLE = 4;
+const REMOVABLE_DAY = 8;    // móvel recolhido à noite (guarda-sol, cadeira)
+const ANY = FIXED | DAY | REMOVABLE | REMOVABLE_DAY;
 
 /** Alcance curto de uma interação. A folga final permite tocar a própria peça,
  * como a madeira de um banco, sem atravessar o obstáculo diante dela. */
@@ -52,12 +56,12 @@ export class SolidMap {
     }
 
     /** Células de um móvel em separado, sem apagar um poste ou parede na mesma célula. */
-    movable(x, z, halfX, halfZ, resistance, smash) {
+    movable(x, z, halfX, halfZ, resistance, smash, day = false) {
         const i0 = Math.max(0, Math.floor((x - halfX - this.x0) / CELL));
         const i1 = Math.min(this.nx - 1, Math.floor((x + halfX - this.x0) / CELL));
         const j0 = Math.max(0, Math.floor((z - halfZ - this.z0) / CELL));
         const j1 = Math.min(this.nz - 1, Math.floor((z + halfZ - this.z0) / CELL));
-        const item = { i0, i1, j0, j1, resistance, smash };
+        const item = { i0, i1, j0, j1, resistance, smash, bit: day ? REMOVABLE_DAY : REMOVABLE };
         this.furniture.push(item);
         this.setBroken(item, false);
         return item;
@@ -69,23 +73,25 @@ export class SolidMap {
         for (let j = item.j0; j <= item.j1; j++) {
             for (let i = item.i0; i <= item.i1; i++) {
                 const k = j * this.nx + i;
-                if (!broken) this.cells[k] |= REMOVABLE;
-                else if (!this.furniture.some(f => !f.broken && f.i0 <= i && f.i1 >= i && f.j0 <= j && f.j1 >= j)) {
-                    this.cells[k] &= ~REMOVABLE;
+                if (!broken) this.cells[k] |= item.bit;
+                else if (!this.furniture.some(f => !f.broken && f.bit === item.bit && f.i0 <= i && f.i1 >= i && f.j0 <= j && f.j1 >= j)) {
+                    this.cells[k] &= ~item.bit;
                 }
             }
         }
     }
 
-    breakAt(x, z, r, speed, dir) {
-        if (!this.hit(x, z, r, REMOVABLE)) return 0;
+    /** (dx, dz) é o rumo de quem bate, em metros reais; a peça cai para esse lado. */
+    breakAt(x, z, r, speed, dx, dz = 0, night = false) {
+        const mask = night ? REMOVABLE : REMOVABLE | REMOVABLE_DAY;
+        if (!this.hit(x, z, r, mask)) return 0;
         for (const f of this.furniture) {
-            if (f.broken || speed < f.resistance) continue;
-            const dx = Math.max(0, this.x0 + f.i0 * CELL - x, x - this.x0 - (f.i1 + 1) * CELL);
-            const dz = Math.max(0, this.z0 + f.j0 * CELL - z, z - this.z0 - (f.j1 + 1) * CELL);
-            if (dx * dx + dz * dz >= r * r) continue;
+            if (f.broken || speed < f.resistance || !(f.bit & mask)) continue;
+            const gx = Math.max(0, this.x0 + f.i0 * CELL - x, x - this.x0 - (f.i1 + 1) * CELL);
+            const gz = Math.max(0, this.z0 + f.j0 * CELL - z, z - this.z0 - (f.j1 + 1) * CELL);
+            if (gx * gx + gz * gz >= r * r) continue;
             this.setBroken(f, true);
-            f.smash(speed, dir);
+            f.smash(speed, dx, dz);
             return f.resistance;
         }
         return 0;
@@ -227,7 +233,7 @@ export class SolidMap {
         if (hi < -1 || lo > this.top) return;
         const cx = (v[0] + v[3] + v[6]) / 3;
         const cz = (v[2] + v[5] + v[8]) / 3;
-        if (cx < this.x0 - 30 || cx > this.x1 + 30 || cz < this.z0 - 30) return;
+        if (cx < this.x0 - 30 || cx > this.x1 + 30 || cz < Math.max(this.z0, DETAIL) - 30) return;
         const g = worldGroundY(cx, cz);
         if (hi < g + LOW || lo > g + HIGH) return;
         if (hi - lo < 0.3) {
@@ -263,7 +269,7 @@ export class SolidMap {
         }
     }
 
-    hit(x, z, r, mask = FIXED | DAY | REMOVABLE) {
+    hit(x, z, r, mask = ANY) {
         if (x + r < this.x0 || x - r > this.x1) return false;
         const i0 = Math.max(0, Math.floor((x - r - this.x0) / CELL));
         const i1 = Math.min(this.nx - 1, Math.floor((x + r - this.x0) / CELL));
@@ -295,17 +301,17 @@ export function createSpace(loaded) {
         solid(x, z, r) {
             if (onIsland(z)) return !!this.island?.hit(x, z, r);
             const c = sectorOf(x);
-            const mask = this.night ? FIXED | REMOVABLE : FIXED | DAY | REMOVABLE;
+            const mask = this.night ? FIXED | REMOVABLE : ANY;
             for (let i = c - 1; i <= c + 1; i++) {
                 const map = loaded.get(i)?.space;
                 if (map && map.hit(x, z, r, mask)) return true;
             }
             return false;
         },
-        breakAt(x, z, r, speed, dir) {
+        breakAt(x, z, r, speed, dx, dz = 0) {
             const c = sectorOf(x);
             for (let i = c - 1; i <= c + 1; i++) {
-                const cost = loaded.get(i)?.space?.breakAt(x, z, r, speed, dir);
+                const cost = loaded.get(i)?.space?.breakAt(x, z, r, speed, dx, dz, this.night);
                 if (cost) return cost;
             }
             return 0;
@@ -324,4 +330,32 @@ export function createSpace(loaded) {
             return null;
         }
     };
+}
+
+/** Planta de um carro em qualquer rumo: retângulo alinhado que o contém e a caixa orientada. */
+export function outline(b, c) {
+    b.car = c.kind === undefined ? null : c;
+    b.x = c.x;
+    b.z = c.z;
+    b.s = Math.sin(c.yaw);
+    b.c = Math.cos(c.yaw);
+    b.hl = c.len / 2;
+    b.hw = c.wid / 2;
+    const hx = Math.abs(b.s) * b.hl + Math.abs(b.c) * b.hw;
+    const hz = Math.abs(b.c) * b.hl + Math.abs(b.s) * b.hw;
+    b.x0 = c.x - hx;
+    b.x1 = c.x + hx;
+    b.z0 = c.z - hz;
+    b.z1 = c.z + hz;
+}
+
+/** O disco (x, z, r) encosta no obstáculo: círculo, retângulo ou caixa orientada. */
+export function covers(b, x, z, r) {
+    if (b.r) return (x - b.x) ** 2 + (z - b.z) ** 2 < (b.r + r) ** 2;
+    if (x <= b.x0 - r || x >= b.x1 + r || z <= b.z0 - r || z >= b.z1 + r) return false;
+    if (!b.hl) return true;
+    const dx = x - b.x, dz = z - b.z;
+    const u = Math.max(0, Math.abs(dx * b.s + dz * b.c) - b.hl);
+    const w = Math.max(0, Math.abs(dx * b.c - dz * b.s) - b.hw);
+    return u * u + w * w < r * r;
 }

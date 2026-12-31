@@ -38,6 +38,8 @@ import { Aim } from './mira.js';
 import { OrlaAudio } from './audio.js';
 import { Assalto } from './assalto.js';
 import { Rua } from './rua.js';
+import { Embarque } from './embarque.js';
+import { Esbarroes } from './esbarroes.js';
 import { Barracas } from './lona.js';
 import { Controles } from './controles.js';
 import { Partidas } from './partidas.js';
@@ -253,8 +255,9 @@ class App {
         this.post.params.lift.setRGB(0.0022, 0.0028, 0.0038);
         this.post.params.gain.setRGB(1.015, 1.0, 0.975);
 
-        this.street = await hero;
-        this.player = new Player(this.scene, SPAWN, this.street);
+        this.outfit = await hero;
+        this.player = new Player(this.scene, SPAWN, this.outfit);
+        this.player.scenery = () => this.world.sectors.around(this.player.x).map((s) => s.group);
         this.player.blockers = this.world.playerSolids();
         this.player.space = this.world.sectors.space;
         this.player.people = this.world.parts.life?.bodies ?? [];
@@ -447,6 +450,22 @@ class App {
         document.getElementById('bikeTouchButton')?.setAttribute('aria-pressed', on);
     }
 
+    /** Saldo no alto da tela; a diferença sobe ao lado quando muda. */
+    syncPurse() {
+        const { cash } = this.driver;
+        if (cash === this.shownCash) return;
+        const [total, change] = document.getElementById('purse').children;
+        total.textContent = 'R$ ' + cash.toLocaleString('pt-BR');
+        const diff = cash - (this.shownCash ?? cash);
+        this.shownCash = cash;
+        change.classList.remove('on');
+        if (!diff) return;
+        change.textContent = (diff > 0 ? '+' : '−') + ' R$ ' + Math.abs(diff).toLocaleString('pt-BR');
+        change.classList.toggle('out', diff < 0);
+        void change.offsetWidth;
+        change.classList.add('on');
+    }
+
     /** Teleporte para um marco (menu "Roteiro", rótulo no mapa) ou para o início. */
     goTo(x, z, yaw, pitch = 0.2) {
         this.robbery.reset();
@@ -567,6 +586,8 @@ class App {
         this.caderno = new Caderno(this);
         this.robbery = new Assalto(this);
         this.street = new Rua(this);
+        this.boarding = new Embarque(this);
+        this.bumps = new Esbarroes(this);
         this.saves = new Partidas(this);
         for (const id of ['radar', 'mapButton', 'pauseMap']) $(id).addEventListener('click', () => this.openMap());
         $('missionsButton').addEventListener('click', () => this.openMap(true));
@@ -752,7 +773,6 @@ class App {
             }
             if (e.code === 'KeyL') this.cycleDay();
             if (this.driver.car && this.rig.phase === 'walk') {
-                if (e.code === 'KeyQ') this.driver.turn();
                 if (e.code === 'KeyH') this.driver.honk();
                 if (e.code === 'KeyX') this.driver.taxi();
             }
@@ -1018,24 +1038,23 @@ class App {
     /** Ação do momento: sentar, levantar ou conhecer o lugar. */
     act() {
         if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.race.active) return;
+        if (this.boarding.active || this.player.down || this.player.climb) return;
         if (this.driver.car) return this.driver.exit();
         if (this.missions.id && (!this.missions.allowDriving || this.missions.action)) return this.missions.act();
         if (this.robbery.act()) return;
         const cyclist = this.findBike();
-        if (cyclist && this.world.parts.life.takeBike(cyclist)) {
-            this.toggleBike();
-            this.patrol.theft('bike');
-            this.actionT = 0;
-            return;
-        }
+        if (cyclist && this.boarding.bike(cyclist)) return;
+
         // O jogador pode ter andado entre a oferta (5 Hz) e o toque.
         const car = this.findCar();
         if (car) {
             const alarm = car.police ? 'police' : car.movingTarget ? 'driver' : car.private ? 'alarm' : '';
-            this.driver.enter(this.driver.traffic.enterCar(car));
-            if (this.driver.car && alarm) this.patrol.theft(alarm);
+            if (!this.boarding.enter(car, alarm)) this.ui.toast('A porta está bloqueada', 1500);
+            this.actionT = 0;
+            this.ui.setAction('');
             return;
         }
+        if (this.ownBike()) return this.boarding.mount();
         if (this.missions.id) return;
         if (this.player.seat) this.player.stand();
         else if (this.offer) {
@@ -1043,6 +1062,12 @@ class App {
             if (seat) this.player.sit(seat);
         } else if (this.boat) this.sail(this.boat);
         else if (this.nearSpot) this.city.showSpot(this.nearSpot.id);
+    }
+
+    /** A bike que o jogador deixou, a até 1,9 m. */
+    ownBike() {
+        const p = this.player;
+        return !!p.parked && !p.riding && !p.seat && !p.air && Math.hypot(p.parked.x - p.x, p.parked.z - p.z) < 1.9;
     }
 
     findBike() {
@@ -1063,7 +1088,7 @@ class App {
         if (this.actionT > 0) return;
         this.actionT = this.missions.id ? 0.07 : 0.2;
         const { player } = this;
-        const ready = this.rig.phase === 'walk' && !this.race.active && !player.vehicle;
+        const ready = this.rig.phase === 'walk' && !this.race.active && !player.vehicle && !this.boarding.active && !player.down;
         const drivingAllowed = this.missions.allowDriving;
         this.nearCar = ready && drivingAllowed ? this.findCar() : null;
         this.offer = ready && !this.missions.id ? this.findSeat() : null;
@@ -1072,7 +1097,8 @@ class App {
         if (ready) {
             if (this.missions.id) action = this.missions.action;
             else action = this.robbery.action;
-            if (!action && drivingAllowed && this.findBike()) action = 'Pegar bike do ciclista';
+            if (!action && drivingAllowed && this.findBike()) action = 'Tomar a bike';
+            if (!action && this.ownBike()) action = 'Subir na bike';
             if (!action && this.nearCar) {
                 const c = this.nearCar;
                 action = c.police ? 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' :
@@ -1092,8 +1118,8 @@ class App {
         if (player.wantsSwim && !player.bather && this.bather?.avatar) {
             player.wear(this.bather.avatar, true);
             this.ui.setHint('Roupa na areia. Pode entrar no mar', 2800);
-        } else if (player.bather && this.street && player.cz < ZONES.sandTop + 3) {
-            player.wear(this.street, false);
+        } else if (player.bather && this.outfit && player.cz < ZONES.sandTop + 3) {
+            player.wear(this.outfit, false);
         }
     }
 
@@ -1236,10 +1262,16 @@ class App {
             if (!locked) this.aim.update(step);
             if (this.player.vehicle?.boat) {
                 if (!locked) this.missions.baia.step(step, input);
+            } else if (this.boarding.active) {
+                if (!locked) this.boarding.update(step);
             } else if (this.driver.car) {
                 this.driver.car.wetness = this.world.climate.wet;
                 if (!locked) this.driver.update(step, input);
-            } else this.player.update(step, input, locked);
+            } else {
+                if (!locked) this.bumps.before(step);
+                this.player.update(step, input, locked);
+                if (!locked) this.bumps.after();
+            }
             if (this.race.active) {
                 this.race.update(elapsed, this);
                 if (!this.race.active) this.missions.list.find(m => m.id === 'pedal').done = true;
@@ -1308,6 +1340,7 @@ class App {
         }
         // Velocidade no HUD a 4 Hz
         this.hudAccum += dt;
+        if (this.hudAccum > 0.25 && this.state === 'playing') this.syncPurse();
         if (this.hudAccum > 0.25 && !this.driver.car && this.state === 'playing') {
             this.hudAccum = 0;
             this.ui.setSpeed(this.player.gait, this.player.speed);
