@@ -26,6 +26,7 @@
  */
 import * as THREE from 'three';
 import { BODY_FRAGMENT, BODY_TEXEL, BODY_VERTEX } from './corpo.js';
+import { bareOf } from './pernas.js';
 import { tattooAtlas } from './visual.js';
 
 // ossos: [nome, pai, x, y, z] em repouso, iguais aos de gfx/human
@@ -180,7 +181,7 @@ export function setAvatarLod(human, lod) {
  * Geometria para a multidão instanciada (crowd.js): mesmos atributos que o shader de lá lê —
  * aBody = (peça, osso a, osso b, luz·200) e aMix = peso do osso a — mais normal e uv do atlas.
  */
-export function crowdGeometry(geometry) {
+export function crowdGeometry(geometry, info) {
     const { position, normal, uv, skinIndex, skinWeight } = geometry.attributes;
     const body = new Uint8Array(position.count * 4);
     const mix = new Uint8Array(position.count);
@@ -196,6 +197,7 @@ export function crowdGeometry(geometry) {
     out.setAttribute('uv', uv);
     out.setAttribute('aBody', new THREE.BufferAttribute(body, 4));
     out.setAttribute('aMix', new THREE.BufferAttribute(mix, 1, true));
+    if (info?.sexo) for (const [name, attribute] of Object.entries(bareOf(geometry, info.sexo, info.faixa === 'criança'))) out.setAttribute(name, attribute);
     out.setIndex(geometry.index);
     return out;
 }
@@ -216,7 +218,8 @@ void crowdBone(out vec4 r0, out vec4 r1, out vec4 r2) {
 }`;
 const CROWD_BONES = 'vec4 crowd0, crowd1, crowd2;\ncrowdBone(crowd0, crowd1, crowd2);';
 const CROWD_NORMAL = `${CROWD_BONES}
-vec3 objectNormal = normalize(vec3(dot(crowd0.xyz, normal), dot(crowd1.xyz, normal), dot(crowd2.xyz, normal)));`;
+vec3 bodyN = crowdNormal(position, normal);
+vec3 objectNormal = normalize(vec3(dot(crowd0.xyz, bodyN), dot(crowd1.xyz, bodyN), dot(crowd2.xyz, bodyN)));`;
 const CROWD_POSITION = `vec4 crowdRest = vec4(crowdBody(position, normal), 1.0);
 vec3 transformed = vec3(dot(crowd0, crowdRest), dot(crowd1, crowdRest), dot(crowd2, crowdRest));`;
 
@@ -287,7 +290,7 @@ export function crowdAvatarMaterials(avatar, uniform) {
 export function addCrowdKind(crowd, name, avatar, lods = [1, 2]) {
     const { material, depth } = crowdAvatarMaterials(avatar, { value: crowd.texture });
     const bins = lods.map((lod, i) => {
-        const src = crowdGeometry(avatar.lods[lod]);
+        const src = crowdGeometry(avatar.lods[lod], avatar.info);
         const g = new THREE.InstancedBufferGeometry();
         g.index = src.index;
         for (const key of Object.keys(src.attributes)) g.setAttribute(key, src.attributes[key]);

@@ -76,7 +76,7 @@ import { pilot } from './piloto.js';
 import { terrainStops } from './livre.js';
 import { skateboardGeometry } from './skate.js';
 import { REGULARS, exercise, stroke } from './ginastica.js';
-import { bodyOf } from './corpo.js';
+import { bodyOf, childShape } from './corpo.js';
 import { createScenes, isScene, poseScene, setRunner } from './cenas.js';
 import { PLAY, travel } from './parque.js';
 import { HOLD, createBabies } from './bebes.js';
@@ -151,9 +151,9 @@ const mod = (v, n) => ((v % n) + n) % n;
 
 const OLD_LENGTH = 694;      // m de orla para os quais quality.people/cyclists foram calibrados
 // Elencos por situação (ids de assets/gente/index.json; repetição = peso no sorteio).
-const STREET = ['h1', 'h2', 'h3', 'h4', 'h7', 'm1', 'm2', 'm3', 'm4', 'm7', 'h1', 'm1', 'h2', 'm2', 'h3', 'm4', 'h6', 'm6', 'h5', 'm5', 'm5'];
+const STREET = ['h1', 'h2', 'h3', 'h4', 'h7', 'm1', 'm2', 'm3', 'm4', 'm5', 'h1', 'm1', 'h2', 'm2', 'h3', 'm4', 'h6', 'm6', 'h5', 'm5', 'm5'];
 // jardim e calçadão: metade está indo ou voltando da areia
-const PROMENADE = ['h1', 'h2', 'h3', 'h4', 'h7', 'm1', 'm2', 'm3', 'm4', 'm7', 'h5', 'm5', 'h5', 'm5', 'h5', 'm5', 'h5', 'm5', 'h5', 'm5', 'm5', 'h6', 'm6'];
+const PROMENADE = ['h1', 'h2', 'h3', 'h4', 'h7', 'm1', 'm2', 'm3', 'm4', 'm5', 'h5', 'm5', 'h5', 'm5', 'h5', 'm5', 'h5', 'm5', 'h5', 'm5', 'm5', 'h6', 'm6'];
 const SEATED = ['h1', 'h2', 'h3', 'h4', 'h7', 'm1', 'm2', 'm3', 'm4', 'h6', 'm6'];   // sem a saia da m7
 const SPORT = ['h6', 'm6', 'h6', 'm6', 'h2', 'm3'];
 const BEACH = ['h5', 'm5', 'h5', 'm5', 'h5', 'm5', 'h6', 'm6', 'c1', 'c2', 'c3'];
@@ -431,13 +431,12 @@ export function createLife(quality) {
         _look.build = 0.95 + 0.12 * hash(p.who, 3);
         _look.body = bodyOf(p.who, avatar.info, p.place, p.body ||= {});
         p.body.eyes = avatar.meta.olhos;
+        if (p.body.kid) _look.build = childShape(p.body, _look.height * avatar.meta.topo / 1.75);
         _look.height *= p.body.height;
         _look.tint[0] = Math.cos(hue);
         _look.tint[1] = Math.sin(hue);
         _look.tint[2] = 0.84 + 0.2 * hash(p.who, 5);
         crowd.dress(p.h, _look);
-        // proporção de criança pequena: cabeça maior para o corpo
-        p.h.bones.head.scale.setScalar(p.place === 'pequeno' ? 1.24 : p.place === 'parque' ? 1.22 - 0.12 * r : 1);
         p.scale = p.h.object.scale.y;
         p.sex = avatar.info.sexo;
         p.ready = true;

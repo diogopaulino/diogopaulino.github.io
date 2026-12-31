@@ -19,7 +19,7 @@
  *
  * CALOR: quem veio de calça no modelo troca por short, bermuda ou saia na maior parte das vezes
  * (`dress`): acima da barra a calça vira o pano novo, abaixo vira a pele da própria pessoa, cujo
- * tom médio é medido no rosto de cada modelo (`TONES`). Cabelo, óculos e tatuagem: visual.js.
+ * tom médio é medido nas mãos de cada modelo (`TONES`). Cabelo, óculos e tatuagem: visual.js.
  *
  * TREINO: quem corre, e um em cada quatro que caminha no calçadão, vai de lycra (legging, corsário
  * ou short colado, sem a folga da bermuda), top ou regata, e tênis.
@@ -38,6 +38,29 @@ varying float vRow;
 vec4 partOf(float b) {
     return b < 2.5 ? vec4(1.0, 0.0, 0.0, 0.0) : b < 4.5 ? vec4(0.0, 1.0, 0.0, 0.0) : b < 10.5 ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(0.0, 0.0, 0.0, 1.0);
 }
+attribute vec3 aBare;
+attribute vec3 aBareN;
+attribute vec3 aShoe;
+/** Quanto do vértice sai da roupa do modelo: x perna, pé ou braço nu · y tênis (pernas.js). */
+vec2 crowdBare(float y, vec4 part) {
+    int row = int(aRow + 0.5);
+    float code = texelFetch(uCrowd, ivec2(${BODY_TEXEL + 6}, row), 0).a + 0.1;
+    float hem = texelFetch(uCrowd, ivec2(${BODY_TEXEL + 1}, row), 0).a;
+    if (texelFetch(uCrowd, ivec2(${BODY_TEXEL + 3}, row), 0).a > 3.5) hem = 0.8;
+    float sleeve = floor(code / 8.0);
+    code -= sleeve * 8.0;
+    float foot = floor(code * 0.5), dress = step(0.5, code - foot * 2.0);
+    float leg = dress * step(0.02, hem) * step(0.5, part.w) * (1.0 - smoothstep(hem - 0.004, hem + 0.018, y));
+    if (y < 0.115) {
+        if (foot > 2.5) return vec2(0.0, step(0.5, part.w));
+        if (foot < 0.5) leg *= smoothstep(0.07, 0.105, y);
+    }
+    return vec2(max(leg, sleeve * step(0.5, part.z) * smoothstep(0.9, 0.93, y) * (1.0 - smoothstep(1.225, 1.245, y))), 0.0);
+}
+vec3 crowdNormal(vec3 p, vec3 n) {
+    vec2 w = crowdBare(p.y, mix(partOf(aBody.z), partOf(aBody.y), aMix));
+    return w.x > 0.0 ? normalize(mix(n, aBareN, w.x)) : n;
+}
 vec3 crowdBody(vec3 p, vec3 n) {
     int row = int(aRow + 0.5);
     vec4 who = texelFetch(uCrowd, ivec2(${BODY_TEXEL}, row), 0);
@@ -45,10 +68,13 @@ vec3 crowdBody(vec3 p, vec3 n) {
     vec4 top = texelFetch(uCrowd, ivec2(${BODY_TEXEL + 2}, row), 0);
     vec4 part = mix(partOf(aBody.z), partOf(aBody.y), aMix);
     vPart = part;
+    vec2 nude = crowdBare(p.y, part);
+    p = mix(mix(p, aBare, nude.x), aShoe, nude.y);
+    if (nude.x > 0.0) n = normalize(mix(n, aBareN, nude.x));
     vRest = p;
     vRow = aRow;
     vec4 more = texelFetch(uCrowd, ivec2(${BODY_TEXEL + 3}, row), 0);
-    float foot = floor(texelFetch(uCrowd, ivec2(${BODY_TEXEL + 6}, row), 0).a * 0.5 + 0.1);
+    float foot = floor(mod(texelFetch(uCrowd, ivec2(${BODY_TEXEL + 6}, row), 0).a + 0.1, 8.0) * 0.5);
     float g = who.x, m = who.y;
     float y = p.y;
     float belly = exp(-pow((y - 1.08) / 0.15, 2.0));
@@ -62,12 +88,28 @@ vec3 crowdBody(vec3 p, vec3 n) {
     float leg = part.w + part.x;
     if (low.a > 0.02 && low.a < 0.8 && more.a > 3.5) up += step(0.5, leg) * step(low.a, y) * smoothstep(1.03, 1.0, y) * 0.003;
     else if (low.a > 0.02 && low.a < 0.8) up += step(0.5, leg) * smoothstep(low.a - 0.012, low.a + 0.006, y) * smoothstep(1.02, 0.98, y) * mix(0.024, 0.006, clamp((y - low.a) / (0.98 - low.a), 0.0, 1.0));
-    // no lugar da calça larga, a perna: o pano abaixo da barra recolhe até a canela
-    if (texelFetch(uCrowd, ivec2(${BODY_TEXEL + 6}, row), 0).a - foot * 2.0 > 0.5 && low.a > 0.2 && part.w > 0.5) up -= smoothstep(low.a + 0.004, low.a - 0.03, y) * smoothstep(0.075, 0.13, y) * mix(0.031, 0.013, smoothstep(0.12, 0.5, y));
-    if (part.w > 0.5) up += foot > 2.5 ? smoothstep(0.115, 0.085, y) * 0.009 : foot > 1.5 ? step(y, 0.02) * 0.011 : 0.0;
+    if (part.w > 0.5) up += foot > 1.5 && foot < 2.5 ? step(y, 0.02) * 0.011 : 0.0;
     if (top.a > 0.5) up += step(0.5, part.x) * smoothstep(0.93, 0.96, y) * 0.006;
     p += n * up;
     p.x += sign(p.x) * smoothstep(0.08, 0.19, abs(p.x)) * smoothstep(0.98, 1.12, y + part.z) * (part.z + part.x) * (max(g, 0.0) * 0.04 + m * 0.016);
+    // criança: cabeça grande para o corpo, olho grande, bochecha, queixo e nariz curtos
+    float kid = max(-who.w, 0.0);
+    if (kid > 0.0) {
+        p.xz += n.xz * kid * (part.z * 0.007 + part.w * 0.008 * smoothstep(0.08, 0.2, y));
+        float face = step(0.5, part.y) * smoothstep(1.55, 1.58, y);
+        vec3 q = p;
+        for (float s = -1.0; s < 2.0; s += 2.0) {
+            vec2 d = p.xy - vec2(s * 0.034, 1.684);
+            q.xy += d * 0.32 * exp(-dot(d, d) / 0.0005) * step(0.05, p.z);
+        }
+        float under = max(1.684 - p.y, 0.0), cheek = exp(-pow((p.y - 1.632) / 0.03, 2.0));
+        q.y += under * 0.17 - smoothstep(0.0, 0.06, p.y - 1.684) * 0.004;
+        q.x *= 1.0 + 0.05 * cheek * smoothstep(0.02, 0.055, abs(p.x)) - 0.13 * smoothstep(1.62, 1.565, p.y);
+        q.z -= max(p.z - 0.132, 0.0) * 0.55 * (1.0 - smoothstep(0.014, 0.024, abs(p.x))) * step(p.y, 1.68);
+        p = mix(p, q, face * kid);
+        float skull = part.y * smoothstep(1.49, 1.57, y);
+        p = mix(p, vec3(0.0, 1.54, 0.02) + (p - vec3(0.0, 1.54, 0.02)) * vec3(1.14, 1.23, 1.2), skull * kid);
+    }
     return p;
 }`;
 
@@ -144,7 +186,7 @@ vec3 dressBody(vec3 c) {
     float face = smoothstep(-0.005, 0.03, vRest.z) * (1.0 - smoothstep(1.725, 1.748, y));
     float hair = step(0.5, vPart.y) * (1.0 - smoothstep(0.16, 0.3, lum)) * step(1.6, y) * (1.0 - eye) * (1.0 - face);
     vec3 painted = c * mix(vec3(1.0), vec3(0.37, 0.29, 0.25), who.z * warm * (1.0 - hair));
-    painted = mix(painted, vec3(0.3, 0.3, 0.31) + lum * 1.3, hair * who.w);
+    painted = mix(painted, vec3(0.3, 0.3, 0.31) + lum * 1.3, hair * max(who.w, 0.0));
     if (dye.a > 0.5) {
         // tingido guarda os fios da textura; raspado vira pele com sombra de barba
         float scalp = step(0.5, vPart.y) * smoothstep(1.655, 1.675, y) * (1.0 - face) * (1.0 - smoothstep(0.3, 0.42, lum));
@@ -153,7 +195,8 @@ vec3 dressBody(vec3 c) {
     // camiseta e regata sem cor recebem a tinta sorteada
     float plain = (1.0 - warm) * (1.0 - smoothstep(0.05, 0.16, (peak - min(c.r, min(c.g, c.b))) / peak)) * step(0.5, vPart.x + vPart.z) * step(0.99, y + vPart.z);
     painted *= mix(vec3(1.0), more.rgb, plain * step(low.a, 0.01));
-    float foot = floor(tone.a * 0.5 + 0.1), dress = tone.a - foot * 2.0;
+    float sleeve = floor((tone.a + 0.1) / 8.0), code = tone.a - sleeve * 8.0;
+    float foot = floor(code * 0.5 + 0.1), dress = code - foot * 2.0;
     if (dress > 0.5) {
         // short no lugar da calça, camiseta de outra cor e pé descalço ou de chinelo
         float soft = 0.62 + 1.5 * min(lum, 0.5);
@@ -161,7 +204,7 @@ vec3 dressBody(vec3 c) {
         if (leg > 0.5) {
             float fold = more.a > 3.5 ? 1.0 : 0.95 + 0.07 * sin(y * 40.0 + sin(atan(vRest.x, vRest.z) * 3.0) * 2.0);
             painted = y > low.a ? bodyPrint(low.rgb, more.a) * fold * (0.8 + 0.5 * min(lum, 0.4)) : y > 0.075 ? tone.rgb * (0.9 + 0.1 * smoothstep(0.1, 0.5, y)) : painted;
-        } else if (top.a > 2.5 && vPart.y < 0.5) painted = mix(painted, top.rgb * soft, 1.0 - warm);
+        } else if (top.a > 2.5 && vPart.y < 0.5) painted = sleeve > 0.5 && vPart.z > 0.5 ? (y > 1.235 ? top.rgb * soft * (y < 1.247 ? 0.75 : 1.0) : y > 0.915 ? tone.rgb : painted) : mix(painted, top.rgb * soft, 1.0 - warm);
     } else if (low.a > 0.01) {
         float swim = max(smoothstep(0.02, 0.1, c.b - c.g), step(0.5, trunk) * step(0.74, y) * step(y, 1.03) * (1.0 - smoothstep(0.22, 0.4, (c.r - c.b) / peak)));
         float shade = 0.72 + 0.5 * clamp(lum * 2.0, 0.0, 0.6);
@@ -184,7 +227,7 @@ vec3 dressBody(vec3 c) {
         bool bare = low.a > 0.01 && dress < 0.5;
         if (foot < 2.5) {
             // no modelo calçado o pé é pintado: pele, vão dos dedos e unha
-            if (!bare && y < 0.1) {
+            if (!bare && y < 0.12) {
                 float toe = smoothstep(0.145, 0.165, q.y);
                 painted = tone.rgb * (0.86 + 0.16 * smoothstep(0.0, 0.06, y)) * (1.0 - 0.35 * toe * smoothstep(0.75, 0.98, abs(sin(q.x * 190.0))));
             }
@@ -221,9 +264,20 @@ const KIDS_WEAR = linear([0xf2c230, 0xe8447a, 0x2fa0e0, 0x4fbf5a, 0xff7a2a, 0x8a
 const TEES = linear([0xffffff, 0xf3d6c0, 0xcfe0f2, 0xf5e2a8, 0xd3ead0, 0xf0c3c8, 0xc9c4e6, 0xffffff]);
 const NONE = [0, 0, 0];
 const FIT = linear([0x15171c, 0x23272e, 0xe8447a, 0x1f8fd0, 0xf0f0ea, 0x7be04a, 0xff7a2a, 0x7b4fd0, 0x12a79a]);
-/** Pele de cada modelo (sRGB; mediana do rosto na textura, à mão em m2, m3 e m6, onde o cabelo escurece a conta) e quem veio de calça ou saia comprida. */
-const TONES = { h1: 0x8c5f48, h2: 0x7a493c, h3: 0x46231f, h4: 0x8a5038, h5: 0x9a6550, h6: 0x855040, h7: 0x562a26, c1: 0x5b2e27, c2: 0x9a6a50, c3: 0x5c3129, m1: 0x8c5a40, m2: 0x8a5b45, m3: 0x85543f, m4: 0x74392c, m5: 0x9a6046, m6: 0x7c4c38, m7: 0x7a4c30 };
+/** Pele de cada modelo (sRGB, medida nas mãos, na textura) e quem veio de calça ou saia comprida. */
+const TONES = { h1: 0xcd997a, h2: 0xd09c7c, h3: 0x50342a, h4: 0xc68e76, h5: 0xd1967f, h6: 0xd1967e, h7: 0xb97b5b, c1: 0x4b3128, c2: 0xd3a48b, c3: 0xd09c87, m1: 0xd2a085, m2: 0xd0a188, m3: 0xca977f, m4: 0xcc8e62, m5: 0xd2a185, m6: 0xcf9e82, m7: 0xd5a383 };
+const SLEEVES = ['h3', 'h4', 'c2', 'c3'];
 const TROUSERS = ['h1', 'h2', 'h3', 'h4', 'c1', 'c2', 'c3', 'm1', 'm2', 'm3', 'm6'];
+
+/**
+ * Proporção de criança pela altura real, em metros: 0,88 m (2 anos) → 1; 1,44 m (10 anos) → 0,15.
+ * Devolve a largura do corpo: a criança pequena é mais larga para a altura (ombro ≈ 27% contra 24%).
+ */
+export function childShape(body, meters) {
+    const k = Math.min(1, Math.max(0, (1.44 - meters) / 0.56));
+    body.kid = 0.15 + 0.85 * k;
+    return 1 + 0.13 * k;
+}
 
 /**
  * Sorteia corpo e roupa. `info` vem do index.json; `place`: 'agua' | 'areia' | 'calcada' | 'rua'.
@@ -257,14 +311,16 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
     out.low = out.top = NONE;
     out.hem = out.bodice = out.print = out.dress = out.foot = 0;
     const base = new THREE.Color(TONES[info.id] ?? 0x8c5f48);
-    base.lerp(new THREE.Color().setScalar((base.r + base.g + base.b) / 3), 0.16).multiplyScalar(1.45);          // o rosto da textura é mais escuro que braço e perna
     out.tone = [base.r * (1 - 0.63 * out.skin), base.g * (1 - 0.71 * out.skin), base.b * (1 - 0.75 * out.skin)];
     const running = place === 'corrida' || place === 'corrida-areia';
     const fit = !child && (running || (place === 'calcada' && !out.old && r(60) < 0.26));
     const feet = r(61), loafers = !swim && !TROUSERS.includes(info.id);
-    out.foot = fit ? (place === 'corrida-areia' && feet < 0.6 ? 1 : swim || info.id === 'm3' ? 3 : 0)
+    out.foot = fit ? (place === 'corrida-areia' && feet < 0.15 ? 1 : ['h1', 'h2', 'm6'].includes(info.id) ? 0 : 3)
         : beach || place === 'ducha' || place === 'parque' || place === 'pequeno' ? (feet < 0.7 ? 1 : 2)
             : loafers ? 0 : swim ? (feet < 0.12 ? 1 : feet < 0.72 ? 2 : 3) : feet < 0.05 ? 1 : feet < 0.5 ? 2 : 0;
+    // manga comprida do modelo vira manga curta quando a camiseta é trocada
+    out.sleeve = 0;
+    out.kid = child ? 0.4 : 0;
     styleOf(out, r, info, fit ? 'treino' : place, woman, child);
     inkOf(out, r, child);
     if (fit) {
@@ -276,6 +332,7 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
         out.hem = woman ? (cut < 0.36 ? 0.12 : cut < 0.52 ? 0.34 : 0.68) : cut < 0.25 ? 0.6 : 0.56 + 0.12 * cut;
         if (woman || cut < 0.25) out.print = 4;
         out.top = shade(25);
+        if (out.dress && SLEEVES.includes(info.id)) out.sleeve = 1;
         out.bodice = out.dress ? 3 : woman ? (r(24) < 0.68 ? 4 : 1) : r(24) < 0.4 ? 0 : 1;
         if (swim || out.dress) return out;
         out.low = NONE;
@@ -291,7 +348,7 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
         out.hem = woman ? 0.66 + 0.1 * r(22) : 0.5 + 0.13 * r(22);
         const q = r(23);
         out.print = child || !woman ? (q < 0.84 ? 0 : (q < 0.93 ? 1 : 2) + 0.45 * r(26)) : 0;
-        if (r(24) < 0.88) { out.bodice = 3; out.top = (child ? KIDS_WEAR : TANKS)[Math.floor(r(25) * (child ? KIDS_WEAR : TANKS).length)]; }
+        if (r(24) < 0.88 || SLEEVES.includes(info.id)) { out.bodice = 3; out.sleeve = SLEEVES.includes(info.id) ? 1 : 0; out.top = (child ? KIDS_WEAR : TANKS)[Math.floor(r(25) * (child ? KIDS_WEAR : TANKS).length)]; }
         return out;
     }
     if (!swim) return out;
@@ -319,7 +376,7 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
 
 /** Grava o corpo na linha da pessoa da textura da multidão (`o`: índice do primeiro float). */
 export function writeBody(data, o, b) {
-    data.set([b.fat, b.muscle, b.skin, b.grey, ...b.low, b.hem, ...b.top, b.bodice, ...b.tee, b.print, ...b.ink], o);
+    data.set([b.fat, b.muscle, b.skin, b.kid ? -b.kid : b.grey, ...b.low, b.hem, ...b.top, b.bodice, ...b.tee, b.print, ...b.ink], o);
     const c = b.hairColor;
-    data.set([c?.r ?? 0, c?.g ?? 0, c?.b ?? 0, b.hairMode, ...b.tone, b.dress + 2 * b.foot], o + 20);
+    data.set([c?.r ?? 0, c?.g ?? 0, c?.b ?? 0, b.hairMode, ...b.tone, b.dress + 2 * b.foot + 8 * b.sleeve], o + 20);
 }
