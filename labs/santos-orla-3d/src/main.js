@@ -1,6 +1,7 @@
 /**
  * Santos Orla 3D — laço principal.
- * Digital twin procedural navegável: descida aérea → passeio José Menino → Ponta da Praia.
+ * Mundo aberto na orla de Santos: descida aérea → a pé, de bike ou de carro, do José Menino à
+ * Ponta da Praia. Carros, polícia, missões e radar ficam em jogo.js.
  *
  * Pipeline: cena HDR (MSAA) → AO → neblina atmosférica → bloom → raios de sol → ACES.
  * Resolução adaptativa (qualidade "auto"): mede fps a cada 0,5 s e ajusta o pixel ratio
@@ -35,10 +36,14 @@ import { Input } from './input.js';
 import { Aim } from './mira.js';
 import { OrlaAudio } from './audio.js';
 import { UI } from './ui.js';
+import { Saves } from './salvos.js';
+import { Buttons } from './botoes.js';
 import { bindTaps, toSegment } from './toque.js';
 import { CityGuide, viewOf } from './guia.js';
 import { DUSK } from './batch.js';
 import { SPOTS, spotById, spotDistance } from './catalogo.js';
+import { Game } from './jogo.js';
+import { driveY } from './malha.js';
 
 const MAX_DT = 1 / 20;
 const LOAD_TIMEOUT = 35000;
@@ -243,9 +248,8 @@ class App {
         this.rig.update(0.016, this.player, window.innerWidth / window.innerHeight);
         this.beacon = createBeacon();
         this.scene.add(this.beacon.group);
-        if (this.world.parts.traffic) {
-            this.world.parts.traffic.onHonk = (x, z) => this.audio.honk(Math.hypot(x - this.player.x, z - this.player.z));
-        }
+        this.world.parts.traffic.onHonk = (x, z) => this.audio.honk(Math.hypot(x - this.player.x, z - this.player.z));
+        this.game = new Game(this);
         this.dayStop = DAY_STOPS[this.world.dayIndex];
         this.ui.setDay(this.dayStop);
 
@@ -282,7 +286,7 @@ class App {
 
     hintText() {
         if (this.mode !== 'tourist' || coarsePointer()) return '';
-        return 'Setas ou WASD andam · arraste para olhar em volta · B pega a bike';
+        return 'WASD anda · F entra no carro · E interage · M abre o mapa';
     }
 
     applyMode(mode) {
@@ -304,6 +308,18 @@ class App {
         }
     }
 
+    /** Leva o relógio até a hora `index` de DAY_STOPS. */
+    setHour(index) {
+        this.dayStop = this.world.setDay(index);
+        this.settings.day = index;
+        this.saveSettings();
+        this.ui.setDay(this.dayStop);
+    }
+
+    groundAt(x, z) {
+        return driveY(x, z);
+    }
+
     cycleDay() {
         this.dayStop = this.world.cycleDay();
         this.settings.day = this.world.dayIndex;
@@ -316,12 +332,12 @@ class App {
         if (this.state === 'menu') this.start({ skipIntro: true });
         this._landedOnce = true;
         this.dismissCoach();
+        this.game.missions.quit();
         this.applyMode('tourist');
         this.input.clear();
         this.ui.els.toast.hidden = true;
         this.ui.setHint('');
         this.input.runToggle = false;
-        document.getElementById('runButton').setAttribute('aria-pressed', 'false');
         this.world.arrive(RACE_START);
         this.race.start(this.player);
         this.syncBikeUi();
@@ -335,7 +351,7 @@ class App {
     }
 
     toggleBike() {
-        if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk') return;
+        if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.game.car || this.game.held) return;
         if (this.race.active) this.race.stop(this.player);
         const msg = this.player.toggleBike();
         this.ui.setHint(coarsePointer() && this.player.riding ? 'Bike · empurre para pedalar, puxe para frear, arraste a tela para virar' : msg, 2800);
@@ -358,8 +374,7 @@ class App {
         stick.querySelector('.stick-hint').textContent = this.player.riding ? 'pedalar' : 'andar';
         stick.setAttribute('aria-label', this.player.riding ? 'Pedalar e virar' : 'Andar');
         document.getElementById('jumpButton').hidden = !!this.player.riding;
-        run.textContent = this.player.riding ? 'Sprint' : 'Correr';
-        run.setAttribute('aria-label', run.textContent);
+        run.setAttribute('aria-label', this.player.riding ? 'Sprint' : 'Correr');
         document.getElementById('bikeButton')?.setAttribute('aria-pressed', on);
         document.getElementById('bikeTouchButton')?.setAttribute('aria-pressed', on);
     }
@@ -369,6 +384,7 @@ class App {
         if (this.state === 'menu') this.start({ skipIntro: true });
         this.city.dropTour();
         this.race.stop(this.player);
+        this.game.missions.quit();
         this.world.arrive(x, z);
         this.player.reset(x, z, yaw);
         if (this.player.riding && !this.player.canRide()) {
@@ -429,6 +445,7 @@ class App {
         // a ilha só se alcança de barco: a seta leva até o embarque
         const boat = spot.via && !onIsland(this.player.z) ? spotById(spot.via) : null;
         this.pinned = this.target = boat || spot;
+        this.game.waypoint = { x: this.pinned.x, z: this.pinned.z, name: this.pinned.name };
         if (boat) this.ui.toast(`${boat.short} · de lá sai o barco para a ilha`, 4200);
         else this.ui.toast('Destino · ' + spot.name, 2000);
         this.canvas.focus({ preventScroll: true });
@@ -439,6 +456,7 @@ class App {
         if (this.state === 'menu') this.start({ skipIntro: true });
         this.race.stop(this.player);
         this.dismissCoach();
+        this.game.missions.quit();
         const view = viewOf(spot);
         // passeio aberto durante a descida: sem isto o pouso devolveria a câmera ao visitante
         this._landedOnce = true;
@@ -478,7 +496,7 @@ class App {
                 this.ui.setDay(this.dayStop);
             });
         });
-        $('startButton').addEventListener('click', () => this.start({
+        $('startButton').addEventListener('click', () => this.saves.resume() || this.start({
             skipIntro: this.mode === 'map' || this.mode === 'cinematic' || matchMedia('(prefers-reduced-motion: reduce)').matches
         }));
         $('resumeButton')?.addEventListener('click', () => this.setPaused(false));
@@ -492,11 +510,10 @@ class App {
         });
         $('resetTourButton')?.addEventListener('click', () => {
             this.visited.clear();
-            this.saveSettings();
             this.ui.setTour(this.visited);
             this.pinned = null;
             this.target = null;
-            this.ui.toast(`Guia zerado: ${SPOTS.length} pontos para descobrir`);
+            this.ui.toast('Guia do começo');
         });
         $('retryButton')?.addEventListener('click', () => location.reload());
         $('pauseButton')?.addEventListener('click', () => this.setPaused(!this.paused));
@@ -507,10 +524,6 @@ class App {
         $('actionButton').addEventListener('click', () => this.act());
         $('bikeButton')?.addEventListener('click', () => this.toggleBike());
         $('bikeTouchButton')?.addEventListener('click', () => this.toggleBike());
-        $('runButton')?.addEventListener('click', (e) => {
-            this.input.runToggle = !this.input.runToggle;
-            e.currentTarget.setAttribute('aria-pressed', String(this.input.runToggle));
-        });
         $('skipIntroButton')?.addEventListener('click', () => this.rig.skipIntro());
         $('coachButton')?.addEventListener('click', () => this.dismissCoach());
 
@@ -563,6 +576,8 @@ class App {
             if (label && this.state === 'playing' && !this.paused) this.city.showSpot(label.dataset.id);
         });
 
+        this.buttons = new Buttons(this);
+        this.saves = new Saves(this);
         bindTaps($('hud'));
         bindTaps($('worldLabels'));
         this.canvas.addEventListener('wheel', (e) => {
@@ -574,9 +589,13 @@ class App {
         window.addEventListener('keydown', (e) => {
             const tag = e.target?.tagName;
             if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.repeat) return;
+            if (this.game.map.open) {
+                if (e.code === 'KeyM') this.game.map.close();
+                return;
+            }
             if (this.city.open || settings.open || e.metaKey || e.ctrlKey) return;
             if (this.state !== 'playing') {
-                if (e.code === 'KeyM') this.toggleMute();
+                if (e.code === 'KeyN') this.toggleMute();
                 return;
             }
             if (this.rig.phase === 'intro' && !this.paused && (e.code === 'Space' || e.code === 'Enter')) {
@@ -594,12 +613,13 @@ class App {
                 } else if (e.code === 'KeyI') this.city.showSpot(this.nearSpot.id);
                 else if (e.code === 'KeyL') this.cycleDay();
                 else if (e.code === 'KeyP') this.setPaused(true);
-                else if (e.code === 'KeyM') this.toggleMute();
+                else if (e.code === 'KeyN') this.toggleMute();
                 return;
             }
             if (e.code === 'KeyP' || e.code === 'Escape') this.setPaused(!this.paused);
-            if (e.code === 'KeyM') this.toggleMute();
+            if (e.code === 'KeyN') this.toggleMute();
             if (this.paused) return;
+            if (this.game.press(e.code)) return;
             if (e.code === 'KeyG') this.city.showGuide();
             if (e.code === 'KeyI') {
                 if (this.nearSpot) this.city.showSpot(this.nearSpot.id);
@@ -626,7 +646,7 @@ class App {
         window.addEventListener('blur', () => {
             // no celular a janela perde o foco com a tela cheia e o seletor nativo; lá vale a aba oculta
             if (coarsePointer()) return;
-            if (this.state === 'playing' && this.rig.phase === 'walk') this.setPaused(true);
+            if (this.state === 'playing' && this.rig.phase === 'walk' && !this.paused) this.setPaused(true);
         });
 
         const qs = $('qualitySelect');
@@ -685,7 +705,17 @@ class App {
         this.canvas.focus?.({ preventScroll: true });
     }
 
+    /** Jogo novo: praça das Bandeiras, com a descida de abertura. */
+    freshStart() {
+        this.setPaused(false);
+        if (this.state === 'playing') return this.goTo(SPAWN.x, SPAWN.z, SPAWN.yaw);
+        this.world.arrive(SPAWN.x, SPAWN.z);
+        this.player.reset(SPAWN.x, SPAWN.z, SPAWN.yaw);
+        this.start({ skipIntro: matchMedia('(prefers-reduced-motion: reduce)').matches });
+    }
+
     backToMenu() {
+        this.saves.auto(true);
         this.menuDirty = true;
         this.state = 'menu';
         this.audio.suspend();
@@ -699,16 +729,19 @@ class App {
         this.beacon.group.visible = false;
         this.ui.showHud(false);
         this.ui.showMenu(true);
-        this.ui.setStartLabel(this.visited.size ? 'Continuar' : 'Explorar a orla');
+        this.saves.label();
     }
 
-    setPaused(p) {
+    /** `quiet`: para o mundo sem a tela de pausa (mapa aberto). */
+    setPaused(p, quiet = false) {
         if (p && this.state !== 'playing') return;
+        if (p && !quiet && !this.paused) this.saves.auto(true);
         this.paused = p;
         this.input.clear();
         this.aim.clear();
         document.getElementById('raceRetry').textContent = this.race.active ? 'Reiniciar pedal' : 'Pedal dos canais';
-        this.ui.showPause(p);
+        document.getElementById('quitMission').hidden = !this.game.missions.active;
+        this.ui.showPause(p && !quiet);
         this.city.onPause(p);
         this.ui.els.hud.inert = p;
         this.ui.els.labels.inert = p;
@@ -799,11 +832,11 @@ class App {
         const places = onIsland(player.z) ? [this.world.parts.palmas] : this.world.sectors.around(player.x, 1).map((s) => s.props);
         for (const props of places) {
             for (const b of props.benches) {
-                if (Math.abs(b.x - player.x) > 4) continue;
+                if (b.gone || Math.abs(b.x - player.x) > 4) continue;
                 for (const side of [-0.42, 0.42]) offer(b.x + side * Math.cos(b.ry || 0), b.y, b.z - 0.06 - side * Math.sin(b.ry || 0), b.ry || 0, 0.56, 'sit', 'no banco');
             }
             for (const c of props.seats) offer(c.x, LAND_Y, c.z, c.ry || 0, 0.53, 'drink', 'à mesa');
-            if (this.world.sky.night <= DUSK) for (const c of props.chairs || []) offer(c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, 'lounge', 'na cadeira de praia');
+            if (this.world.sky.night <= DUSK) for (const c of props.chairs || []) if (!c.gone) offer(c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, 'lounge', 'na cadeira de praia');
         }
         return best;
     }
@@ -811,6 +844,9 @@ class App {
     /** Toque curto na cena: senta no lugar tocado ou abre a história do que está sob o dedo. */
     tapScene(px, py) {
         if (this.state !== 'playing' || this.paused || this.race.active) return;
+        if (this.game.scene) return this.game.panel.skip();
+        if (this.mode === 'tourist' && this.game.arms.tap(px, py)) return;
+        if (this.game.car) return;
         if (this.mode === 'map') {
             const id = this.ui.labelAt(px, py, 34);
             if (id) this.city.showSpot(id);
@@ -851,7 +887,9 @@ class App {
     /** Ação do momento: sentar, levantar ou conhecer o lugar. */
     act() {
         if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.race.active) return;
-        if (this.player.seat) this.player.stand();
+        if (this.game.scene) this.game.panel.skip();
+        else if (this.player.seat) this.player.stand();
+        else if (this.job) this.job.act();
         else if (this.offer) this.player.sit(this.offer);
         else if (this.boat) this.sail(this.boat);
         else if (this.nearSpot) this.city.showSpot(this.nearSpot.id);
@@ -863,10 +901,11 @@ class App {
         if (this.actionT > 0) return;
         this.actionT = 0.2;
         const { player } = this;
-        const ready = this.rig.phase === 'walk' && !this.race.active;
+        const ready = this.rig.phase === 'walk' && !this.race.active && !this.game.held && !this.game.car;
+        this.job = ready && this.game.active ? this.game.action() : null;
         this.offer = ready ? this.findSeat() : null;
         this.boat = ready && !player.seat ? boatAt(player.x, player.z) : null;
-        this.ui.setAction(!ready ? '' : player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : this.boat ? this.boat.label : '');
+        this.ui.setAction(!ready ? '' : player.seat ? 'Levantar' : this.job ? this.job.label : this.offer ? `Sentar ${this.offer.name}` : this.boat ? this.boat.label : '');
 
         const sea = shoreline(player.x) - player.cz;
         if (!this.bather && sea < 60 && hasSand(player.x) && !onIsland(player.z)) {
@@ -921,7 +960,7 @@ class App {
                 this.target = this.pinned;
                 return;
             }
-            this.pinned = null;
+            this.pinned = this.target = null;
         }
         // histerese: só troca de alvo se o novo estiver 25 % mais perto
         if (this.target && !this.visited.has(this.target.id) && best && best !== this.target) {
@@ -1008,17 +1047,20 @@ class App {
         if (this.state === 'menu') {
             this.rig.phase = 'menu';
             this.player.update(step, this.input, true);
+            this.game.after(step, false);
             cam = this.rig.update(step, this.player, aspect);
             this.ui.syncLabels(this.camera, SPOTS, false);
         } else if (!frozen) {
+            this.game.step(step);
             const input = this.input.poll(this.player.riding, this.rig.inside);
-            const locked = this.rig.phase !== 'walk';
+            const locked = this.rig.phase !== 'walk' || this.game.held || !!this.game.fallen;
             this.player.outside = !this.rig.inside;
             if (!locked) this.aim.update(step);
             this.player.update(step, input, locked);
             if (this.race.active) this.race.update(elapsed, this);
             if (!locked) this.rig.tilt(-input.lookY * 1.1 * step);
             cam = this.rig.update(step, this.player, aspect);
+            this.game.after(step, cam.landed);
             this.ui.setIntro(cam.introProgress, cam.landed);
             if (cam.landed && !this._landedOnce) {
                 this._landedOnce = true;
@@ -1028,7 +1070,7 @@ class App {
             if (this.rig.phase !== 'visit') this.nearSpot = this.findSpot();
             this.ui.updatePlace(this.player.x, this.player.z, this.nearSpot);
             this.camera.updateMatrixWorld();
-            this.ui.syncLabels(this.camera, SPOTS, this.ui.showLabels && cam.landed && !this.race.active && this.rig.phase !== 'visit', this.player);
+            this.ui.syncLabels(this.camera, SPOTS, this.ui.showLabels && cam.landed && !this.race.active && this.rig.phase !== 'visit' && (this.mode === 'map' || !(this.game.car || this.game.missions.active || this.game.police.level)), this.player);
             if (cam.landed && this.rig.phase === 'walk' && !this.race.active) this.updateTour(step);
             if (this.rig.phase === 'visit') this.city.update(step);
             if (cam.landed) this.updateActions(step);
@@ -1041,12 +1083,12 @@ class App {
         // objetivo: seta + farol
         this.player.mesh.visible = this.rig.phase !== 'visit';
         this.player.cloak(this.rig.phase === 'walk' && this.rig.within(this.player));
-        const showGuide = this.state === 'playing' && cam.landed && this.mode === 'tourist' && this.rig.phase === 'walk' && this.target;
+        const showGuide = this.state === 'playing' && cam.landed && this.mode === 'tourist' && this.rig.phase === 'walk' && this.pinned;
         if (showGuide) {
             const t = this.target;
             this.guide.update(this.camera, this.player.x, this.player.z, { x: t.x, z: t.z, name: t.name, near: DISCOVER_RADIUS * 0.6 });
         } else this.guide.hide();
-        const beaconOn = this.state === 'playing' && cam.landed && this.target && this.mode === 'tourist' && this.rig.phase !== 'visit';
+        const beaconOn = this.state === 'playing' && cam.landed && this.pinned && this.target && this.mode === 'tourist' && this.rig.phase !== 'visit';
         this.beacon.group.visible = !!beaconOn;
         if (beaconOn) {
             this.beacon.group.position.set(this.target.x, worldGroundY(this.target.x, this.target.z), this.target.z);
@@ -1054,7 +1096,7 @@ class App {
         }
 
         if (!frozen && this.state === 'playing') {
-            this.audio.update(this.player, this.camera, this.world.sky.night, this.world.parts, this.rig.phase === 'walk');
+            this.audio.update(this.player, this.camera, this.world.sky.night, this.world.parts, this.rig.phase === 'walk' && !this.game.car);
         }
         // Velocidade no HUD a 4 Hz
         this.hudAccum += dt;

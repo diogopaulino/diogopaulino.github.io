@@ -47,6 +47,7 @@
  *       y += |aWing| · sin(t·f + fase) · amplitude   (urubus planam: amplitude ≈ 0).
  */
 import * as THREE from 'three';
+import { createActors, threat } from './atores.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pose, skate, stride, takeOf } from './people.js';
 import { bikeGeometry, ride } from './bike.js';
@@ -153,6 +154,8 @@ const PLAYERS = ['h5', 'm5', 'h5', 'm5', 'h6'];
 const KIDS = ['c1', 'c2', 'c3'];
 // aparelhos modestos carregam só nove avatares (menos memória e menos lotes)
 const LITE = new Set(['h1', 'h3', 'h5', 'h6', 'm1', 'm2', 'm5', 'm6', 'c1']);
+// personagens da história (historia.js): vêm também no nível leve
+const STORY = ['m7', 'h4', 'h7', 'h2', 'm4'];
 // ocupação dos lugares dos setores e da areia (fração dos lugares com alguém)
 const P_BENCH = 0.3;
 const P_SEAT = 0.3;
@@ -181,7 +184,8 @@ export function createLife(quality) {
     const nDog = Math.min(low ? 4 : quality.id === 'medium' ? 11 : 18, Math.floor(nWalk / 5));
     const nCross = low ? 4 : quality.id === 'medium' ? 9 : 14;
     const nSkate = low ? 2 : SKATE_LINES.length;
-    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate, low);
+    const nActor = low ? 9 : quality.id === 'medium' ? 14 : 18;
+    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate + nActor, low);
     root.add(crowd.root);
     const HAND_R = crowd.joints.findIndex((j) => j.bone.name === 'handR');
     const FOOT_L = crowd.joints.findIndex((j) => j.bone.name === 'footL');
@@ -199,7 +203,7 @@ export function createLife(quality) {
     const t0 = performance.now();
     loadMotion();
     const ready = loadAvatarIndex(new URL('../assets/gente/index.json', import.meta.url).href).then((list) => {
-        const wanted = new Set(Object.values(ROSTER).flat());
+        const wanted = new Set([...Object.values(ROSTER).flat(), ...STORY]);
         return Promise.all(list.filter((it) => wanted.has(it.id)).map(async (it) => {
             const avatar = await loadAvatar(it.url, { normalMap: false });
             avatar.info = it;
@@ -237,10 +241,11 @@ export function createLife(quality) {
         _look.build = 0.95 + 0.12 * hash(p.who, 3);
         _look.tint[0] = Math.cos(hue);
         _look.tint[1] = Math.sin(hue);
-        _look.tint[2] = 0.84 + 0.2 * hash(p.who, 5);
+        _look.tint[2] = 0.84 + 0.2 * hash(p.who, 5) + (p.uniform ? 4 : 0);
         crowd.dress(p.h, _look);
         p.scale = p.h.object.scale.y;
         p.sex = avatar.info.sexo;
+        p.minor = avatar.info.faixa === 'criança';
         p.ready = true;
         return true;
     }
@@ -592,6 +597,7 @@ export function createLife(quality) {
     const normal = new THREE.Vector3();
     /** Pés do visitante, com a mancha deitada na inclinação do piso (rampas da pista de skate). */
     function treadPlayer(player) {
+        if (player?.car) return;
         const b = player?.human?.bones;
         if (!b || player.riding || player.seat || player.alt - player.ground > 0.25) return;
         const { x, cz } = player;
@@ -619,7 +625,7 @@ export function createLife(quality) {
                 const { benches, seats, chairs, towels, courts, carts, kiosks, tents, stops } = sector.props;
                 for (const b of benches || []) {
                     const who = address(b.x, b.z);
-                    if (!within(b.x) || hash(who, 20) >= P_BENCH) continue;
+                    if (b.gone || !within(b.x) || hash(who, 20) >= P_BENCH) continue;
                     gather(b.x, 0.9, fx);
                     const side = hash(who, 21) < 0.5 ? -1 : 1;
                     place(ROSTER.seated, who, hash(who, 22) < 0.4 ? 'cross' : 'sit', b.x + side * 0.42, b.y, b.z - 0.06, b.ry || 0, 0.56, true, false, false);
@@ -633,7 +639,7 @@ export function createLife(quality) {
                 }
                 for (const c of chairs || []) {
                     const who = address(c.x, c.z);
-                    if (!within(c.x) || hash(who, 26) >= (c.lead ? P_LEAD : P_CHAIR)) continue;
+                    if (c.gone || !within(c.x) || hash(who, 26) >= (c.lead ? P_LEAD : P_CHAIR)) continue;
                     gather(c.x, c.lead ? 0.55 : 1.4, fx);
                     place(ROSTER.sun, who, 'lounge', c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, true, true, false);
                 }
@@ -896,6 +902,10 @@ export function createLife(quality) {
             c.x = x;
             c.z = z;
             c.cz = zc;
+            if (startle(c, x, z, c.yaw)) {
+                deploy(c, fx);
+                continue;
+            }
             if (c.onRoad) traffic?.people.push(c);
             if (Math.abs(x - cam.x) > maxDist || x < WALK_WEST || x > WALK_EAST) continue;
             const o = c.h.object;
@@ -980,6 +990,7 @@ export function createLife(quality) {
     let maxD2 = 0;
     let shadowD2 = 0;
     let casts = false;
+    let now = 0;
 
     /** Distância à câmera se a pessoa em `p` pode aparecer no quadro (ou projetar sombra nele); senão −1. */
     function sight(p) {
@@ -997,9 +1008,77 @@ export function createLife(quality) {
         return Math.sqrt(d2);
     }
 
+    // ---------- quem sai da rotina (atores.js) ----------
+    const actors = createActors({
+        n: nActor, crowd, identify, dress, sight,
+        show(a, distance) {
+            bodies.push({ x: a.x, z: a.z, r: a.state === 'down' ? 0.1 : 0.24, actor: a });
+            crowd.write(a.h);
+            crowd.show(a.h, distance, casts);
+            if (a.gun && a.state !== 'down') onArmed?.(crowd.joints[HAND_R].world);
+            if (distance < 32 && a.state !== 'down') for (const j of [FOOT_L, FOOT_R]) tread(crowd.joints[j].world, a.y);
+        }
+    });
+    const cars = [];             // carros que assustam: { x, z, vx, vz, yaw, hl, hw }
+    const absent = new Set();    // `who` de quem estava parado e saiu do lugar
+    let onArmed = null;          // (matriz da mão) de quem está com arma neste quadro
+    let onUnseat = null;         // ({ x, z, yaw, v, color }) bike que ficou sem ciclista
+    let alarm = null;            // { x, z, r } de uma batida neste quadro
+    /** A pessoa em (x, z) larga a rotina por causa de um carro ou de uma batida? Devolve o ator ou null. */
+    function startle(p, x, z, yaw) {
+        const level = cars.length ? threat(x, z, cars) : 0;
+        const scared = alarm && (x - alarm.x) ** 2 + (z - alarm.z) ** 2 < alarm.r ** 2;
+        if (!level && !scared) return null;
+        const a = actors.cast(p, x, z, yaw, 'flee', { tx: alarm?.x ?? 0, tz: alarm?.z ?? 0 }, level === 2);
+        if (a && level) {
+            let near = cars[0];
+            for (const c of cars) if (Math.hypot(c.x - x, c.z - z) < Math.hypot(near.x - x, near.z - z)) near = c;
+            actors.react(a, level, near);
+        }
+        return a;
+    }
+    /** O ciclista já virou ator: a bike cai ali e outro entra pela ponta da ciclovia. */
+    function unseat(c) {
+        onUnseat?.({ x: c.x, z: c.z, yaw: c.h.object.rotation.y, v: c.cur * c.dir, color: c.color });
+        const i = cyclists.indexOf(c);
+        c.x = cam.x - c.dir * (RC - 2);
+        c.seenAt = -9;
+        identify(c, 9000 + i + 97 * ++c.gen, i % 3 ? ROSTER.sport : ROSTER.street);
+    }
+    /** Todos à vista: fn(pessoa, tipo, x, z, altura do topo). */
+    function everyone(fn) {
+        for (const w of walkers) if (w.seen) fn(w, 'walker', w.lx, w.lz, 1.72 * (w.scale || 1));
+        for (let i = 0; i < used; i++) {
+            const p = spots[i];
+            if (p.water || absent.has(p.who) || !p.ready || (p.day && night > DUSK)) continue;
+            fn(p, 'spot', p.x, p.z, p.mode === 'lie' ? 0.4 : p.seated || p.lift ? 1.3 : 1.72);
+        }
+        for (const c of cyclists) if (now - c.seenAt < 0.3) fn(c, 'rider', c.x, c.z, 1.85);
+        for (const c of crossers) if (c.j && c.ready) fn(c, 'crosser', c.x, c.z, 1.72);
+        for (const a of actors.list) if (a.on && a.state !== 'down') fn(a, 'actor', a.x, a.z, 1.72);
+    }
+    /** Tira a pessoa da rotina no estado pedido e devolve o ator (ou o próprio, se já era). */
+    function take({ p, kind, x, z }, state, extra) {
+        if (kind === 'actor') return actors.set(p, state, extra);
+        const yaw = kind === 'spot' ? p.ry : kind === 'rider' ? p.h.object.rotation.y : p.yaw;
+        const a = actors.cast(p, x, z, yaw, state, extra, true);
+        if (!a) return null;
+        if (kind === 'walker') vacate(p, cam.x);
+        else if (kind === 'rider') unseat(p);
+        else if (kind === 'crosser') deploy(p, cam.x);
+        else absent.add(p.who);
+        return a;
+    }
+    /** Quem anda some do trilho e outra pessoa entra pela ponta da janela. */
+    function vacate(w, fx) {
+        w.x = fx - w.dir * (R - 2);
+        renew(w);
+    }
+
     function update(t, dt, ctx) {
         const { camera, player, ocean, world } = ctx;
         const fx = ctx.focus.x;
+        now = t;
         cam.copy(camera.position);
         camera.getWorldDirection(fwd);
         spread = Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, camera.aspect) * 1.2;
@@ -1111,6 +1190,10 @@ export function createLife(quality) {
             const o = w.h.object;
             o.position.set(w.x, groundY(w.x, zc), z);
             o.rotation.y = w.yaw;
+            if (startle(w, w.x, z, w.yaw)) {
+                vacate(w, fx);
+                continue;
+            }
             const distance = sight(o.position);
             if (distance < 0) continue;
             if (w.take) step(w, dt, t);
@@ -1138,7 +1221,11 @@ export function createLife(quality) {
         games.step(t, dt, cam, maxDist, night);
         for (let i = 0; i < used; i++) {
             const p = spots[i];
-            if ((p.day && night > DUSK) || Math.abs(p.x - cam.x) > maxDist || (!p.ready && !dress(p))) continue;
+            if ((p.day && night > DUSK) || Math.abs(p.x - cam.x) > maxDist || absent.has(p.who) || (!p.ready && !dress(p))) continue;
+            if (!p.water && startle(p, p.x, p.z, p.ry)) {
+                absent.add(p.who);
+                continue;
+            }
             const o = p.h.object;
             let y = p.y + (p.lift ? p.lift - 0.52 * p.scale : 0);
             if (p.water) y = Math.max(y, ocean.surfaceAt(p.x, p.z, t, seaDepth(p.zc, p.x)) - 1.05 * p.scale);
@@ -1189,6 +1276,12 @@ export function createLife(quality) {
             o.position.set(c.x, off ? groundY(c.x, unwarpZ(c.x, z)) : groundY(c.x, c.zc), z);
             c.turn = damp(c.turn, turn, 5, dt);
             o.rotation.y = Math.atan2(c.dir, c.dir * (warpSlope(c.x, c.zc) + c.turn));
+            c.z = z;
+            if (startle(c, c.x, z, o.rotation.y)) {
+                unseat(c);
+                continue;
+            }
+            c.seenAt = t;
             const distance = sight(o.position);
             if (distance < 0) continue;
             ride(c.h, c.phase);
@@ -1198,6 +1291,9 @@ export function createLife(quality) {
             bikes.setColorAt(nb++, c.color);
         }
         crossStreet(t, dt, ctx, maxDist);
+        actors.update(t, dt, { space, player, cars, maxDist, cam });
+        alarm = null;
+        if (absent.size > 60) absent.clear();
         rideBoards(t, dt);
         feet.instanceMatrix.needsUpdate = feet.count > 0;
         feet.visible = feet.count > 0;
@@ -1225,7 +1321,59 @@ export function createLife(quality) {
     }
 
     return {
-        root, update, ready, stats, radius: R, walkers, spots, cyclists, crossers, bodies,
+        root, update, ready, stats, radius: R, walkers, spots, cyclists, crossers, bodies, actors, cars, ROSTER,
+        /** Dos avatares pedidos, os que já chegaram (o nível leve traz menos gente). */
+        casting(ids) {
+            const here = ids.filter((id) => cast.has(id));
+            return here.length ? here.slice(0, 1) : ROSTER.street;
+        },
+        /** Batida ou buzinada em (x, z): quem está a menos de `r` m corre. */
+        scare(x, z, r) { alarm = { x, z, r }; },
+        /** Pessoa em pé mais perto de (x, z), a até `reach` m: { p, kind, x, z, d }. */
+        nearest(x, z, reach) {
+            let best = null;
+            let bestD = reach;
+            const offer = (p, kind, px, pz) => {
+                const d = Math.hypot(px - x, pz - z);
+                if (d < bestD) {
+                    bestD = d;
+                    best = { p, kind, x: px, z: pz, d };
+                }
+            };
+            for (const w of walkers) if (w.seen && !w.run) offer(w, 'walker', w.lx, w.lz);
+            for (let i = 0; i < used; i++) {
+                const p = spots[i];
+                if (!p.water && !p.seated && !p.game && p.mode !== 'lie' && !absent.has(p.who) && !(p.day && night > DUSK)) offer(p, 'spot', p.x, p.z);
+            }
+            for (const a of actors.list) if (a.on && a.state !== 'down' && a.state !== 'flee' && a.role !== 'cop') offer(a, 'actor', a.x, a.z);
+            return best;
+        },
+        /** Traz quem `nearest` achou para uma conversa; devolve o ator. */
+        engage(found, wait = 5) {
+            const { p, kind, x, z } = found;
+            if (kind === 'actor') return p.keep ? p : actors.set(p, 'chat', { wait });
+            const a = actors.cast(p, x, z, kind === 'walker' ? p.yaw : p.ry, 'chat', { wait }, true);
+            if (!a) return null;
+            if (kind === 'walker') vacate(p, cam.x);
+            else absent.add(p.who);
+            return a;
+        },
+        everyone, take,
+        /** Ciclista mais perto de (x, z), a até `reach` m: { p, kind: 'rider', x, z }. */
+        rider(x, z, reach) {
+            let best = null;
+            for (const c of cyclists) {
+                const d = Math.hypot(c.x - x, c.z - z);
+                if (now - c.seenAt < 0.3 && d < reach) {
+                    reach = d;
+                    best = { p: c, kind: 'rider', x: c.x, z: c.z, d };
+                }
+            }
+            return best;
+        },
+        set onArmed(cb) { onArmed = cb; },
+        set onUnseat(cb) { onUnseat = cb; },
+        bikeGeometry: bikes.geometry, bikeMaterial: bikes.material,
         /** Alguém ocupa o lugar em (x, z)? */
         taken(x, z) {
             for (let i = 0; i < used; i++) if (Math.hypot(spots[i].x - x, spots[i].z - z) < 0.45 && (!spots[i].day || night < 0.6)) return true;

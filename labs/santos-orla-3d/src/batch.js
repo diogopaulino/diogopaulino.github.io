@@ -223,6 +223,40 @@ export function timber(g, rough = 0.82) {
 }
 export const cloth = (g) => surf(g, 0.92);
 
+/** Tira a peça do lote e devolve a geometria dela com a origem a `h` m do chão. */
+export function uproot(piece, h) {
+    piece.gone = true;
+    for (const it of piece.of) it.gone = true;
+    const names = Object.keys(piece.parts[0].mesh.geometry.attributes);
+    const total = piece.parts.reduce((n, p) => n + p.n, 0);
+    const out = new THREE.BufferGeometry();
+    for (const name of names) {
+        const src = piece.parts[0].mesh.geometry.attributes[name];
+        const array = new src.array.constructor(total * src.itemSize);
+        let at = 0;
+        for (const { mesh, v, n } of piece.parts) {
+            const a = mesh.geometry.attributes[name];
+            array.set(a.array.subarray(v * a.itemSize, (v + n) * a.itemSize), at * a.itemSize);
+            at += n;
+        }
+        out.setAttribute(name, new THREE.BufferAttribute(array, src.itemSize, src.normalized));
+    }
+    const index = [];
+    let base = 0;
+    for (const { mesh, v, n, i, m } of piece.parts) {
+        const { array } = mesh.geometry.index;
+        for (let k = i; k < i + m; k++) index.push(array[k] - v + base);
+        base += n;
+        // no lote, a peça vira um ponto embaixo do chão
+        const { position } = mesh.geometry.attributes;
+        for (let k = v; k < v + n; k++) position.setXYZ(k, piece.x, -9, piece.z);
+        position.addUpdateRange(v * 3, n * 3);
+        position.needsUpdate = true;
+    }
+    out.setIndex(index);
+    return out.translate(-piece.x, -piece.y - h, -piece.z);
+}
+
 export class StaticBatch {
     constructor() {
         this.slices = new Map();
@@ -248,9 +282,11 @@ export class StaticBatch {
      * @param {boolean} [small] some além de ~105 m (cadeira, lixeira, canga)
      * @param {boolean} [day] recolhida à noite (guarda-sol, cadeira, canga, carrinho)
      * @param {boolean} [real] peça já no corte real (não deforma nem descarta)
+     * @param {string} [loose] peça que um carro arranca do chão: nome em PIECES (objetos.js). As listas com o
+     *   mesmo nome e o mesmo ponto saem juntas (pano e armação da cadeira)
      * @param {boolean} [ghost] não entra no mapa de ocupação: a altura dela está em `groundY`
      */
-    add(geometry, list, { small = false, cast = true, real = false, day = false, ghost = false } = {}) {
+    add(geometry, list, { small = false, cast = true, real = false, day = false, ghost = false, loose = '' } = {}) {
         const parts = Array.isArray(geometry) ? geometry : [geometry];
         const places = !list ? [null] : Array.isArray(list) ? list : [list];
         for (const it of places) {
@@ -281,7 +317,7 @@ export class StaticBatch {
                 const id = `${small ? 1 : 0}:${cast ? 1 : 0}:${day ? 1 : 0}${ghost ? ':g' : ''}`;
                 let slice = this.slices.get(id);
                 if (!slice) this.slices.set(id, slice = { items: [], small, cast, day, ghost, tris: 0 });
-                slice.items.push({ g, matrix: placed, tint });
+                slice.items.push({ g, matrix: placed, tint, loose: loose && it, kind: loose });
                 slice.tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
             }
         }
@@ -369,6 +405,7 @@ export class StaticBatch {
         if (this.dirty !== false) this.map.needsUpdate = true;
         this.dirty = false;
         const meshes = [];
+        const pieces = new Map();
         for (const kind of ['1:0', '0:0', '1:1', '0:1']) {
             const big = this.slices.get(`0:${kind}`);
             const tiny = this.slices.get(`1:${kind}`);
@@ -389,11 +426,27 @@ export class StaticBatch {
             mesh.geometry.computeBoundingBox();
             root.add(mesh);
             meshes.push(mesh);
+            let v = 0;
+            let i = 0;
+            for (const { g, loose, kind } of slice.items) {
+                const n = g.attributes.position.count;
+                if (loose) {
+                    const id = `${kind}:${loose.x.toFixed(2)}:${loose.z.toFixed(2)}`;
+                    let piece = pieces.get(id);
+                    if (!piece) pieces.set(id, piece = { kind, x: loose.x, y: loose.y, z: warpZ(loose.x, loose.z), of: new Set(), parts: [], gone: false });
+                    piece.of.add(loose);
+                    piece.parts.push({ mesh, v, n, i, m: g.index.count });
+                }
+                v += n;
+                i += g.index.count;
+            }
         }
         this.slices.clear();
         let dark = false;
         return {
             root,
+            pieces: [...pieces.values()],
+            material: this.material,
             setNight(k) {
                 night.value = k;
                 dark = k > DUSK;

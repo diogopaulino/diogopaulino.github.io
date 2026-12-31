@@ -370,14 +370,14 @@ export function avenueSector({ batch }) {
         const x = m.x - m.half - 0.7;
         if (!here(x)) continue;
         const z = ZONES.cityWalk[1] - 0.6;
-        put([signPost(2.95), ...nameplate(batch, avenueAt(x), 2.82, 0), ...nameplate(batch, shorten(m.name), 2.6, -Math.PI / 2)], x, z);
+        put([signPost(2.95), ...nameplate(batch, avenueAt(x), 2.82, 0), ...nameplate(batch, shorten(m.name), 2.6, -Math.PI / 2)], x, z, 0, LAND_Y, { loose: 'placa' });
         stake(x, z, 0.06);
     }
     // seta de mão única no canteiro, de frente para quem sai de cada rua: a pista vai para oeste
     for (const r of REAL.streets) {
         const x = r[0] - S0;
         if (r[3] === 'sea' || r[3] === 'median' || !r[1] || !here(x) || crossingAt(x, 3) !== null || crossoverAt(x, 7) !== null) continue;
-        put([signPost(2.7), ...roadSign(batch, 'oneway')], x, ZONES.median[0] + 0.7, Math.PI);
+        put([signPost(2.7), ...roadSign(batch, 'oneway')], x, ZONES.median[0] + 0.7, Math.PI, LAND_Y, { loose: 'placa' });
         stake(x, ZONES.median[0] + 0.7, 0.06);
     }
 
@@ -389,11 +389,11 @@ export function avenueSector({ batch }) {
         const kind = ((k % 5) + 5) % 5 === 0 ? 'speed' : 'park';
         // quem lê vem de oeste na pista do mar e de leste na pista da cidade
         if (!busy(x, 1)) {
-            put([signPost(2.7), ...roadSign(batch, kind)], x, SEA_Z, -Math.PI / 2);
+            put([signPost(2.7), ...roadSign(batch, kind)], x, SEA_Z, -Math.PI / 2, LAND_Y, { loose: 'placa' });
             stake(x, SEA_Z, 0.06);
         }
         if (!busy(x + 27, -1) && here(x + 27)) {
-            put([signPost(2.7), ...roadSign(batch, kind)], x + 27, ZONES.cityWalk[1] - 0.5, Math.PI / 2);
+            put([signPost(2.7), ...roadSign(batch, kind)], x + 27, ZONES.cityWalk[1] - 0.5, Math.PI / 2, LAND_Y, { loose: 'placa' });
             stake(x + 27, ZONES.cityWalk[1] - 0.5, 0.06);
         }
     }
@@ -401,11 +401,11 @@ export function avenueSector({ batch }) {
     for (const j of JUNCTIONS) {
         if (j.signal) continue;
         if (here(j.x - 3.6)) {
-            put([signPost(2.75), ...roadSign(batch, 'walk')], j.x - 3.6, SEA_Z, -Math.PI / 2);
+            put([signPost(2.75), ...roadSign(batch, 'walk')], j.x - 3.6, SEA_Z, -Math.PI / 2, LAND_Y, { loose: 'placa' });
             stake(j.x - 3.6, SEA_Z, 0.06);
         }
         if (here(j.x + 3.6) && !MOUTHS.some((m) => Math.abs(m.x - j.x - 3.6) < m.half)) {
-            put([signPost(2.75), ...roadSign(batch, 'walk')], j.x + 3.6, ZONES.cityWalk[1] - 0.5, Math.PI / 2);
+            put([signPost(2.75), ...roadSign(batch, 'walk')], j.x + 3.6, ZONES.cityWalk[1] - 0.5, Math.PI / 2, LAND_Y, { loose: 'placa' });
             stake(j.x + 3.6, ZONES.cityWalk[1] - 0.5, 0.06);
         }
     }
@@ -425,7 +425,7 @@ export function avenueSector({ batch }) {
         }
     }
     if (here(mapX(5031))) {
-        put(T.phone, mapX(5031), ZONES.cityWalk[1] - 0.8, Math.PI);
+        put(T.phone, mapX(5031), ZONES.cityWalk[1] - 0.8, Math.PI, LAND_Y, { loose: 'orelhao' });
         stake(mapX(5031), ZONES.cityWalk[1] - 0.6, 0.2);
     }
 

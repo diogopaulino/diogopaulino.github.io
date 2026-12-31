@@ -3,6 +3,7 @@
  *
  * Mouse: o cursor fica livre e a câmera só vira enquanto se arrasta a cena,
  *   Δângulo = 0,0045 rad/px × sensibilidade. Clicar sem arrastar abre a história do lugar.
+ *   Botão direito: mira, com o cursor preso e 0,62 da velocidade; o esquerdo atira.
  * Toque: a metade esquerda anda e o resto da tela olha, ao mesmo tempo.
  *   Stick: nasce onde o polegar encosta e tem raio R = 52 px; a força é a distância / R. Para
  *   cima além de 1,35 R dispara; passou de 1,6 R, a base vem atrás do dedo.
@@ -34,6 +35,31 @@ export class Aim {
         c.addEventListener('pointerdown', this.down);
         c.addEventListener('pointermove', this.move);
         for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(type, this.up);
+        // botão direito mira (com o cursor preso) e o esquerdo atira enquanto ele estiver apertado
+        c.addEventListener('contextmenu', (event) => event.preventDefault());
+        c.addEventListener('mousedown', (event) => {
+            const { arms, active } = app.game || {};
+            if (!arms || !active) return;
+            if (event.button === 2) {
+                arms.aiming = true;
+                this.hands.clear();
+                Promise.resolve(c.requestPointerLock?.()).catch(() => {});
+            } else if (event.button === 0 && arms.aiming) arms.trigger = true;
+        });
+        window.addEventListener('mouseup', (event) => {
+            const arms = app.game?.arms;
+            if (!arms) return;
+            if (event.button === 0) arms.trigger = false;
+            if (event.button !== 2) return;
+            arms.aiming = arms.trigger = false;
+            if (document.pointerLockElement === c) document.exitPointerLock();
+        });
+        document.addEventListener('mousemove', (event) => {
+            if (!app.game?.arms.aiming || !this.walking) return;
+            const k = DRAG * 0.62 * app.settings.sens;
+            this.yaw -= event.movementX * k;
+            this.pitch += event.movementY * k;
+        });
         // o clique que o navegador manda depois do toque cairia na ficha recém-aberta e a fecharia
         c.addEventListener('touchend', (event) => { if (event.cancelable) event.preventDefault(); }, { passive: false });
     }
@@ -56,6 +82,7 @@ export class Aim {
         const pitch = this.pitch * k;
         this.yaw -= yaw;
         this.pitch -= pitch;
+        if (Math.abs(yaw) > 2e-4) this.app.rig.idle = 0;
         this.app.player.turnLook(yaw);
         this.app.rig.tilt(pitch);
     }
@@ -72,7 +99,7 @@ export class Aim {
             return;
         }
         const mouse = event.pointerType === 'mouse';
-        if (mouse && event.button !== 0) return;
+        if (mouse && (event.button !== 0 || app.game?.arms.aiming)) return;
         const kinds = [...this.hands.values()].map((h) => h.kind);
         const thumb = !mouse && this.walking && !kinds.includes('move')
             && event.clientX < window.innerWidth * 0.45 && event.clientY > window.innerHeight * 0.3;

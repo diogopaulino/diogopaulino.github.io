@@ -64,6 +64,23 @@ export class SolidMap {
         }
     }
 
+    /** Libera a planta de uma peça que saiu: a caixa do que ela tem até 1,9 m do pé, em (x, z). */
+    wipe(position, x, z, foot) {
+        let [x0, x1, z0, z1] = [1e9, -1e9, 1e9, -1e9];
+        for (let i = 0; i < position.count; i++) {
+            if (position.getY(i) - foot > 1.9) continue;
+            x0 = Math.min(x0, position.getX(i));
+            x1 = Math.max(x1, position.getX(i));
+            z0 = Math.min(z0, position.getZ(i));
+            z1 = Math.max(z1, position.getZ(i));
+        }
+        for (let i = Math.floor((x + x0 - 0.2 - this.x0) / CELL); i <= (x + x1 + 0.2 - this.x0) / CELL; i++) {
+            for (let j = Math.floor((z + z0 - 0.2 - this.z0) / CELL); j <= (z + z1 + 0.2 - this.z0) / CELL; j++) {
+                if (i >= 0 && j >= 0 && i < this.nx && j < this.nz) this.cells[j * this.nx + i] = 0;
+            }
+        }
+    }
+
     line(ax, az, bx, bz) {
         const n = Math.min(4000, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(bz - az)) / (CELL * 0.6)));
         for (let k = 0; k <= n; k++) this.mark(ax + ((bx - ax) * k) / (n || 1), az + ((bz - az) * k) / (n || 1));
