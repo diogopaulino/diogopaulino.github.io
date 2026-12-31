@@ -1015,8 +1015,8 @@ export function createProps(quality, terrain, batch) {
             halos.push({ x, y: LAND_Y + row.h, z: row.z, s: 1.5 });
         }
     }
-    batch.add(T.avenuePole, avenue);
-    batch.add(T.walkPole, walk);
+    batch.add(T.avenuePole, avenue, { unique: 0 });
+    batch.add(T.walkPole, walk, { unique: 0.006 });
 
     const towers = [];
     for (const [x] of lattice(LAMPS.flood.step, LAMPS.flood.x0)) {
@@ -1055,8 +1055,8 @@ export function createProps(quality, terrain, batch) {
         if (mod(k, 2) === 0) bins.push({ x: x + 1.6, y: LAND_Y, z: ZONES.walk[0] + 0.6 });
         else if (gardenKind(x + 4.2) !== 2) bins.push({ x: x + 4.2, y: LAND_Y, z: ZONES.promenade[0] + 0.7 });
     }
-    batch.add(T.bench, benches, { small: true, removable: true });
-    batch.add(T.bin, bins, { small: true, removable: true });
+    batch.add(T.bench, benches, { small: true, removable: true, unique: 0.004 });
+    batch.add(T.bin, bins, { small: true, removable: true, unique: 0.012 });
 
     // ---------- quiosques ----------
     batch.add(T.kiosk, kiosks);
@@ -1239,14 +1239,14 @@ export function createProps(quality, terrain, batch) {
         const cols = food ? 5 : 8, gapX = food ? 3.3 : 2.9, gapZ = food ? 3.4 : 3.1;
         let put = 0;
         for (let r = 0; r < 9 && put < quota; r++) for (let q = 0; q < cols && put < quota; q++) {
-            const x = c.x + (q - (cols - 1) / 2) * gapX + (r % 2 ? 0.7 : -0.7) + (rnd() - 0.5) * 0.9;
-            const z = c.z + (4.6 + r * gapZ + (rnd() - 0.5) * 0.8) / bs;
-            if (!room4(x, z) || beachSpots.some((b) => Math.hypot(b.x - x, (b.z - z) * bs) < 2.35) || carts.some((o) => Math.hypot(o.x - x, (o.z - z) * bs) < 2.6)) continue;
+            const x = c.x + (q - (cols - 1) / 2) * gapX + (r % 2 ? 0.7 : -0.7) + (rnd() - 0.5) * 1.5;
+            const z = c.z + (4.6 + r * gapZ + (rnd() - 0.5) * 1.5) / bs;
+            if (!room4(x, z) || beachSpots.some((b) => Math.hypot(b.x - x, (b.z - z) * bs) < 2.15) || carts.some((o) => Math.hypot(o.x - x, (o.z - z) * bs) < 2.6)) continue;
             const y = groundY(x, z);
             put++;
             spare--;
             beachSpots.push({ x, z });
-            solids.push({ x, y, z, ry: rnd() * 6, rz: (rnd() - 0.5) * 0.07, s: food ? 1.02 : 0.97 + rnd() * 0.05, color: food && c.hue % 2 ? 0x59626b : hue.shade });
+            solids.push({ x, y, z, ry: rnd() * 6, rz: (rnd() - 0.5) * 0.07, s: food ? 1.02 : 0.92 + rnd() * 0.14, shut: rnd() < 0.05, color: food && c.hue % 2 ? 0x59626b : hue.shade });
             if (food) {
                 beachSets.push({ x: x + 0.1, z: z + 0.15 / bs, ry: (rnd() - 0.5) * 0.5 });
                 continue;
@@ -1254,8 +1254,8 @@ export function createProps(quality, terrain, batch) {
             const n = 2 + (rnd() < 0.4 ? 1 : 0);
             for (let k = 0; k < n; k++) {
                 const off = k - (n - 1) / 2;
-                const cx = x + off * 0.78, cz = z + (0.62 - Math.abs(off) * 0.2 + rnd() * 0.12) / bs;
-                chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -off * 0.3 + (rnd() - 0.5) * 0.2, color: hue.chair, lead: k === 0 });
+                const cx = x + off * 0.8 + (rnd() - 0.5) * 0.16, cz = z + (0.62 - Math.abs(off) * 0.2 + (rnd() - 0.3) * 0.4) / bs;
+                chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -off * 0.3 + (rnd() - 0.5) * 0.7, color: hue.chair, lead: k === 0 });
             }
             if (rnd() < 0.35) coolers.push({ x: x - 0.55, y: groundY(x - 0.55, z), z, ry: rnd() * 6, color: WHITE_BOX });
         }
@@ -1284,9 +1284,9 @@ export function createProps(quality, terrain, batch) {
         const n = 1 + Math.floor(rnd() * 3);
         for (let c = 0; c < n; c++) {
             const offset = c - (n - 1) / 2;
-            const cx = x + offset * 0.95;
+            const cx = x + offset * 0.95 + (rnd() - 0.5) * 0.2;
             const cz = z + (0.86 - Math.abs(offset) * 0.3 + rnd() * 0.22) / k;
-            chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -offset * 0.46, color: rnd.pick(CHAIR), lead: c === 0 });
+            chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -offset * 0.46 + (rnd() - 0.5) * 0.6, color: rnd.pick(CHAIR), lead: c === 0 });
         }
         if (rnd() < 0.58) {
             const tx = x + (rnd() < 0.5 ? -1.45 : 1.45);
@@ -1329,13 +1329,31 @@ export function createProps(quality, terrain, batch) {
         list.forEach((it, i) => { it.extra = [copy[i]]; });
         return copy;
     };
-    const small = { small: true, day: true };
-    const loose = { small: true, day: true, removable: true };
-    batch.add(T.goreParts, umbrellas, { day: true, removable: true });
-    batch.add(T.whiteParts, twin(umbrellas), { day: true, removable: true });
-    batch.add(T.rainbowParts, rentals, { day: true, removable: true });
-    batch.add(T.plainParts, solids, { day: true, removable: true });
-    batch.add(T.poleParts, twin(solids), { day: true, removable: true });
+    // nenhum exemplar sai igual ao outro: forma, inclinação e desbotado de cada um (batch.js, `unique`)
+    for (const list of [umbrellas, rentals, solids]) for (const it of list) {
+        const h = (k) => hash(it.x * 3.1 + k, it.z * 1.7);
+        it.sy = it.s * (0.93 + 0.13 * h(1));
+        it.y -= 0.16 * h(2);                    // haste mais ou menos enterrada
+        it.rx = (h(3) - 0.5) * 0.2;
+        it.rz = (h(4) - 0.5) * 0.24;
+        it.fade = 0.34 * h(5) ** 1.6;
+    }
+    for (const it of chairs) {
+        const h = (k) => hash(it.x * 2.3 + k, it.z * 1.9);
+        it.lean = (h(1) - 0.4) * 0.22;
+        it.rz = (h(2) - 0.5) * 0.07;            // pés afundados na areia por igual, nunca
+        it.rx = (h(3) - 0.5) * 0.06;
+        it.y -= 0.025 * h(4);
+        it.fade = 0.3 * h(5) ** 2;
+    }
+    const small = { small: true, day: true, unique: 0.012 };
+    const loose = { small: true, day: true, removable: true, unique: 0.012 };
+    const shade = { day: true, removable: true, unique: 0.05 };
+    batch.add(T.goreParts, umbrellas, shade);
+    batch.add(T.whiteParts, twin(umbrellas), shade);
+    batch.add(T.rainbowParts, rentals, shade);
+    batch.add(T.plainParts, solids, shade);
+    batch.add(T.poleParts, twin(solids), shade);
     // mesas e cadeiras de plástico: as da tenda ficam, as do carrinho se recolhem à noite
     const plasticSeats = [];
     const tables = [];
@@ -1346,8 +1364,9 @@ export function createProps(quality, terrain, batch) {
         for (let k = 0; k < 4; k++) {
             if (hash(m.x * 7 + k, m.z) < 0.14) continue;
             const a = m.ry + (k * Math.PI) / 2 + (hash(m.x + k, m.z * 3) - 0.5) * 0.3;
-            const cx = m.x + Math.sin(a) * 0.66, cz = m.z + (Math.cos(a) * 0.66) / bs;
-            plasticSeats.push({ x: cx, y: groundY(cx, cz), z: cz, ry: a + Math.PI, lead: k === 0, club: m.club });
+            const d = 0.6 + 0.26 * hash(m.x * 5 + k, m.z * 2);
+            const cx = m.x + Math.sin(a) * d, cz = m.z + (Math.cos(a) * d) / bs;
+            plasticSeats.push({ rz: (hash(cx, 3) - 0.5) * 0.05, x: cx, y: groundY(cx, cz), z: cz, ry: a + Math.PI + (hash(m.x + k * 3, m.z * 7) - 0.5) * 0.5, lead: k === 0, club: m.club });
         }
     }
     batch.add(T.plastic.table, tables, loose);

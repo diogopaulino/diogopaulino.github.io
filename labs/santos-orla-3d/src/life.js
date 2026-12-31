@@ -10,7 +10,7 @@
  * quando quality.people valia para 694 m de praia e a cena punha ~2,2 figurantes por unidade:
  *   figurantes na janela = 2,2 · quality.people · 2R / 694        (263 · 128 · 28)
  *   45 % andando · até 95 % parados (bancos, quiosques, areia, mar, jogos e rodas; no baixo, 60 vagas)
- *   ciclistas = quality.cyclists · 2(R + 80) / 694                 (14 · 9 · 4)
+ *   ciclistas = quality.cyclists · 2(R + 80) / 694                 (34 · 22 · 11)
  * Quem anda vive num anel de 2R: ao sair por uma ponta da janela reaparece na outra como
  * outra pessoa (outro avatar, altura e roupa), sempre a mais de 140 m de quem olha. Quem está
  * parado tem endereço: cada banco, cadeira, canga e mesa dos setores carregados, e cada
@@ -1224,11 +1224,32 @@ export function createLife(quality) {
         c.speed = c.ev ? EV_SPEED[CAR_KINDS[c.ev]] * (0.9 + 0.2 * hash(c.who, 7)) : 4.6 + 2.6 * hash(c.who, 7);
     }
     const cyclists = [];
+    /**
+     * Fluxo da ciclovia de mão dupla (faixa de 1,5 m): quem vem mais rápido encosta no da frente,
+     * espera a contramão ficar livre por 3,2 s de aproximação e ultrapassa pelo meio; sem brecha, segue
+     * atrás na velocidade dele. Dupla que pedala junta anda na mesma velocidade, em diagonal.
+     */
+    function flow(c, target, dt) {
+        let ahead = null, gap = 11, blocked = false, beside = false;
+        for (const o of cyclists) {
+            if (o === c || o.taken || o.gone) continue;
+            const d = (o.x - c.x) * c.dir;
+            if (o.dir === c.dir) {
+                if (d > 0 && d < gap && Math.abs((o.side || 0) - (c.side || 0)) < 0.55) { gap = d; ahead = o; }
+                if (Math.abs(d) < 2.4 && Math.abs(o.side || 0) < 0.4) beside = true;
+            } else if (d > -2 && d < (c.cur + o.cur) * 3.2) blocked = true;
+        }
+        const pass = !blocked && ((ahead && target > ahead.cur + 0.4 && gap < 9) || (beside && Math.abs(c.side || 0) > 0.3));
+        const aim = pass ? -c.dir * 0.78 : (hash(c.who, 11) - 0.5) * 0.3;
+        c.side = damp(c.side || 0, aim, 1.8, dt);
+        if (ahead && !pass) target = Math.min(target, Math.max(0, ahead.cur + (gap - 2.6) * 0.7));
+        return target;
+    }
     for (let i = 0; i < nBike; i++) {
         const dir = i % 2 ? 1 : -1;
         const c = {
             h: crowd.add(), x: rnd() * 2 * RC, dir, lane: bikeLane(dir), zc: bikeMid + dir * 0.7, speed: 4.6 + rnd() * 2.6, cur: 0, turn: 0, phase: rnd() * 6.28,
-            color: new THREE.Color(rnd.pick([0xd8283a, 0x1f6fb8, 0xf2c230, 0x15171a, 0x22aa88, 0xf4f1ea])),
+            color: new THREE.Color(rnd.pick([0xd8283a, 0x1f6fb8, 0xf2c230, 0x15171a, 0x22aa88, 0xf4f1ea, 0x15171a, 0x6b7078, 0xe07a2a, 0x7a2430])).multiplyScalar(0.8 + rnd() * 0.25),
             kind: '', who: 0, ready: false, scale: 1, gen: 0
         };
         c.cur = c.speed;
@@ -1830,6 +1851,7 @@ export function createLife(quality) {
         for (let i = 0; i < cyclists.length; i++) {
             const c = cyclists[i];
             let target = c.speed * (1 - ctx.wet * (.12 + .22 * c.caution));
+            if (!c.taken && !c.fall) target = flow(c, target, dt);
             if (Math.abs(pcz - c.zc) < 0.9) {
                 const gap = (px - c.x) * c.dir;
                 if (gap > 0 && gap < 9) target *= Math.min(1, Math.max(0, (gap - 1.5) / 6));
@@ -1858,7 +1880,7 @@ export function createLife(quality) {
             const o = c.h.object;
             const off = detour(c.lane, c.x);
             const turn = detour(c.lane, c.x + 0.5) - detour(c.lane, c.x - 0.5);
-            let z = warpZ(c.x, c.zc) + off;
+            let z = warpZ(c.x, c.zc) + off + (c.side || 0);
             if (c.taken) {
                 // O ex-ciclista sai da ciclovia pelo lado do passeio. Em frente a uma
                 // barreira, continua paralelo até encontrar uma passagem.

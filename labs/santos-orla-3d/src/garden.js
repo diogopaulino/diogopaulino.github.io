@@ -38,8 +38,15 @@ function gardenKits(quality) {
     const fronds = quality.id === 'high' ? 19 : low ? 13 : 16;
     const density = low ? 0.7 : 1;
     cache.set(quality.id, kits = {
-        imperial: [palmKit({ kind: 'imperial', fronds, seed: 1, near: !low }), palmKit({ kind: 'imperial', fronds, seed: 2, near: !low })],
-        coco: [palmKit({ kind: 'coco', fronds: low ? 13 : 17, seed: 3, near: !low })],
+        imperial: [
+            palmKit({ kind: 'imperial', fronds, seed: 1, near: !low }),
+            palmKit({ kind: 'imperial', fronds: fronds - 2, seed: 2, dried: 2, near: !low }),
+            ...(low ? [] : [palmKit({ kind: 'imperial', fronds: fronds - 4, seed: 6, dried: 1, gap: 0.3, near: true })])
+        ],
+        coco: [
+            palmKit({ kind: 'coco', fronds: low ? 13 : 17, seed: 3, near: !low }),
+            ...(low ? [] : [palmKit({ kind: 'coco', fronds: 16, seed: 8, dried: 3, gap: 0.25, near: true })])
+        ],
         amendoeira: [treeKit({ kind: 'amendoeira', density, seed: 1, near: !low }), treeKit({ kind: 'amendoeira', density, seed: 5, near: !low })],
         round: [treeKit({ kind: 'round', cell: 'oiti', density, seed: 3, near: !low })],
         ipe: [treeKit({ kind: 'ipe', cell: 'ipeAmarelo', density, seed: 4, near: !low }), treeKit({ kind: 'ipe', cell: 'ipeRosa', density, seed: 7, near: !low })],
@@ -101,6 +108,12 @@ export function createGarden(quality, terrain) {
     const palmStep = quality.palms >= 240 ? 11 : quality.palms >= 160 ? 14 : 18;
 
     // Alameda de palmeiras-imperiais: borda do calçadão, passeio da praia e canteiro central
+    // cada palmeira tem idade própria: a maioria adulta, uma em cada oito replantada e ainda baixa
+    const any = () => Math.floor(rnd() * 97);
+    const royal = () => {
+        const young = rnd() < 0.12, scale = young ? 0.42 + rnd() * 0.22 : 0.74 + rnd() ** 0.8 * 0.42;
+        return { rot: rnd() * 6.28, scale, scaleY: 0.9 + rnd() * 0.24, tiltX: (rnd() - 0.5) * 0.05, tiltZ: (rnd() - 0.5) * 0.05 };
+    };
     let gardenPalms = 0;
     let medianPalms = 0;
     let sidewalkTrees = 0;
@@ -111,20 +124,20 @@ export function createGarden(quality, terrain) {
         const kind = gardenKind(x);
         const jx = x + (rnd() - 0.5) * 1.4;
         if (kind !== 2 && !inCanal(jx, 3) && !facadeView(jx) && Math.abs(jx - PLACES.anaCosta.x) > 4.5 && !inBed(jx, warpZ(jx, edgeA), 0.9)) {
-            put('imperial', i, { x: jx, y: LAND_Y, z: edgeA, rot: rnd() * 6.28, scale: 0.94 + rnd() * 0.2 });
+            put('imperial', any(), { x: jx, y: LAND_Y, z: edgeA, ...royal() });
             trunk(jx, edgeA);
             gardenPalms++;
         }
         const kx = x + palmStep * 0.5 + (rnd() - 0.5) * 1.8;
         if (kind === 0 && gardenWidth(kx) > 12 && !inCanal(kx, 3) && !built(kx, edgeB, 1) && !inBed(kx, warpZ(kx, edgeB), 0.9)) {
-            put('imperial', i + 1, { x: kx, y: LAND_Y, z: edgeB, rot: rnd() * 6.28, scale: 0.86 + rnd() * 0.24 });
+            put('imperial', any(), { x: kx, y: LAND_Y, z: edgeB, ...royal() });
             trunk(kx, edgeB);
             gardenPalms++;
         }
         // no canteiro central, entre um poste e outro
         const mx = x + 4;
         if (mod(i, 2) === 0 && !inCanal(mx, 10) && !facadeView(mx) && crossingAt(mx, 3.4) === null && crossoverAt(mx, 8) === null && Math.abs(mod(mx - LAMPS.avenue.x0, LAMPS.avenue.step) - LAMPS.avenue.step / 2) < LAMPS.avenue.step / 2 - 2.5) {
-            put('imperial', i, { x: mx, y: LAND_Y + 0.05, z: LAMPS.avenue.z, rot: rnd() * 6.28, scale: 0.82 + rnd() * 0.14 });
+            put('imperial', any(), { x: mx, y: LAND_Y + 0.05, z: LAMPS.avenue.z, ...royal() });
             medianPalms++;
         }
     }
@@ -141,7 +154,7 @@ export function createGarden(quality, terrain) {
         const r = h(2);
         if (r > 0.86 || inCanal(jx, 13) || facadeView(jx) || atMouth(jx) || crossingAt(jx, 3.2) !== null
             || BUS_STOPS.some((b) => b.side < 0 && Math.abs(b.x - jx) < 5)) continue;
-        const pl = { x: jx, y: LAND_Y, z: ZONES.cityWalk[1] - 1.25, rot: h(3) * 6.28 };
+        const pl = { x: jx, y: LAND_Y, z: ZONES.cityWalk[1] - 1.25, rot: h(3) * 6.28, scaleY: 0.84 + h(6) * 0.34, tiltX: (h(7) - 0.5) * 0.08, tiltZ: (h(8) - 0.5) * 0.08 };
         if (r < 0.5) put('round', i, { ...pl, scale: 0.52 + h(4) * 0.3 });
         else if (r < 0.66) put('amendoeira', i, { ...pl, scale: 0.58 + h(4) * 0.22 });
         else if (r < 0.77) put('ipe', i, { ...pl, scale: 0.55 + h(4) * 0.2 });
@@ -165,9 +178,10 @@ export function createGarden(quality, terrain) {
         taken.push({ x, z });
         const r = rnd();
         const pl = { x, y: LAND_Y, z, real: true, rot: rnd() * 6.28 };
-        if (r < 0.7) put('amendoeira', planted, { ...pl, scale: 1.05 + rnd() * 0.5 });
-        else if (r < 0.86) put('round', planted, { ...pl, scale: 0.9 + rnd() * 0.25 });
-        else put('ipe', planted, { ...pl, scale: 0.85 + rnd() * 0.25 });
+        Object.assign(pl, { scaleY: 0.85 + rnd() * 0.32, tiltX: (rnd() - 0.5) * 0.1, tiltZ: (rnd() - 0.5) * 0.1 });
+        if (r < 0.7) put('amendoeira', any(), { ...pl, scale: 0.8 + rnd() * 0.8 });
+        else if (r < 0.86) put('round', planted, { ...pl, scale: 0.7 + rnd() * 0.5 });
+        else put('ipe', planted, { ...pl, scale: 0.7 + rnd() * 0.5 });
         planted++;
     }
 
@@ -180,7 +194,7 @@ export function createGarden(quality, terrain) {
         cocoPlanted++;
         put('coco', k, {
             x, y: groundY(x, z) - 0.06, z, rot: rnd() * 6.28,
-            tiltX: 0.05 + rnd() * 0.07, scale: 0.88 + rnd() * 0.34
+            tiltX: (rnd() - 0.3) * 0.2, tiltZ: (rnd() - 0.5) * 0.14, scale: 0.6 + rnd() * 0.68, scaleY: 0.85 + rnd() * 0.35
         });
     }
 
@@ -197,7 +211,7 @@ export function createGarden(quality, terrain) {
             const lz = Math.sin(a) * bed.rz * rr;
             const x = bed.x + lx * c - lz * sn;
             const z = bed.z + lx * sn + lz * c;
-            put('shrub', k % 4 === 0 ? 0 : bed.variant, { x, y: LAND_Y + 0.045, z, real: true, rot: rnd() * 6.28, scale: 0.72 + rnd() * 0.36 });
+            put('shrub', k % 4 === 0 ? 0 : bed.variant, { x, y: LAND_Y + 0.045, z, real: true, rot: rnd() * 6.28, scale: 0.55 + rnd() * 0.6, scaleY: 0.75 + rnd() * 0.5 });
         }
     }
 
@@ -206,8 +220,8 @@ export function createGarden(quality, terrain) {
     const hedgeZ = ZONES.garden[1] - 0.65;
     for (const [x] of lattice(hedgeStep, 0.3)) {
         if (gardenKind(x) !== 0 || inCanal(x, 1.5) || cross.some((cx) => Math.abs(x - cx) < 2.2) || built(x, hedgeZ, 0.5)) continue;
-        if (mod(Math.floor(x / 22), 3) === 0) continue;
-        put('shrub', 0, { x, y: LAND_Y + 0.02, z: hedgeZ, rot: rnd() * 6.28, scale: 1.02 + rnd() * 0.14, scaleY: 0.86 });
+        if (mod(Math.floor(x / 22), 3) === 0 || rnd() < 0.045) continue;          // e pés que morreram
+        put('shrub', 0, { x, y: LAND_Y + 0.02, z: hedgeZ, rot: rnd() * 6.28, scale: 0.92 + rnd() * 0.3, scaleY: 0.74 + rnd() * 0.24 });
     }
 
     // o que barra um corpo: troncos, moitas e canteiros inteiros (coordenadas reais)

@@ -63,6 +63,23 @@ export function surf(geometry, rough, metal = 0, glow = 0, wash = 0) {
     return geometry;
 }
 
+/**
+ * Desvio de cada exemplar, sorteado pelo endereço (peças irmãs no mesmo ponto recebem o mesmo).
+ * A forma sai de um campo suave no espaço da peça, que cresce com a altura até 1 m e não abre costura:
+ *   Δx = k·h·sen(4,7z + 2,3y + a)   Δz = k·h·sen(4,1x + 1,9y + b)   Δy = 0,6k·h·sen(5,3x + 3,7z + c)
+ * `lean` reclina o que está acima do assento; `shut` fecha o guarda-sol em volta da haste.
+ * A cor desbota: mistura com o cinza claro da própria luz e ganho de ±8%.
+ */
+const spot = (x, z, k) => {
+    const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453;
+    return v - Math.floor(v);
+};
+function unlike(it, k) {
+    const h = (i) => spot(Math.round(it.x * 50) / 50, Math.round(it.z * 50) / 50, i);
+    const fade = it.fade ?? 0.16 * h(4) ** 2, gain = 0.92 + 0.16 * h(5);
+    return { k, a: h(1) * 6.28, b: h(2) * 6.28, c: h(3) * 6.28, lean: it.lean || 0, shut: it.shut, fade, gain, warm: (h(6) - 0.5) * 0.05 };
+}
+
 /** Aplica matriz e tinta de cada item e concatena tudo numa geometria só. */
 function bake(items) {
     let verts = 0;
@@ -81,7 +98,7 @@ function bake(items) {
     const removable = [];
     let v = 0;
     let k = 0;
-    for (const { g, matrix, tint, range } of items) {
+    for (const { g, matrix, tint, range, own } of items) {
         const a = g.attributes;
         const n = a.position.count;
         const P = a.position.array;
@@ -93,7 +110,21 @@ function bake(items) {
             for (let i = 0; i < n; i++) {
                 const j = i * 3;
                 const o = (v + i) * 3;
-                const x = P[j], y = P[j + 1], z = P[j + 2];
+                let x = P[j], y = P[j + 1], z = P[j + 2];
+                if (own) {
+                    if (own.lean && y > 0.27) z -= own.lean * (y - 0.27);
+                    const r = Math.hypot(x, z);
+                    if (own.shut && y > 1.6 && r > 0.05) {
+                        y = 2.3 - r * 0.98;
+                        const s = (0.045 + r * 0.05) / r;
+                        x *= s;
+                        z *= s;
+                    }
+                    const f = own.k * Math.min(1, Math.max(0, y)), x0 = x, z0 = z;
+                    x += f * Math.sin(4.7 * z0 + 2.3 * y + own.a);
+                    z += f * Math.sin(4.1 * x0 + 1.9 * y + own.b);
+                    y += 0.6 * f * Math.sin(5.3 * x0 + 3.7 * z0 + own.c);
+                }
                 pos[o] = e[0] * x + e[4] * y + e[8] * z + e[12];
                 pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
                 pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
@@ -116,6 +147,12 @@ function bake(items) {
                 for (let c = 0; c < 3; c++) col[o + c] = C[i * 3 + c] * tint[c];
             }
         } else col.set(C, v * 3);
+        if (own) {
+            for (let i = v * 3; i < (v + n) * 3; i += 3) {
+                const l = (col[i] + col[i + 1] + col[i + 2]) / 3 * (1 - own.fade) + 0.55 * own.fade;
+                for (let c = 0; c < 3; c++) col[i + c] = Math.min(1, (col[i + c] * (1 - own.fade) + l * own.fade) * (own.gain + (1 - c) * own.warm));
+            }
+        }
         if (a.aSurf) sf.set(a.aSurf.array, v * 4);
         else {
             for (let i = v * 4; i < (v + n) * 4; i += 4) {
@@ -262,13 +299,15 @@ export class StaticBatch {
      * @param {boolean} [small] some além de ~105 m (cadeira, lixeira, canga)
      * @param {boolean} [day] recolhida à noite (guarda-sol, cadeira, canga, carrinho)
      * @param {boolean} [real] peça já no corte real (não deforma nem descarta)
+     * @param {number} [unique] quanto a forma de cada exemplar foge do modelo, em metros (0: só a cor)
      * @param {boolean} [ghost] não entra no mapa de ocupação: a altura dela está em `groundY`
      */
-    add(geometry, list, { small = false, cast = true, real = false, day = false, ghost = false, removable = false } = {}) {
+    add(geometry, list, { small = false, cast = true, real = false, day = false, ghost = false, removable = false, unique = null } = {}) {
         const parts = Array.isArray(geometry) ? geometry : [geometry];
         const places = !list ? [null] : Array.isArray(list) ? list : [list];
         for (const it of places) {
             const range = removable ? (it.range = {}) : null;
+            const own = unique !== null && it && !it.isMatrix4 ? unlike(it, unique) : null;
             let x;
             let matrix = null;
             let tint = null;
@@ -296,7 +335,7 @@ export class StaticBatch {
                 const id = `${small ? 1 : 0}:${cast ? 1 : 0}:${day ? 1 : 0}${ghost ? ':g' : ''}`;
                 let slice = this.slices.get(id);
                 if (!slice) this.slices.set(id, slice = { items: [], small, cast, day, ghost, tris: 0 });
-                slice.items.push({ g, matrix: placed, tint, range });
+                slice.items.push({ g, matrix: placed, tint, range, own });
                 slice.tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
             }
         }
