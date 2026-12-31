@@ -64,7 +64,7 @@ export class OrlaCamera {
         this.pitch = REST;   // + = para baixo
         this.calm = 0;       // s sem inclinar a vista
         this.dist = 4.6;
-        this.eyes = { foot: false, bike: false }; // primeira pessoa?
+        this.eyes = { foot: false, bike: false, car: false }; // primeira pessoa?
         this.zoom = 1;       // roda do mouse / pinça: 0,6–1,8 × distância
         this.arm = 4.6;
         this.pivot = new THREE.Vector3();
@@ -176,7 +176,7 @@ export class OrlaCamera {
 
     /** Alterna primeira e terceira pessoa para a situação atual (a pé ou de bike). */
     toggleEyes(player) {
-        const k = player.riding ? 'bike' : 'foot';
+        const k = player.vehicle ? 'car' : player.riding ? 'bike' : 'foot';
         this.eyes[k] = !this.eyes[k];
         return this.eyes[k];
     }
@@ -256,6 +256,16 @@ export class OrlaCamera {
     _walkPose(player, out, lookOut, smooth = false) {
         const riding = !!player.riding;
         const yaw = player.look;
+        if (player.vehicle && this.inside) {
+            // Vista do capô. O olho fica além do para-brisa, sem atravessar a
+            // cabine simulada no material do vidro, mesmo ao olhar para os lados.
+            const a = player.yaw;
+            const h = player.vehicle.kind === 2 ? 1.52 : 1.34;
+            out.set(player.x + Math.sin(a) * 0.82, player.y + h, player.z + Math.cos(a) * 0.82);
+            const p = this.pitch - 0.14;
+            lookOut.set(out.x + Math.sin(yaw) * Math.cos(p), out.y - Math.sin(p), out.z + Math.cos(yaw) * Math.cos(p));
+            return 0;
+        }
         if (this.inside) {
             const still = this.reducedMotion ? 0 : 1;
             const swing = riding || player.air || player.vault ? 0 : still * Math.min(1, player.speed / 3);
@@ -274,9 +284,11 @@ export class OrlaCamera {
             lookOut.set(out.x + Math.sin(yaw) * Math.cos(p), out.y - Math.sin(p), out.z + Math.cos(yaw) * Math.cos(p));
             return 0;
         }
-        const d = this.dist * (riding ? 1.12 : 1) * this.zoom;
+        // Braço mais longo para enxergar a próxima faixa por cima do teto.
+        const d = player.vehicle ? (8.6 + (this.reducedMotion ? 0 : 1.1 * smoothstep(4, 24, player.speed))) * Math.max(0.92, this.zoom)
+            : this.dist * (riding ? 1.12 : 1) * this.zoom;
         const px = smooth ? this.pivot.x : player.x;
-        const py = smooth ? this.pivot.y : player.y + (riding ? 1.78 : 1.62);
+        const py = smooth ? this.pivot.y : player.y + (player.vehicle ? 1.86 : riding ? 1.78 : 1.62);
         const pz = smooth ? this.pivot.z : player.z;
         const cp = Math.cos(this.pitch);
         const sp = Math.sin(this.pitch);
@@ -297,7 +309,7 @@ export class OrlaCamera {
         const floor = groundY(out.x, out.z) + 0.35;
         if (out.y < floor) out.y = floor;
         // olha um pouco à frente do visitante
-        lookOut.set(ox + Math.sin(yaw) * 2.2, py + 0.055 - sp * 0.5, oz + Math.cos(yaw) * 2.2);
+        lookOut.set(ox + Math.sin(yaw) * 2.2, py + (player.vehicle ? -0.52 : 0.055) - sp * 0.5, oz + Math.cos(yaw) * 2.2);
         return arm;
     }
 
@@ -309,8 +321,8 @@ export class OrlaCamera {
     /** Coloca a câmera de caminhada exatamente no visitante (teleporte, fim da intro). */
     snap(player) {
         this.rode = player.riding;
-        this.inside = this.eyes[player.riding ? 'bike' : 'foot'];
-        this.pivot.set(player.x, player.y + (player.riding ? 1.78 : 1.62), player.z);
+        this.inside = this.eyes[player.vehicle ? 'car' : player.riding ? 'bike' : 'foot'];
+        this.pivot.set(player.x, player.y + (player.vehicle ? 1.86 : player.riding ? 1.78 : 1.62), player.z);
         this.arm = this._walkPose(player, this.pos, this.look, false);
         this.camera.position.copy(this.pos);
         this.camera.lookAt(this.look);
@@ -321,9 +333,9 @@ export class OrlaCamera {
 
     /** Campo de visão vertical do passeio (graus), com o empurrão da velocidade. */
     _walkFov(player, aspect, dt) {
-        const base = this.inside ? 70 : player.riding ? 60 : 58;
+        const base = this.inside ? 70 : player.vehicle ? 55 : player.riding ? 60 : 58;
         const cap = this.inside ? 88 : 72;
-        const rush = this.reducedMotion ? 0 : player.riding ? 8 * smoothstep(5, 13.5, player.speed) : 6 * smoothstep(6.8, 9.6, player.speed);
+        const rush = this.reducedMotion ? 0 : player.vehicle ? 9 * smoothstep(5, 26, player.speed) : player.riding ? 8 * smoothstep(5, 13.5, player.speed) : 6 * smoothstep(6.8, 9.6, player.speed);
         const want = Math.max(base, Math.min(cap, 2 * Math.atan(TAN_H / aspect) * DEG)) + rush;
         this.fovAt = this.fovAt ? damp(this.fovAt, want, 7, dt) : want;
         return this.fovAt;
@@ -460,13 +472,13 @@ export class OrlaCamera {
                 this.blendT = 0;
             }
         }
-        const inside = this.eyes[player.riding ? 'bike' : 'foot'];
+        const inside = this.eyes[player.vehicle ? 'car' : player.riding ? 'bike' : 'foot'];
         const at = this._a.set(player.x, player.y, player.z);
         if (inside !== this.inside || this.rode !== player.riding) {
             // troca de vista: parte de onde a câmera está, em volta do visitante
             this.fromPos.copy(cam.position).sub(at);
             this.fromQuat.copy(cam.quaternion);
-            this.swapT = this.blendT < 1 ? 1 : 0;
+            this.swapT = this.blendT < 1 || player.vehicle ? 1 : 0;
             this.inside = inside;
             this.rode = player.riding;
             this.pitch = clamp(this.pitch, ...TILT[inside ? 'inside' : 'outside']);
@@ -474,7 +486,7 @@ export class OrlaCamera {
         this.calm += dt;
         if (this.calm > 0.8 && player.speed > 1) this.pitch = damp(this.pitch, REST, 1.2, dt);
         this.setFov(this._walkFov(player, aspect, dt));
-        const head = player.y + (player.riding ? 1.78 : 1.62);
+        const head = player.y + (player.vehicle ? 1.86 : player.riding ? 1.78 : 1.62);
         const kp = 1 - Math.exp(-14 * dt);
         this.pivot.x += (player.x - this.pivot.x) * kp;
         this.pivot.y += (head - this.pivot.y) * (1 - Math.exp(-8 * dt));

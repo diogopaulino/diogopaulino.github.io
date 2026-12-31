@@ -16,9 +16,10 @@
  * do carro no mundo, ângulo = x / raio, então nada precisa ser animado na CPU.
  *
  * Interior: o vidro é uma face pintada; o raio do olho segue por dentro da cabine e encontra
- * bancos, motorista e passageiros (elipsoides), com `aCrew` por instância: 0 = estacionado e
- * vazio, senão a semente que decide quem vai junto. No ônibus os passageiros ficam em um plano
- * de assentos a cada 0,8 m.
+ * bancos, motorista e passageiros (elipsoides), com `aCrew.x` por instância: 0 = estacionado e
+ * vazio, 0 a 1 = semente que decide quem vai junto, 2 = jogador, 3 = jogador e passageiro.
+ * Os outros três canais guardam os amassados da frente e de trás, e a seta ligada.
+ * No ônibus os passageiros ficam em um plano de assentos a cada 0,8 m.
  *
  * ~1 mil triângulos por carro, um material, um desenho por carroceria.
  */
@@ -424,7 +425,7 @@ export function carBody(kind) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute('aCar', new THREE.Float32BufferAttribute(car, 4));
     g.setIndex(idx);
-    return { geometry: g, L: s.L, W: s.W, r: s.r };
+    return { geometry: g, L: s.L, W: s.W, r: s.r, roof: s.roof };
 }
 
 /** Pintura, vidro, borracha e luzes no mesmo material (Standard, sem a camada extra do Physical). */
@@ -437,7 +438,7 @@ float blob(vec3 o, vec3 d, vec3 c, vec3 r) {
     float h = b * b - a * (dot(p, p) - 1.0);
     return h < 0.0 ? 1e3 : (-b - sqrt(h)) / a;
 }
-float draw1(float n) { return fract(sin(n * 91.7 + vCrew * 437.3) * 4375.85); }
+float draw1(float n) { return fract(sin(n * 91.7 + min(vCrew, 2.0) * 437.3) * 4375.85); }
 vec3 cloth3(float k) {
     return k < 0.25 ? vec3(0.55, 0.53, 0.5) : k < 0.45 ? vec3(0.05, 0.09, 0.2) : k < 0.62 ? vec3(0.36, 0.05, 0.05) : k < 0.8 ? vec3(0.03) : vec3(0.08, 0.2, 0.16);
 }
@@ -479,7 +480,8 @@ vec3 cabin(vec3 o, vec3 d, bool bus) {
         if (t < best) { best = t; col = vec3(0.035); }
         t = blob(o, d, at + vec3(0.0, 0.36, -0.21), vec3(0.13, 0.085, 0.055));
         if (t < best) { best = t; col = vec3(0.04); }
-        bool here = vCrew > 0.0 && (i == 0 || (i == 1 && draw1(2.0) < 0.42) || (i > 1 && draw1(float(i) + 5.0) < 0.14));
+        // 2 e 3 reservam a mesma pessoa ao volante, sem e com passageiro.
+        bool here = vCrew >= 2.0 ? (i == 0 || (i == 1 && vCrew == 3.0)) : vCrew > 0.0 && (i == 0 || (i == 1 && draw1(2.0) < 0.42) || (i > 1 && draw1(float(i) + 5.0) < 0.14));
         if (!here) continue;
         float n = float(i) * 3.0;
         t = blob(o, d, at + vec3(0.0, 0.02, 0.0), vec3(0.21, 0.28, 0.13));
@@ -504,31 +506,56 @@ vec3 cabin(vec3 o, vec3 d, bool bus) {
     return col;
 }`;
 
-export function carMaterial() {
+export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0)) {
     const material = new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.24, metalness: 0.3, envMapIntensity: 1.25 });
     material.name = 'orlaCars';
     const hub = '(vCar.z - (vCar.z > 0.5 ? 0.08 : 0.055))';
     material.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = night;
+        // Um vetor para a frota inteira. Só o carro do visitante lê o esterço,
+        // a suspensão (arfagem e rolagem) e o estado das lanternas de freio e ré.
+        sh.uniforms.uDrive = { value: drive };
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute vec4 aCar;\nattribute float aCrew;\nvarying vec3 vEye;\nflat varying float vCrew;\nvarying vec4 vCar;\nvarying vec3 vBody;')
+            .replace('#include <common>', '#include <common>\nuniform vec4 uDrive;\nattribute vec4 aCar;\nattribute vec4 aCrew;\nvarying vec3 vEye;\nflat varying float vCrew;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec2 vDent;')
             .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
                 vCar = aCar;
                 vBody = position;
-                vCrew = aCrew;
+                vCrew = aCrew.x;
+                vDent = vec2(0.0, aCrew.w);
                 vEye = transpose(mat3(instanceMatrix)) * (cameraPosition - instanceMatrix[3].xyz);
                 float axle = position.z > 0.0 ? aCar.x : aCar.y;
                 float radius = ${hub};
                 mat2 spin = mat2(1.0);
+                mat2 steering = mat2(1.0);
                 if (aCar.w > 3.5) {
                     float turn = -instanceMatrix[3].x * sign(instanceMatrix[2].x) / radius;
                     spin = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
                     objectNormal.zy = spin * objectNormal.zy;
+                    if (aCrew.x >= 2.0 && position.z > 0.0) {
+                        float a = uDrive.x;
+                        steering = mat2(cos(a), sin(a), -sin(a), cos(a));
+                        objectNormal.xz = steering * objectNormal.xz;
+                    }
                 }`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
-                if (aCar.w > 3.5) transformed.zy = vec2(axle, radius) + spin * (transformed.zy - vec2(axle, radius));`);
+                if (aCar.w > 3.5) {
+                    transformed.zy = vec2(axle, radius) + spin * (transformed.zy - vec2(axle, radius));
+                    if (aCrew.x >= 2.0 && position.z > 0.0) {
+                        vec2 pivot = vec2(sign(position.x) * 0.76, axle);
+                        transformed.xz = pivot + steering * (transformed.xz - pivot);
+                    }
+                } else {
+                    if (aCrew.x >= 2.0) transformed.y += position.z * uDrive.y - position.x * uDrive.z;
+                    // Comprimir só o balanço além do eixo, preservando cabine e rodas.
+                    float dent = position.z > 0.0 ? aCrew.y : aCrew.z;
+                    if (dent > 0.0) {
+                        vDent.x = dent * smoothstep(0.28, 0.8, abs(position.z) - abs(axle)) * (1.0 - smoothstep(0.9, 1.6, position.y));
+                        transformed.z -= sign(position.z) * vDent.x * (0.24 - 0.08 * abs(position.x));
+                        transformed.y += vDent.x * (0.1 * position.x + 0.06);
+                    }
+                }`);
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', `#include <common>\nvarying vec4 vCar;\nvarying vec3 vBody;\nvec4 carMask;\nfloat carGloss;\n${CABIN}`)
+            .replace('#include <common>', `#include <common>\nuniform vec4 uDrive;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec2 vDent;\nvec4 carMask;\nfloat carGloss;\n${CABIN}`)
             .replace('#include <map_fragment>', 'carMask = texture2D(map, vMapUv);\ncarGloss = 0.0;')
             .replace('#include <color_fragment>', `
                 vec3 paint = diffuseColor.rgb;
@@ -547,6 +574,12 @@ export function carMaterial() {
                     diffuseColor.rgb = mix(other, paint * mix(1.0, carMask.a, 0.6), carMask.r);
                     diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.15, 0.75, vBody.y)) * (0.5 + 0.5 * smoothstep(-0.02, 0.018, arch));
                     carGloss = max(carMask.r, max(carMask.g, carMask.b));
+                    if (vDent.x > 0.0) {
+                        float scratch = abs(vBody.y - 0.58 + 0.08 * sin(vBody.x * 9.0) - 0.05 * sin(vBody.z * 19.0));
+                        float scuff = vDent.x * (0.32 + 0.55 * (1.0 - smoothstep(0.0, 0.05, scratch)));
+                        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.11, 0.1), scuff);
+                        carGloss *= 1.0 - scuff;
+                    }
                 } else if (vCar.w < 2.5) {
                     diffuseColor.rgb = vec3(0.006);
                     carMask = vec4(0.0);
@@ -572,6 +605,11 @@ export function carMaterial() {
                     bool board = vCar.z > 0.5 && vBody.y > 2.0;
                     vec3 glow = vBody.z < 0.0 ? vec3(3.4, 0.12, 0.05) : board ? vec3(2.4, 1.05, 0.12) : vec3(6.4, 5.8, 4.8);
                     totalEmissiveRadiance += glow * carMask.b * (board ? 0.35 + uNight : uNight);
+                    if (vBody.x * vDent.y > 0.55) totalEmissiveRadiance += vec3(6.8, 2.1, 0.04) * carMask.b;
+                    if (vCrew >= 2.0 && vBody.z < 0.0) {
+                        totalEmissiveRadiance += glow * carMask.b * max(0.0, uDrive.w);
+                        if (uDrive.w < 0.0 && abs(vBody.x) < 0.66) totalEmissiveRadiance += vec3(3.0) * carMask.b;
+                    }
                     // salão do ônibus aceso; no carro, só o brilho do painel
                     totalEmissiveRadiance += carMask.g * uNight * (vCar.z > 0.5 ? vec3(0.62, 0.64, 0.6) : vec3(0.012, 0.014, 0.018));
                 }`);

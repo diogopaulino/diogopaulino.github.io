@@ -1,0 +1,255 @@
+/** Missões da orla. O mapa e o radar compartilham os endereços e o progresso. */
+import * as THREE from 'three';
+import { PLACES, S0, warpZ, unwarpZ, worldGroundY, shoreline, seaDepth } from './config.js';
+import { startX } from './pedal.js';
+import { Tape, TAPE } from './fita.js';
+import { FOTO, Foto } from './foto.js';
+
+const point = (name, x, cz) => ({ name, x, z: warpZ(x, cz) });
+const post = 2240 - S0; // Posto 3, Gonzaga
+const START = point('Resgate no Gonzaga', post + 11, 66);
+const RELEASE = point('Última balsa', PLACES.aquario.x, -7.75);
+const DROPS = [
+    point('Museu de Pesca', PLACES.museuPesca.x, -7.75),
+    point('Ponte dos Práticos', PLACES.perdigao.x, -7.75),
+    point('Terminal de balsas', PLACES.balsa.x, -7.75)
+];
+const TASKS = [
+    TAPE,
+    { ...START, id: 'resgate', description: 'Dani avistou alguém pedindo ajuda em frente ao Posto 3. Lance a boia e traga o banhista à areia. R$ 120.' },
+    { ...RELEASE, id: 'expresso', description: 'A equipe de Dani vai filmar a travessia. Busque câmera e lentes e chegue à balsa em 3 min. Batidas custam tempo. R$ 180.' },
+    { ...FOTO, description: 'Jô quer montar uma exposição sobre o surfe. ' + FOTO.description + ' R$ 90.' },
+    { ...point('Táxi do Gonzaga', PLACES.bandeiras.x, -4.15), id: 'taxi', description: 'Busque um passageiro e leve-o ao destino. Dirija sem bater nem passar no vermelho para ganhar o bônus.' },
+    { ...point('Pedal dos canais', startX, 5.78), id: 'pedal', description: 'Cruze os cinco arcos na ciclovia até o Canal 6. Cada erro custa três segundos.' }
+];
+
+function buoy() {
+    const ring = new THREE.TorusGeometry(0.41, 0.098, 10, 48);
+    const colors = [];
+    const orange = new THREE.Color(0xff4714);
+    const white = new THREE.Color(0xfff9d7);
+    const pos = ring.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+        const angle = Math.atan2(pos.getY(i), pos.getX(i));
+        const c = Math.cos(4 * angle) > 0.7 ? white : orange;
+        colors.push(c.r, c.g, c.b);
+    }
+    ring.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    return new THREE.Mesh(ring, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
+}
+
+const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+export class Missions {
+    constructor(app) {
+        this.app = app;
+        this.hud = app.ui.els.hud;
+        this.panel = document.getElementById('taskPanel');
+        this.step = document.getElementById('taskStep');
+        this.text = document.getElementById('taskGoal');
+        this.clock = document.getElementById('taskTime');
+        this.tape = new Tape(this);
+        this.foto = new Foto(app, () => this.finish(90));
+        this.list = TASKS.map((m) => ({ ...m, done: m.id === 'pedal' ? !!app.settings.pedalBest
+            : m.id === 'taxi' ? !!app.settings.rides : !!app.settings.completed?.[m.id] }));
+    }
+
+    display(step, goal, clock) {
+        set(this.step, step);
+        set(this.text, goal);
+        set(this.clock, clock);
+    }
+
+    get target() {
+        if (this.id === 'fita') return this.tape.target;
+        if (this.id === 'foto') return this.foto.target;
+        if (this.id === 'expresso') return DROPS[this.stage];
+        if (this.id === 'resgate') return this.stage < 2 ? this.swimmer : this.shore;
+        return null;
+    }
+
+    start(id) {
+        const a = this.app;
+        this.stop();
+        if (id === 'pedal') return a.startRace();
+        a.city.dropTour();
+        if (a.state === 'menu') a.start({ skipIntro: true });
+        a.dismissCoach();
+        a.race.stop(a.player);
+        a.driver.exit(true);
+        if (a.player.riding) a.player.toggleBike();
+        a.syncBikeUi();
+        a._landedOnce = true;
+        a.rig.phase = 'walk';
+        a.applyMode('tourist');
+        a.input.clear();
+        a.aim.clear();
+        a.pinned = a.target = null;
+        if (id === 'taxi') {
+            a.driver.start();
+            a.driver.taxi();
+            return;
+        }
+        if (id === 'fita') this.tape.start();
+        if (id === 'foto') this.foto.start();
+        if (id === 'expresso') {
+            a.world.arrive(RELEASE.x);
+            a.driver.enter(a.driver.traffic.startCar(RELEASE.x));
+            if (!a.driver.car) return;
+        }
+        if (id === 'resgate') {
+            a.goTo(START.x, START.z, 0);
+            const x = post + 35;
+            this.shore = point('Areia seca', x, shoreline(x) - 9);
+            this.swimmer = point('Banhista', x, shoreline(x) + 48);
+            this.swimmer.water = true;
+            a.player.pickup = this.swimmer;
+            if (!this.ring) {
+                this.ring = buoy();
+                a.scene.add(this.ring);
+            }
+            this.ring.visible = true;
+        }
+        this.id = id;
+        if (id === 'expresso') a.driver.clock = 0;
+        this.stage = this.wait = this.elapsed = this.penalty = 0;
+        this.hud.dataset.mission = id;
+        this.panel.hidden = id === 'foto';
+        a.ui.setHint('');
+        a.ui.els.toast.hidden = true;
+        a.actionT = 0;
+    }
+
+    stop() {
+        if (!this.id) return;
+        if (this.id === 'fita') this.tape.stop();
+        if (this.id === 'foto') this.foto.stop();
+        if (this.id === 'resgate') {
+            this.ring.visible = false;
+            this.app.player.pickup = null;
+        }
+        this.id = null;
+        delete this.hud.dataset.mission;
+        this.panel.hidden = true;
+        this.app.ui.setAction('');
+        this.app.actionT = 0;
+    }
+
+    finish(reward) {
+        const a = this.app;
+        const mission = this.list.find((m) => m.id === this.id);
+        this.stop();
+        mission.done = true;
+        a.settings.completed = { ...a.settings.completed, [mission.id]: true };
+        a.driver.cash += reward;
+        a.settings.cash = a.driver.cash;
+        a.saveSettings();
+        a.audio.chime(true);
+        a.ui.toast(`Missão cumprida · ${mission.name} · + R$ ${reward}`, 4300);
+    }
+
+    get action() {
+        if (this.id === 'fita') return this.tape.action;
+        if (this.id === 'foto') return this.foto.action;
+        if (this.id === 'resgate' && !this.stage && this.aimed()) return 'Lançar boia';
+        return '';
+    }
+
+    aimed() {
+        const p = this.app.player;
+        const d = dist(p, this.swimmer);
+        const front = Math.sin(p.look) * (this.swimmer.x - p.x) + Math.cos(p.look) * (this.swimmer.z - p.z);
+        return d < 27 && (d < 3 || front > 0.9 * d);
+    }
+
+    act() {
+        if (this.id === 'fita') return this.tape.act();
+        if (this.id === 'foto') return this.foto.act();
+        if (this.id !== 'resgate' || this.stage || !this.aimed()) return;
+        this.from = this.ring.position.clone();
+        this.stage = 1;
+        this.wait = 0;
+        this.app.actionT = 0;
+    }
+
+    update(dt) {
+        if (!this.id) return;
+        if (this.id === 'fita') return this.tape.update();
+        if (this.id === 'foto') return this.foto.update(dt);
+        if (this.id === 'expresso') this.express(dt);
+        else this.rescue(dt);
+    }
+
+    express(dt) {
+        const a = this.app;
+        const c = a.driver.car;
+        if (!c) return this.stop();
+        // Tempo de simulação, excluídas pausas e demora de GPU. Uma batida
+        // desconta 8 s, com 1 s de tolerância para o mesmo contato.
+        if (c.v || this.elapsed) this.elapsed += dt;
+        if (c.impact > 1.5 && this.elapsed >= this.penalty) {
+            this.elapsed += 8;
+            this.penalty = this.elapsed + 1;
+            a.ui.toast('Equipamento frágil · −8 s', 1600);
+        }
+        const left = Math.ceil(180 - this.elapsed);
+        if (left <= 0) {
+            this.stop();
+            a.ui.toast('A balsa partiu · tente de novo no mapa', 4500);
+            return;
+        }
+        const dx = this.target.x - c.x;
+        const near = c.dir > 0 && Math.abs(dx) <= 12;
+        this.wait = near && Math.abs(c.v) < 0.5 ? this.wait + dt : 0;
+        if (this.wait >= 0.75) {
+            this.wait = 0;
+            if (++this.stage === DROPS.length) return this.finish(180);
+            a.audio.chime();
+            a.ui.toast(this.stage === 1 ? 'Dani · Pegou a câmera? O museu guarda um esqueleto de baleia de 23 m!' : 'Dani · Lentes a bordo! Te encontro na balsa.', 4200);
+        }
+        this.display(`Última balsa · ${this.stage + 1}/3`, ['Buscar a câmera', 'Buscar as lentes', 'Entregar na balsa'][this.stage],
+            Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'));
+    }
+
+    rescue(dt) {
+        const a = this.app;
+        const p = a.player;
+        const s = this.swimmer;
+        const ring = this.ring;
+        // Na volta, o banhista acompanha a boia a até 3 m/s, sem saltar
+        // de lugar se o jogador disparar ou virar de repente.
+        if (this.stage === 2) {
+            const d = dist(s, p);
+            const k = Math.min(3 * dt, Math.max(0, d - 1.2)) / Math.max(0.01, d);
+            s.x += (p.x - s.x) * k;
+            s.z += (p.z - s.z) * k;
+            if (unwarpZ(s.x, s.z) < shoreline(s.x) - 2) return this.finish(120);
+        }
+        const depth = seaDepth(unwarpZ(s.x, s.z), s.x);
+        s.y = worldGroundY(s.x, s.z);
+        s.ry = Math.atan2(p.x - s.x, p.z - s.z);
+        s.waving = this.stage !== 2;
+        const y = Math.max(s.y + 0.94, a.world.ocean.surfaceAt(s.x, s.z, a.time, depth) + 0.13);
+        const d = dist(s, p);
+        let goal;
+        if (this.stage === 0) {
+            ring.rotation.x = 0;
+            ring.rotation.y = p.yaw + Math.PI / 2;
+            ring.position.set(p.x - 0.44 * Math.cos(p.yaw), p.y + 0.98, p.z + 0.44 * Math.sin(p.yaw));
+            ring.visible = !a.rig.inside;
+            goal = d >= 27 ? 'Alcance o banhista' : this.aimed() ? 'Lance a boia' : 'Olhe para o banhista';
+        } else {
+            // Lançamento em arco, com altura máxima 1,7 m acima da interpolação.
+            const u = Math.min(1, this.wait += dt);
+            ring.visible = true;
+            ring.rotation.x = Math.PI / 2;
+            ring.rotation.y = 0;
+            ring.position.set(s.x, y, s.z).lerp(this.from, 1 - u);
+            ring.position.y += 6.8 * u * (1 - u);
+            if (u === 1) this.stage = 2;
+            goal = this.stage === 2 ? 'Puxe até a areia seca' : 'Boia a caminho';
+        }
+        this.display('Resgate · Posto 3', goal, Math.ceil(this.stage === 2 ? dist(s, this.shore) : d) + ' m');
+    }
+}

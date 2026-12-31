@@ -45,7 +45,26 @@ export class SolidMap {
     /** Área cheia: { x, z, r }, { x0, x1, z0, z1 } ou { x, z, rx, rz, rot }. */
     fill(b) {
         if (b.x0 > 1e8) return;
-        const R = b.r ?? Math.max(b.rx, b.rz);
+        if (b.r !== undefined) {
+            // Postes e lixeiras têm raio de 14 cm. Uma grade de amostras a cada 25 cm
+            // pode cair toda fora do disco. Testa o ponto mais próximo de cada célula.
+            const { x, z, r } = b;
+            const i0 = Math.max(0, Math.floor((x - r - this.x0) / CELL));
+            const i1 = Math.min(this.nx - 1, Math.floor((x + r - this.x0) / CELL));
+            const j0 = Math.max(0, Math.floor((z - r - this.z0) / CELL));
+            const j1 = Math.min(this.nz - 1, Math.floor((z + r - this.z0) / CELL));
+            for (let j = j0; j <= j1; j++) {
+                const cz = this.z0 + j * CELL;
+                const dz = Math.max(0, cz - z, z - cz - CELL);
+                for (let i = i0; i <= i1; i++) {
+                    const cx = this.x0 + i * CELL;
+                    const dx = Math.max(0, cx - x, x - cx - CELL);
+                    if (dx * dx + dz * dz <= r * r) this.cells[j * this.nx + i] |= this.layer;
+                }
+            }
+            return;
+        }
+        const R = Math.max(b.rx, b.rz);
         const [x0, x1, z0, z1] = b.x0 !== undefined ? [b.x0, b.x1, b.z0, b.z1] : [b.x - R, b.x + R, b.z - R, b.z + R];
         const c = Math.cos(b.rot || 0);
         const s = Math.sin(b.rot || 0);
@@ -53,7 +72,6 @@ export class SolidMap {
             for (let z = z0; z <= z1 + CELL; z += CELL) {
                 const px = Math.min(x, x1);
                 const pz = Math.min(z, z1);
-                if (b.r && (px - b.x) ** 2 + (pz - b.z) ** 2 > b.r * b.r) continue;
                 if (b.rx) {
                     const dx = px - b.x;
                     const dz = pz - b.z;

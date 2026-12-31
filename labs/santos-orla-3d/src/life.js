@@ -27,9 +27,8 @@
  *     (um laço da captura a cada `ciclo` m, vezes a escala da pessoa) → o pé não desliza;
  *   - cada um anda no próprio jeito: a tomada é sorteada e a velocidade é a natural dela ±6 %
  *     (0,7–1,6 m/s andando, 2,3–3,3 correndo); bike 4,6–7,2 m/s (16–26 km/h);
- *   - mão brasileira no calçadão (+z indo para leste) e ninguém atravessa o visitante — abre
- *     ~0,9 m de lado e reduz o passo
- *       v = v_cruzeiro · clamp((distância − 0,6) / 2,5, 0,25, 1);
+ *   - cada pedestre estima a aproximação do visitante antes de ceder passagem. Dá mais
+ *     espaço a bicicletas, ajusta o ritmo ao par e olha na direção de buzinas próximas;
  *   - bola só existe com quem joga: a partida entra inteira na lista ou não entra (games.js);
  *   - objeto tem dono: guarda-sol com alguém embaixo, vendedor no carrinho e no balcão do
  *     quiosque, gente no ponto de ônibus. As vagas vão para o que está mais perto do foco;
@@ -54,7 +53,7 @@ import { clipOf, loadMotion, motionReady, play } from './motion.js';
 import { Crowd } from './crowd.js';
 import { loadAvatar, loadAvatarIndex, addCrowdKind, crowdHeight } from './avatars.js';
 import { dogRig, dogStride, poseDog } from './dogs.js';
-import { seeded, damp } from '../../shared/gfx/core.js';
+import { seeded, damp, clamp } from '../../shared/gfx/core.js';
 import {
     ZONES, CANALS, LAND_Y, PLATFORMS, WALK, WALK_WEST, WALK_EAST, FOOTBRIDGE_Z,
     SECTOR, SECTOR_ORIGIN, ANGLERS, sectorOf, groundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, hasSand, gardenKind
@@ -181,7 +180,8 @@ export function createLife(quality) {
     const nDog = Math.min(low ? 4 : quality.id === 'medium' ? 11 : 18, Math.floor(nWalk / 5));
     const nCross = low ? 4 : quality.id === 'medium' ? 9 : 14;
     const nSkate = low ? 2 : SKATE_LINES.length;
-    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate, low);
+    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate + 1, low);
+    const passenger = { h: crowd.add() };
     root.add(crowd.root);
     const HAND_R = crowd.joints.findIndex((j) => j.bone.name === 'handR');
     const FOOT_L = crowd.joints.findIndex((j) => j.bone.name === 'footL');
@@ -225,6 +225,7 @@ export function createLife(quality) {
     function identify(p, who, roster) {
         p.kind = roster[Math.floor(hash(who, 1) * roster.length)];
         p.who = who;
+        p.caution = hash(who, 8);
         p.ready = false;
     }
     function dress(p) {
@@ -410,10 +411,97 @@ export function createLife(quality) {
     const renew = (w) => {
         w.gen++;
         identify(w, w.id * 131 + w.gen, w.child ? ROSTER.kids : w.run ? ROSTER.sport : w.lane.beach ? ROSTER.beach : ROSTER.street);
+        w.alert = w.dodge = w.sidestep = w.side = 0;
         w.seen = false;
         w.take = null;
     };
     walkers.forEach(renew);
+
+    // Mesma fotografia para todos, inclusive os pares. Basta consultar a faixa de 6 m
+    // atual e as adjacentes. O índice é reutilizado, sem comparar cada pessoa com a praia inteira.
+    const BUCKET = 6;
+    const heads = Array(Math.ceil((WALK_EAST - WALK_WEST) / BUCKET) + 2);
+    function indexPerson(p, x, z, pace) {
+        p.prevX = x;
+        p.prevZ = z;
+        p.prevLaneZ = p.zc;
+        p.pace = pace;
+        p.bucket = 1 + Math.floor((x - WALK_WEST) / BUCKET);
+        p.next = heads[p.bucket];
+        heads[p.bucket] = p;
+    }
+    function indexPeople() {
+        heads.fill(null);
+        for (const w of walkers) if (w.seen) indexPerson(w, w.lx, w.lz, w.cur);
+        for (let i = 0; i < used; i++) {
+            const p = spots[i];
+            if (p.seated || p.water || p.game || (p.day && night > DUSK) || p.x < WALK_WEST || p.x > WALK_EAST) continue;
+            indexPerson(p, p.x, p.z, 0);
+        }
+    }
+
+    // O deslocamento é medido a partir do trilho. Assim, depois de abrir caminho,
+    // a pessoa não volta para a frente de quem ainda está passando.
+    function yieldWay(w, player, dt) {
+        let aside = 0;
+        let brake = 1 - w.alert * (0.32 + 0.38 * w.caution);
+        const base = w.prevZ - w.dodge;
+        const bike = player?.riding;
+        if (player && !player.vehicle && Math.abs(player.x - w.prevX) < (bike ? 25 : 13)) {
+            const dx = player.x - w.prevX;
+            const dz = player.z - base;
+            const vx = (player.vx || 0) - w.dir * w.pace;
+            const vz = (player.vz || 0) - w.dir * w.pace * warpSlope(w.prevX, w.zc);
+            const horizon = (bike ? 1.3 : 0.95) + w.caution * 0.5;
+            const eta = clamp(-(dx * vx + dz * vz) / (vx * vx + vz * vz + 0.01), 0, horizon);
+            const lateral = dz + eta * vz;
+            const gap = dx + eta * vx;
+            const room = (bike ? 1.25 : 0.85) + 0.25 * w.caution;
+            if (gap * gap + lateral * lateral < room * room) {
+                const side = Math.abs(lateral) < 0.14 ? w.dir : -Math.sign(lateral);
+                aside = side * (room - Math.abs(lateral));
+                if (Math.abs(player.z - w.prevZ) < 0.7) {
+                    brake = Math.min(brake, clamp((Math.abs(dx) - 0.6) / (bike ? 4 : 2.2)));
+                }
+            }
+        }
+        let nearest = 5;
+        let pass = 0;
+        for (let cell = w.bucket - 1; cell <= w.bucket + 1; cell++) {
+            for (let o = heads[cell]; o; o = o.next) {
+                if (o === w) continue;
+                const gap = (o.prevX - w.prevX) * w.dir;
+                if (gap < -0.2 || gap >= nearest) continue;
+                const same = o.dir === w.dir;
+                if (same && (gap > 2.6 || (gap > 0.75 && o.pace >= w.pace))) continue;
+                // Medir no mesmo corte da orla, mesmo em curvas da avenida.
+                const otherZ = warpZ(w.prevX, o.prevLaneZ);
+                const lateral = base - otherZ;
+                if (Math.abs(lateral) > 0.8) continue;
+                nearest = gap;
+                const tie = same ? (w.id < o.id ? 1 : -1) : w.dir;
+                const side = Math.abs(lateral) > 0.15 ? Math.sign(lateral) : tie;
+                pass = side * (same || !o.dir ? 0.9 : 0.63);
+                if (Math.abs(w.prevZ - otherZ) < 0.56) brake = Math.min(brake, clamp((gap - 0.48) / 1.2));
+            }
+        }
+        if (!aside) aside = pass;
+        if (aside) {
+            // Nas passarelas e calçadas estreitas, não sair do piso para dar passagem.
+            const bridge = (w.lane.id === 3 || w.lane.id === 4) && canalAt(w.prevX, 2);
+            const lo = warpZ(w.prevX, bridge ? FOOTBRIDGE_Z[0] + 0.28 : w.lane.lo);
+            const hi = warpZ(w.prevX, bridge ? FOOTBRIDGE_Z[1] - 0.28 : w.lane.hi);
+            const fits = z => z >= lo && z <= hi && !space.solid(w.prevX, z, 0.28);
+            if (!fits(base + aside)) {
+                if (fits(base + aside * 0.6)) aside *= 0.6;
+                else aside = fits(base - aside) ? -aside : 0;
+            }
+        }
+        const limit = dt * (bike ? 2.7 : 1.65);
+        const target = damp(w.dodge, aside, aside ? (bike ? 5 : 3.8) : 2.4, dt);
+        w.dodge += clamp(target - w.dodge, -limit, limit);
+        return brake;
+    }
 
     // ---------- cães na guia ----------
     const dogs = [];
@@ -464,6 +552,10 @@ export function createLife(quality) {
         const v = w.cur / d.size;
         if (v > 0.05) d.phase += (dt * v) / dogStride(d.rig.hip, v);
         poseDog(d.rig, d.phase, v, t + d.seed);
+        // Quando o dono para o cão fareja o chão. A buzina interrompe o gesto.
+        const sniff = (1 - w.alert) * clamp(1 - v / 0.65);
+        d.rig.bones.pescoco.rotation.x += sniff * (0.45 + 0.08 * Math.sin(t * 7 + d.seed)) - 0.32 * w.alert;
+        d.rig.bones.cabeca.rotation.z += w.alert * d.side * 0.24;
         crowd.write(d.h);
         crowd.show(d.h, distance, shadow);
         // guia: parábola de 4 trechos entre a mão e a coleira, com 12 cm de barriga
@@ -593,7 +685,7 @@ export function createLife(quality) {
     /** Pés do visitante, com a mancha deitada na inclinação do piso (rampas da pista de skate). */
     function treadPlayer(player) {
         const b = player?.human?.bones;
-        if (!b || player.riding || player.seat || player.alt - player.ground > 0.25) return;
+        if (!b || player.vehicle || player.riding || player.seat || player.alt - player.ground > 0.25) return;
         const { x, cz } = player;
         normal.set(groundY(x - 0.1, cz) - groundY(x + 0.1, cz), 0.2, groundY(x, cz - 0.1) - groundY(x, cz + 0.1)).normalize();
         slope.setFromUnitVectors(up, normal);
@@ -904,7 +996,7 @@ export function createLife(quality) {
             const distance = sight(o.position);
             if (distance < 0) continue;
             step(c, dt, t);
-            notice(c.h, c.yaw, x, z, ctx.player);
+            notice(c.h, c.yaw, x, z, ctx.player, heard(x, z, c.caution));
             crowd.write(c.h);
             crowd.show(c.h, distance, casts);
         }
@@ -938,7 +1030,8 @@ export function createLife(quality) {
         birdList.push({
             x: rnd() * span, zc: vulture ? -40 + rnd() * 80 : ZONES.waterline - 150 + rnd() * 190,
             r: vulture ? 40 + rnd() * 50 : 14 + rnd() * 30, h: vulture ? 70 + rnd() * 60 : LAND_Y + 6 + rnd() * 16,
-            w: (vulture ? 0.12 : 0.3 + rnd() * 0.25) * rnd.sign(), ph: rnd() * 6.28, scale: vulture ? 2.3 : 1.25
+            w: (vulture ? 0.12 : 0.3 + rnd() * 0.25) * rnd.sign(), ph: rnd() * 6.28, scale: vulture ? 2.3 : 1.25,
+            vulture, rise: 0, climb: 0
         });
     }
     birdGeo.setAttribute('aFlap', new THREE.InstancedBufferAttribute(flap, 2));
@@ -957,18 +1050,43 @@ export function createLife(quality) {
     // quem está a menos de 4 m do visitante: barra a passagem e olha para ele
     const bodies = [];
     let frame = 0;
-    function notice(h, yaw, x, z, player) {
+    let hornX = 0;
+    let hornZ = 0;
+    let hornAge = Infinity;
+    function honk(x, z) {
+        hornX = x;
+        hornZ = z;
+        hornAge = 0;
+    }
+    // Origem fixa da buzina, mesmo depois de o carro passar. Cada pessoa reage
+    // com atraso, alcance e duração próprios, sem temporizadores fora da simulação.
+    function heard(x, z, caution) {
+        if (hornAge > 1.6) return 0;
+        const age = hornAge - 0.08 - 0.19 * (1 - caution);
+        const d2 = (x - hornX) ** 2 + (z - hornZ) ** 2;
+        const strength = Math.max(0, 1 - d2 / (17 + 12 * caution) ** 2);
+        return strength * clamp(Math.min(age * 6, (0.7 + caution * 0.7 - age) * 3));
+    }
+    function notice(h, yaw, x, z, player, alarm = 0) {
         if (!player) return;
         const dx = player.x - x;
         const dz = player.z - z;
         const d2 = dx * dx + dz * dz;
-        if (d2 > 16) return;
-        bodies.push({ x, z, r: 0.24 });
-        let a = Math.atan2(dx, dz) - yaw;
-        a = Math.atan2(Math.sin(a), Math.cos(a));
-        if (Math.abs(a) > 1.5) return;
-        const k = Math.min(1, (4 - Math.sqrt(d2)) / 1.5) * Math.min(1, (1.5 - Math.abs(a)) * 3);
-        const look = Math.max(-0.95, Math.min(0.95, a)) * k;
+        let look = 0;
+        if (d2 <= 16) {
+            bodies.push({ x, z, r: 0.24 });
+            const a = Math.atan2(dx, dz) - yaw;
+            const angle = Math.atan2(Math.sin(a), Math.cos(a));
+            const k = clamp((4 - Math.sqrt(d2)) / 1.5) * clamp((1.5 - Math.abs(angle)) * 3);
+            look = clamp(angle, -0.95, 0.95) * k;
+        }
+        if (alarm > 0) {
+            const a = Math.atan2(hornX - x, hornZ - z) - yaw;
+            const angle = Math.atan2(Math.sin(a), Math.cos(a));
+            look += (clamp(angle, -1.2, 1.2) * clamp((Math.PI - Math.abs(angle)) * 2) - look) * alarm;
+            h.bones.neck.rotation.x -= 0.11 * alarm;
+        }
+        if (!look) return;
         h.bones.neck.rotation.y += look * 0.4;
         h.bones.head.rotation.y += look * 0.5;
     }
@@ -1035,36 +1153,17 @@ export function createLife(quality) {
         feet.count = 0;
         treadPlayer(player);
         frame++;
+        hornAge += dt;
         bodies.length = 0;
         leashCount = 0;
         let phoneCount = 0;
 
         // ---------- pedestres e corredores ----------
+        indexPeople();
         for (let i = 0; i < walkers.length; i++) {
             const w = walkers[i];
-            let brake = 1;
-            let aside = 0;
-            if (Math.abs(w.x - px) < 5) {
-                const ahead = (px - w.x) * w.dir;
-                const lateral = w.zc - pcz;
-                if (ahead > -0.5 && ahead < 4 && Math.abs(lateral) < 1.1) {
-                    brake = Math.min(1, Math.max(0.25, (ahead - 0.6) / 2.5));
-                    aside = lateral >= 0 ? 0.9 : -0.9;
-                }
-            }
-            // quem vem atrás de alguém mais lento abre para o lado; de frente, cada um cede à sua direita
-            if (!aside && !w.mate && w.seen) {
-                for (let k = 0; k < walkers.length; k++) {
-                    const o = walkers[k];
-                    if (o === w || o.mate === w || !o.seen) continue;
-                    const d = (o.x - w.x) * w.dir;
-                    if (d < 0.1 || d > (o.dir === w.dir ? 2.4 : 5)) continue;
-                    const lateral = w.zc - o.zc;
-                    if (Math.abs(lateral) > 0.75 || (o.dir === w.dir && o.cur >= w.cur)) continue;
-                    aside = o.dir === w.dir ? (lateral >= 0 ? 0.8 : -0.8) : w.dir * 0.5;
-                    break;
-                }
-            }
+            w.alert = w.seen ? heard(w.lx, w.lz, w.caution) : 0;
+            const brake = w.seen ? yieldWay(w, player, dt) : 1;
             // e desvia do que restar no caminho (poste, banco, mesa)
             if (w.seen && (i + frame) % 6 === 0) {
                 w.side = 0;
@@ -1081,8 +1180,13 @@ export function createLife(quality) {
                 }
             }
             w.sidestep = damp(w.sidestep, w.side, 3.5, dt);
-            w.dodge = damp(w.dodge, aside, 4, dt);
-            w.cur = w.mate ? w.mate.cur : damp(w.cur, w.speed * brake, 5, dt);
+            // Quem acompanha pode frear sozinho e depois retoma a posição ao lado do par.
+            let pace = w.speed;
+            if (w.mate) {
+                const lag = (w.mate.x + 0.2 - w.x) * w.dir;
+                pace = w.mate.cur + (Math.abs(lag) < R ? clamp(lag, -0.5, 0.5) : 0);
+            }
+            w.cur = damp(w.cur, Math.max(0, pace) * brake, brake < 0.3 ? 9 : 5, dt);
             w.x += w.dir * w.cur * dt;
             if (w.x > fx + R || w.x < fx - R) {
                 w.x = fx - R + mod(w.x - (fx - R), span);
@@ -1124,7 +1228,7 @@ export function createLife(quality) {
                 (right ? w.h.bones.armR : w.h.bones.armL).rotation.x = -0.3;
                 (right ? w.h.bones.foreR : w.h.bones.foreL).rotation.x = -0.5;
             }
-            notice(w.h, w.yaw, w.x, z, player);
+            notice(w.h, w.yaw, w.x, z, player, w.alert);
             crowd.write(w.h);
             crowd.show(w.h, distance, casts);
             if (distance < 32) for (const j of [FOOT_L, FOOT_R]) tread(crowd.joints[j].world, o.position.y);
@@ -1134,6 +1238,31 @@ export function createLife(quality) {
         leashGeo.attributes.position.needsUpdate = leashCount > 0;
         leashes.visible = leashCount > 0;
 
+        // O passageiro usa o mesmo lote e o mesmo limite de distância da multidão.
+        const pickup = player?.pickup;
+        if (pickup && Math.abs(pickup.x - cam.x) < maxDist) {
+            if (passenger.stop !== pickup) {
+                passenger.stop = pickup;
+                identify(passenger, Math.round(pickup.x * 10), pickup.water ? ROSTER.beach : ROSTER.street);
+            }
+            if (passenger.ready || dress(passenger)) {
+                const h = passenger.h;
+                h.object.position.set(pickup.x, pickup.y ?? LAND_Y, pickup.sidewalk ?? pickup.z);
+                h.object.rotation.y = pickup.ry ?? (pickup.dir > 0 ? Math.PI : 0);
+                const distance = sight(h.object.position);
+                if (distance >= 0) {
+                    pose(h, 'idle', t, passenger.sex, passenger.who >>> 0);
+                    notice(h, h.object.rotation.y, pickup.x, h.object.position.z, player);
+                    // Acena para o carro que se aproxima.
+                    if (pickup.waving !== false) {
+                        h.bones.armR.rotation.x = -2.35;
+                        h.bones.foreR.rotation.z = 0.32 * Math.sin(5.5 * t);
+                    }
+                    crowd.write(h);
+                    crowd.show(h, distance, casts);
+                }
+            }
+        }
         // ---------- parados ----------
         games.step(t, dt, cam, maxDist, night);
         for (let i = 0; i < used; i++) {
@@ -1148,7 +1277,7 @@ export function createLife(quality) {
             if (distance < 0) continue;
             if (p.game) games.pose(p, t + p.t0);
             else pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
-            if (p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play') notice(p.h, p.ry, p.x, p.z, player);
+            if (p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play') notice(p.h, p.ry, p.x, p.z, player, heard(p.x, p.z, p.caution));
             crowd.write(p.h);
             crowd.show(p.h, distance, casts);
             if (distance < 32 && !p.water) for (const j of [FOOT_L, FOOT_R]) tread(crowd.joints[j].world, p.y);
@@ -1215,8 +1344,17 @@ export function createLife(quality) {
             const cx = fx - R + mod(b.x - (fx - R), span);
             const x = cx + Math.cos(a) * b.r;
             const z = warpZ(cx, b.zc) + Math.sin(a) * b.r * 0.7;
-            const y = b.h + Math.sin(a * 2.3 + b.ph) * 2.2;
-            e.set(0, -a + (b.w > 0 ? 0 : Math.PI), (b.w > 0 ? -1 : 1) * 0.28, 'XYZ');
+            // Gaivotas baixas ganham altura perto de gente ou ao ouvir a buzina.
+            // O mergulho de volta é mais lento. Os urubus continuam planando alto.
+            if (!b.vulture && b.h < LAND_Y + 13) {
+                const near = player ? clamp(1 - ((x - px) ** 2 + (z - player.z) ** 2) / 180) : 0;
+                const lift = Math.max(near, heard(x, z, 0.8));
+                b.climb = damp(b.climb, lift * 4.5 - b.rise * 0.48, 4, dt);
+                b.rise += b.climb * dt;
+            }
+            const y = b.h + Math.sin(a * 2.3 + b.ph) * 2.2 + b.rise;
+            const pitch = -Math.atan2(b.climb + 5.06 * b.w * Math.cos(a * 2.3 + b.ph), b.r * Math.abs(b.w));
+            e.set(pitch, -a + (b.w > 0 ? 0 : Math.PI), (b.w > 0 ? -1 : 1) * 0.28, 'YXZ');
             q.setFromEuler(e);
             m.compose(v.set(x, y, z), q, s.setScalar(b.scale));
             birdMesh.setMatrixAt(i, m);
@@ -1225,7 +1363,7 @@ export function createLife(quality) {
     }
 
     return {
-        root, update, ready, stats, radius: R, walkers, spots, cyclists, crossers, bodies,
+        root, update, ready, stats, radius: R, walkers, spots, cyclists, crossers, bodies, honk,
         /** Alguém ocupa o lugar em (x, z)? */
         taken(x, z) {
             for (let i = 0; i < used; i++) if (Math.hypot(spots[i].x - x, spots[i].z - z) < 0.45 && (!spots[i].day || night < 0.6)) return true;

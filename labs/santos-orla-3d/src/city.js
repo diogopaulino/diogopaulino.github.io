@@ -4,17 +4,17 @@
  * Posição, largura, profundidade e rumo de cada prédio vêm de REAL.buildings (5.145 pegadas
  * de Overture/OSM, Google Open Buildings e Microsoft ML Buildings, do lado da cidade, até
  * 500 m da avenida). Pegadas tiradas de imagem aérea desenham a cobertura, não a base: em
- * torre alta podem estar alguns metros fora do lugar. A altura é real em ~9 % dos prédios;
- * no resto é ESTIMATIVA sorteada (semente = índice do prédio) a partir das alturas medidas
- * na 1ª fila (p25 23 m, mediana 34 m, p75 41 m, p95 71 m) e da área da pegada:
+ * torre alta podem estar alguns metros fora do lugar. O mapa registra altura ou pavimentos
+ * em ~9 % das pegadas. Sem registro ou retrato, a altura é ESTIMATIVA (semente = índice)
+ * a partir da tipologia registrada, da área e da distribuição de alturas
+ * na 1ª fila (p25 23 m, mediana 34 m, p75 41 m, p95 71 m):
  *
  *   1ª fila, pegada ≥ 220 m²   quantil das medidas entre os 20 % e 100 %  (≈ 7 a 30 pav.)
  *   pegada < 130 m²            casa ou sobrado, 1 a 2 pavimentos
  *   demais                     2 a 16 pavimentos, mais baixos quanto mais longe da praia
  *
  * Pegada que invade a calçada da avenida (erro do mapa) é recuada até 1,5 m atrás dela.
- * Além dos 500 m mapeados, até 1,3 km da avenida, a cidade é ENCHIMENTO genérico em quadras
- * de 104 × 90 m (só para o horizonte do drone e do mapa); não representa prédios reais.
+ * O horizonte usa uma seleção adicional de pegadas de 530 m a 1,3 km (horizonte.js).
  *
  * Três tipologias reais da Av. Vicente de Carvalho / Presidente Wilson / Bartolomeu de Gusmão:
  *   kind 0 — edifícios residenciais com varandas contínuas ou moduladas, portas-balcão de vidro,
@@ -23,20 +23,22 @@
  *            canais 3 e 6, inclinados 1,3–2,2° sobre argila marinha), janelas recuadas, brises,
  *            venezianas e pilotis no térreo;
  *   kind 2 — edifícios contemporâneos envidraçados com pele de vidro laminado verde-azulado.
- * Prédios tortos: a Prefeitura conta 65. O mapa não diz quais são; o modelo inclina os 65
- * prédios antigos (10 a 18 pavimentos) da 1ª fila entre os canais 3 e 6 de menor sorteio.
+ * Inclinação só onde há referência individual em retratos.js.
  *
  * Otimizações:
- *   - a cidade inteira é uma malha instanciada: caixa sem a face inferior, 10 triângulos por
- *     prédio e uma chamada de desenho; janelas, espaletas e cômodos são do fragmento;
+ *   - uma chamada para caixas instanciadas e uma para os contornos irregulares do OSM;
+ *     janelas, espaletas e cômodos são do fragmento;
  *   - coroamentos, marquises e pilares da frente entram no lote estático do setor (batch.js);
  *   - guarda-corpos (vidro, ferro, alvenaria), lajes de varanda e gradis dos jardins são
  *     instanciados por setor e somados num lote global (visibility.js).
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ZONES, CANALS, LAND_Y, S0, N0, X_WEST, X_EAST, WORLD_WEST, WORLD_EAST, PLACES, warpZ, warpSlope, unwarpZ } from './config.js';
+import { ZONES, LAND_Y, S0, N0, X_WEST, X_EAST, PLACES, warpZ, warpSlope, unwarpZ } from './config.js';
 import { REAL } from './orla-real.js';
+import { EDIFICIOS } from './edificios-osm.js';
+import { HORIZONTE } from './horizonte.js';
+import { contornos } from './contornos.js';
 import { S } from './ground.js';
 import { P } from './props.js';
 import { NAMES, LOOKS, LOOK, PALETTE, SHOPS, streetNumber } from './fachadas.js';
@@ -58,17 +60,18 @@ function paint(r) {
     for (const [color, w] of PALETTE) if ((left -= w) < 0) return color;
     return PALETTE[0][0];
 }
-/**
- * Telhado do casario: prédios de até TILE_MAX_H (3 pavimentos) levam telha cerâmica em 70 %
- * dos casos; o resto fica com laje ou fibrocimento cinza. Proporção e cores são estimativa
- * (o mapa não traz cobertura); a mesma conta roda no shader da fachada (vFacTile).
- */
-const TILE_MAX_H = 10;
-const TILE_SKIP = 0.3;
-const CLAY = [0x99543a, 0x804531];
+/** Cores aproximadas para nomes do OSM. Se o mapa dá o RGB, ele tem precedência. */
+const PAINT = { orange: 0xdf833e, white: 0xffffff, yellow: 0xf2d769, brown: 0x895a41, red: 0xac4d36, maroon: 0x78362d, grey: 0x888784 };
+const mappedPaint = (key) => key?.startsWith('#') ? parseInt(key.slice(1), 16) : PAINT[key];
+/** Sem registro, telha cerâmica em 70% do casario baixo. */
+function clayRoof(b) {
+    if (b.osm?.shape === 'flat' || b.osm?.type === 'roof' || b.osm?.roof === 'grey') return null;
+    if (b.osm?.roof) return mappedPaint(b.osm.roof);
+    if (b.h <= 10 && (b.seed * 5.3) % 1 >= 0.3) return (b.seed * 9.1) % 1 >= 0.5 ? 0x804531 : 0x99543a;
+    return null;
+}
 /** Casa atrás da primeira fila ganha volume até esta distância: é o que aparece entre os prédios. */
 const HOUSES_Z = -92;
-const clayRoof = (b) => (b.h <= TILE_MAX_H && (b.seed * 5.3) % 1 >= TILE_SKIP ? CLAY[(b.seed * 9.1) % 1 >= 0.5 ? 1 : 0] : null);
 // Tons arquitetônicos sóbrios (concreto aparente, pastilha grafite, ardósia, calcário escuro)
 const ACCENTS = [0x8b9296, 0x9b9286, 0x6f7b84, 0xa8a49b, 0x7c847c, 0x8e7c6c, 0x5c6770];
 
@@ -107,8 +110,6 @@ const lookOf = (r, kind) => (kind === 2 ? LOOK.plain : r < 0.5 ? LOOK.plain : r 
 export const BUILDINGS = (() => {
     const src = REAL.buildings;
     const list = [];
-    const c3 = CANALS[2].x;
-    const c6 = CANALS[5].x;
     for (let i = 0; i * 7 < src.length; i++) {
         const o = i * 7;
         const x = src[o] / 10 - S0;
@@ -128,21 +129,30 @@ export const BUILDINGS = (() => {
             }
             z -= over;
         }
+        const osm = EDIFICIOS[i];
         const known = src[o + 5] > 0;
+        const heightSource = !known ? 'estimativa' : osm?.height ? 'height' : osm?.levels ? 'levels' : 'mapa';
         const area = w * d;
         const depth = Math.min(1, Math.max(0, (-z - 60) / 440));
         let floors;
-        if (known) floors = Math.max(1, Math.round(src[o + 5] / 10 / FLOOR_H));
-        else if (area < 130) floors = 1 + Math.floor(hash(i, 1) * 2);
+        if (osm?.type === 'roof') floors = 1;
+        else if (known) {
+            // Há conflitos nos próprios registros (ex.: 13 pavimentos em 23 m).
+            // Conserva a altura e só usa a contagem se couberem os vãos de torres.js.
+            const h = src[o + 5] / 10;
+            const levels = osm?.levels;
+            const step = (h - 3.4) / (levels - 1);
+            floors = levels === 1 || (step >= 2.25 && step <= 6) ? levels : Math.max(1, Math.round(h / FLOOR_H));
+        } else if (['house', 'detached', 'semidetached_house'].includes(osm?.type) || area < 130) floors = 1 + Math.floor(hash(i, 1) * 2);
         else if (first && area >= 220) floors = Math.round(frontFloors(0.2 + 0.8 * hash(i, 1)));
         else floors = Math.round(2 + hash(i, 1) ** 1.6 * (area > 300 ? 14 : 7) * (1 - depth * 0.5));
-        const h = known ? src[o + 5] / 10 : floors * FLOOR_H;
+        const h = known ? src[o + 5] / 10 : osm?.type === 'roof' ? 5.5 : floors * FLOOR_H;
         const tall = floors >= 5;
         const r = hash(i, 2);
-        const kind = !tall ? 1 : first ? (r < 0.72 ? 0 : r < 0.89 ? 1 : 2) : (r < 0.4 ? 0 : r < 0.75 ? 1 : 2);
+        const kind = osm?.material === 'glass' ? 2 : !tall ? 1 : first ? (r < 0.72 ? 0 : r < 0.89 ? 1 : 2) : (r < 0.4 ? 0 : r < 0.75 ? 1 : 2);
         list.push({
-            i, x, z, w, d, ry: -src[o + 4] / 1000, h, floors, known, first, kind,
-            tint: paint(hash(i, 3)), seed: hash(i, 4), look: lookOf(hash(i, 12), kind), lean: 0, leanDir: 0
+            i, x, z, w, d, ry: -src[o + 4] / 1000, h, floors, known, heightSource, first, kind, osm,
+            tint: mappedPaint(osm?.colour) ?? paint(hash(i, 3)), seed: hash(i, 4), look: lookOf(hash(i, 12), kind), lean: 0, leanDir: 0
         });
     }
     // retratos: prédios identificados em foto, com pegada, altura e desenho próprios (retratos.js)
@@ -161,11 +171,22 @@ export const BUILDINGS = (() => {
             list.push(b);
         }
         if (!b) return;
-        Object.assign(b, { h: p.h ?? b.h, floors: p.fl ?? b.floors, known: true, fixo: true, retrato: p.st, partes: p.partes, style: p.style, loja: p.loja, frente: p.frente, numero: p.numero });
+        // Uma foto identificada pode separar, por exemplo, o shopping das torres.
+        // Uma atribuição só pela ordem na foto não substitui medidas do mapa.
+        if (!b.known || !p.src) {
+            if (p.h != null && p.h !== b.h) {
+                b.h = p.h;
+                b.heightSource = p.src ?? 'foto';
+            }
+            b.floors = p.fl ?? b.floors;
+        }
+        Object.assign(b, { fixo: true, retrato: p.st, partes: p.partes, style: p.style, loja: p.loja, frente: p.frente, numero: p.numero });
         if (p.nome) b.name = p.nome;
         for (const key of ['tint', 'accent']) if (p[key] !== undefined) b[key] = p[key];
         if (p.torto) [b.lean, b.leanDir] = [THREE.MathUtils.degToRad(p.torto[0]), p.torto[1]];
         if (p.partes) b.retrato = p.partes[0].st;
+        // A versão distante usa a tinta do retrato em vez de sortear outra cor.
+        if (b.retrato) b.tint = b.retrato(b, (k) => hash(b.i, 10 + k)).wall ?? b.tint;
     });
     // pegada pequena do mapa que cai dentro de um retrato mais alto é parte dele
     const fixed = list.filter((b) => b.fixo);
@@ -177,14 +198,6 @@ export const BUILDINGS = (() => {
         return b.h < f.h && b.w * b.d < f.w * f.d * 0.4 && Math.abs(u) < f.w / 2 && Math.abs(v) < f.d / 2;
     });
     for (let k = list.length - 1; k >= 0; k--) if (gone.has(list[k].i) || swallowed(list[k])) list.splice(k, 1);
-    // os 65 prédios tortos: antigos, de 10 a 18 pavimentos, na 1ª fila entre os canais 3 e 6
-    list.filter((b) => b.first && !b.fixo && b.x > c3 && b.x < c6 && b.floors >= 10 && b.floors <= 18)
-        .sort((a, b) => hash(a.i, 5) - hash(b.i, 5)).slice(0, 65)
-        .forEach((b) => {
-            b.lean = THREE.MathUtils.degToRad(1.3 + hash(b.i, 6) * 0.9);
-            b.leanDir = hash(b.i, 7) * Math.PI * 2;
-            b.kind = 1;
-        });
     // fachadas conhecidas: nome, cor, desenho e comércio do térreo
     const front = list.filter((b) => b.first);
     const nearest = (s, n, max) => {
@@ -200,19 +213,23 @@ export const BUILDINGS = (() => {
         const b = nearest(it.s, it.n, 16);
         if (!b || b.fixo) continue;
         Object.assign(b, { tint: it.tint ?? b.tint, look: it.look ?? b.look, kind: it.kind ?? b.kind, seed: it.seed ?? b.seed, style: it.style, accent: it.accent });
-        if (it.h && !b.known) Object.assign(b, { h: it.h, floors: Math.round(it.h / FLOOR_H) });
-        else if (it.look === LOOK.curtain) b.h = it.h;
+        if (it.h && !b.known) Object.assign(b, { h: it.h, floors: Math.round(it.h / FLOOR_H), heightSource: it.src });
     }
     for (const [s, n, name] of NAMES) {
         const b = nearest(s, n, 16);
         if (b) b.name ??= name;
+    }
+    for (const b of list) {
+        b.name ??= REAL.buildingNames[b.i];
+        b.roofColor = mappedPaint(b.osm?.roof) ?? clayRoof(b) ?? 0xaeaba4;
+        b.known = b.heightSource === 'height' || b.heightSource === 'mapa' || b.heightSource === 'levels';
     }
     for (const [s, name, type] of SHOPS) {
         let best = null;
         let cost = 26;
         for (const b of front) {
             // térreo de retrato sem comércio fica como na foto
-            if (b.retrato && !b.loja) continue;
+            if ((b.retrato && !b.loja) || b.osm?.type === 'roof') continue;
             const back = Math.max(0, warpZ(b.x, ZONES.buildFront) - b.z - b.d / 2);
             const e = Math.max(0, Math.abs(b.x + S0 - s) - b.w / 2) + Math.max(0, back - 8) * 0.8 + (b.shops?.length || 0) * 3 + (b.w < 7 ? 8 : 0);
             if (e < cost && (b.shops?.length || 0) < Math.max(1, Math.floor(b.w / 4.2))) [best, cost] = [b, e];
@@ -221,32 +238,13 @@ export const BUILDINGS = (() => {
     }
     for (const b of front) {
         if (b.loja && !b.shops && b.loja.lojas) b.shops = b.loja.lojas.map((name) => ({ s: b.x + S0, name, type: /rest/i.test(name) ? 'comida' : 'servico' }));
-        b.numero ??= streetNumber(b.i, b.x + S0);
+        // Se o endereço do OSM diverge do cadastro ou da foto, omitir a placa.
+        const number = b.numero ?? streetNumber(b.i);
+        const osmNumber = b.osm?.number;
+        b.numero = number != null && osmNumber != null && number !== osmNumber ? undefined : number ?? osmNumber;
     }
     return list;
 })();
-
-/** Enchimento além da faixa mapeada: quadras regulares, casario baixo e algumas torres. */
-function filler(depth) {
-    const list = [];
-    for (let z = -545; z > depth; z -= 30) {
-        if (((-z) % 90) < 14) continue;
-        for (let x = WORLD_WEST + 8, k = 0; x < WORLD_EAST - 8; x += 26, k++) {
-            const i = 100000 + k * 64 + Math.round(-z / 30);
-            // quadra inteira mais rala ou mais cheia (praça, galpão, miolo de casas)
-            const block = hash(Math.floor((x - WORLD_WEST) / 104) * 31 + Math.floor(-z / 90), 9);
-            if ((((x - WORLD_WEST) % 104) < 13) || hash(i, 0) < 0.1 + block * 0.45 || CANALS.some((c) => Math.abs(c.x - x) < 16)) continue;
-            const r = hash(i, 1);
-            const floors = r > 0.9 ? 8 + Math.floor(hash(i, 2) * 12) : 1 + Math.floor(r * 4.4);
-            list.push({
-                i, x: x + (hash(i, 3) - 0.5) * 5, z: z + (hash(i, 4) - 0.5) * 6, w: 12 + hash(i, 5) * 10, d: 14 + hash(i, 6) * 10, ry: 0,
-                h: floors * FLOOR_H, floors, known: false, first: false, kind: floors >= 5 ? (r > 0.96 ? 2 : 0) : 1,
-                tint: paint(hash(i, 7)), seed: hash(i, 8), look: 0, lean: 0, leanDir: 0
-            });
-        }
-    }
-    return list;
-}
 
 const _p = new THREE.Vector3();
 const _q = new THREE.Quaternion();
@@ -280,23 +278,29 @@ function facadeMaterial(nightUniform) {
         sh.uniforms.uNightLights = nightUniform;
         sh.vertexShader = sh.vertexShader
             .replace('#include <common>', `#include <common>
-                attribute vec3 aInfo;
+                attribute vec4 aInfo;
+                attribute vec3 aRoof;
                 varying vec2 vFacUv;
                 varying vec3 vInfo;
                 varying vec3 vFacN;
                 varying vec3 vFacP;
-                varying float vFacTile;`)
+                varying vec3 vFacTop;`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
-                // torre instanciada: caixa unitária; vãos × pavimentos saem da escala da instância
-                vec3 facSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-                float facFloors = max(1.0, floor(facSize.y / ${FLOOR_H.toFixed(1)} + 0.5));
-                float facRun = abs(normal.x) > 0.5 ? facSize.z : facSize.x;
-                vFacUv = abs(normal.y) > 0.5 ? uv * facSize.xz * 0.25 : uv * vec2(max(2.0, floor(facRun / ${BAY.toFixed(1)} + 0.5)), facFloors);
-                vInfo = aInfo;
-                // casario de até 3 pavimentos: 7 em 10 têm telhado de telha (mesma conta de clayRoof)
-                vFacTile = step(facSize.y, ${TILE_MAX_H.toFixed(1)}) * step(${TILE_SKIP.toFixed(1)}, fract(aInfo.x * 5.3));
-                vFacN = normalize(mat3(instanceMatrix) * normal);
-                vFacP = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;`);
+                vInfo = aInfo.xyz;
+                vFacTop = aRoof;
+                #ifdef USE_INSTANCING
+                    // Caixa unitária: largura da instância e número de andares registrado por prédio.
+                    vec3 facSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+                    float facRun = abs(normal.x) > 0.5 ? facSize.z : facSize.x;
+                    vFacUv = abs(normal.y) > 0.5 ? uv * facSize.xz * 0.25 : uv * vec2(max(2.0, floor(facRun / ${BAY.toFixed(1)} + 0.5)), aInfo.w);
+                    vFacN = normalize(mat3(instanceMatrix) * normal);
+                    vFacP = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+                #else
+                    // Contorno já erguido em coordenadas do mundo (contornos.js).
+                    vFacUv = uv;
+                    vFacN = normal;
+                    vFacP = position;
+                #endif`);
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', `#include <common>
                 uniform float uNightLights;
@@ -304,7 +308,7 @@ function facadeMaterial(nightUniform) {
                 varying vec3 vInfo;
                 varying vec3 vFacN;
                 varying vec3 vFacP;
-                varying float vFacTile;
+                varying vec3 vFacTop;
                 float facGlass;
                 float facRough;
                 vec3 facEmit;
@@ -326,10 +330,7 @@ function facadeMaterial(nightUniform) {
                     if (abs(vFacN.y) > 0.5 || kind > 2.5) {
                         float roof = step(0.5, abs(vFacN.y));
                         float n = facHash(floor(vFacUv * 5.0) + seed);
-                        // laje impermeabilizada nas torres; telha cerâmica (duas queimas) no casario
-                        vec3 clay = mix(vec3(0.6, 0.33, 0.22), vec3(0.5, 0.27, 0.19), step(0.5, fract(seed * 9.1)));
-                        vec3 top = mix(vec3(0.42, 0.41, 0.39), clay, vFacTile);
-                        diffuseColor.rgb = mix(wall * 0.86, top, roof * mix(0.72, 0.94, vFacTile)) * (0.94 + 0.12 * n);
+                        diffuseColor.rgb = mix(wall * 0.86, vFacTop, roof) * (0.94 + 0.12 * n);
                     } else {
                         vec2 cell = floor(vFacUv);
                         vec2 f = fract(vFacUv);
@@ -560,29 +561,51 @@ function cityKit() {
     };
 }
 
-/** A cidade inteira: uma torre instanciada por pegada do mapa. */
+/** Estimativa do horizonte só onde o mapa não informa altura nem número de pavimentos. */
+function addHorizon(list, quality) {
+    const reach = quality.id === 'low' ? 650 : quality.id === 'medium' ? 900 : 1300;
+    for (let k = 0; k < HORIZONTE.length; k += 7) {
+        if (-HORIZONTE[k + 1] > reach) break;
+        const i = 100000 + k / 7;
+        const x = HORIZONTE[k] - S0;
+        const z = HORIZONTE[k + 1] - N0;
+        const w = HORIZONTE[k + 2];
+        const d = HORIZONTE[k + 3];
+        const ry = -HORIZONTE[k + 4] / 100;
+        const height = HORIZONTE[k + 5];
+        const levels = HORIZONTE[k + 6];
+        const floors = levels || (height ? Math.max(1, Math.round(height / FLOOR_H))
+            : Math.round(1 + hash(i, 1) ** 1.6 * (w * d > 300 ? 8 : 3)));
+        const b = { i, x, z, w, d, ry, h: height || floors * FLOOR_H, floors, seed: hash(i, 4), kind: 1, tint: paint(hash(i, 3)), look: 0, lean: 0, leanDir: 0 };
+        b.roofColor = clayRoof(b) ?? 0xaeaba4;
+        list.push(b);
+    }
+}
+
+/** As mesmas pegadas da orla em todas as qualidades. Muda o alcance da silhueta ao fundo. */
 export function createCity(quality) {
     const K = cityKit();
-    const reach = quality.id === 'low' ? -300 : quality.id === 'medium' ? -420 : -1e9;
-    const list = BUILDINGS.filter((b) => b.first || b.z > reach);
-    const mapped = list.length;
-    if (quality.id !== 'low') list.push(...filler(quality.id === 'medium' ? -900 : -1330));
+    const list = BUILDINGS.filter((b) => !b.osm?.outline);
+    addHorizon(list, quality);
+    const irregular = contornos(BUILDINGS.filter((b) => b.osm?.outline), K.facade, buildingFrame, BAY);
     const mesh = new THREE.InstancedMesh(K.box, K.facade, list.length);
     mesh.name = 'skyline';
-    const info = new Float32Array(list.length * 3);
+    mesh.add(irregular.mesh);
+    const info = new Float32Array(list.length * 4);
+    const roof = new Float32Array(list.length * 3);
     const m = new THREE.Matrix4();
     const sc = new THREE.Matrix4();
     const col = new THREE.Color();
     list.forEach((b, k) => {
         mesh.setMatrixAt(k, buildingFrame(b, m).multiply(sc.makeScale(b.w, b.h, b.d)));
         mesh.setColorAt(k, col.set(b.tint));
-        info[k * 3] = b.seed;
-        info[k * 3 + 1] = b.kind;
-        info[k * 3 + 2] = b.look;
+        info.set([b.seed, b.kind, b.look, b.floors], k * 4);
+        col.set(b.roofColor).toArray(roof, k * 3);
     });
     // o atributo por instância fica numa cópia da caixa (a original serve aos coroamentos)
     const geo = K.box.clone();
-    geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 3));
+    geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4));
+    geo.setAttribute('aRoof', new THREE.InstancedBufferAttribute(roof, 3));
     mesh.geometry = geo;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -595,7 +618,10 @@ export function createCity(quality) {
     const cover = (hidden, on) => {
         for (const b of hidden) {
             const k = at.get(b);
-            if (k === undefined) continue;
+            if (k === undefined) {
+                irregular.cover(b, on);
+                continue;
+            }
             mesh.setMatrixAt(k, on ? none : buildingFrame(b, m).multiply(sc.makeScale(b.w, b.h, b.d)));
             mesh.instanceMatrix.addUpdateRange(k * 16, 16);
         }
@@ -606,11 +632,7 @@ export function createCity(quality) {
         root: mesh,
         cover,
         facade: K.facade,
-        count: mapped,
-        // no mapa (câmera a quilômetros) só entra o que é do mapa: o enchimento fica de fora
-        update(t, dt, ctx) {
-            mesh.count = ctx.camera.position.y > 2500 ? mapped : list.length;
-        },
+        count: BUILDINGS.length,
         setNight(k) {
             uNight.value = k;
         }
@@ -654,6 +676,8 @@ export function citySector({ quality, batch, terrain }) {
     const kits = prepareGarden(quality);
 
     for (const b of near) {
+        // Nas fileiras de trás o contorno do mapa permanece visível em qualquer distância.
+        if (b.osm?.type === 'roof' || (!b.first && b.osm?.outline)) continue;
         buildingFrame(b, base);
         const { w, d, h, seed, tint, floors } = b;
         const r = (k) => hash(b.i, 10 + k);
@@ -696,11 +720,11 @@ export function citySector({ quality, batch, terrain }) {
                 }
             }
         }
-        if (clay && floors < 4 && !b.retrato) {
+        if (clay && (floors < 4 || b.osm?.shape === 'hipped') && !b.retrato) {
             const g = hipRoofGeo(w, d, Math.min(2.4, Math.min(w, d) * 0.24), 0, h + 0.45, 0, 0.5);
             g.applyMatrix4(base);
             g.userData.real = true;
-            terrain.ground.add([g], S.tile, 0xc98a70, true);
+            terrain.ground.add([g], S.tile, b.osm?.roof ? clay : 0xc98a70, true);
         }
         if (!b.first) continue;
 

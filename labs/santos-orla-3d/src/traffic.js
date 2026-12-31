@@ -8,7 +8,9 @@
  * Dinâmica: Intelligent Driver Model (Treiber, 2000). O obstáculo de cada carro é o mais
  * próximo entre: o da frente; a linha de retenção de semáforo fechado ou de faixa com
  * pedestre (signals.js); o visitante e quem atravessa. O motorista antecipa: conta também quem
- * vai entrar na faixa dele em até 1,8 s, pela velocidade lateral. Freando, acende a luz.
+ * vai entrar na faixa dele em até 1,8 s, pela velocidade lateral. Cada motorista tem
+ * seu tempo de reação e distância de segurança. Ao ultrapassar ou ceder à buzina,
+ * reserva as duas faixas até a troca terminar, sinalizando a manobra com a seta.
  *
  * Janela: a avenida tem 7,5 km, mas o trânsito só existe a ±R do foco da câmera
  * (R = 480 m no nível alto, 400 no médio, 300 no baixo). Cada faixa é um anel de 2R: quem
@@ -29,15 +31,31 @@
 import { sideStreets } from './ruas.js';
 import * as THREE from 'three';
 import { damp, seeded } from '../../shared/gfx/core.js';
-import { ZONES, CANALS, LAND_Y, WORLD_WEST, WORLD_EAST, warpZ, warpSlope } from './config.js';
-import { BUS_STOPS as STOPS } from './props.js';
+import { ZONES, CANALS, LAND_Y, WORLD_WEST, WORLD_EAST, WALK_WEST, WALK_EAST, WALK, PLACES, warpZ, warpSlope } from './config.js';
+import { BUS_STOPS as STOPS, signTexture } from './props.js';
 import { CROSSINGS, MOUTHS } from './terrain.js';
 import { CAR_KINDS, carBody, carMaterial } from './cars.js';
+import { atCurb, collide, driver, driveCar, mergeSafe, returnLane } from './direcao.js';
 import { shadowSubset } from './flora.js';
 import { JUNCTIONS, carLight, walkTime } from './signals.js';
 
 const ROAD_Y = LAND_Y - 0.14;
 const CAST = 38; // m: além disso a sombra do sol fica só na sombra de contato
+
+/** Um único letreiro para todas as corridas. As letras ficam nas faces da
+ * frente e de trás. As outras faces usam a margem lisa da mesma textura. */
+function taxiSign() {
+    const map = signTexture(['TÁXI'], { w: 256, h: 96, bg: '#fff0ae', fg: '#171b21', font: '900 82px Arial' });
+    const box = new THREE.BoxGeometry(0.64, 0.22, 0.18);
+    const { uv, normal, position } = box.attributes;
+    for (let i = 0; i < uv.count; i++) {
+        if (normal.getZ(i) === 0) uv.setXY(i, 0.04, 0.5);
+        if (position.getY(i) > 0) position.setX(i, position.getX(i) * 0.88);
+    }
+    const sign = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ map }));
+    sign.visible = false;
+    return sign;
+}
 
 function carShadowTexture() {
     const c = document.createElement('canvas');
@@ -117,37 +135,41 @@ export function createTraffic(quality) {
     const rnd = seeded(0xca55);
 
     const kinds = CAR_KINDS.map(carBody);
+    const taxi = taxiSign();
+    root.add(taxi);
 
     const R = quality.id === 'low' ? 300 : quality.id === 'medium' ? 400 : 480;
     const span = 2 * R;
     const laneW = (ZONES.roadN[1] - ZONES.roadN[0]) / 3;
     const lanes = [];
     for (let l = 0; l < 2; l++) {
-        lanes.push({ z: ZONES.roadS[0] + laneW * (l + 0.5), dir: 1, v0: l ? 11.6 : 13.4, cars: [] });
-        lanes.push({ z: ZONES.roadN[1] - laneW * (l + 0.5), dir: -1, v0: l ? 11.6 : 13.4, cars: [] });
+        lanes.push({ z: ZONES.roadS[0] + laneW * (l + 0.5), dir: 1, v0: l ? 11.6 : 13.4 });
+        lanes.push({ z: ZONES.roadN[1] - laneW * (l + 0.5), dir: -1, v0: l ? 11.6 : 13.4 });
     }
     const cars = [];
     const perLane = Math.max(2, Math.round(span / ((OLD_LENGTH * lanes.length) / quality.cars)));
     lanes.forEach((lane, li) => {
+        lane.other = lanes[li ^ 2];
         const gap = span / perLane;
         for (let i = 0; i < perLane; i++) {
             // um ônibus municipal a cada sete veículos das faixas da direita
-            const isBus = li >= 2 && i % 7 === 3;
+            const isBus = li >= 2 && i % 7 === Math.min(3, perLane - 1);
             const kind = isBus ? 3 : Math.floor(rnd() * 3);
+            const calm = isBus ? 1 : hash(i, li + 15);
             const car = {
-                lane, x: -R + gap * i + rnd() * gap * 0.55, z: 0, yaw: 0, kind, dir: lane.dir,
+                lane, cz: lane.z, x: -R + gap * i + rnd() * gap * 0.55, z: 0, yaw: 0, kind, dir: lane.dir,
                 tint: new THREE.Color(isBus ? 0xf5f5f3 : rnd.pick(PAINT)),
-                v0: isBus ? 10.5 : lane.v0 * (0.94 + rnd() * 0.12),
-                amax: isBus ? 0.9 : 1.5 + rnd() * 0.4,
-                v: 0, brake: 0, crew: 0.08 + rnd() * 0.92, held: null, len: kinds[kind].L, wid: kinds[kind].W, honkT: 0, leader: null,
+                pace: isBus ? 0.91 : 1.11 - calm * 0.22,
+                amax: isBus ? 0.9 : 2.25 - calm * 0.9,
+                headway: 1.03 + calm * 0.64, reaction: 0.22 + calm * 0.48,
+                v: 0, brake: 0, crew: 0.08 + rnd() * 0.92, held: null, len: kinds[kind].L, wid: kinds[kind].W,
+                honkT: 0, replyT: 0, giveWay: 0, from: null, retry: 0, wait: 0, sideSpeed: 0,
+                frontDent: 0, rearDent: 0, damage: 0, impact: 0,
                 rect: { x0: 1e9, x1: 1e9, z0: 1e9, z1: 1e9 }
             };
-            car.v = car.v0 * 0.9;
+            car.v = lane.v0 * car.pace * 0.9;
             cars.push(car);
-            lane.cars.push(car);
         }
-        lane.cars.sort((a, b) => (a.x - b.x) * lane.dir);
-        lane.cars.forEach((c, i) => { c.leader = lane.cars[(i + 1) % lane.cars.length]; });
     });
 
     // ---------- estacionados: vagas com endereço fixo, refeitas quando o foco anda 50 m ----------
@@ -174,35 +196,66 @@ export function createTraffic(quality) {
         for (const [bx, side] of BUS_STOPS) if ((side < 0) === north && Math.abs(x - bx) < 14) return false;
         return true;
     };
+    // As vagas têm endereço estável, mas o lote é reciclado a cada 50 m. Guardar
+    // só as mudanças por endereço evita duplicar o carro ao voltar ao quarteirão.
+    const moves = new Map();
+    const slotX = (k, side) => k * SLOT + (hash(k, side + 2) - 0.5) * 0.9;
+    const occupied = (k, side) => moves.has(2 * k + side) ? !!moves.get(2 * k + side) : hash(k, side) < occupancy;
+    function closestSlot(x, dir, vacant) {
+        const side = dir > 0 ? 1 : 0;
+        const start = Math.round(x / SLOT);
+        for (let d = 0; d < 16; d++) for (const k of [start + d, start - d]) {
+            const at = slotX(k, side);
+            if (at < WALK_WEST || at > WALK_EAST || !freeSlot(at, side === 0)) continue;
+            if (!vacant || !occupied(k, side)) return 2 * k + side;
+        }
+        return null;
+    }
+    // Sempre há um carro acessível junto à Praça das Bandeiras, mesmo no nível baixo.
+    const first = closestSlot(PLACES.bandeiras.x + 4, 1, false);
+    if (first !== null) moves.set(first, { kind: 1, tint: 0xe39b28 });
+
+    let avenueCount = 0;
+    let parkedFocus = 0;
     function park(fx) {
+        parkedFocus = fx;
         parkedCell = Math.floor(fx / 50);
         parkedCount = 0;
         const k0 = Math.ceil((fx - R) / SLOT);
         const k1 = Math.floor((fx + R) / SLOT);
         for (let k = k0; k <= k1 && parkedCount < parked.length; k++) {
             for (let side = 0; side < 2 && parkedCount < parked.length; side++) {
-                if (hash(k, side) >= occupancy) continue;
+                if (!occupied(k, side)) continue;
                 const north = side === 0;
-                const x = k * SLOT + (hash(k, side + 2) - 0.5) * 0.9;
+                const x = slotX(k, side);
                 if (!freeSlot(x, north)) continue;
                 const p = parked[parkedCount++];
-                const zc = north ? ZONES.roadN[0] + 1.15 : ZONES.roadS[1] - 1.15;
-                p.kind = Math.floor(hash(k, side + 4) * 3);
+                p.slot = 2 * k + side;
+                const moved = moves.get(p.slot);
+                p.kind = moved?.kind ?? Math.floor(hash(k, side + 4) * 3);
+                p.frontDent = moved?.frontDent ?? 0;
+                p.rearDent = moved?.rearDent ?? 0;
+                p.damage = Math.min(1, p.frontDent + p.rearDent);
                 p.dir = north ? -1 : 1;
+                const zc = p.cz = atCurb(p.dir);
                 p.x = x;
                 p.z = warpZ(x, zc);
                 p.yaw = Math.atan2(p.dir, p.dir * warpSlope(x, zc));
-                p.tint.set(PAINT[Math.floor(hash(k, side + 6) * PAINT.length)]);
+                p.tint.set(moved?.tint ?? PAINT[Math.floor(hash(k, side + 6) * PAINT.length)]);
                 const body = kinds[p.kind];
+                p.len = body.L;
+                p.wid = body.W;
                 p.rect.x0 = x - body.L / 2;
                 p.rect.x1 = x + body.L / 2;
                 p.rect.z0 = p.z - body.W / 2;
                 p.rect.z1 = p.z + body.W / 2;
             }
         }
+        avenueCount = parkedCount;
         for (const c of streets) {
             if (Math.abs(c.x - fx) > R || parkedCount >= parked.length) continue;
             const p = parked[parkedCount++];
+            p.frontDent = p.rearDent = p.damage = 0;
             p.kind = Math.floor(c.r * 2.999);
             p.dir = 1;
             p.x = c.x;
@@ -220,8 +273,86 @@ export function createTraffic(quality) {
         for (let i = parkedCount; i < parked.length; i++) parked[i].rect.x0 = parked[i].rect.x1 = parked[i].rect.z0 = parked[i].rect.z1 = 1e9;
     }
 
-    const capacity = parked.length + cars.length;
-    const material = carMaterial();
+    // ---------- carro do visitante ----------
+    let vehicle = null;
+    let player = null;
+    function nearbyCar(x, z, range = 3.5) {
+        let best = null;
+        for (let i = 0; i < avenueCount; i++) {
+            const p = parked[i];
+            if (p.x < WALK_WEST || p.x > WALK_EAST) continue;
+            const d = Math.hypot(p.x - x, p.z - z);
+            if (d < range) { range = d; best = p; }
+        }
+        return best;
+    }
+    function enterCar(p) {
+        const index = parked.indexOf(p);
+        if (vehicle || index < 0 || index >= avenueCount || p.x < WALK_WEST || p.x > WALK_EAST) return null;
+        const { slot, kind, frontDent, rearDent, damage } = p;
+        vehicle = Object.assign(driver(p.x, p.dir, p.len, p.wid), { slot, kind, tint: p.tint.clone(), frontDent, rearDent, damage });
+        moves.set(p.slot, null);
+        park(parkedFocus);
+        return vehicle;
+    }
+    function startCar(x, dir = 1) {
+        if (vehicle) return null;
+        const slot = closestSlot(x, dir, false);
+        if (slot === null) return null;
+        if (!moves.get(slot)) moves.set(slot, { kind: 1, tint: 0xe39b28 });
+        park(x);
+        return enterCar(parked.find((p) => p.slot === slot));
+    }
+    // Ao sair da cena, o carro volta à vaga de origem. Se o jogador desce, a
+    // manobra de estacionamento usa uma vaga livre perto de onde ele parou.
+    function saveCar(slot, { kind, tint, frontDent, rearDent }) {
+        moves.set(slot, { kind, tint: tint.clone(), frontDent, rearDent });
+    }
+    function leaveCar(slot = vehicle?.slot) {
+        if (!vehicle) return;
+        saveCar(slot, vehicle);
+        park(parkedFocus);
+        vehicle = null;
+    }
+    function exitCar() {
+        if (!vehicle || Math.abs(vehicle.v) > 1) return null;
+        const { dir } = vehicle;
+        const slot = closestSlot(vehicle.x, dir, true);
+        if (slot === null) return null;
+        const at = slotX(Math.floor(slot / 2), dir > 0 ? 1 : 0);
+        const edge = dir > 0 ? ZONES.roadS[1] : ZONES.roadN[0];
+        for (const side of [1.1, 1.9, 0.65]) for (const offset of [0, -1, 1]) {
+            const x = at + offset;
+            const z = warpZ(x, edge + dir * side);
+            if (x < WALK_WEST || x > WALK_EAST || player?.space?.solid(x, z, WALK.radius)) continue;
+            if (player?.people?.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + WALK.radius)) continue;
+            leaveCar(slot);
+            return { x, z, yaw: dir * Math.PI / 2 };
+        }
+        return null;
+    }
+
+    const obstacles = [];
+    function nearbyObstacles() {
+        obstacles.length = 0;
+        for (let i = 0; i < avenueCount; i++) if (Math.abs(parked[i].x - vehicle.x) < 12) obstacles.push(parked[i]);
+        for (const c of cars) if (!c.off && Math.abs(c.x - vehicle.x) < 40) obstacles.push(c);
+        for (const p of people) if (Math.abs(p.x - vehicle.x) < 55) obstacles.push(p);
+        return obstacles;
+    }
+
+    function drive(dt, input) {
+        if (!vehicle) return null;
+        driveCar(vehicle, dt, input, nearbyObstacles());
+        if (vehicle.impact > 1.5) {
+            for (const o of obstacles) if (o.slot !== undefined && o.damage) saveCar(o.slot, o);
+        }
+        return vehicle;
+    }
+
+    const capacity = parked.length + cars.length + 1;
+    const pose = new THREE.Vector4();
+    const material = carMaterial(pose);
     const meshes = kinds.map((k, ki) => {
         const n = ki === 3 ? cars.length : capacity;
         const m = new THREE.InstancedMesh(k.geometry, material, n);
@@ -229,7 +360,7 @@ export function createTraffic(quality) {
         m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         m.instanceColor.setUsage(THREE.DynamicDrawUsage);
-        m.geometry.setAttribute('aCrew', new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
+        m.geometry.setAttribute('aCrew', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
         m.count = 0;
         m.castShadow = true;
         m.receiveShadow = true;
@@ -281,7 +412,7 @@ export function createTraffic(quality) {
         polygonOffsetFactor: -4,
         polygonOffsetUnits: -4
     });
-    const beams = new THREE.InstancedMesh(beamGeo, beamMat, Math.max(1, cars.length));
+    const beams = new THREE.InstancedMesh(beamGeo, beamMat, cars.length + 1);
     beams.frustumCulled = beams.visible = false;
     root.add(beams);
 
@@ -289,7 +420,7 @@ export function createTraffic(quality) {
     const lens = new THREE.PlaneGeometry(1, 1);
     const brakes = new THREE.InstancedMesh(lens, new THREE.MeshBasicMaterial({
         color: new THREE.Color(5, 0.28, 0.16), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: glowTexture()
-    }), cars.length * 2);
+    }), (cars.length + 1) * 2);
     brakes.frustumCulled = false;
     brakes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     root.add(brakes);
@@ -297,22 +428,103 @@ export function createTraffic(quality) {
     let night = 0;
 
     const S0_GAP = 2.0;
-    const T_HEAD = 1.3;
     const B_COMF = 2.5;
     const B_MAX = 8;
     let onHonk = null;
 
+    // Só o primeiro motorista à frente responde. Antes de sair da faixa,
+    // espera o tempo de reação do seu perfil e procura uma brecha segura.
+    function honk() {
+        if (!vehicle) return;
+        let first = null;
+        let range = 36;
+        for (const c of cars) {
+            const d = (c.x - vehicle.x) * vehicle.dir;
+            if (c.off || c.dir !== vehicle.dir || d < 0 || d > range || Math.abs(c.cz - vehicle.cz) > 2.2) continue;
+            first = c;
+            range = d;
+        }
+        if (!first || first.from || first.giveWay > 0) return;
+        first.giveWay = 2.6;
+        first.replyT = first.reaction + 0.4;
+        first.retry = first.reaction;
+    }
+
+    function changeLane(c, dt, pass) {
+        c.retry -= dt;
+        c.giveWay = Math.max(0, c.giveWay - dt);
+        c.honkT = Math.max(0, c.honkT - dt);
+        if (!c.from && c.kind !== 3 && (pass || c.giveWay || c.returnRight) && c.retry <= 0 && c.v > 1.2) {
+            c.retry = 0.4;
+            // Não trocar sobre a travessia nem invadir a fila de quem já parou.
+            if (!c.held && !junctions.some(j => Math.abs(j.x - c.x) < c.v + 7) && mergeSafe(c, cars, vehicle, span)) {
+                c.from = c.lane;
+                c.lane = c.lane.other;
+                c.returnRight = c.lane.v0 > c.from.v0;
+                c.giveWay = c.replyT = 0;
+                c.progress = -0.25;
+            }
+        }
+        if (c.replyT > 0) {
+            c.replyT -= dt;
+            if (c.replyT <= 0 && c.honkT <= 0) {
+                c.honkT = 5;
+                onHonk?.(c.x, c.z);
+            }
+        }
+        c.sideSpeed = 0;
+        if (!c.from) return;
+        // Pisca a seta antes de esterçar. Curva cúbica em 1,7 s a 40 km/h,
+        // mais lenta no trânsito. Interrompe se alguém chegar no ponto cego.
+        const u = Math.min(1, c.progress + dt * Math.min(0.6, c.v / 12));
+        const k = Math.max(0, u);
+        const next = c.from.z + (c.lane.z - c.from.z) * k * k * (3 - 2 * k);
+        if (vehicle && Math.abs(c.x - vehicle.x) < (c.len + vehicle.len) / 2 + 0.5 &&
+            Math.abs(next - vehicle.cz) < (vehicle.wid + c.wid) * 0.5 + 0.2 &&
+            Math.abs(next - vehicle.cz) < Math.abs(c.cz - vehicle.cz)) return;
+        c.progress = u;
+        c.sideSpeed = (next - c.cz) / dt;
+        c.cz = next;
+        if (u === 1) {
+            c.from = null;
+            c.retry = 5;
+        }
+    }
+
+    // A porta dianteira para junto ao abrigo. O ônibus espera de 5 a 8 s,
+    // e os carros da fila podem ultrapassar pela esquerda durante o embarque.
+    function busGap(c) {
+        if (c.served && Math.abs(c.x - c.served[0]) > 20) c.served = null;
+        for (const stop of BUS_STOPS) {
+            if (stop[1] !== c.dir || c.served === stop) continue;
+            const gap = (stop[0] - c.x) * c.dir - c.len * 0.5 + 1.5 + S0_GAP;
+            if (gap < 0 || gap > 50) continue;
+            if (gap <= S0_GAP + 0.3 && c.v < 0.4) {
+                c.depart ??= now + 5 + 3 * c.crew;
+                if (now >= c.depart) {
+                    c.served = stop;
+                    c.depart = null;
+                    continue;
+                }
+                return 0;
+            }
+            c.depart = null;
+            return gap;
+        }
+        c.depart = null;
+        return Infinity;
+    }
+
     const people = [];
     /** Distância até a pessoa se ela está, ou vai entrar, na faixa do carro. */
     function personGap(c, p) {
-        const lane = c.lane;
-        const d = (p.x - c.x) * lane.dir;
+        const d = (p.x - c.x) * c.dir;
         if (d < c.len * 0.5 - 0.3 || d > 70) return Infinity;
         // a faixa é rígida (não estica): a distância lateral vale igual no corte canônico
-        const side = (p.cz ?? p.z) - lane.z;
+        const side = (p.cz ?? p.z) - c.cz;
         const wide = laneW / 2 + 0.55;
-        if (Math.abs(side) > wide) {
-            const then = side + (p.vz || 0) * Math.min(1.8, d / Math.max(2, c.v));
+        if (Math.abs(side) > wide && (!c.from || Math.abs((p.cz ?? p.z) - c.lane.z) > wide)) {
+            const then = side + ((p.vz || 0) - c.sideSpeed) * Math.min(1.8, d / Math.max(2, c.v));
             if (side * then > 0 && Math.abs(then) > wide) return Infinity;
         }
         return d - c.len * 0.5 - 0.9;
@@ -323,13 +535,16 @@ export function createTraffic(quality) {
     const PED_WAIT = 1.2;
     const closed = (j) => (j.signal ? carLight(j, now) > 0 : now - j.asked < PED_WAIT && now >= j.asked);
     /** Metros até a linha de retenção que o carro deve (e ainda consegue) respeitar. */
-    function lineGap(c) {
+    function lineGap(c, space, speed) {
         let best = Infinity;
         c.held = null;
         for (let i = 0; i < junctions.length; i++) {
             const j = junctions[i];
             const gap = (j.x - c.x) * c.dir - c.len * 0.5 - 3.4;
-            if (gap < -0.6 || gap > 80 || gap > best || !closed(j)) continue;
+            if (gap < -0.6 || gap > 80 || gap > best) continue;
+            // Mesmo no verde, só avançar se houver onde parar depois da faixa.
+            const queue = speed < 2 && space < gap + 6.8 + c.len + S0_GAP;
+            if (!queue && !closed(j)) continue;
             if (gap < (c.v * c.v) / 11 - 0.3) continue;
             best = gap;
             c.held = j;
@@ -338,6 +553,11 @@ export function createTraffic(quality) {
     }
     /** O pedestre pode começar a atravessar a pista `dir` da travessia `j` em `need` segundos? */
     function mayCross(j, dir, need) {
+        if (vehicle?.dir === dir) {
+            const d = (j.x - vehicle.x) * dir;
+            const reach = vehicle.len * 0.5 + 2;
+            if (Math.abs(d) < reach || Math.abs(d - vehicle.v * need) < reach || d * (d - vehicle.v * need) < 0) return false;
+        }
         if (j.signal) {
             if (walkTime(j, now) < need) return false;
         } else j.asked = now;
@@ -353,12 +573,19 @@ export function createTraffic(quality) {
     }
 
     let centre = NaN;
+    let junctionCell = NaN;
     function update(t, dt, ctx) {
-        const player = ctx?.player;
+        player = ctx?.player;
         const fx = ctx?.focus ? ctx.focus.x : 0;
         now = t;
-        if (fx !== centre) junctions = JUNCTIONS.filter((j) => Math.abs(j.x - fx) < R + 90);
-        if (player) {
+        // A folga cobre 90 m de antecipação e meia célula de cada lado. Não
+        // filtrar o mapa inteiro a cada quadro em movimento.
+        const cell = Math.round(fx / 50);
+        if (cell !== junctionCell) {
+            junctionCell = cell;
+            junctions = JUNCTIONS.filter((j) => Math.abs(j.x - cell * 50) < R + 115);
+        }
+        if (player && !vehicle) {
             // visitante no meio-fio de uma faixa sem semáforo: os carros dão a vez
             const cz = player.cz ?? player.z;
             for (const j of junctions) {
@@ -377,40 +604,68 @@ export function createTraffic(quality) {
         if (dt > 0) {
             for (let i = 0; i < cars.length; i++) {
                 const c = cars[i];
-                const L = c.leader;
+                changeLane(c, dt, c.pass);
                 let gap = Infinity;
                 let vl = 0;
-                if (L !== c) {
-                    let d = (L.x - c.x) * c.lane.dir;
+                let leader = null;
+                // O carro da frente muda em uma ultrapassagem. Há no máximo
+                // 56 veículos na janela; a busca trabalha sem ordenar ou alocar.
+                for (const lead of cars) {
+                    if (lead === c || lead.dir !== c.dir) continue;
+                    if (lead.lane !== c.lane && lead.from !== c.lane &&
+                        (!c.from || lead.lane !== c.from && lead.from !== c.from)) continue;
+                    let d = (lead.x - c.x) * c.dir;
                     if (d < 0) d += span;
-                    gap = d - (c.len + L.len) * 0.5;
-                    vl = L.v;
+                    d -= (c.len + lead.len) * 0.5;
+                    if (d < gap) { gap = d; vl = lead.v; leader = lead; }
                 }
-                const line = lineGap(c);
-                if (line < gap) { gap = line + S0_GAP * 0.6; vl = 0; }
+                const leaderGap = gap;
+                let pg = Infinity;
+                if (vehicle?.dir === c.dir && Math.abs(vehicle.cz - c.cz) < (vehicle.wid + c.wid) / 2 + 0.32) {
+                    const ahead = (vehicle.x - c.x) * c.dir;
+                    if (ahead > 0) pg = ahead - (vehicle.len + c.len) / 2 - 0.25;
+                    if (pg < gap) { gap = pg; vl = Math.max(0, vehicle.v); }
+                }
+                c.pass = c.lane.v0 < c.lane.other.v0 && gap < 8 + c.v * 2.4 && vl < c.lane.v0 * c.pace - 1.5;
+                const line = lineGap(c, gap, vl);
+                if (line + S0_GAP * 0.6 < gap) { gap = line + S0_GAP * 0.6; vl = 0; }
+                if (c.kind === 3) {
+                    const stop = busGap(c);
+                    if (stop < gap) { gap = stop; vl = 0; }
+                }
                 for (let k = 0; k < people.length; k++) {
                     const pg = personGap(c, people[k]);
                     if (pg < gap) { gap = pg; vl = 0; }
                 }
-                const pg = player ? personGap(c, player) : Infinity;
-                let byPlayer = false;
-                if (pg < gap) { gap = pg; vl = Math.max(0, (player.vx || 0) * c.dir); byPlayer = true; }
+                if (!vehicle && player) {
+                    pg = personGap(c, player);
+                    if (pg < gap) { gap = pg; vl = Math.max(0, (player.vx || 0) * c.dir); }
+                }
+                const byPlayer = pg < Infinity && pg === gap;
                 let acc;
                 if (gap <= 0.05) {
                     acc = -B_MAX * 4;
                 } else {
-                    const ss = S0_GAP + Math.max(0, c.v * T_HEAD + (c.v * (c.v - vl)) / (2 * Math.sqrt(c.amax * B_COMF)));
-                    acc = c.amax * (1 - (c.v / c.v0) ** 4 - (ss / gap) ** 2);
+                    const ss = S0_GAP + Math.max(0, c.v * c.headway + (c.v * (c.v - vl)) / (2 * Math.sqrt(c.amax * B_COMF)));
+                    acc = c.amax * (1 - (c.v / (c.lane.v0 * c.pace)) ** 4 - (ss / gap) ** 2);
                 }
+                if (c.v < 0.12 && gap < S0_GAP + 0.25 && vl < 0.1) c.wait = c.reaction;
+                else if (c.wait > 0) c.wait -= dt;
+                if (c.wait > 0) acc = Math.min(0, acc);
                 acc = Math.max(-B_MAX, acc);
                 c.v = Math.max(0, c.v + acc * dt);
                 c.brake = damp(c.brake, acc < -0.7 || c.v < 0.4 ? 1 : 0, 12, dt);
                 const step = Math.min(c.v * dt, Math.max(0, gap));
-                if (step < c.v * dt) c.v = step / dt;
-                c.x += c.lane.dir * step;
+                if (step < c.v * dt) {
+                    // Uma freada tardia ou empurrão pode propagar o impacto pela fila.
+                    if (byPlayer && vehicle && c.v > vehicle.v + 1.5 &&
+                        Math.abs(vehicle.cz - c.cz) < (vehicle.wid + c.wid) / 2) collide(vehicle, c);
+                    else if (leader && gap === leaderGap && c.v > leader.v + 1.5 && Math.abs(leader.x - c.x) < 16) collide(c, leader);
+                    c.v = Math.min(c.v, step / dt);
+                }
+                c.x += c.dir * step;
                 if (c.x > fx + R) c.x -= span;
                 if (c.x < fx - R) c.x += span;
-                c.honkT = Math.max(0, c.honkT - dt);
                 if (byPlayer && acc < -3.5 && c.v > 2 && c.honkT <= 0) {
                     c.honkT = 6;
                     onHonk?.(c.x, c.z);
@@ -420,8 +675,8 @@ export function createTraffic(quality) {
         for (let i = 0; i < cars.length; i++) {
             const c = cars[i];
             const r = c.rect;
-            c.z = warpZ(c.x, c.lane.z);
-            c.yaw = Math.atan2(c.dir, c.dir * warpSlope(c.x, c.lane.z));
+            c.z = warpZ(c.x, c.cz);
+            c.yaw = Math.atan2(c.dir, c.dir * warpSlope(c.x, c.cz) + c.sideSpeed / Math.max(6, c.v));
             // fora da avenida (pontas do mapa) o carro não existe: nem colide nem aparece
             c.off = c.x < WORLD_WEST + 12 || c.x > WORLD_EAST - 12;
             r.x0 = c.off ? 1e9 : c.x - c.len * 0.5;
@@ -443,7 +698,9 @@ export function createTraffic(quality) {
         q.setFromAxisAngle(up, v.yaw);
         mesh.setMatrixAt(i, mtx.compose(pos.set(v.x, ROAD_Y, v.z), q, one));
         mesh.setColorAt(i, v.tint);
-        mesh.geometry.attributes.aCrew.array[i] = v.crew || 0;
+        const crew = v === vehicle ? (v.passenger ? 3 : 2) : v.crew || 0;
+        const turn = v.from ? Math.sign(v.from.z - v.lane.z) * v.dir : v === vehicle && v.pullingOut && v.v > 0 ? 1 : 0;
+        mesh.geometry.attributes.aCrew.setXYZW(i, crew, v.frontDent, v.rearDent, now % 0.7 < 0.36 ? turn : 0);
         contactShadows.setMatrixAt(contactShadows.count++, mtx.compose(pos.set(v.x, ROAD_Y + 0.018, v.z), q, scale.set(k.W * 1.16, 1, k.L * 1.1)));
         if (lit) {
             const f = k.L / 2 - 0.14;
@@ -460,6 +717,16 @@ export function createTraffic(quality) {
         put(v, seen && moving && night > 0.05);
     }
     function draw(camera) {
+        taxi.visible = !!vehicle?.taxi;
+        if (taxi.visible) {
+            taxi.position.set(vehicle.x, ROAD_Y + kinds[vehicle.kind].roof + 0.125, vehicle.z);
+            taxi.rotation.y = vehicle.yaw;
+            taxi.material.color.setScalar(vehicle.passenger ? 0.62 : 1.65);
+        }
+        if (vehicle) {
+            const { v, steer, pitch, roll, brake } = vehicle;
+            pose.set(steer * 0.36 / (1 + 0.05 * Math.abs(v)), pitch, roll, v < -0.05 ? -1 : brake);
+        }
         matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         frustum.setFromProjectionMatrix(matrix);
         counts.fill(0);
@@ -467,8 +734,8 @@ export function createTraffic(quality) {
         // dois passes: primeiro quem projeta sombra (prefixo do lote), depois o resto visível
         for (let pass = 0; pass < 2; pass++) {
             for (let i = 0; i < parkedCount; i++) consider(parked[i], camera, pass, false);
-            for (let i = 0; i < cars.length; i++) {
-                const c = cars[i];
+            for (let i = 0; i < cars.length + (vehicle ? 1 : 0); i++) {
+                const c = cars[i] ?? vehicle;
                 if (c.off) continue;
                 consider(c, camera, pass, true);
                 if (pass || c.brake < 0.05) continue;
@@ -503,6 +770,10 @@ export function createTraffic(quality) {
         mayCross,
         radius: R,
         get parked() { return parkedCount; },
+        get vehicle() { return vehicle; },
+        nearbyCar, enterCar, startCar, leaveCar, exitCar,
+        drive, honk,
+        turnAround() { return !!vehicle && returnLane(vehicle, nearbyObstacles()); },
         set onHonk(cb) { onHonk = cb; },
         setNight(k) {
             night = k;

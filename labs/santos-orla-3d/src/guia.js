@@ -12,7 +12,7 @@
  * Endereço com #id do ponto abre a ficha dele (é o que o botão Compartilhar copia).
  */
 import { SPOTS, CATEGORIES, spotById } from './catalogo.js';
-import { LANDMARKS, S0, N0 } from './config.js';
+import { LANDMARKS, S0, N0, onIsland } from './config.js';
 import { paintChart, chartAt } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
@@ -241,6 +241,8 @@ export class CityGuide {
         $('spotFactBox').hidden = !spot.fact;
         // Ilha Porchat, Urubuqueçaba e o forte ficam do outro lado da água: o visitante vai ao ponto de onde se vê
         setLabel($('spotGo'), Math.hypot(spot.lx - spot.x, spot.lz - spot.z) > 200 ? 'Ir ao mirante' : 'Ir até lá');
+        $('spotDrive').hidden = !!this.app.driver.car || onIsland(this.app.player.z);
+        setLabel($('spotFollow'), this.app.driver.car ? 'Traçar rota' : 'Seguir a seta');
         $('spotSources').replaceChildren(...spot.sources.map(([title, url]) => {
             const a = document.createElement('a');
             a.href = url;
@@ -445,6 +447,7 @@ export class CityGuide {
             go(id);
         };
         on('spotGo', 'click', travel((id) => app.goToSpot(id)));
+        on('spotDrive', 'click', travel((id) => app.driver.start(id)));
         on('spotFollow', 'click', travel((id) => app.follow(id)));
         on('spotView', 'click', () => this.startTour([this.spot], false));
         on('spotListen', 'click', () => {

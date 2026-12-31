@@ -24,6 +24,7 @@ export class Input {
         this.run = false;
         this.walk = false;
         this.jump = false;
+        this.braking = false;
         this.runToggle = false; // botão "Correr" do toque
         this.keys = new Set();
         this.touch = { active: false, x: 0, y: 0, sprint: false, jumpAt: -JUMP_BUFFER };
@@ -49,6 +50,7 @@ export class Input {
 
     /** Solta tudo (troca de aba, perda de foco, pausa). */
     clear = () => {
+        this.braking = false;
         this.keys.clear();
         this.setTouchMove(0, 0);
         this.touch.jumpAt = -JUMP_BUFFER;
@@ -120,7 +122,7 @@ export class Input {
         this.lookY = lookY;
         this.run = k.has('ShiftLeft') || k.has('ShiftRight') || this.runToggle || this.touch.sprint;
         this.walk = k.has('KeyC') && !this.run;
-        this.jump = k.has('Space') || performance.now() - this.touch.jumpAt < JUMP_BUFFER;
+        this.jump = this.braking || k.has('Space') || performance.now() - this.touch.jumpAt < JUMP_BUFFER;
 
         return this;
     }

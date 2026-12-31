@@ -49,7 +49,7 @@ export function portaria(site, b, lobby, gap, st, r) {
     const modern = !!(st.penthouse || st.mirror !== undefined);
     const o = b.frente || {};
     const metal = o.grade !== undefined ? o.grade : modern ? 0x2b2e30 : r(61) < 0.6 ? 0x1f2426 : 0xe6e6e2;
-    const number = String(b.numero);
+    const number = b.numero;
     if (!tall) {
         parts.push(P.box(1.7, 0.12, 0.9, cx, 2.45, F + 0.45, st.slab), stone(P.box(1.4, 0.14, 0.7, cx, 0.0, F + 0.35, 0x8d887e)), steel(P.sphere(0.035, cx + 0.38, 1.05, F - 0.1, 0xd0d2d2)));
         if (gap > 1.6) {
@@ -130,7 +130,7 @@ export function portaria(site, b, lobby, gap, st, r) {
         rails.push({ x: cx, y: 0.06, z, w: gateHalf * 2 - 0.14, h: 2.05, kind: 1, tint: metal });
         for (const s of [-1, 1]) parts.push(stone(P.box(0.34, 2.35, 0.4, cx + s * (gateHalf + 0.17), 1.17, z, o.muro ?? (modern ? 0x57534d : 0xcdc7ba))));
         parts.push(P.box(gateHalf * 2 + 0.9, 0.14, 0.9, cx, 2.42, z, tone), steel(P.box(0.13, 0.24, 0.03, cx + gateHalf + 0.17, 1.35, z + 0.215, 0x1c1f21)), lit(P.box(0.07, 0.04, 0.01, cx + gateHalf + 0.17, 1.4, z + 0.234, 0x9fd0ff), 5));
-        parts.push(surf(batch.sign(64, 34, 0.3, 0.16, (c, sw, sh) => {
+        if (number != null) parts.push(surf(batch.sign(64, 34, 0.3, 0.16, (c, sw, sh) => {
             c.fillStyle = '#2a2d2f';
             c.fillRect(0, 0, sw, sh);
             c.fillStyle = '#f3f1ea';

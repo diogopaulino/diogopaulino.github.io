@@ -110,6 +110,7 @@ export class Player {
         this.vz = 0;
         this.phase = 0;
         this.idleT = 0;
+        this.vehicle = null;
         this.riding = false;
         this.bv = 0;              // velocidade da bike ao longo do yaw (m/s, + = frente)
         this.steer = 0;           // guidão (rad, + = esquerda)
@@ -153,7 +154,9 @@ export class Player {
     }
 
     reset(x = this.spawn.x, z = this.spawn.z, yaw = Math.PI * 0.5) {
-        this.seat = null;
+        this.vehicle = null;
+        this.root.visible = true;
+        this.seat = this.rise = null;
         this.seated = 0;
         this.x = x;
         this.z = z;
@@ -185,11 +188,36 @@ export class Player {
     turnLook(a) {
         if (Math.abs(a) < 1e-5) return; // o resto da suavização não tira a bike do guidão
         this.look += a;
+        if (this.vehicle) {
+            this.freeLook = 0.85;
+            return;
+        }
         if (this.riding) {
             if (!this.byHand) this.steerBy = 'look';
         } else if (!this.seat) {
             this.yaw = this.look;
             if (this.outside) this.mesh.rotation.y = wrap(this.mesh.rotation.y - a);
+        }
+    }
+
+    /** O guidão e o volante são independentes do olhar. No carro a vista volta
+     * ao eixo da pista quando o jogador solta a câmera e segue em frente. */
+    drive(car, dt) {
+        this.vehicle = car;
+        this.root.visible = false;
+        this.x = car.x;
+        this.z = car.z;
+        this.cz = car.cz;
+        this.alt = car.y;
+        this.vx = car.vx;
+        this.vz = car.vz;
+        this.yaw = car.yaw;
+        this.speed = Math.abs(car.v);
+        if (!dt) {
+            this.look = car.yaw;
+            this.freeLook = 0;
+        } else if ((this.freeLook -= dt) <= 0 && this.speed > 0.2) {
+            this.look += wrap(this.yaw - this.look) * (1 - Math.exp(-5.2 * dt));
         }
     }
 
@@ -390,6 +418,10 @@ export class Player {
     blocked(nx, nz, r) {
         const rz = warpZ(nx, nz);
         if (this.space?.solid(nx, rz, r)) return true;
+        // Os contatos das missões ficam fora do fluxo de pedestres.
+        const contact = this.pickup;
+        if (contact && !contact.water && (nx - contact.x) ** 2 +
+            (rz - (contact.sidewalk ?? contact.z)) ** 2 < (r + 0.31) ** 2) return true;
         // degrau alto logo à frente do corpo
         const dx = nx - this.x;
         const dz = nz - this.cz;

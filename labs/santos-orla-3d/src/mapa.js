@@ -1,0 +1,424 @@
+/**
+ * Mapa de navegação da orla. A câmera olha para baixo, norte no topo. O canvas só é
+ * redesenhado ao abrir, mudar a seleção, arrastar, ampliar ou redimensionar a tela.
+ */
+import { paintMap, missionPin, SYMBOL } from './radar.js';
+import { SPOTS, CATEGORIES } from './catalogo.js';
+import {
+    BEACHES, CANALS, MOUTHS, WALK_WEST, WALK_EAST, ZONES, platformAt, hasSand,
+    warpZ, unwarpZ, shoreline, onIsland
+} from './config.js';
+
+const GOLD = '#ffd58c';
+const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const metric = (m) => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
+const place = (x, z) => onIsland(z) ? 'Ilha das Palmas' : BEACHES.find(b => x >= b.x0 && x <= b.x1)?.name || 'Santos';
+const icon = (d) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
+
+// O mapa também mostra quadras e mar além dos limites. Nesses casos, encaixa o
+// destino na calçada ou na beira da praia. Píeres e a ilha conservam o próprio contorno.
+function waypoint(px, pz) {
+    const x = clamp(px, WALK_WEST, WALK_EAST);
+    const cz = unwarpZ(x, pz);
+    if (onIsland(pz) && !platformAt(x, cz)) return null;
+    const max = hasSand(x) ? shoreline(x) + ZONES.walkMax - ZONES.waterline : ZONES.wall - 1;
+    const z = platformAt(x, cz) ? pz : warpZ(x, clamp(cz, ZONES.buildFront + 1, max));
+    return { id: 'destino-livre', name: place(x, z), x, z, adjusted: Math.hypot(x - px, z - pz) > 1 };
+}
+
+function text(g, label, x, y, font, color = '#fafcff') {
+    g.font = font;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.strokeStyle = '#0d1821cf';
+    g.lineWidth = 4;
+    g.strokeText(label, x, y);
+    g.fillStyle = color;
+    g.fillText(label, x, y);
+}
+
+const layout = `
+    <div class="map-head">
+        <h2><span>Santos</span>Mapa</h2>
+        <button type="button" data-cmd="missions" aria-controls="mapTasks" aria-expanded="false">Missões</button>
+        <button type="button" data-cmd="guide">${icon('M3 5L9 3L15 5L21 3V19L15 21L9 19L3 21ZM9 3V19M15 5V21')} Guia</button>
+        <button type="button" data-cmd="close" aria-label="Fechar mapa" title="Fechar mapa (N ou Esc)">${icon('M5 5L19 19M5 19L19 5')}</button>
+    </div>
+    <div class="map-body">
+        <aside id="mapTasks">
+            <h3>Missões <span data-count></span></h3>
+            <div data-list></div>
+            <div class="map-key"><span>Você</span><span>Destino</span><span>Guia</span></div>
+        </aside>
+        <div class="map-view">
+            <canvas aria-label="Mapa da orla. Setas movem, mais e menos ampliam e reduzem. Enter seleciona o centro." tabindex="0"></canvas>
+            <div class="map-north" aria-hidden="true">N</div>
+            <div data-scale></div>
+            <div class="map-tools">
+                <button type="button" data-cmd="home" aria-label="Localizar jogador" title="Minha posição">${icon('M3 11L21 3L13 21L11 13Z')}</button>
+                <button type="button" data-cmd="all" aria-label="Ver toda a orla" title="Ver toda a orla">${icon('M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15')}</button>
+                <button type="button" data-cmd="plus" aria-label="Ampliar mapa">${icon('M4 12H20M12 4V20')}</button>
+                <button type="button" data-cmd="minus" aria-label="Reduzir mapa">${icon('M4 12H20')}</button>
+            </div>
+            <small>© OpenStreetMap · Overture Maps Foundation</small>
+        </div>
+    </div>
+    <div class="map-foot">
+        <div class="map-info" aria-live="polite"><b></b><span></span></div>
+        <button type="button" data-cmd="remove" aria-label="Remover destino" title="Remover destino">${icon('M4 6H20M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17')}</button>
+        <button type="button" data-cmd="go"></button>
+    </div>`;
+
+export class Mapa {
+    constructor(dialog) {
+        this.el = dialog;
+        dialog.innerHTML = layout;
+        this.canvas = dialog.querySelector('canvas');
+        this.g = this.canvas.getContext('2d');
+        this.list = dialog.querySelector('[data-list]');
+        this.touch = new Map();
+        this.hits = [];
+        this.resize = new ResizeObserver(() => this.refresh());
+        dialog.addEventListener('cancel', (e) => { e.preventDefault(); this.finish(); });
+        dialog.addEventListener('keydown', (e) => this.key(e));
+        dialog.addEventListener('click', (e) => {
+            const button = e.target.closest('button');
+            if (button?.dataset.cmd) this.action(button.dataset.cmd);
+            else if (button?.dataset.index) this.select(this.options.missions[button.dataset.index], true);
+        });
+        this.bindGesture();
+    }
+
+    get isOpen() { return this.el.open; }
+
+    open(options) {
+        if (this.isOpen) return;
+        this.options = options;
+        const { player, pinned, missions = [] } = options;
+        this.el.classList.remove('show-tasks');
+        this.el.querySelector('[data-cmd=missions]').setAttribute('aria-expanded', 'false');
+        this.el.querySelector('[data-cmd=remove]').hidden = !pinned;
+        this.el.querySelector('[data-count]').textContent = missions.filter(m => m.done).length + '/' + missions.length;
+        this.list.replaceChildren();
+        missions.forEach((m, index) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.index = index;
+            button.innerHTML = icon(SYMBOL[m.id] || SYMBOL.expresso) + '<span><b></b><small></small></span>';
+            button.querySelector('b').textContent = m.name;
+            button.querySelector('small').textContent = (m.done ? 'Concluída · ' : '') + metric(distance(player, m));
+            this.list.append(button);
+        });
+        this.el.showModal();
+        this.resize.observe(this.canvas);
+        this.home();
+        this.select(null);
+    }
+
+    finish(callback, value) {
+        if (!this.isOpen) return;
+        this.resize.disconnect();
+        this.touch.clear();
+        this.el.close();
+        this.options.onClose?.();
+        callback?.(value);
+    }
+
+    home() {
+        this.x = this.options.player.x;
+        this.z = this.options.player.z;
+        this.k = clamp(this.canvas.clientHeight / 810, 0.56, 1.45);
+        this.refresh();
+    }
+
+    select(point, center = false) {
+        this.point = point;
+        this.mission = point && this.options.missions?.includes(point);
+        for (const [i, button] of Array.from(this.list.children).entries()) {
+            button.setAttribute('aria-pressed', String(this.options.missions[i] === point));
+        }
+        const { player, target } = this.options;
+        const mark = point || target;
+        const name = mark?.name || place(player.x, player.z);
+        this.el.querySelector('.map-info b').textContent = name + (mark ? ' · ' + metric(distance(player, mark)) : '');
+        this.el.querySelector('.map-info span').textContent = this.mission ? point.description || 'Missão da orla'
+            : point?.adjusted ? 'Ajustado ao limite da área jogável' : point ? 'Destino selecionado' : 'Toque no mapa para marcar um destino.';
+        const go = this.el.querySelector('[data-cmd=go]');
+        go.hidden = !mark;
+        go.textContent = this.mission ? (point.done ? 'Repetir missão' : 'Iniciar missão') : point ? 'Marcar destino' : 'Ver destino';
+        if (center && mark) {
+            this.x = mark.x;
+            this.z = mark.z;
+            this.k = Math.max(0.75, this.k);
+        }
+        this.tasks(false);
+        this.refresh();
+    }
+
+    tasks(show) {
+        this.el.classList.toggle('show-tasks', show);
+        this.el.querySelector('[data-cmd=missions]').setAttribute('aria-expanded', String(show));
+    }
+
+    action(cmd) {
+        const { onMission, onWaypoint, onGuide } = this.options;
+        switch (cmd) {
+            case 'missions': return this.tasks(!this.el.classList.contains('show-tasks'));
+            case 'close': return this.finish();
+            case 'guide': return this.finish(onGuide);
+            case 'home': return this.home();
+            case 'remove': return this.finish(onWaypoint, null);
+            case 'go':
+                if (!this.point) return this.select(null, true);
+                return this.finish(this.mission ? onMission : onWaypoint, this.point);
+            case 'plus': return this.zoom(1.5);
+            case 'minus': return this.zoom(1 / 1.5);
+            case 'all':
+                this.x = 0;
+                this.z = 0;
+                this.k = this.minZoom;
+                this.refresh();
+        }
+    }
+
+    key(e) {
+        e.stopPropagation();
+        if (e.code === 'KeyN' || e.code === 'Escape') {
+            e.preventDefault();
+            if (!e.repeat) this.finish();
+            return;
+        }
+        if (e.key === '+' || e.key === '=') return this.zoom(1.5);
+        if (e.key === '-') return this.zoom(1 / 1.5);
+        if (e.target !== this.canvas || (!e.key.startsWith('Arrow') && e.key !== 'Enter')) return;
+        e.preventDefault();
+        if (e.key === 'Enter') this.pick(this.canvas.clientWidth / 2, this.canvas.clientHeight / 2);
+        if (e.key === 'ArrowRight') this.x += 40 / this.k;
+        if (e.key === 'ArrowLeft') this.x -= 40 / this.k;
+        if (e.key === 'ArrowUp') this.z -= 40 / this.k;
+        if (e.key === 'ArrowDown') this.z += 40 / this.k;
+        this.refresh();
+    }
+
+    get minZoom() { return this.canvas.clientWidth / 8500; }
+    zoom(factor, dx = 0, dz = 0) {
+        const next = clamp(this.k * factor, this.minZoom, 4);
+        // O ponto sob o cursor ou entre os dedos permanece no lugar.
+        this.x += dx * (1 / this.k - 1 / next);
+        this.z += dz * (1 / this.k - 1 / next);
+        this.k = next;
+        this.refresh();
+    }
+
+    bindGesture() {
+        const c = this.canvas;
+        c.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            this.zoom(Math.exp(-e.deltaY * 0.002), e.offsetX - c.clientWidth / 2, e.offsetY - c.clientHeight / 2);
+        }, { passive: false });
+        c.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || this.touch.size >= 2) return;
+            c.setPointerCapture(e.pointerId);
+            this.dragged = this.touch.size > 0;
+            this.touch.set(e.pointerId, e);
+            this.start = e;
+        });
+        c.addEventListener('pointermove', (e) => {
+            const prev = this.touch.get(e.pointerId);
+            if (!prev) return;
+            this.touch.set(e.pointerId, e);
+            const dx = e.clientX - prev.clientX;
+            const dy = e.clientY - prev.clientY;
+            if (Math.hypot(e.clientX - this.start.clientX, e.clientY - this.start.clientY) > 5) this.dragged = true;
+            if (this.touch.size === 2) {
+                const other = [...this.touch.values()].find(p => p !== e);
+                const dist = p => Math.max(1, Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY));
+                this.zoom(dist(e) / dist(prev), (e.offsetX + other.offsetX - c.clientWidth) / 2, (e.offsetY + other.offsetY - c.clientHeight) / 2);
+            }
+            this.x -= dx / this.touch.size / this.k;
+            this.z -= dy / this.touch.size / this.k;
+            this.refresh();
+        });
+        c.addEventListener('pointerup', (e) => {
+            if (!this.touch.delete(e.pointerId) || this.dragged) return;
+            if (this.el.classList.contains('show-tasks') && this.el.querySelector('[data-cmd=missions]').offsetWidth) return this.tasks(false);
+            this.pick(e.offsetX, e.offsetY);
+        });
+        c.addEventListener('lostpointercapture', (e) => this.touch.delete(e.pointerId));
+    }
+
+    pick(x, y) {
+        const hit = this.hits.find(h => Math.hypot(h.x - x, h.y - y) <= h.r);
+        if (hit) return this.select(hit.point);
+        const px = this.x + (x - this.canvas.clientWidth / 2) / this.k;
+        const pz = this.z + (y - this.canvas.clientHeight / 2) / this.k;
+        this.select(waypoint(px, pz));
+    }
+
+    refresh() {
+        if (!this.isOpen || this.pending) return;
+        this.pending = requestAnimationFrame(() => {
+            this.pending = 0;
+            if (this.isOpen) this.draw();
+        });
+    }
+
+    draw() {
+        const { canvas, g } = this;
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        const dpr = Math.min(devicePixelRatio, 2);
+        if (canvas.width !== Math.round(w * dpr)) canvas.width = Math.round(w * dpr);
+        if (canvas.height !== Math.round(h * dpr)) canvas.height = Math.round(h * dpr);
+        const k = this.k = clamp(this.k, this.minZoom, 4);
+        this.x = clamp(this.x, WALK_WEST, WALK_EAST);
+        this.z = clamp(this.z, -300, 2450);
+        const ox = w / 2 - this.x * k;
+        const oy = h / 2 - this.z * k;
+        const X = x => x * k + ox;
+        const Y = z => z * k + oy;
+        g.setTransform(k * dpr, 0, 0, k * dpr, ox * dpr, oy * dpr);
+        paintMap(g, -ox / k, -oy / k, (w - ox) / k, (h - oy) / k, k);
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        // Quadrícula métrica com espaçamento legível em qualquer nível de zoom.
+        const grid = k > 0.8 ? 100 : k > 0.2 ? 250 : 1000;
+        g.beginPath();
+        for (let x = ox % (k * grid); x < w; x += grid * k) { g.moveTo(x, 0); g.lineTo(x, h); }
+        for (let y = oy % (k * grid); y < h; y += grid * k) { g.moveTo(0, y); g.lineTo(w, y); }
+        g.strokeStyle = '#d8e8ed10';
+        g.lineWidth = 1;
+        g.stroke();
+        this.hits.length = 0;
+        this.labels(X, Y, w, h);
+        this.markers(X, Y, w, h);
+        const length = [10, 20, 50, 100, 200, 500, 1000, 2000].filter(m => m * k <= 115).pop() || 10;
+        const scale = this.el.querySelector('[data-scale]');
+        scale.style.width = length * k + 'px';
+        scale.textContent = metric(length);
+    }
+
+    labels(X, Y, w, h) {
+        const { g, k } = this;
+        let last = -100;
+        for (const m of MOUTHS) {
+            const x = X(m.x);
+            if (!m.name || x < 0 || x > w || x - last < 42 || k < 0.48) continue;
+            last = x;
+            g.save();
+            g.translate(x + 3, Y(warpZ(m.x, -137)));
+            g.rotate(-Math.PI / 2);
+            text(g, m.name.replace('Avenida ', 'Av. ').replace('Rua ', 'R. '), 0, 0, '600 11px system-ui', '#e4e9ef');
+            g.restore();
+        }
+        for (const c of CANALS) {
+            const x = X(c.x);
+            if (x < 0 || x > w || k < 0.25) continue;
+            text(g, 'CANAL ' + c.id, x, Y(warpZ(c.x, 63)), 'bold 11px system-ui', '#b4efff');
+        }
+        for (const b of BEACHES) {
+            const x = X((b.x0 + b.x1) / 2);
+            if (x < 0 || x > w || X(b.x1) - X(b.x0) < 105) continue;
+            const y = Y(warpZ((b.x0 + b.x1) / 2, 149));
+            const anchor = k < 0.35 ? Y(-520) - 18 : y;
+            if (anchor < h - 42) text(g, b.name.toLocaleUpperCase('pt-BR'), x, anchor, k < 0.35 ? '800 12px system-ui' : '800 17px system-ui');
+        }
+        if (Y(300) < h - 70 && !onIsland(this.z)) {
+            text(g, 'B A Í A   D E   S A N T O S', w / 2, (Y(300) + h - 50) / 2, '600 12px system-ui', '#8db6c4');
+        }
+    }
+
+    markers(X, Y, w, h) {
+        const { player, target, missions = [] } = this.options;
+        const { g, k } = this;
+        const mark = this.point || target;
+        const px = X(player.x);
+        const py = Y(player.z);
+        if (mark) {
+            const dir = Math.sign(mark.x - player.x);
+            const lane = player.vehicle ? (dir > 0 ? -8 : -24) : player.riding ? 5 : 0;
+            g.beginPath();
+            g.moveTo(px, py);
+            if (Math.abs(mark.x - player.x) > 40 && !onIsland(player.z) && !onIsland(mark.z)) {
+                for (let x = player.x; dir * (mark.x - x) > 0; x += 20 * dir) g.lineTo(X(x), Y(warpZ(x, lane)));
+                g.lineTo(X(mark.x), Y(warpZ(mark.x, lane)));
+            }
+            g.lineTo(X(mark.x), Y(mark.z));
+            g.strokeStyle = '#191611';
+            g.lineWidth = 7;
+            g.stroke();
+            g.strokeStyle = GOLD;
+            g.lineWidth = 4;
+            g.stroke();
+        }
+        for (const m of missions) {
+            let x = X(m.x);
+            let y = Y(m.z);
+            if (x < -22 || x > w + 22 || y < -22 || y > h + 22) continue;
+            // Liga o ícone ao ponto se há outra missão ou o jogador no mesmo lugar.
+            const side = y < py ? -1 : 1;
+            if (Math.hypot(x - px, y - py) < 42 || m === mark) y += side * 45;
+            const shift = x < w / 2 ? 42 : -42;
+            while (this.hits.some(p => Math.hypot(x - p.x, y - p.y) < 41)) x += shift;
+            g.strokeStyle = '#0a1519';
+            g.lineWidth = 2;
+            g.beginPath();
+            g.moveTo(X(m.x), Y(m.z));
+            g.lineTo(x, y);
+            g.stroke();
+            this.hits.push({ point: m, x, y, r: 22 });
+            g.save();
+            g.translate(x, y);
+            missionPin(g, m, 17);
+            g.restore();
+        }
+        for (const s of SPOTS) {
+            if (k < (s.step ? 0.17 : 0.54)) continue;
+            const x = X(s.x);
+            const y = Y(s.z);
+            if (x < 0 || y < 0 || x > w || y > h || this.hits.some(p => Math.hypot(x - p.x, y - p.y) < 30)) continue;
+            if (mark && Math.hypot(x - X(mark.x), y - Y(mark.z)) < 20) continue;
+            this.hits.push({ point: s, x, y, r: 14 });
+            g.fillStyle = CATEGORIES[s.cat].color;
+            g.strokeStyle = '#111b20';
+            g.lineWidth = 2;
+            g.beginPath();
+            g.arc(x, y, s.step ? 7 : 5, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            if (s.step && k > 0.5) text(g, s.short, x, y + 23, 'bold 12px system-ui');
+        }
+        if (mark) {
+            const x = X(mark.x);
+            const y = Y(mark.z);
+            g.save();
+            g.translate(x, y);
+            g.rotate(Math.PI / 4);
+            g.fillStyle = GOLD;
+            g.strokeStyle = '#181d20';
+            g.lineWidth = 3;
+            g.fillRect(-7, -7, 14, 14);
+            g.strokeRect(-7, -7, 14, 14);
+            g.restore();
+        }
+        g.save();
+        g.translate(px, py);
+        g.rotate(Math.PI - player.yaw);
+        g.fillStyle = '#75ffdc44';
+        g.beginPath();
+        g.arc(0, 0, 20, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#fff';
+        g.strokeStyle = '#051719';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(0, -15);
+        g.lineTo(11, 11);
+        g.lineTo(0, 7);
+        g.lineTo(-11, 11);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.restore();
+    }
+}

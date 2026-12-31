@@ -1,0 +1,56 @@
+/* Carta de bolso. O mapa gira dentro do aro, o norte acompanha a carta. */
+.radar {
+    --dial: clamp(132px, min(16vw, 23dvh), 184px);
+    position: absolute;
+    left: max(1rem, var(--safe-left));
+    bottom: calc(1rem + var(--safe-bottom));
+    width: var(--dial);
+    height: var(--dial);
+    border-radius: 50%;
+    border: 1px solid #ffffff80;
+    background: #0b1c26;
+    padding: 3px;
+    box-shadow: 0 3px 14px #02121bb3;
+    pointer-events: auto;
+}
+.radar canvas { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.radar::after {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    border: 1px solid #ffffff48;
+    box-shadow: inset 0 0 12px #02121ba8;
+}
+.radar:focus-visible { outline-color: var(--sun); }
+@media (hover: hover) { .radar:hover { border-color: var(--sun); } }
+@media (max-width: 720px) {
+    .radar { --dial: 100px; left: max(.75rem, var(--safe-left)); bottom: calc(9rem + var(--safe-bottom)); }
+}
+.is-touch .radar {
+    --dial: clamp(90px, 14dvh, 140px);
+    bottom: calc(12.3rem + var(--safe-bottom));
+}
+@media (max-width: 620px) and (min-height: 521px) {
+    /* Deixa o centro livre para o botão de ação e a esquerda para o analógico. */
+    .is-touch .hud:not(.driving) .radar { bottom: calc(17.6rem + var(--safe-bottom)); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .radar { --dial: clamp(72px, 100dvh - 252px, 116px); bottom: calc(4.75rem + var(--safe-bottom)); }
+    .is-touch .radar {
+        --dial: clamp(72px, 100dvh - 302px - var(--safe-top) - var(--safe-bottom), 106px);
+        bottom: calc(8.25rem + var(--safe-bottom));
+    }
+}
+@media (max-height: 410px) and (orientation: landscape) {
+    /* Em telas curtas, guia e bússola dividem a mesma linha. */
+    .is-touch .radar { --dial: 72px; }
+    .is-touch .driving .radar { --dial: clamp(56px, 100dvh - 266px - var(--safe-top) - var(--safe-bottom), 80px); }
+    .is-touch .hud:has(.radar:not([hidden])) .guide {
+        left: calc(max(.75rem, var(--safe-left)) + 80px);
+        max-width: min(36vw, 260px);
+    }
+}
+@media (max-height: 620px) and (orientation: portrait) {
+    .is-touch .hud:has(.toast:not([hidden]), .hint-bar:not([hidden], .is-faded)) .radar { visibility: hidden; }
+}

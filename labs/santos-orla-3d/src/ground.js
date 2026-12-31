@@ -387,8 +387,69 @@ function groundTextures(size) {
 
 const n2 = (v) => v.toFixed(3);
 const lane = (ZONES.roadN[1] - ZONES.roadN[0]) / 3;
+/**
+ * Máscaras lineares, geradas uma única vez. R cobre 52 m × uma pista com remendos
+ * de asfalto e juntas seladas com piche. G cobre 18 m × uma faixa com a marcação
+ * do ponto de ônibus. Mesma textura para as duas mãos. Os mipmaps seguram as linhas
+ * finas quando vistas de longe no sentido da pista.
+ */
+function asphaltMasks() {
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, c.width, c.height);
+    const rnd = seeded(350);
+    g.scale(c.width / 52, c.height / (lane * 3));
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    // Bordas serradas do recape, com selante mais escuro em volta.
+    for (const [x, z, w, h] of [[1, 0.4, 2.3, 0.7], [8, 4.1, 4.5, 1.4], [18, 8, 1.5, 0.85], [27, 1.7, 2.6, 1.05], [41, 5.8, 0.8, 3.35]]) {
+        g.beginPath();
+        for (const [u, v, dx, dz] of [[x, z, w, 0], [x + w, z, 0, h], [x + w, z + h, -w, 0], [x, z + h, 0, -h]]) {
+            const n = Math.ceil(Math.abs(dx + dz) * 6);
+            for (let i = 0; i < n; i++) g.lineTo(u + dx * i / n + rnd() * 0.06, v + dz * i / n + rnd() * 0.06);
+        }
+        g.closePath();
+        g.fillStyle = 'rgba(255,0,0,0.45)';
+        g.fill();
+        g.strokeStyle = '#f00';
+        g.lineWidth = 0.045;
+        g.stroke();
+    }
+    // A leitura é da esquerda (outra faixa) para a direita (guia).
+    g.globalCompositeOperation = 'lighter';
+    g.setTransform(c.width / 18, 0, 0, c.height / lane, 0, 0);
+    g.strokeStyle = '#0f0';
+    g.lineWidth = 0.14;
+    g.beginPath();
+    g.moveTo(0.14, lane - 0.12);
+    g.lineTo(0.14, 0.28);
+    g.lineTo(17.86, 0.28);
+    g.lineTo(17.86, lane - 0.12);
+    g.stroke();
+    g.translate(9, 1.73);
+    g.rotate(Math.PI / 2);
+    g.scale(0.01, 0.055);
+    g.fillStyle = '#0f0';
+    g.font = '900 70px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('ÔNIBUS', 0, 4, 220);
+    const t = new THREE.CanvasTexture(c);
+    t.flipY = false;
+    t.wrapS = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    return t;
+}
+
 const PAINT = /* glsl */ `
-float bandAt(float d, float half_, float aa) { return 1.0 - smoothstep(half_ - aa, half_ + aa, abs(d)); }
+float bandAt(float d, float half_, float aa) {
+    // Cobertura da faixa dentro do pixel: no horizonte uma linha fina deve sumir,
+    // não se alargar até ocupar uma fração fixa da tela.
+    return (1.0 - smoothstep(half_ - aa, half_ + aa, abs(d))) * min(1.0, 2.0 * half_ / aa);
+}
 /**
  * Seta de seguir em frente (5 m, como nas pistas da avenida): ponta em a = 0, haste até 5.
  * a corre contra o trânsito; b é a distância ao meio da faixa.
@@ -397,7 +458,7 @@ float laneArrow(float a, float b, float aa) {
     float head = bandAt(a - 0.95, 0.95, aa) * (1.0 - smoothstep(-aa, aa, abs(b) - a * 0.24));
     return max(head, bandAt(a - 3.4, 1.6, aa) * bandAt(b, 0.09, aa));
 }
-/** Tinta viária: x = cobertura, y = amarelo. Desgaste vem do grão da brita; edge são os metros até a faixa. */
+/** Cobertura da tinta branca. Desgaste vem do grão da brita; edge são os metros até a faixa. */
 float roadPaint(vec3 p, int code, float wear, float edge) {
     float ax = fwidth(p.x) + 0.004;
     float az = fwidth(p.z) + 0.004;
@@ -415,7 +476,9 @@ float roadPaint(vec3 p, int code, float wear, float edge) {
             float solid = max(bandAt(q - ${n2(lane)}, 0.065, az), bandAt(q - ${n2(lane * 2)}, 0.065, az));
             float across = (fract(q / ${n2(lane)}) - 0.5) * ${n2(lane)};
             k = max(bandAt(edge - 1.6, 0.2, af) * inside, solid * step(1.8, edge) * max(step(edge, 18.0), bandAt(fract(p.x / 7.0) - 0.25, 0.25, ax / 7.0)));
-            k = max(k, laneArrow(edge - 8.0, across, max(af, az)) * inside);
+            // Não há seta de seguir em frente sobre as vagas à direita.
+            float driving = p.z < ${n2(ZONES.median[0])} ? step(${n2(lane)}, q) : step(q, ${n2(lane * 2)});
+            k = max(k, laneArrow(edge - 8.0, across, max(af, az)) * driving);
         }
         else if (code == 6) k = bandAt(fract(q / 0.98) - 0.25, 0.25, az / 0.98) * step(0.35, q) * step(q, ${n2(lane * 3 - 0.35)});
         else {
@@ -433,10 +496,12 @@ export const ROCK_LAYER = ROCK;
 
 export function groundMaterial(size, uTime) {
     const tex = groundArrays(size);
+    const masks = asphaltMasks();
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.95 });
     m.name = 'orlaGround';
     m.onBeforeCompile = (sh) => {
         sh.uniforms.uColor = { value: tex.color };
+        sh.uniforms.uAsphalt = { value: masks };
         sh.uniforms.uRelief = { value: tex.relief };
         sh.uniforms.uSandTime = uTime;
         sh.uniforms.uNight = night;
@@ -453,6 +518,7 @@ export function groundMaterial(size, uTime) {
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', `#include <common>
                 uniform highp sampler2DArray uColor;
+                uniform sampler2D uAsphalt;
                 uniform highp sampler2DArray uRelief;
                 uniform float uSandTime;
                 ${SWASH_GLSL}
@@ -491,18 +557,34 @@ export function groundMaterial(size, uTime) {
                 base *= vGround.rgb;`)
             .replace('#include <color_fragment>', `
                 if (layer == 0) {
-                    // trilha polida dos pneus, óleo no meio da faixa, sarjeta escura
+                    float wear = relief.a * 1.2 - 0.3 + base.r * 2.0;
+                    float paint = roadPaint(vCp, groundCode, wear, vGuv.x);
+                    float yellow = 0.0;
                     if (vCp.z > ${n2(ZONES.roadN[0] - 0.1)} && vCp.z < ${n2(ZONES.roadS[1] + 0.1)} && (vCp.z < ${n2(ZONES.roadN[1] + 0.02)} || vCp.z > ${n2(ZONES.roadS[0] - 0.02)})) {
-                        float q = vCp.z - (vCp.z < ${n2(ZONES.median[0])} ? ${n2(ZONES.roadN[0])} : ${n2(ZONES.roadS[0])});
+                        // Metros da esquerda à direita de quem dirige nas duas mãos.
+                        bool west = vCp.z < ${n2(ZONES.median[0])};
+                        float q = west ? ${n2(ZONES.roadN[1])} - vCp.z : vCp.z - ${n2(ZONES.roadS[0])};
+                        float offset = west ? 21.0 : 0.0;
+                        float tar = texture(uAsphalt, vec2((vCp.x + offset) / 52.0, q / ${n2(lane * 3)})).r;
+                        // Trilha polida dos pneus, borracha acumulada antes da retenção e sarjeta.
                         float across = fract(q / ${n2(lane)}) - 0.5;
-                        groundGloss = exp(-pow((abs(across) - 0.24) * 11.5, 2.0));
-                        float oil = exp(-pow(across * 9.0, 2.0));
+                        float tyre = (abs(across) - 0.24) * 11.5;
+                        float track = exp(-tyre * tyre) * (1.0 - 0.5 * tar);
+                        float brake = groundCode == 18 ? 1.0 - smoothstep(1.8, 16.0, vGuv.x) : 0.0;
+                        float oil = exp(-across * across * 81.0);
                         float gutter = 1.0 - smoothstep(0.0, 0.5, min(q, ${n2(lane * 3)} - q));
-                        base *= 1.0 + groundGloss * 0.1 - oil * 0.13 - gutter * 0.28;
+                        base *= 1.0 + track * (0.1 - brake * 0.29) - oil * 0.13 - gutter * 0.28 - tar * 0.38;
+                        groundGloss = track * 0.34 + tar * 0.19;
+                        if (vGuv.y >= 0.0) {
+                            float bay = q / ${n2(lane)} - 2.0;
+                            yellow = texture(uAsphalt, vec2(vGuv.y, bay)).g * step(0.0, bay);
+                        }
+                        // A tinta perde cobertura primeiro sob as rodas.
+                        paint *= 1.0 - track * 0.23 - tar * 0.42;
                     }
-                    float paint = roadPaint(vCp, groundCode, relief.a * 1.2 - 0.3 + base.r * 2.0, vGuv.x);
                     base = mix(base, vec3(0.72, 0.715, 0.68), paint * 0.9);
-                    groundGloss = max(groundGloss * 0.34, paint * 0.4);
+                    base = mix(base, vec3(0.94, 0.56, 0.045), yellow * smoothstep(0.02, 0.5, wear) * 0.9);
+                    groundGloss = max(groundGloss, max(paint, yellow) * 0.4);
                 } else if (groundCode == 19) {
                     // calçada dos prédios: pedra preta e branca, ladrilho e piso tátil (ver cityPaving)
                     int look = int(vGuv.x + 0.5);

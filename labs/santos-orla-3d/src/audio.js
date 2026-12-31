@@ -130,6 +130,45 @@ export class OrlaAudio {
         osc.stop(start + dur + 0.05);
     }
 
+    /** Motor de quatro cilindros, quatro tempos: dois pulsos de escape por
+     * volta. As trocas baixam a rotação, a carga abre o filtro. Só cria o
+     * oscilador no primeiro embarque e reaproveita a mesma voz nas trocas. */
+    engine(car, t) {
+        if (!this.motor && !car) return;
+        if (!this.motor) {
+            const osc = this.ctx.createOscillator();
+            const filter = this.ctx.createBiquadFilter();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            filter.type = 'lowpass';
+            gain.gain.value = 0;
+            osc.connect(filter).connect(gain).connect(this.master);
+            osc.start();
+            this.motor = { osc, filter, gain };
+        }
+        const { osc, filter, gain } = this.motor;
+        if (!car) {
+            if (this.running) gain.gain.setTargetAtTime(0, t, 0.06);
+            this.running = false;
+            return;
+        }
+        this.running = true;
+        const speed = Math.abs(car.v);
+        const gear = speed < 7 ? 1 : speed < 14 ? 0.58 : speed < 21 ? 0.36 : 0.25;
+        const rpm = 850 + speed * 415 * gear + 22 * Math.sin(t * 7);
+        const load = car.brake ? 0.1 : unit(speed / 12);
+        osc.frequency.setTargetAtTime(rpm / 30, t, 0.09);
+        filter.frequency.setTargetAtTime(125 + load * 210, t, 0.12);
+        gain.gain.setTargetAtTime(0.065 + load * 0.047, t, 0.07);
+    }
+
+    bump(speed) {
+        if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
+        const amp = unit(speed / 12);
+        this._step(110, 0.32, 1.6 * amp, 0);
+        this._step(980, 0.15, 0.42 * amp, 0, 0.015);
+    }
+
     /** Buzina de carro a d metros do visitante. */
     honk(d = 10) {
         if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
@@ -170,7 +209,7 @@ export class OrlaAudio {
         const { x, cz: z, speed, riding } = player;
         const beach = shoreline(x);
         const foot = Math.floor(player.phase / Math.PI + 0.5);
-        if (walking && !riding && speed > 0.3 && foot !== this.lastStep) {
+        if (walking && !player.vehicle && !riding && speed > 0.3 && foot !== this.lastStep) {
             const side = foot % 2 ? 1 : -1;
             const isle = onIsland(z);
             const slab = !isle && platformAt(x, z);
@@ -183,6 +222,7 @@ export class OrlaAudio {
         this.lastStep = foot;
         if (t < this.mixAt) return;
         this.mixAt = t + 0.08;
+        this.engine(walking && player.vehicle, t);
         const eye = camera.position;
         const ez = unwarpZ(eye.x, eye.z);
         const right = camera.matrixWorld.elements;
@@ -223,7 +263,7 @@ export class OrlaAudio {
         mix('birds', 0.20 * garden * (1 - night), 0.25 * pan(0, 23 - ez));
         mix('summer-night', 0.14 * garden * night);
         mix('coffee-shop', height * (1 - nearest / 19) ** 2 * 0.42, dir * 0.8);
-        mix('tires', riding && walking ? unit(speed / 6) * 0.32 : 0);
+        mix('tires', player.vehicle && walking ? unit(speed / 18) * 0.42 : riding && walking ? unit(speed / 6) * 0.32 : 0);
         this.layers.tires.filter.frequency.setTargetAtTime(300 + speed * 92, t, 0.08);
         if (riding && walking && speed > 1.4 && t >= (this.clickAt || 0)) {
             this._step(3800, 0.045, 0.036, 1);

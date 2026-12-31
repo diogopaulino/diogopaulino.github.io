@@ -6,9 +6,9 @@
     <meta name="viewport"
         content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#0a1620">
-    <title>Santos Orla 3D — explore a orla de Santos em 3D | Diogo Paulino</title>
+    <title>Santos Orla 3D — missões e direção na orla | Diogo Paulino</title>
     <meta name="description"
-        content="Explore a orla de Santos em 3D e em escala real: 7,5 km de jardins, canais 1–7, praias e prédios da avenida, do José Menino à Ponta da Praia.">
+        content="Dirija pela orla de Santos em 3D, resolva o mistério de uma fita de 1981, faça corridas de táxi e explore 7,5 km de praias a pé, de bike ou de barco.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/santos-orla-3d/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow, max-image-preview:large">
@@ -18,28 +18,32 @@
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/santos-orla-3d/">
-    <meta property="og:title" content="Santos Orla 3D — explore a orla de Santos em 3D | Diogo Paulino">
+    <meta property="og:title" content="Santos Orla 3D — missões e direção na orla | Diogo Paulino">
     <meta property="og:description"
-        content="Réplica 3D navegável da orla de Santos em escala real, com jardins, canais, praias e os prédios da avenida, do José Menino à Ponta da Praia.">
+        content="Dirija pela orla de Santos em 3D, resolva o mistério de uma fita de 1981, faça corridas de táxi e explore 7,5 km de praias a pé, de bike ou de barco.">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
-    <meta property="og:image:alt" content="Orla de Santos ao pôr do sol vista do alto: baía, faixa de areia, jardins e prédios da avenida">
+    <meta property="og:image:alt" content="Táxi amarelo na avenida da praia em Santos, com ciclistas e pedestres junto aos jardins ao pôr do sol">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Santos Orla 3D — explore a orla de Santos em 3D | Diogo Paulino">
+    <meta name="twitter:title" content="Santos Orla 3D — missões e direção na orla | Diogo Paulino">
     <meta name="twitter:description"
-        content="Réplica 3D navegável da orla de Santos em escala real, com jardins, canais, praias e os prédios da avenida, do José Menino à Ponta da Praia.">
+        content="Dirija pela orla de Santos em 3D, resolva o mistério de uma fita de 1981, faça corridas de táxi e explore 7,5 km de praias a pé, de bike ou de barco.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
-    <meta name="twitter:image:alt" content="Orla de Santos ao pôr do sol vista do alto: baía, faixa de areia, jardins e prédios da avenida">
+    <meta name="twitter:image:alt" content="Táxi amarelo na avenida da praia em Santos, com ciclistas e pedestres junto aos jardins ao pôr do sol">
 
     <link rel="stylesheet" href="/assets/fonts/dm-sans/font.css">
     <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=19">
+    <link rel="stylesheet" href="style.css?v=20">
+    <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
+    <link rel="stylesheet" href="radar.css">
+    <link rel="stylesheet" href="mapa.css">
+    <link rel="stylesheet" href="foto.css">
 
     <script type="importmap">
     {
@@ -59,9 +63,9 @@
           "@type": "WebApplication",
           "name": "Santos Orla 3D",
           "url": "https://diogopaulino.com.br/labs/santos-orla-3d/",
-          "description": "Explore a orla de Santos em 3D e em escala real: 7,5 km de jardins, canais 1–7, praias e prédios da avenida, do José Menino à Ponta da Praia.",
+          "description": "Dirija pela orla de Santos em 3D, resolva o mistério de uma fita de 1981, faça corridas de táxi e explore 7,5 km de praias a pé, de bike ou de barco.",
           "datePublished": "2026-10-01",
-          "dateModified": "2026-12-27",
+          "dateModified": "2026-12-31",
           "applicationCategory": "EntertainmentApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -125,6 +129,10 @@
         <div id="worldLabels" class="world-labels" aria-hidden="true"></div>
 
         <div id="hud" class="hud" hidden>
+            <div id="taskPanel" class="task-panel" hidden>
+                <div><small id="taskStep"></small><strong id="taskGoal"></strong></div>
+                <b class="mono" id="taskTime"></b>
+            </div>
             <div id="racePanel" class="panel" hidden>
                 <strong id="raceTitle"></strong><span id="raceClock" class="mono"></span>
                 <i id="raceMeter"></i>
@@ -178,12 +186,12 @@
                 <ul class="coach-list coach-list--keys">
                     <li><b>Andar:</b> <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> ou <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></li>
                     <li><b>Olhar em volta:</b> clique e arraste a tela</li>
-                    <li><b>Pedalar:</b> botão Bike</li>
+                    <li><b>Dirigir</b> · aproxime-se de um carro estacionado na avenida</li>
                 </ul>
                 <ul class="coach-list coach-list--touch">
                     <li><b>Andar:</b> empurre o círculo à esquerda</li>
                     <li><b>Olhar em volta:</b> arraste o lado direito da tela</li>
-                    <li><b>Pedalar:</b> botão Bike</li>
+                    <li><b>Dirigir</b> · aproxime-se de um carro estacionado na avenida</li>
                 </ul>
                 <p class="coach-goal">Siga a seta dourada. Toque nas placas para conhecer cada lugar.</p>
                 <button id="coachButton" class="primary-button" type="button"><span>Bora</span><i aria-hidden="true">→</i></button>
@@ -197,6 +205,9 @@
             </div>
 
             <div class="hud-actions">
+                <button id="mapButton" class="icon-button" type="button" title="Mapa e missões (N)" aria-label="Mapa e missões" aria-haspopup="dialog">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6z"/></svg>
+                </button>
                 <button id="cityButton" class="icon-button" type="button" title="Guia da cidade (G)" aria-label="Guia da cidade" aria-haspopup="dialog">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 5.5 9 3l6 2.5L21.5 3v15.5L15 21l-6-2.5L2.5 21zM9 3v15.5M15 5.5V21"/></svg>
                 </button>
@@ -220,6 +231,23 @@
                 <span id="fpsCounter" class="fps mono" hidden>—</span>
             </div>
 
+            <button type="button" class="radar" id="radar" title="Mapa e missões (N)" aria-label="Minimapa · Abrir mapa e missões" aria-haspopup="dialog" hidden><canvas aria-hidden="true"></canvas></button>
+            <section class="drive-nav" aria-label="Navegação">
+                <span id="driveTask"></span>
+                <strong id="driveGoal"></strong>
+                <small><b id="drivePlace"></b><span id="driveLight" hidden></span></small>
+            </section>
+            <div class="dashboard" aria-label="Velocímetro">
+                <div><b id="gear">D</b><strong id="kmh">0</strong> km/h</div>
+                <i><i id="speedBar"></i></i>
+                <span id="meterCash"></span>
+            </div>
+            <div class="drive-keys" role="group" aria-label="Comandos do carro">
+                <button id="taxiButton" type="button" aria-pressed="false" title="Começar ou cancelar uma corrida (X)"><kbd>X</kbd><span id="taxiLabel">Táxi</span></button>
+                <button id="hornButton" type="button" title="Buzinar (H)"><kbd>H</kbd>Buzina</button>
+                <button id="turnCar" type="button" title="Inverter o sentido com o carro parado (Q)"><kbd>Q</kbd>Retorno</button>
+                <button id="exitCar" type="button" title="Estacionar e sair do carro (E)"><kbd>E</kbd>Sair</button>
+            </div>
             <button id="actionButton" class="action-button" type="button" hidden><kbd>E</kbd><span></span></button>
 
             <div id="touchControls" class="touch-controls" hidden>
@@ -228,6 +256,7 @@
                     <span class="stick-hint">andar</span>
                 </div>
                 <div class="touch-actions">
+                    <button id="brakeButton" class="round-button" type="button" aria-label="Segure para frear">Freio</button>
                     <button id="bikeTouchButton" class="round-button" type="button" aria-pressed="false" aria-label="Bike">Bike</button>
                     <button id="runButton" class="round-button" type="button" aria-pressed="false" aria-label="Correr">Correr</button>
                     <button id="jumpButton" class="round-button" type="button" aria-label="Pular">Pular</button>
@@ -250,12 +279,20 @@
         <div id="menuOverlay" class="menu-overlay" hidden>
             <div class="welcome">
                 <p class="location">São Paulo &nbsp;·&nbsp; Brasil</p>
-                <h1>Santos</h1>
-                <p class="welcome-copy">Explore a orla do José Menino à Ponta da Praia a pé, de bike ou pelo céu.</p>
+                <h1>Santos<span>Orla 3D</span></h1>
+                <p class="welcome-copy">Do José Menino à Ponta da Praia. Descubra a história de uma fita perdida no Canal 3.</p>
                 <div class="welcome-actions">
                     <button id="startButton" class="primary-button" type="button">
                         <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M5 3.8Q5 2 6.7 3L17 9Q18.5 10 17 11L6.7 17Q5 18 5 16.2Z"/></svg>
                         <span id="startLabel">Explorar a orla</span>
+                    </button>
+                    <button id="driveButton" class="ghost-button" type="button">
+                        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 2.6-6h12.8l2.6 6M3 11h18v7H3zM6 14h2m8 0h2M5 18v2m14-2v2"/></svg>
+                        Dirigir
+                    </button>
+                    <button id="missionsButton" class="ghost-button" type="button" aria-haspopup="dialog">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6z"/></svg>
+                        Mapa e missões
                     </button>
                     <button id="routeButton" class="ghost-button" type="button" aria-haspopup="dialog">
                         <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5 9 3l6 2.5L21.5 3v15.5L15 21l-6-2.5L2.5 21zM9 3v15.5M15 5.5V21"/></svg>
@@ -279,6 +316,26 @@
             </div>
         </div>
 
+        <dialog class="tape" id="tape" aria-labelledby="tapeHeading">
+            <figure>
+                <img alt=""><span></span>
+                <div class="cassette" aria-hidden="true">B &nbsp; • &nbsp; 21.06.81<i></i></div>
+                <button type="button" data-listen hidden>Ouvir</button>
+            </figure>
+            <section>
+                <small>A fita do Canal 3 · Ficção</small>
+                <h2 id="tapeHeading"></h2>
+                <p></p>
+                <fieldset hidden>
+                    <legend>Alinhe a fita</legend>
+                    <input type="range" aria-label="Posição da fita" min="0" max="100">
+                    <output aria-live="polite"></output>
+                </fieldset>
+                <div data-answers></div>
+            </section>
+            <button type="button" data-dismiss aria-label="Voltar à rua">×</button>
+        </dialog>
+        <dialog id="streetMap" class="street-map" aria-label="Mapa de Santos"></dialog>
         <dialog id="routeSheet" class="guide-sheet" aria-labelledby="routeTitle">
             <div class="sheet-head">
                 <h2 id="routeTitle">Guia de Santos <small id="menuTourCount" aria-label="Pontos conhecidos">0/58</small></h2>
@@ -329,6 +386,7 @@
                     <button id="spotGo" class="primary-button" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg><span>Ir até lá</span></button>
                     <button id="spotView" class="ghost-button" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>Ver na cena</span></button>
                     <button id="spotListen" class="ghost-button" type="button" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg><span>Ouvir</span></button>
+                    <button id="spotDrive" class="ghost-button" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 2.6-6h12.8l2.6 6M3 11h18v7H3zM6 14h2m8 0h2M5 18v2m14-2v2"/></svg>Dirigir</button>
                     <button id="spotFollow" class="ghost-button" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 20l7-4 7 4z"/></svg><span>Seguir a seta</span></button>
                     <button id="spotShare" class="ghost-button" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6"/></svg><span>Compartilhar</span></button>
                 </div>
@@ -384,17 +442,21 @@
             <p class="section-note">Mudar a qualidade recarrega a cena. <a href="assets/audio/creditos.txt" target="_blank" rel="noopener">Créditos do áudio</a> <a href="assets/creditos-mapa.txt" target="_blank" rel="noopener">Mapa e medidas</a> <a href="assets/gente/CREDITOS.md" target="_blank" rel="noopener">Pessoas e cães</a></p>
             <section class="menu-section">
                 <h3>Comandos</h3>
+                <p class="section-note">Toque no minimapa para abrir o mapa, marcar destinos e escolher missões. O carro mais próximo aparece em verde. No táxi, pare no círculo dourado para embarcar e desembarcar. Evite batidas e respeite o sinal vermelho para ganhar R$ 4 de bônus por viagem.</p>
                 <div class="keys keys--board">
                     <span>Setas ou <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andam · arraste a tela para olhar em volta · roda: aproxima e afasta</span>
                     <span><kbd>Shift</kbd> dispara · <kbd>C</kbd> caminha · <kbd>Espaço</kbd> pula (e passa a mureta)</span>
                     <span><kbd>V</kbd> mostra o personagem ou a vista pelos olhos dele</span>
                     <span><kbd>B</kbd> bike: <kbd>↑</kbd> pedala, <kbd>↓</kbd> freia, <kbd>←</kbd><kbd>→</kbd> viram o guidão, <kbd>Shift</kbd> de pé nos pedais</span>
+                    <span><kbd>E</kbd> entra no carro ou estaciona e sai · <kbd>W</kbd> acelera · <kbd>S</kbd> freia e dá ré · <kbd>A</kbd><kbd>D</kbd> mudam de faixa · <kbd>Espaço</kbd> freia</span>
+                    <span><kbd>Q</kbd> faz o retorno com o carro parado · <kbd>H</kbd> buzina · <kbd>X</kbd> aceita ou cancela uma corrida de táxi</span>
                     <span><kbd>E</kbd> senta, levanta ou conta a história do lugar · <kbd>G</kbd> guia da cidade</span>
-                    <span><kbd>T</kbd> modo · <kbd>L</kbd> hora · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
+                    <span><kbd>N</kbd> mapa e missões · <kbd>T</kbd> modo · <kbd>L</kbd> hora · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
                 </div>
                 <div class="keys keys--touch">
                     <span>Encoste o polegar esquerdo em qualquer ponto e empurre: pouco caminha, até o fim corre, além dispara.</span>
                     <span>Arraste o resto da tela para olhar. Na bike, ela segue o olhar enquanto você pedala.</span>
+                    <span>No carro, empurre para acelerar, puxe para frear e dar ré. Mova para os lados para mudar de faixa. Pare antes de sair ou fazer o retorno.</span>
                     <span>Pular também passa a mureta da praia.</span>
                     <span>Toque em uma escultura para ler a história e no banco para sentar.</span>
                 </div>
@@ -410,6 +472,8 @@
                     <button id="resumeButton" class="primary-button" type="button">
                         <span>Continuar</span><i aria-hidden="true">→</i>
                     </button>
+                    <button id="pauseMap" class="ghost-button" type="button" aria-haspopup="dialog">Mapa e missões</button>
+                    <button id="cancelTask" class="ghost-button" type="button" hidden>Encerrar missão</button>
                     <button id="raceRetry" class="ghost-button" type="button">Pedal dos canais</button>
                     <button id="pauseRoutes" class="ghost-button" type="button" aria-haspopup="dialog">Guia da cidade</button>
                     <button id="pauseSettings" class="ghost-button" type="button" aria-haspopup="dialog">Ajustes</button>
@@ -437,7 +501,7 @@
     </main>
 
     <script src="/labs/shared.js?v=22" defer></script>
-    <script type="module" src="src/main.js?v=23"></script>
+    <script type="module" src="src/main.js?v=24"></script>
 </body>
 
 </html>
