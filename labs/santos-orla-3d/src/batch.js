@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { night } from './lights.js';
 import { wallTexture } from './fachada.js';
 import { LAND_Y, onIsland, warpZ, warpSlope, bandScale } from './config.js';
+import { OBJECT_WEAR, wearTexture } from './desgaste.js';
 
 const GLOW = 14;
 const ATLAS_W = 2048;
@@ -225,6 +226,7 @@ function staticMaterial(map) {
     material.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = night;
         sh.uniforms.uWall = { value: wallTexture() };
+        sh.uniforms.uWear = { value: wearTexture() };
         sh.vertexShader = sh.vertexShader
             .replace('#include <common>', '#include <common>\nattribute vec4 aSurf;\nvarying vec4 vSurf;\nvarying vec2 vWash;\nvarying vec3 vPw;\nvarying vec3 vNw;')
             .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -233,16 +235,16 @@ function staticMaterial(map) {
                 vNw = normal;
                 vWash = vec2(vPw.y - ${LAND_Y.toFixed(2)}, normal.y);`);
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying vec4 vSurf;\nvarying vec2 vWash;\nvarying vec3 vPw;\nvarying vec3 vNw;\nuniform highp sampler2DArray uWall;\nvec3 grain;\nfloat grainK;\n${WASH_GLSL}`)
-            .replace('#include <map_fragment>', GRAIN)
+            .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying vec4 vSurf;\nvarying vec2 vWash;\nvarying vec3 vPw;\nvarying vec3 vNw;\nuniform highp sampler2DArray uWall;\nuniform sampler2D uWear;\nvec3 grain;\nfloat grainK, grainRust = 0.0;\n#define SOLID_UV ${(16 / ATLAS_W).toFixed(6)}\n${WASH_GLSL}`)
+            .replace('#include <map_fragment>', GRAIN + OBJECT_WEAR)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
                 if (grainK > 0.0) {
                     vec3 gdx = dFdx(vViewPosition), gdy = dFdy(vViewPosition);
                     vec2 slope = (grain.gb - 0.5) * grainK;
                     normal = normalize(normal + normalize(gdx) * slope.x + normalize(gdy) * slope.y);
                 }`)
-            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(0.04, vSurf.x);')
-            .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
+            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(0.04, mix(vSurf.x, 0.92, grainRust));')
+            .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y * (1.0 - grainRust);')
             .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uNight
                 * (vSurf.z * ${GLOW.toFixed(1)} + vSurf.w * orlaWash(vWash.x, vWash.y));`);
     };

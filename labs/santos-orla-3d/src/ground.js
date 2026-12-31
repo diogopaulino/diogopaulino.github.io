@@ -33,6 +33,7 @@ import { WASH_GLSL } from './batch.js';
 import { wetGround } from './clima.js';
 import { night } from './lights.js';
 import { SWASH_GLSL } from './surf.js';
+import { GROUND_WEAR, STONE_WEAR, wearTexture } from './desgaste.js';
 
 /** Códigos de superfície. Os que passam de 5 reaproveitam uma camada de textura. */
 export const S = {
@@ -505,6 +506,7 @@ export function groundMaterial(size, uTime) {
         sh.uniforms.uAsphalt = { value: masks };
         sh.uniforms.uRelief = { value: tex.relief };
         sh.uniforms.uSandTime = uTime;
+        sh.uniforms.uWear = { value: wearTexture() };
         sh.uniforms.uNight = night;
         sh.uniforms.uWetRoad = wetGround;
         sh.vertexShader = sh.vertexShader
@@ -533,6 +535,8 @@ export function groundMaterial(size, uTime) {
                 int groundCode;
                 vec4 relief;
                 float groundBump, groundWet, groundGloss;
+                ${GROUND_WEAR}
+                ${STONE_WEAR}
                 ${PAINT}
                 ${WASH_GLSL}`)
             .replace('#include <map_fragment>', `
@@ -549,6 +553,8 @@ export function groundMaterial(size, uTime) {
                 groundBump = 0.55;
                 groundWet = 0.0;
                 groundGloss = 0.0;
+                wearH = 0.0;
+                vec4 worn4 = ruin(vWp.xz);
                 // superfícies largas: segunda leitura girada e ampliada apaga a repetição
                 float macro = 1.0;
                 if (layer == 0 || layer == 3 || layer == 4) {
@@ -560,6 +566,12 @@ export function groundMaterial(size, uTime) {
                 base *= vGround.rgb;`)
             .replace('#include <color_fragment>', `
                 if (layer == 0) {
+                    vec3 cut = utilityCut(vWp.xz);
+                    vec3 bed = vec3(0.2, 0.185, 0.165) * (0.45 + 1.3 * texture(uWear, vWp.xz / 0.9).r);
+                    base *= 1.0 + (worn4.w - 0.5) * 0.24;
+                    base = mix(base, base * mix(0.6, 1.3, cut.z), cut.x * 0.85) * (1.0 - 0.55 * cut.y);
+                    base = mix(base * (1.0 - 0.62 * worn4.y), bed, worn4.z);
+                    wearH -= worn4.z * 0.035 + worn4.y * 0.006 - cut.x * 0.004;
                     float wear = relief.a * 1.2 - 0.3 + base.r * 2.0;
                     float paint = roadPaint(vCp, groundCode, wear, vGuv.x);
                     float yellow = 0.0;
@@ -585,6 +597,7 @@ export function groundMaterial(size, uTime) {
                         // A tinta perde cobertura primeiro sob as rodas.
                         paint *= 1.0 - track * 0.23 - tar * 0.42;
                     }
+                    paint *= (1.0 - worn4.z) * (1.0 - cut.x * 0.9) * (1.0 - worn4.y * 0.8) * (1.0 - 0.4 * worn4.x * smoothstep(0.45, 0.7, worn4.w));
                     base = mix(base, vec3(0.72, 0.715, 0.68), paint * 0.9);
                     base = mix(base, vec3(0.94, 0.56, 0.045), yellow * smoothstep(0.02, 0.5, wear) * 0.9);
                     groundGloss = max(groundGloss, max(paint, yellow) * 0.4);
@@ -608,6 +621,11 @@ export function groundMaterial(size, uTime) {
                         float piece = fract(sin(dot(floor(t), vec2(12.9898, 78.233))) * 43758.5453);
                         vec2 lot = texture(uRelief, vec3(vWp.xz * 0.13, 1.0)).ab;
                         base = vec3(0.4, 0.375, 0.335) * (0.9 + 0.14 * piece * sharp) * (0.72 + 0.34 * lot.x) * (1.0 - 0.45 * joint);
+                        // peça trincada e peça que saiu e virou cimento
+                        float gone = step(0.965, wearHash(floor(t) + 0.5)) * worn4.x * sharp;
+                        base *= (1.0 - 0.5 * worn4.y) * (0.9 + 0.2 * worn4.w);
+                        base = mix(base, vec3(0.3, 0.29, 0.27) * (0.7 + 0.5 * lot.y), max(gone, worn4.z));
+                        wearH -= gone * 0.012 + worn4.z * 0.012 + worn4.y * 0.003;
                         groundBump = 0.25;
                     } else {
                         vec2 toStone = (base.gb / max(vGround.gb, vec2(0.01)) * 2.0 - 1.0) * (${n2(5.4 / STONES)});
@@ -629,6 +647,7 @@ export function groundMaterial(size, uTime) {
                         ink = mix(ink, look == 0 ? 0.5 : 0.24, smoothstep(0.35, 0.9, aa));
                         float tone = base.r / 0.72;
                         base = mix(vec3(0.6, 0.582, 0.54), vec3(0.062, 0.064, 0.068), ink) * mix(1.0, tone, 0.85) * vGround.r;
+                        base = looseStones(base, vWp.xz + toStone, worn4, aa);
                         groundBump = 0.9;
                     }
                 } else if (layer == 2) {
@@ -655,11 +674,21 @@ export function groundMaterial(size, uTime) {
                     float red = fract(relief.b * 37.0) * 0.1;
                     vec3 stoneRed = vec3(0.235 + red, 0.075 + red * 0.45, 0.052 + red * 0.3);
                     base = mix(stoneRed, vec3(0.66, 0.635, 0.585), white) * mix(1.0, tone, 0.85) * vGround.r;
+                    base = looseStones(base, vWp.xz + toStone, worn4, aa);
                     groundBump = 0.9;
                 } else if (layer == 3) {
                     // gramado aparado: verde-oliva, com manchas secas largas
                     float dry = smoothstep(0.35, 0.8, texture(uRelief, vec3(vWp.xz * 0.021 + 0.4, 3.0)).a);
                     base = mix(vec3(dot(base, vec3(0.3, 0.6, 0.1))), base, 0.82) * mix(vec3(0.94, 0.96, 0.9), vec3(1.26, 1.1, 0.92), dry * 0.55);
+                    // terra à mostra onde se pisa, tufos de mato e pontas queimadas
+                    vec4 near = texture(uWear, vWp.xz / 5.3), sod = texture(uWear, vWp.zx / 17.9 + 0.2);
+                    float bald = smoothstep(0.8, 0.96, sod.r + (near.r - 0.5) * 0.5 + (relief.a - 0.75) * 0.3);
+                    float tuft = texture(uWear, vWp.xz / 3.1 + 0.5).b * (1.0 - bald);
+                    vec3 earth = vec3(0.27, 0.19, 0.115) * (0.6 + 0.75 * near.r);
+                    base = mix(base, vec3(0.115, 0.2, 0.03) * (0.6 + 0.9 * relief.a), tuft * 0.6);
+                    base = mix(base, base * vec3(1.5, 1.22, 0.8), smoothstep(0.55, 0.85, near.r) * 0.4);
+                    base = mix(base, earth, bald * 0.82);
+                    wearH += tuft * 0.03 - bald * 0.018;
                     groundBump = 0.85;
                 }
                 else if (layer == 4) {
@@ -695,6 +724,9 @@ export function groundMaterial(size, uTime) {
                     base = mix(base, vec3(0.78, 0.55, 0.06), bandAt(mid, 0.05, aa) * dash * 0.95 * worn * (1.0 - red * step(abs(vGuv.x), 2.2)));
                     float zebra = red * bandAt(vGuv.x, 1.5, fwidth(vGuv.x) + 0.004) * bandAt(fract((vCp.z - ${n2(ZONES.bike[0])}) / 0.75) - 0.5, 0.27, aa / 0.75);
                     base = mix(base, vec3(0.74, 0.72, 0.66), zebra * 0.92 * worn);
+                    base *= (1.0 - 0.6 * worn4.y) * (0.88 + 0.24 * worn4.w);
+                    base = mix(base, vec3(0.13, 0.125, 0.115) * (0.6 + 0.8 * worn4.w), worn4.z);
+                    wearH -= worn4.z * 0.016 + worn4.y * 0.005;
                     groundBump = 0.3;
                     groundGloss = tyre * 0.2;
                 } else if (groundCode == 11) {
@@ -722,6 +754,12 @@ export function groundMaterial(size, uTime) {
                     float d = min(e.x / aa.x, e.y / aa.y);
                     float near = 1.0 - smoothstep(0.004, 0.03, max(aa.x, aa.y));
                     base *= 1.0 - (1.0 - smoothstep(0.6, 1.8, d)) * 0.5 * near - exp(-min(e.x, e.y) * 60.0) * 0.1;
+                    // trinca com mato, mancha e canto quebrado
+                    float weed = worn4.y * smoothstep(0.5, 0.75, texture(uWear, vWp.xz / 2.3).r);
+                    base *= (1.0 - 0.6 * worn4.y) * (0.84 + 0.3 * worn4.w);
+                    base = mix(base, vec3(0.1, 0.16, 0.035), weed * 0.7);
+                    base = mix(base, vec3(0.25, 0.21, 0.165) * (0.6 + 0.8 * worn4.w), worn4.z * 0.85);
+                    wearH -= worn4.y * 0.006 + worn4.z * 0.014;
                 } else if (groundCode == 15) groundBump = 1.0;
                 else if (groundCode == 16) groundBump = 0.7;
                 else if (groundCode == 13) {
@@ -755,6 +793,15 @@ export function groundMaterial(size, uTime) {
                 float roughnessFactor = groundCode == 8 ? 0.36 : mix(relief.b, 0.05, groundGloss);`)
             .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = groundCode == 8 ? 0.8 : 0.0;')
             .replace('#include <normal_fragment_maps>', `
+                {
+                    // relevo do desgaste (altura em metros) direto das derivadas na tela
+                    vec3 px = dFdx(vWp), py = dFdy(vWp), wn = (vec4(normal, 0.0) * viewMatrix).xyz;
+                    vec3 r1 = cross(py, wn), r2 = cross(wn, px);
+                    float det = dot(px, r1);
+                    vec3 grad = sign(det) * (dFdx(wearH) * r1 + dFdy(wearH) * r2);
+                    float seen = 1.0 - smoothstep(0.01, 0.06, length(px));
+                    normal = normalize((viewMatrix * vec4(abs(det) * wn - grad * seen, 0.0)).xyz);
+                }
                 if (groundCode != 8) {
                     vec2 tilt = (relief.xy * 2.0 - 1.0) * groundBump;
                     vec3 wn = (vec4(normal, 0.0) * viewMatrix).xyz;
