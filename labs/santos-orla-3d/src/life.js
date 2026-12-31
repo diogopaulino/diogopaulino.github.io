@@ -65,6 +65,7 @@ import { JUNCTIONS } from './signals.js';
 import { SKATE_LINES, skateHole } from './emissario.js';
 import { P } from './props.js';
 import { KIOSK_BAY } from './kiosks.js';
+import { Adornos } from './visual.js';
 import { DUSK } from './batch.js';
 import { createGames } from './games.js';
 import { Reacoes, fallenBike } from './queda.js';
@@ -201,6 +202,9 @@ export function createLife(quality) {
     const passenger = { h: crowd.add() };
     const reactions = new Reacoes();
     root.add(crowd.root);
+    crowd.adorn = new Adornos(crowd, low);
+    root.add(crowd.adorn.root);
+    litByLamps(crowd.adorn.material);
     const caps = umbrellas(root, nWalk);
     const HAND_R = crowd.joints.findIndex((j) => j.bone.name === 'handR');
     const FOOT_L = crowd.joints.findIndex((j) => j.bone.name === 'footL');
@@ -262,12 +266,66 @@ export function createLife(quality) {
             x: o.position.x, z: o.position.z, y: o.position.y, yaw: o.rotation.y, dx: x, dz: z,
             t: -delay, look: 0, v: 0, turn: 0, speed: 4.1 + 1.3 * hash(p.who, 51), phase: hash(p.who, 52)
         };
+        // Levanta e sai de cima da cadeira, do banco ou do aparelho antes de qualquer outra coisa.
+        const f = p.flee;
+        if (!open(f.x, f.z)) f.exit = space.nearest(f.x, f.z, 0.3, 3.2);
+    }
+    /** Tira a pessoa do lugar ou do trilho dela e a deixa solta para brigar, filmar ou correr. */
+    function engage(p) {
+        if (p.flee) return true;
+        const free = p.lane ? !p.dog : p.taken ? false : ousted.includes(p) || (!!p.mode && !p.water);
+        if (!free || !p.h.object.visible) return false;
+        const { position } = p.h.object;
+        flee(p, position.x, position.z);
+        if (p.opening) p.opening = 0;
+        return true;
+    }
+    /** Só esta pessoa se assusta com (x, z). */
+    function scare(p, x, z, delay) {
+        if (p.lane) {
+            p.panic = 5;
+            p.dir = Math.sign(p.h.object.position.x - x) || p.dir;
+        } else if (p.mode && !p.water && !p.flee) flee(p, x, z, delay);
+    }
+    /** Quem está solto: foge, briga ou filma. Desenha e devolve a distância à câmera. */
+    function loose(p, t, dt, posed) {
+        runAway(p, dt);
+        p.x = p.flee.x;
+        p.z = p.flee.z;
+        p.zc = unwarpZ(p.x, p.z);
+        reactions.register(p);
+        const distance = sight(p.h.object.position);
+        if (distance < 0) return;
+        if (!posed?.()) runPose(p, dt, t);
+        if (p.stagger && !p.fall) brawl.flinch(p, dt);
+        reactions.pose(p);
+        crowd.write(p.h);
+        crowd.show(p.h, distance, casts);
+        treadCrowd(p, distance);
+        if (p.flee.foe?.role === 'filma' && p.flee.foe.t > 0 && distance < 40) phoneInHand();
+    }
+
+    let brawl = null;
+    let phoneCount = 0;
+    function phoneInHand() {
+        if (phoneCount < phones.instanceMatrix.count) phones.setMatrixAt(phoneCount++, m.multiplyMatrices(crowd.joints[HAND_R].world, grip));
     }
     function runAway(p, dt) {
         const f = p.flee;
         f.t += dt;
         const o = p.h.object;
-        if (!p.fall && f.t > 0) {
+        if (f.exit && !p.fall && (f.t > 0 || f.foe)) {
+            const dx = f.exit[0] - f.x, dz = f.exit[1] - f.z, d = Math.hypot(dx, dz);
+            const go = Math.min(d, 2.4 * dt);
+            if (d > 0.02) {
+                f.x += dx / d * go;
+                f.z += dz / d * go;
+                f.yaw += Math.atan2(Math.sin(Math.atan2(dx, dz) - f.yaw), Math.cos(Math.atan2(dx, dz) - f.yaw)) * (1 - Math.exp(-7 * dt));
+            }
+            f.v = 1.6;
+            if (d <= 0.05) f.exit = null;
+        } else if (f.foe && !p.fall) brawl.move(p, dt, open);
+        else if (!p.fall && f.t > 0) {
             if ((f.look -= dt) <= 0) {
                 f.look = 0.18;
                 const away = Math.atan2(f.x - f.dx, f.z - f.dz) + (hash(p.who, 53) - 0.5) * 0.9;
@@ -294,6 +352,7 @@ export function createLife(quality) {
     /** Pose da corrida, saindo da postura em que a pessoa estava. */
     function runPose(p, dt, t) {
         const f = p.flee;
+        if (f.foe && !p.fall) return brawl.pose(p, dt, t);
         const rest = clipOf(p.sex, 'idle1');
         if (!rest) return stride(p.h, t * 9, f.v);
         const v = f.v / p.scale;
@@ -341,15 +400,7 @@ export function createLife(quality) {
                 p.fall = null;
                 continue;
             }
-            runAway(p, dt);
-            reactions.register(p);
-            const distance = sight(position);
-            if (distance < 0) continue;
-            runPose(p, dt, t);
-            reactions.pose(p);
-            crowd.write(p.h);
-            crowd.show(p.h, distance, casts);
-            treadCrowd(p, distance);
+            loose(p, t, dt);
         }
     }
 
@@ -357,7 +408,8 @@ export function createLife(quality) {
     /** Decide quem é pelo endereço; a roupa só entra quando o avatar chega (`dress`). */
     function identify(p, who, roster, place) {
         p.place = place || (roster === ROSTER.sun ? 'areia' : roster === ROSTER.beach || roster === ROSTER.players ? 'areia' : roster === ROSTER.sport ? 'corrida' : 'rua');
-        p.fall = p.alarm = p.threat = p.flee = null;
+        p.fall = p.alarm = p.threat = p.flee = p.stagger = null;
+        p.hp = 100;
         p.panic = 0;
         p.gone = false;
         p.kind = roster[Math.floor(hash(who, 1) * roster.length)];
@@ -374,6 +426,7 @@ export function createLife(quality) {
         _look.height = crowdHeight(avatar, avatar.info.alturaReal * (avatar.info.faixa === 'criança' ? 0.8 + 0.2 * r : 0.92 + 0.1 * r));
         _look.build = 0.95 + 0.12 * hash(p.who, 3);
         _look.body = bodyOf(p.who, avatar.info, p.place, p.body ||= {});
+        p.body.eyes = avatar.meta.olhos;
         _look.height *= p.body.height;
         _look.tint[0] = Math.cos(hue);
         _look.tint[1] = Math.sin(hue);
@@ -1458,12 +1511,23 @@ export function createLife(quality) {
         hornAge += dt;
         bodies.length = 0;
         leashCount = 0;
-        let phoneCount = 0;
+        phoneCount = 0;
 
         // ---------- pedestres e corredores ----------
         indexPeople();
         for (let i = 0; i < walkers.length; i++) {
             const w = walkers[i];
+            if (w.flee) {
+                if (!w.gone && (!player || w.flee.t < 9 || w.flee.foe || (w.flee.x - player.x) ** 2 + (w.flee.z - player.z) ** 2 < 55 ** 2)) {
+                    loose(w, t, dt);
+                    w.lx = w.x;
+                    w.lz = w.z;
+                    w.seen = true;
+                    continue;
+                }
+                w.flee = null;
+                w.gone = true;
+            }
             w.alert = w.seen ? heard(w.lx, w.lz, w.caution) : 0;
             const held = w.threat && !w.threat.done;
             const brake = w.seen && !w.fall && !held ? yieldWay(w, player, dt) : 1;
@@ -1552,6 +1616,7 @@ export function createLife(quality) {
                 (right ? w.h.bones.foreR : w.h.bones.foreL).rotation.x = -0.5;
             }
             if (!w.fall) notice(w.h, w.yaw, w.x, z, player, w.alert);
+            if (w.stagger && !w.fall) brawl.flinch(w, dt);
             if (w.opening > 0) caps.grip(w);
             else if (!w.fall && !w.threat) w.h.bones.head.rotation.x += ctx.rain * .18;
             reactions.pose(w);
@@ -1619,21 +1684,12 @@ export function createLife(quality) {
                     p.gone = true;
                     continue;
                 }
-                runAway(p, dt);
-                p.x = p.flee.x;
-                p.z = p.flee.z;
-                p.zc = unwarpZ(p.x, p.z);
-                reactions.register(p);
-                const distance = sight(p.h.object.position);
-                if (distance < 0) continue;
-                if (p.flee.t < 0.1) {
+                loose(p, t, dt, () => {
+                    if (p.flee.t >= 0.1 || p.flee.foe) return false;
                     if (isScene(p.mode)) poseScene(p.h, p.mode, t + p.t0, p.who >>> 0);
                     else pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
-                } else runPose(p, dt, t);
-                reactions.pose(p);
-                crowd.write(p.h);
-                crowd.show(p.h, distance, casts);
-                treadCrowd(p, distance);
+                    return true;
+                });
                 continue;
             }
             if ((p.day && night > DUSK && !p.fall) || Math.abs(p.x - cam.x) > maxDist || (!p.ready && !dress(p))) continue;
@@ -1797,7 +1853,8 @@ export function createLife(quality) {
         hasTarget: p => p.targetFrame === reactions.frame,
         hit: reactions.hit.bind(reactions),
         startle: reactions.startle.bind(reactions),
-        panic, eject,
+        panic, eject, engage, scare,
+        setBrawl(b) { brawl = b; },
         forEachBody: reactions.forEachBody.bind(reactions),
         /** Crianças e personagens de missão nunca são feridos. */
         spared: (p) => !!p.child || p === passenger || KIDS.includes(p.kind),

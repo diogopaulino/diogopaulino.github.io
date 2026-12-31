@@ -222,8 +222,9 @@ export class Crowd {
             data[o + 2] = look.tint[2];
             data[o + 3] = 0;
             h.stoop = look.body?.stoop || 0;
+            h.look = look.body;
             if (look.body) writeBody(data, (h.row * ROW + BODY_TEXEL) * 4, look.body);
-            else data.fill(0, (h.row * ROW + BODY_TEXEL) * 4, (h.row * ROW + BODY_TEXEL + 4) * 4);
+            else data.fill(0, (h.row * ROW + BODY_TEXEL) * 4, (h.row * ROW + BODY_TEXEL + 7) * 4);
             return h;
         }
         const put = (part, color, w = 0) => {
@@ -247,6 +248,7 @@ export class Crowd {
     }
 
     begin() {
+        this.adorn?.begin();
         for (const bins of this.kinds.values()) for (const bin of bins) {
             bin.list.length = 0;
             bin.casters = 0;
@@ -282,6 +284,7 @@ export class Crowd {
     }
 
     show(h, distance, casts) {
+        this.adorn?.wear(h, distance);
         // 2 níveis (corpos de figure.js) ou 3 (avatares): o último é sempre o de longe
         const last = h.bins.length - 1;
         const bin = h.bins[distance >= this.near ? last : last > 1 && distance < this.close ? 0 : last - 1];
@@ -295,6 +298,7 @@ export class Crowd {
     }
 
     end() {
+        this.adorn?.end();
         for (const bins of this.kinds.values()) for (const bin of bins) {
             bin.rows.array.set(bin.list);
             bin.rows.needsUpdate = true;

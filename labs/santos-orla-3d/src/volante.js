@@ -192,6 +192,7 @@ export class Driver {
         const car = this.traffic.drive(dt, input);
         player.drive(car, dt);
         if (car.impact > 1.5) audio.bump(car.impact);
+        if (car.impact > 9) this.app.brawl.hurt((car.impact - 9) * 3.2, 0, 0);
         // Batida forte de moto joga o piloto por cima do guidão.
         if (twoWheels(car) && car.impact > 5.5 && this.app.boarding.bail(vx, vz)) return this.left();
         // Mesma leitura para o taxímetro e a câmera de trânsito, sem contar o retorno.

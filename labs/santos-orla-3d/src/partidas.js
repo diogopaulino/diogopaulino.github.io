@@ -40,7 +40,7 @@ export function snapshot(a) {
     return {
         version: 1, at: Date.now(), task, day: a.world.dayIndex, climate: a.world.climate?.archive(),
         x: p.seat ? p.from.x : p.x, z: p.seat ? p.from.z : p.z, yaw: p.look, pitch: a.rig.pitch,
-        riding: p.riding && !p.skate.on, skating: p.skate.on, car: a.driver.traffic.saveVehicle(), rounds: a.actionKit.rounds,
+        riding: p.riding && !p.skate.on, skating: p.skate.on, hp: Math.round(a.brawl.hp), car: a.driver.traffic.saveVehicle(), rounds: a.actionKit.rounds,
         state: { ...record(a.settings, campaign), cash: a.driver.cash }, visited: [...a.visited],
         target: target && { x: target.x, z: target.z, name: target.name },
         broken: [...(a.world.sectors?.broken ?? [])],
@@ -274,6 +274,8 @@ export class Partidas {
             a._landedOnce = true;
             activity(a, d, image);
             a.actionKit.rounds = d.rounds ?? a.actionKit.rounds;
+            a.brawl.hp = finite(d.hp) ? Math.min(100, Math.max(20, d.hp)) : 100;
+            a.brawl.show();
             if (d.pursuit) {
                 const s = a.patrol.state;
                 s.report(d.pursuit, d.pursuit.reason, d.pursuit.level, d.pursuit.source);

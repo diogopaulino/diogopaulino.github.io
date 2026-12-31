@@ -2525,3 +2525,15 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 @media (max-height: 520px) and (orientation: landscape) {
     .train { top: calc(.6rem + var(--safe-top)); width: min(300px, 40vw); padding: .4rem .7rem; }
 }
+
+/* Rádio */
+.radio-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px; margin-bottom: .8rem; }
+.radio-list button { display: grid; gap: 1px; min-height: 48px; padding: 7px 14px; text-align: left; border: 1px solid #ffffff26; border-radius: 10px; background: #ffffff0a; color: inherit; font: inherit; }
+.radio-list button small { opacity: .68; }
+.radio-list button small:empty { display: none; }
+.radio-list button[aria-checked="true"] { border-color: var(--sun); background: #ffc85c1f; }
+.radio-list button:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
+#radioNow b { display: none; }
+#radioNow .snd-off { display: none; }
+#radioNow[data-off="true"] .snd-off { display: inline; }
+#radioNow[data-off="true"] { opacity: .6; }

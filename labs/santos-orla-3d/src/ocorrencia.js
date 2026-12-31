@@ -12,7 +12,7 @@ const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
 // A malha de ocupação também contém bancos, canteiros e postes baixos.
 // Só uma barreira contínua por dois metros interrompe a linha de visão.
-function openSight(a, b, space, distance) {
+export function openSight(a, b, space, distance) {
     if (!space || distance < 6) return true;
     const n = Math.ceil(distance);
     let blocked = 0;

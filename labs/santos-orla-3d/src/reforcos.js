@@ -359,6 +359,14 @@ function pose(o, moved, dt, t, seated) {
     }
     mesh.position.set(o.x - cs * side * 0.91 * bend, worldGroundY(o.x, o.z) - 0.35 * bend, o.z + sn * side * 0.91 * bend);
     mesh.rotation.y = o.yaw;
+    // Arma apontada com as duas mãos (luta.js decide quando).
+    const aim = (o.aim || 0) * (1 - bend);
+    if (aim > 0.01) for (const s of [1, -1]) {
+        const arm = s > 0 ? h.bones.armL : h.bones.armR, fore = s > 0 ? h.bones.foreL : h.bones.foreR;
+        arm.rotation.x += (-1.42 - arm.rotation.x) * aim;
+        arm.rotation.z += (-s * 0.28 - arm.rotation.z) * aim;
+        fore.rotation.x += (-0.22 - fore.rotation.x) * aim;
+    }
 }
 
 function release(o) {

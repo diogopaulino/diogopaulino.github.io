@@ -76,8 +76,6 @@ export function yardParts() {
         }
         parts.push(steel(P.cyl(0.018, 0.018, 0.46, x, h, z, BOLT, 6, 0, Math.PI / 2), 0.5));
     }
-    // tronco deitado que serve de banco na borda
-    log([1.2, 0.16, 2.5], [4.4, 0.16, 2.5], 0.16, LOG_DARK);
     return parts;
 }
 

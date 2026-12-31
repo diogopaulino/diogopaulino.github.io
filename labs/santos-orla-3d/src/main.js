@@ -42,6 +42,8 @@ import { Embarque } from './embarque.js';
 import { photographCrew } from './tripulacao.js';
 import { FROTA, article } from './frota.js';
 import { Esbarroes } from './esbarroes.js';
+import { Luta } from './luta.js';
+import { Radio } from './radio.js';
 import { Manobras } from './manobras.js';
 import { Treino } from './treino.js';
 import { Balanco } from './balanco.js';
@@ -499,6 +501,7 @@ class App {
     /** Teleporte para um marco (menu "Roteiro", rótulo no mapa) ou para o início. */
     goTo(x, z, yaw, pitch = 0.2) {
         this.robbery.reset();
+        this.brawl.reset();
         this.street.reset();
         this.effects.reset();
         this.actionKit.reset();
@@ -618,10 +621,15 @@ class App {
         this.street = new Rua(this);
         this.boarding = new Embarque(this);
         this.bumps = new Esbarroes(this);
+        this.brawl = new Luta(this);
+        this.radio = new Radio(this);
         this.tricks = new Manobras(this);
         this.training = new Treino(this);
         this.swing = new Balanco(this);
-        this.player.afterPose = (dt) => this.training.settle(dt);
+        this.player.afterPose = (dt) => {
+            this.training.settle(dt);
+            this.brawl.body(dt);
+        };
         this.saves = new Partidas(this);
         for (const id of ['radar', 'mapButton', 'pauseMap']) $(id).addEventListener('click', () => this.openMap());
         $('missionsButton').addEventListener('click', () => this.openMap(true));
@@ -811,6 +819,7 @@ class App {
                 if (e.code === 'KeyH') this.driver.honk();
                 if (e.code === 'KeyX') this.driver.taxi();
             }
+            if (e.code === 'KeyU') return e.shiftKey ? this.radio.toggle() : this.radio.next();
             if (e.code === 'KeyB') {
                 if (this.player.skate.on) this.toggleSkate();
                 this.toggleBike();
@@ -1316,7 +1325,7 @@ class App {
                 if (!locked) this.training.update(step, input);
             } else if (this.driver.car) {
                 this.driver.car.wetness = this.world.climate.wet;
-                if (!locked) this.driver.update(step, input);
+                if (!locked) this.driver.update(step, this.brawl.out ? { ...input, forward: 0, strafe: 0, jump: true } : input);
             } else {
                 if (!locked) this.bumps.before(step);
                 this.player.update(step, input, locked);
@@ -1342,6 +1351,7 @@ class App {
             this.actionKit.update(step);
             this.effects.update(step);
             if (!locked) this.patrol.update(step);
+            if (!locked && !this.paused) this.brawl.update(step);
             if (!locked && !this.paused) this.missions.update(step);
             if (!locked && !this.paused) this.street.update(step);
             this.ui.syncLabels(this.camera, SPOTS, ((!this.driver.car && !this.missions.id) || this.mode === 'map') && this.ui.showLabels && cam.landed && !this.race.active && this.rig.phase !== 'visit', this.player);
@@ -1388,6 +1398,7 @@ class App {
         }
 
         if (!frozen && this.state === 'playing') {
+            this.radio.update(this.time);
             this.audio.update(this.player, this.camera, this.world.sky.night, this.world.parts, this.rig.phase === 'walk', this.patrol.state, this.world.climate.rain);
         }
         // Velocidade no HUD a 4 Hz

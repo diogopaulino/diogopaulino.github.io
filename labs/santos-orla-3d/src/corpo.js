@@ -16,8 +16,13 @@
  * ROUPA DE PRAIA: nos dois modelos em traje de banho, a sunga e o biquíni mudam de cor e, por
  * cima da pele, entram bermuda ou short (até a altura `hem`), regata ou maiô. Quem está na
  * calçada quase sempre põe short; na água, só o traje de banho.
+ *
+ * CALOR: quem veio de calça no modelo troca por short, bermuda ou saia na maior parte das vezes
+ * (`dress`): acima da barra a calça vira o pano novo, abaixo vira a pele da própria pessoa, cujo
+ * tom médio é medido no rosto de cada modelo (`TONES`). Cabelo, óculos e tatuagem: visual.js.
  */
 import * as THREE from 'three';
+import { inkOf, styleOf } from './visual.js';
 
 /** Primeiro texel do corpo na linha da pessoa (o anterior guarda o matiz da roupa). */
 export const BODY_TEXEL = 17 * 3 + 1;
@@ -58,9 +63,37 @@ vec3 crowdBody(vec3 p, vec3 n) {
 
 export const BODY_FRAGMENT = /* glsl */ `
 uniform highp sampler2D uCrowd;
+uniform sampler2D uInk;
 varying vec4 vPart;
 varying vec3 vRest;
 varying float vRow;
+float inkCell(float id, vec2 uv) {
+    float k = id - 1.0;
+    vec2 cell = k < 4.5 ? vec2(k, 1.0) : vec2(k - 5.0, 0.0);
+    return textureGrad(uInk, (cell + clamp(uv, 0.02, 0.98)) / vec2(8.0, 2.0), dFdx(uv) * vec2(0.125, 0.5), dFdy(uv) * vec2(0.125, 0.5)).a;
+}
+float inkOn(vec4 ink) {
+    float side = vRest.x > 0.0 ? ink.x : ink.y;
+    float a = 0.0;
+    if (vPart.z > 0.5 && side > 0.5) {
+        // braço: volta de 26 cm; fechamento do ombro ao punho, peça só no antebraço ou no alto
+        float turn = atan(vRest.z, abs(vRest.x) - 0.195) / 6.2832 + 0.5;
+        if (side < 5.5) a = inkCell(side, vec2(fract(turn), fract(vRest.y * 5.2))) * step(0.915, vRest.y) * step(vRest.y, 1.42);
+        else {
+            vec2 q = vec2((fract(turn + 0.5) - 0.5) * 2.6 + 0.5, (vRest.y - (mod(side, 2.0) < 0.5 ? 0.98 : 1.24)) / 0.11);
+            if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) a = inkCell(side, q);
+        }
+    } else if (vPart.x > 0.5 && abs(ink.z) > 0.5 && vRest.z * ink.z > 0.0) {
+        float big = ink.z < 0.0 ? 0.24 : 0.12;
+        vec2 q = vec2((ink.z < 0.0 ? -vRest.x : vRest.x - 0.075) / big + 0.5, (vRest.y - (ink.z < 0.0 ? 1.19 : 1.3)) / big);
+        if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) a = inkCell(abs(ink.z), q);
+    } else if (vPart.w > 0.5 && ink.w > 0.5 && vRest.x > 0.0 && vRest.y < 0.46) {
+        float turn = atan(vRest.z, vRest.x - 0.095) / 6.2832 + 0.5;
+        vec2 q = ink.w < 5.5 ? vec2(fract(turn), fract(vRest.y * 4.6)) : vec2((fract(turn + 0.5) - 0.5) * 2.4 + 0.5, (vRest.y - 0.24) / 0.15);
+        if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) a = inkCell(ink.w, q) * step(0.14, vRest.y);
+    }
+    return a;
+}
 vec3 bodyPrint(vec3 c, float id) {
     if (id < 0.5) return c;
     vec3 light = mix(c, vec3(0.86, 0.84, 0.78), 0.82);
@@ -80,6 +113,9 @@ vec3 dressBody(vec3 c) {
     vec4 low = texelFetch(uCrowd, ivec2(${BODY_TEXEL + 1}, row), 0);
     vec4 top = texelFetch(uCrowd, ivec2(${BODY_TEXEL + 2}, row), 0);
     vec4 more = texelFetch(uCrowd, ivec2(${BODY_TEXEL + 3}, row), 0);
+    vec4 ink = texelFetch(uCrowd, ivec2(${BODY_TEXEL + 4}, row), 0);
+    vec4 dye = texelFetch(uCrowd, ivec2(${BODY_TEXEL + 5}, row), 0);
+    vec4 tone = texelFetch(uCrowd, ivec2(${BODY_TEXEL + 6}, row), 0);
     float y = vRest.y, ax = abs(vRest.x);
     float peak = max(c.r, max(c.g, c.b)) + 0.004;
     float warm = smoothstep(0.24, 0.42, (c.r - c.b) / peak) * step(c.b, c.g + 0.02) * step(c.g, c.r);
@@ -87,13 +123,28 @@ vec3 dressBody(vec3 c) {
     float lum = dot(c, vec3(0.3, 0.59, 0.11));
     // cabelo grisalho: o que é escuro na cabeça, menos os olhos
     float eye = step(0.05, vRest.z) * step(ax, 0.056) * step(abs(y - 1.632), 0.02);
-    float hair = step(0.5, vPart.y) * (1.0 - smoothstep(0.16, 0.3, lum)) * step(1.5, y) * (1.0 - eye);
+    // o rosto fica de fora: em pele escura ele tem a mesma luz do cabelo
+    float face = smoothstep(-0.005, 0.03, vRest.z) * (1.0 - smoothstep(1.725, 1.748, y));
+    float hair = step(0.5, vPart.y) * (1.0 - smoothstep(0.16, 0.3, lum)) * step(1.6, y) * (1.0 - eye) * (1.0 - face);
     vec3 painted = c * mix(vec3(1.0), vec3(0.37, 0.29, 0.25), who.z * warm * (1.0 - hair));
     painted = mix(painted, vec3(0.3, 0.3, 0.31) + lum * 1.3, hair * who.w);
+    if (dye.a > 0.5) {
+        // tingido guarda os fios da textura; raspado vira pele com sombra de barba
+        float scalp = step(0.5, vPart.y) * smoothstep(1.655, 1.675, y) * (1.0 - face) * (1.0 - smoothstep(0.3, 0.42, lum));
+        painted = dye.a < 1.5 ? mix(painted, dye.rgb * (0.55 + lum * 6.0), hair) : mix(painted, tone.rgb * mix(0.94, 0.8, smoothstep(1.77, 1.7, y)), scalp);
+    }
     // camiseta e regata sem cor recebem a tinta sorteada
     float plain = (1.0 - warm) * (1.0 - smoothstep(0.05, 0.16, (peak - min(c.r, min(c.g, c.b))) / peak)) * step(0.5, vPart.x + vPart.z) * step(0.99, y + vPart.z);
     painted *= mix(vec3(1.0), more.rgb, plain * step(low.a, 0.01));
-    if (low.a > 0.01) {
+    if (tone.a > 0.5) {
+        // short no lugar da calça, camiseta de outra cor e pé descalço ou de chinelo
+        float soft = 0.62 + 1.5 * min(lum, 0.5);
+        float leg = max(vPart.w, vPart.x) * step(y, 0.985);
+        if (leg > 0.5) {
+            float fold = 0.95 + 0.07 * sin(y * 40.0 + sin(atan(vRest.x, vRest.z) * 3.0) * 2.0);
+            painted = y > low.a ? bodyPrint(low.rgb, more.a) * fold * (0.8 + 0.5 * min(lum, 0.4)) : y > 0.075 ? tone.rgb * (0.9 + 0.1 * smoothstep(0.1, 0.5, y)) : painted;
+        } else if (top.a > 2.5 && vPart.y < 0.5) painted = mix(painted, top.rgb * soft, 1.0 - warm);
+    } else if (low.a > 0.01) {
         float swim = max(smoothstep(0.02, 0.1, c.b - c.g), step(0.5, trunk) * step(0.74, y) * step(y, 1.03) * (1.0 - smoothstep(0.22, 0.4, (c.r - c.b) / peak)));
         float shade = 0.72 + 0.5 * clamp(lum * 2.0, 0.0, 0.6);
         vec3 lower = bodyPrint(low.rgb, more.a);
@@ -107,6 +158,10 @@ vec3 dressBody(vec3 c) {
             painted = mix(painted, bodyPrint(top.rgb, top.a > 1.5 ? more.a : 0.0) * weave, bodice);
             painted = mix(painted, lower * weave * (y > 0.955 ? 0.8 : 1.0), hem);
         }
+    }
+    if (dot(abs(ink), vec4(1.0)) > 0.5) {
+        float near = 1.0 - smoothstep(0.0, 0.11, distance(painted / (dot(painted, vec3(0.333)) + 0.001), tone.rgb / (dot(tone.rgb, vec3(0.333)) + 0.001)) - 0.32);
+        painted = mix(painted, painted * vec3(0.16, 0.2, 0.24), inkOn(ink) * near * 0.86);
     }
     return painted;
 }`;
@@ -123,8 +178,13 @@ const SHORTS = linear([0x20304e, 0x2b2f36, 0xa83232, 0x2e6fa8, 0x58684a, 0xc9b48
 const DENIM = linear([0x5e7c9c, 0x3c5878, 0x8aa3ba, 0x25344a, 0xe8e6df, 0x2a2b2e]);
 const BIKINI = linear([0xc2185b, 0x111317, 0xe8491d, 0xf0b81f, 0x0f8f7a, 0x1d56b0, 0xeeeae0, 0x8a1f3a, 0x5fa83a, 0x7a3fa0]);
 const TANKS = linear([0xeeece4, 0x1c1e22, 0x2a5fa5, 0xc23a30, 0x2f8a5a, 0xe5b83a, 0x8f9499, 0xe58aa0]);
+const KIDS_WEAR = linear([0xf2c230, 0xe8447a, 0x2fa0e0, 0x4fbf5a, 0xff7a2a, 0x8a5ad0, 0xeeeae0, 0xd8342c, 0x23446e, 0x1fb5a8]);
 const TEES = linear([0xffffff, 0xf3d6c0, 0xcfe0f2, 0xf5e2a8, 0xd3ead0, 0xf0c3c8, 0xc9c4e6, 0xffffff]);
 const NONE = [0, 0, 0];
+const FIT = linear([0x15171c, 0x23272e, 0xe8447a, 0x1f8fd0, 0xf0f0ea, 0x7be04a, 0xff7a2a, 0x7b4fd0, 0x12a79a]);
+/** Pele do rosto de cada modelo (mediana da textura, sRGB) e quem veio de calça ou saia comprida. */
+const TONES = { h1: 0x8c5f48, h2: 0x7a493c, h3: 0x46231f, h4: 0x8a5038, h5: 0x9a6550, h6: 0x855040, h7: 0x562a26, c1: 0x5b2e27, c2: 0x9a6a50, c3: 0x5c3129, m1: 0x8c5a40, m2: 0x371910, m3: 0x5f2b24, m4: 0x74392c, m5: 0x9a6046, m6: 0x2f180e, m7: 0x7a4c30 };
+const TROUSERS = ['h1', 'h2', 'h3', 'h4', 'c1', 'c2', 'c3', 'm1', 'm2', 'm6'];
 
 /**
  * Sorteia corpo e roupa. `info` vem do index.json; `place`: 'agua' | 'areia' | 'calcada' | 'rua'.
@@ -156,7 +216,23 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
     out.height = out.old ? 0.965 : 1;
     out.tee = TEES[Math.floor(r(8) * TEES.length)];
     out.low = out.top = NONE;
-    out.hem = out.bodice = out.print = 0;
+    out.hem = out.bodice = out.print = out.dress = 0;
+    const base = new THREE.Color(TONES[info.id] ?? 0x8c5f48);
+    base.multiplyScalar(1.45);          // o rosto da textura é mais escuro que braço e perna
+    out.tone = [base.r * (1 - 0.63 * out.skin), base.g * (1 - 0.71 * out.skin), base.b * (1 - 0.75 * out.skin)];
+    styleOf(out, r, info, place, woman, child);
+    inkOf(out, r, child);
+    if (TROUSERS.includes(info.id) && r(20) < (child ? 0.9 : out.old ? 0.7 : place === 'rua' ? 0.76 : 0.9)) {
+        // dia de sol: bermuda, short ou camiseta de outra cor
+        out.dress = 1;
+        const list = child ? KIDS_WEAR : woman ? DENIM : SHORTS;
+        out.low = list[Math.floor(r(21) * list.length)];
+        out.hem = woman ? 0.66 + 0.1 * r(22) : 0.5 + 0.13 * r(22);
+        const q = r(23);
+        out.print = child || !woman ? (q < 0.62 ? 0 : q < 0.76 ? 1 : 2) : 0;
+        if (r(24) < 0.72) { out.bodice = 3; out.top = (child ? KIDS_WEAR : TANKS)[Math.floor(r(25) * (child ? KIDS_WEAR : TANKS).length)]; }
+        return out;
+    }
     if (!swim) return out;
     const p = r(9);
     out.print = p < 0.5 ? 0 : p < 0.66 ? 1 : p < 0.88 ? 2 : 3;
@@ -182,5 +258,7 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
 
 /** Grava o corpo na linha da pessoa da textura da multidão (`o`: índice do primeiro float). */
 export function writeBody(data, o, b) {
-    data.set([b.fat, b.muscle, b.skin, b.grey, ...b.low, b.hem, ...b.top, b.bodice, ...b.tee, b.print], o);
+    data.set([b.fat, b.muscle, b.skin, b.grey, ...b.low, b.hem, ...b.top, b.bodice, ...b.tee, b.print, ...b.ink], o);
+    const c = b.hairColor;
+    data.set([c?.r ?? 0, c?.g ?? 0, c?.b ?? 0, b.hairMode, ...b.tone, b.dress], o + 20);
 }

@@ -59,7 +59,8 @@ export class Patrulha {
         const a = this.app;
         a.audio.bump(5);
         const police = hit.type === 'officer' || hit.type === 'police';
-        if (hit.type === 'object' || hit.entity?.stop?.wanted) return;
+        // Briga entre civis rende denúncia só se alguém viu e ligou (luta.js).
+        if (hit.type === 'object' || hit.type === 'person' || hit.entity?.stop?.wanted) return;
         this.state.report(a.player, police ? 'Agressão à patrulha' : hit.type === 'car' ? 'Dano ao veículo' : 'Agressão',
             police ? 2 : 1, police ? 'Patrulha' : 'Denúncia');
     }

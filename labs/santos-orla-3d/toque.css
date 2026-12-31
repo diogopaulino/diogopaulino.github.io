@@ -33,6 +33,8 @@
 .is-touch .hud .hud-actions { display: contents; }
 .is-touch .hud .hud-actions > * { position: absolute; }
 .is-touch .hud .hud-actions > :is(#mapButton, #cityButton, #soundButton, #dayButton, #bikeButton, #speedPill, #fpsCounter) { display: none; }
+.is-touch .hud:not(.driving) #radioNow { display: none; }
+.is-touch .hud.driving #radioNow { left: calc(var(--l) + var(--dial) + 54px); top: var(--t); }
 .is-touch .hud .hud-actions .icon-button {
     width: 44px;
     height: 44px;
@@ -93,6 +95,10 @@
     background: #0a141ba8;
     box-shadow: none;
 }
+
+/* O fôlego de vida passa rente ao aro de baixo do radar. */
+.is-touch .hud .vital { --dial: inherit; left: var(--l); top: calc(var(--t) + var(--dial) + 3px); bottom: auto; }
+.is-touch .hud :is(.hud-top, .drive-nav) { margin-top: 8px !important; }
 
 /* ---------- alto à direita ---------- */
 .purse { display: none; }

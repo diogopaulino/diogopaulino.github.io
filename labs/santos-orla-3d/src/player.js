@@ -799,7 +799,10 @@ export class Player {
         this.alt += this.vy * dt;
         if (this.alt <= ground && this.vy <= 0) {
             // Queda de mais de 3 m derruba.
-            if (this.vy < -9.8) this.tumble(this.vx, this.vz);
+            if (this.vy < -9.8) {
+                this.tumble(this.vx, this.vz);
+                this.onHurt?.(-this.vy);
+            }
             this.dip = Math.min(0.16, -this.vy * 0.018);
             this.alt = ground;
             this.vy = 0;

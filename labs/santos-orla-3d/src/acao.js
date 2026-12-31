@@ -194,8 +194,12 @@ export class Impact {
         }
         // Passos menores que o diâmetro da sonda cobrem inclusive um canto de
         // célula ou um poste estreito, mesmo num gesto diagonal.
+        // Quem está sentado ou no aparelho ocupa a própria célula do móvel: ela não o protege.
+        const seat = this.aimed ?? this.target?.h?.object.position;
+        const held = seat && player.space?.solid(seat.x, seat.z, .055);
         for (let t = .05; t < this.distance; t += .1) {
             const { x, y, z } = this.ray.at(t, this.point);
+            if (held && (x - seat.x) ** 2 + (z - seat.z) ** 2 < .81) continue;
             const ground = worldGroundY(x, z);
             if (y <= Math.max(0, ground) || (!onIsland(z) && z < CITY_NORTH) ||
                 (y < ground + 2.7 && player.space?.solid(x, z, .055))) {
@@ -231,7 +235,9 @@ export class Impact {
             this.distance = this.ray.direction.length();
             this.ray.direction.normalize();
             this.type = this.target = null;
+            this.aimed = pos;
             this.barriers();
+            this.aimed = null;
             if (this.type) return;
             nearest = d;
             entity = o;
@@ -303,7 +309,7 @@ export class Acao {
         const a = this.app;
         const p = a.player;
         return a.state === 'playing' && !a.paused && a.rig.phase === 'walk' && a.coachT < 0 &&
-            !p.vehicle && !p.riding && !p.seat && !p.seated && !a.race.active &&
+            !p.vehicle && !p.riding && !p.seat && !p.seated && !p.down && !a.brawl?.out && !a.race.active &&
             !a.missions.foto.active && !a.missions.tape.el.open;
     }
 
@@ -374,7 +380,8 @@ export class Acao {
         const k = 1 / Math.max(.01, Math.hypot(dx, dz));
         if (type === 'person' || type === 'bike') {
             // Crianças e personagens da história não são atingidos.
-            if (!world.parts.life.spared(entity)) world.parts.life.hit(entity, type, dx * k, dz * k, punch ? 3 * (1 + (player.power || 0)) : 8, punch ? 'punch' : 'shot');
+            if (punch) this.app.brawl.strike(entity, type, dx * k, dz * k);
+            else if (!world.parts.life.spared(entity)) world.parts.life.hit(entity, type, dx * k, dz * k, 8, 'shot');
         }
         else if (type === 'officer') patrol.hitOfficer(entity, dx * k, dz * k, punch ? 3 * (1 + (player.power || 0)) : 8, punch ? 'punch' : 'shot');
         else if (type === 'police' || type === 'car') world.parts.traffic.hit(entity, dx * k, dz * k, point);

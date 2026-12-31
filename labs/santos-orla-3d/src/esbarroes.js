@@ -80,6 +80,7 @@ export class Esbarroes {
             // Só derruba quem está no rumo do carro, não quem encosta na lateral.
             if (speed < 3 || (player.x - o.x) * v.x + (player.z - o.z) * v.z < 0) continue;
             player.tumble(v.x * 0.75, v.z * 0.75);
+            this.app.brawl.hurt((speed - 3) * 6, v.x / speed, v.z / speed);
             audio.bump(speed);
             this.app.syncBikeUi();
             return;
@@ -103,6 +104,7 @@ export class Esbarroes {
         if (!player.riding || player.skate.on || player.onCourse || this.last < 6.5 || player.bv > this.last * 0.3 || this.wait > 0) return;
         this.wait = 0.5;
         audio.bump(this.last);
+        this.app.brawl.hurt((this.last - 5) * 4, 0, 0);
         this.crash(0.32);
     }
 }

@@ -26,6 +26,7 @@
  */
 import * as THREE from 'three';
 import { BODY_FRAGMENT, BODY_TEXEL, BODY_VERTEX } from './corpo.js';
+import { tattooAtlas } from './visual.js';
 
 // ossos: [nome, pai, x, y, z] em repouso, iguais aos de gfx/human
 export const BONES = [
@@ -243,12 +244,14 @@ vec3 avatarHue(vec3 c, vec2 cs) {
  * Materiais do avatar para a multidão instanciada: cor do atlas no lugar da paleta, e o de
  * profundidade recortando o cabelo. `uniform` é { value: textura de ossos } (crowd.texture).
  */
+let ink = null;
 export function crowdAvatarMaterials(avatar, uniform) {
     const alphaTest = avatar.meta.alfa ? 0.42 : 0;
     const material = new THREE.MeshStandardMaterial({ map: avatar.map, roughness: 0.82, envMapIntensity: 0.85, alphaTest });
     material.name = `avatarCrowd:${avatar.meta.id}`;
     material.onBeforeCompile = (sh) => {
         sh.uniforms.uCrowd = uniform;
+        sh.uniforms.uInk = { value: ink ||= tattooAtlas() };
         sh.vertexShader = sh.vertexShader
             .replace('#include <common>', `#include <common>\n${CROWD_PARS}\n${BODY_VERTEX}\nvarying vec3 vAvatarTint;`)
             .replace('#include <beginnormal_vertex>', CROWD_NORMAL)
