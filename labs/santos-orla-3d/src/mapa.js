@@ -2,7 +2,7 @@
  * Mapa de navegação da orla. A câmera olha para baixo, norte no topo. O canvas só é
  * redesenhado ao abrir, mudar a seleção, arrastar, ampliar ou redimensionar a tela.
  */
-import { paintMap, missionPin, SYMBOL } from './radar.js';
+import { paintMap, missionPin, policeUnits, searchArea, SYMBOL } from './radar.js';
 import { SPOTS, CATEGORIES } from './catalogo.js';
 import {
     BEACHES, CANALS, MOUTHS, WALK_WEST, WALK_EAST, ZONES, platformAt, hasSand,
@@ -50,10 +50,12 @@ const layout = `
             <h3>Missões <span data-count></span></h3>
             <div data-list></div>
             <div class="map-key"><span>Você</span><span>Destino</span><span>Guia</span></div>
+            <div class="map-police-key" hidden><span>Viatura</span><span>Agente</span><span>Helicóptero</span></div>
         </aside>
         <div class="map-view">
             <canvas aria-label="Mapa da orla. Setas movem, mais e menos ampliam e reduzem. Enter seleciona o centro." tabindex="0"></canvas>
             <div class="map-north" aria-hidden="true">N</div>
+            <button type="button" data-cmd="search" title="Ver a última posição conhecida pela polícia" hidden>${icon(SYMBOL.placa)}<span><b></b><small></small></span></button>
             <div data-scale></div>
             <div class="map-tools">
                 <button type="button" data-cmd="home" aria-label="Localizar jogador" title="Minha posição">${icon('M3 11L21 3L13 21L11 13Z')}</button>
@@ -99,6 +101,15 @@ export class Mapa {
         this.el.classList.remove('show-tasks');
         this.el.querySelector('[data-cmd=missions]').setAttribute('aria-expanded', 'false');
         this.el.querySelector('[data-cmd=remove]').hidden = !pinned;
+        this.el.querySelector('.map-police-key').hidden = !this.police;
+        const search = this.el.querySelector('[data-cmd=search]');
+        search.hidden = !this.police?.level;
+        if (!search.hidden) {
+            const { status, level, radius, seen } = this.police;
+            search.dataset.seen = seen;
+            search.querySelector('b').textContent = status + ' · Nível ' + level;
+            search.querySelector('small').textContent = seen ? 'Em contato visual' : 'Raio de ' + metric(radius);
+        }
         this.el.querySelector('[data-count]').textContent = missions.filter(m => m.done).length + '/' + missions.length;
         this.list.replaceChildren();
         missions.forEach((m, index) => {
@@ -142,10 +153,13 @@ export class Mapa {
         const mark = point || target;
         const name = mark?.name || place(player.x, player.z);
         this.el.querySelector('.map-info b').textContent = name + (mark ? ' · ' + metric(distance(player, mark)) : '');
-        this.el.querySelector('.map-info span').textContent = this.mission ? point.description || 'Missão da orla'
+        const blocked = this.mission && this.police?.level > 0;
+        this.el.querySelector('.map-info span').textContent = blocked ? 'Encerre a busca para iniciar esta missão.'
+            : this.mission ? point.description || 'Missão da orla'
             : point?.adjusted ? 'Ajustado ao limite da área jogável' : point ? 'Destino selecionado' : 'Toque no mapa para marcar um destino.';
         const go = this.el.querySelector('[data-cmd=go]');
         go.hidden = !mark;
+        go.disabled = !!blocked;
         go.textContent = this.mission ? (point.done ? 'Repetir missão' : 'Iniciar missão') : point ? 'Marcar destino' : 'Ver destino';
         if (center && mark) {
             this.x = mark.x;
@@ -168,6 +182,11 @@ export class Mapa {
             case 'close': return this.finish();
             case 'guide': return this.finish(onGuide);
             case 'home': return this.home();
+            case 'search':
+                this.x = this.police.x;
+                this.z = this.police.z;
+                this.k = Math.min(this.canvas.clientWidth, this.canvas.clientHeight) * 0.32 / Math.max(40, this.police.radius);
+                return this.refresh();
             case 'remove': return this.finish(onWaypoint, null);
             case 'go':
                 if (!this.point) return this.select(null, true);
@@ -290,6 +309,10 @@ export class Mapa {
         g.lineWidth = 1;
         g.stroke();
         this.hits.length = 0;
+        g.save();
+        g.translate(X(this.options.player.x), Y(this.options.player.z));
+        searchArea(g, this.police, k, this.options.player);
+        g.restore();
         this.labels(X, Y, w, h);
         this.markers(X, Y, w, h);
         const length = [10, 20, 50, 100, 200, 500, 1000, 2000].filter(m => m * k <= 115).pop() || 10;
@@ -403,6 +426,7 @@ export class Mapa {
         }
         g.save();
         g.translate(px, py);
+        policeUnits(g, this.police, k, player);
         g.rotate(Math.PI - player.yaw);
         g.fillStyle = '#75ffdc44';
         g.beginPath();

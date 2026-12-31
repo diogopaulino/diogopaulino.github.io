@@ -1,0 +1,54 @@
+.welcome .welcome-actions #saveMenu {
+    grid-column: 1 / -1;
+    min-height: 44px;
+    border-color: transparent;
+    background: #07172287;
+    font-size: .9rem;
+}
+.welcome .welcome-actions #saveMenu:hover { background: #071722bd; }
+#saveMenu svg { width: 17px; }
+.game-shell:has(#saves[open]) #pauseOverlay { display: none; }
+#saves {
+    width: min(510px, 94vw);
+    max-height: min(92dvh, 100dvh - var(--safe-top) - var(--safe-bottom));
+    margin: auto;
+    padding: clamp(14px, 3vw, 26px);
+    overflow: auto;
+    border-top: 4px solid #82f6c2;
+    border-radius: 12px;
+    font: 500 1rem/1.35 'Outfit', sans-serif;
+    color: white;
+    background: #0c1b26;
+}
+#saves .wallet-head { align-items: center; }
+#saves h2 { font: 800 1.65rem 'Outfit', sans-serif; margin: 0; }
+#saveStatus { margin: .4rem 0 1rem; color: #b9cdd7; font-size: .87rem; }
+#saveList { margin: 0; padding: 0; list-style: none; }
+#saveList li { display: flex; align-items: center; gap: .4rem; border-top: 1px solid #ffffff25; padding: 12px 0; }
+#saveList li:last-child { padding-bottom: 0; }
+#saveList div { flex: 1; }
+#saveList span, #saveList small { display: block; color: #cadbe5; font-size: .87rem; }
+#saveList small { color: #ffd58c; font-size: .78rem; }
+#saveList b { display: block; }
+#saveList li:first-child b { color: #82f6c2; }
+#saves button { min-width: 44px; min-height: 44px; border-radius: 7px; background: #233946; padding: .55rem .88rem; color: white; }
+#saves button:last-child:not(#saveClose) { background: #82f6c2; color: #061825; font-weight: 700; }
+#saves #saveClose { font-size: 1.35rem; padding: 0; }
+@media (max-width: 465px) {
+    #saveList li { flex-wrap: wrap; }
+    #saveList li:has(button + button) div { flex: 100%; }
+    #saveList li:has(button + button) button { flex: 1; }
+    #saves { font-size: .93rem; }
+    #saveList span { font-size: .81rem; }
+    #saveList small { font-size: .77rem; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    #saves { padding: 10px 16px; max-height: min(97dvh, 100dvh - var(--safe-top) - var(--safe-bottom)); }
+    #saves h2 { font-size: 1.4rem; }
+    #saveStatus { margin: .15rem 0 .4rem; }
+    #saveList li { padding-block: .32rem; }
+    #saveList div { font-size: .94rem; line-height: 1.22; }
+    #saveList button { padding-inline: .65rem; }
+    #pauseOverlay .card-actions { grid-template-columns: repeat(3, 1fr); }
+    #pauseOverlay #surrenderSlot { grid-column: span 3; }
+}

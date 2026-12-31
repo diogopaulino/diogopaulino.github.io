@@ -139,3 +139,67 @@ test('a buzina só abre passagem se houver espaço inclusive no ponto cego e na 
     assert.equal(mergeSafe(c, [c, o], null, 600), false);
     assert.equal(mergeSafe(c, [c], { ...o, cz: left.z }, 600), false);
 });
+
+test('a colisão provocada pelo jogador é informada por um quadro, inclusive em marcha a ré', () => {
+    for (const dir of [-1, 1]) {
+        const c = sedan();
+        c.pullingOut = false;
+        c.v = 4 * dir;
+        const patrol = { ...sedan(1, 4.7 * dir), police: true };
+        driveCar(c, 1 / 30, {}, [patrol]);
+        assert.ok(c.policeImpact > 3.8 && c.policeImpact === c.faultImpact);
+        driveCar(c, 1 / 30, {}, []);
+        assert.equal(c.policeImpact + c.faultImpact, 0);
+    }
+    const c = sedan();
+    collide(c, { ...sedan(1, -4.7), v: 8, police: true });
+    driveCar(c, 1 / 30, {}, []);
+    assert.equal(c.impact, 8);
+    assert.equal(c.policeImpact + c.faultImpact, 0);
+});
+
+test('só sobe a guia com esterço sustentado, respeita a ciclovia, os postes e a volta à avenida', () => {
+    const c = sedan();
+    drive(c, 0.2, { forward: 1, strafe: 1 });
+    assert.equal(c.onPath, false);
+    drive(c, 3.5, { forward: 1, strafe: 1 });
+    assert.ok(c.onPath && c.cz >= ZONES.bike[0] && c.cz < ZONES.bike[1]);
+    assert.ok(c.y > 2.5 && !returnLane(c, []));
+    const pole = c.x + 8;
+    const space = { solid: (x, z, r) => Math.abs(x - pole) < r };
+    for (let i = 0; i < 60; i++) driveCar(c, 1 / 30, { forward: 1 }, [], space);
+    assert.ok(c.x <= pole - c.len / 2 && c.v === 0);
+    drive(c, 4, { forward: 1, strafe: -1 });
+    assert.equal(c.onPath, false);
+});
+
+test('o ônibus acelera mais devagar e permanece nas duas faixas de circulação', () => {
+    const bus = Object.assign(driver(0, 1, 12.1, 2.52), { kind: 3, pullingOut: false, cz: -7.75 });
+    drive(bus, 3, { forward: 1, strafe: 1 });
+    assert.ok(bus.v > 5 && bus.v < 8);
+    assert.ok(bus.cz < -7 && !bus.onPath);
+});
+
+test('mantendo o acelerador, um contato real atinge pessoa, bicicleta ou agente uma vez', () => {
+    for (const type of ['person', 'bike', 'officer']) {
+        const c = sedan();
+        c.v = 12;
+        c.pullingOut = false;
+        let calls = 0;
+        const owner = {
+            hit(actor, t, dx, dz, speed) {
+                calls++;
+                assert.equal(t, type);
+                assert.ok(speed > 10);
+                assert.ok(Math.abs(Math.hypot(dx, dz) - 1) < 1e-6);
+                return true;
+            }
+        };
+        const person = { type, owner, actor: {}, x: 3.25, cz: c.cz, vz: 0 };
+        driveCar(c, 0.05, { forward: 1 }, [person]);
+        assert.equal(c.victimImpact, type);
+        driveCar(c, 0.05, { forward: 1 }, [person]);
+        assert.equal(c.victimImpact, null);
+        assert.equal(calls, 1);
+    }
+});

@@ -77,9 +77,11 @@ function bake(items) {
     const uv = new Float32Array(verts * 2);
     const sf = new Uint8Array(verts * 4);
     const idx = verts > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+    const index = new THREE.BufferAttribute(idx, 1);
+    const removable = [];
     let v = 0;
     let k = 0;
-    for (const { g, matrix, tint } of items) {
+    for (const { g, matrix, tint, range } of items) {
         const a = g.attributes;
         const n = a.position.count;
         const P = a.position.array;
@@ -129,6 +131,16 @@ function bake(items) {
             }
         }
         const I = g.index.array;
+        // Cada banco ocupa um intervalo contínuo no próprio lote estático. Na quebra
+        // basta invalidar aqueles índices, sem reconstruir o restante do setor.
+        if (range) {
+            if (!range.index) {
+                range.index = index;
+                range.start = k;
+                removable.push(range);
+            }
+            range.end = k + I.length;
+        }
         for (let i = 0; i < I.length; i++) idx[k++] = I[i] + v;
         v += n;
     }
@@ -138,7 +150,8 @@ function bake(items) {
     out.setAttribute('color', new THREE.BufferAttribute(col, 3));
     out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     out.setAttribute('aSurf', new THREE.BufferAttribute(sf, 4, true));
-    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    out.setIndex(index);
+    if (removable.length) out.userData.removable = removable;
     out.computeBoundingSphere();
     return out;
 }
@@ -250,10 +263,11 @@ export class StaticBatch {
      * @param {boolean} [real] peça já no corte real (não deforma nem descarta)
      * @param {boolean} [ghost] não entra no mapa de ocupação: a altura dela está em `groundY`
      */
-    add(geometry, list, { small = false, cast = true, real = false, day = false, ghost = false } = {}) {
+    add(geometry, list, { small = false, cast = true, real = false, day = false, ghost = false, removable = false } = {}) {
         const parts = Array.isArray(geometry) ? geometry : [geometry];
         const places = !list ? [null] : Array.isArray(list) ? list : [list];
         for (const it of places) {
+            const range = removable ? (it.range = {}) : null;
             let x;
             let matrix = null;
             let tint = null;
@@ -281,7 +295,7 @@ export class StaticBatch {
                 const id = `${small ? 1 : 0}:${cast ? 1 : 0}:${day ? 1 : 0}${ghost ? ':g' : ''}`;
                 let slice = this.slices.get(id);
                 if (!slice) this.slices.set(id, slice = { items: [], small, cast, day, ghost, tris: 0 });
-                slice.items.push({ g, matrix: placed, tint });
+                slice.items.push({ g, matrix: placed, tint, range });
                 slice.tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
             }
         }

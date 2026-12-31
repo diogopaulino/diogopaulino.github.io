@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SECTOR_ORIGIN, SECTOR, sectorOf } from '../labs/santos-orla-3d/src/config.js';
-import { createSpace, SolidMap, DAY } from '../labs/santos-orla-3d/src/space.js';
+import { canReach, createSpace, SolidMap, DAY } from '../labs/santos-orla-3d/src/space.js';
 
 test('até os postes de raio 14 cm ocupam a grade, inclusive na borda da célula', () => {
     const map = new SolidMap(0, { width: 6, z0: 0, z1: 6 });
@@ -31,4 +31,14 @@ test('na emenda dos setores, guarda-sol recolhido libera a passagem e poste cont
         assert.equal(world.solid(x + 0.1, 12, 0.25), !night);
         assert.equal(world.solid(x + 0.1, 10.5, 0.25), false);
     }
+});
+
+test('interações curtas não alcançam o outro lado do poste nem da parede', () => {
+    const map = new SolidMap(-5);
+    const space = createSpace(new Map([[sectorOf(0), { space: map }]]));
+    map.fill({ x: 0, z: 1.5, r: .14 });
+    map.fill({ x0: 1.5, x1: 1.6, z0: -1, z1: 1 });
+    assert.equal(canReach(space, 0, 0, 0, 3), false);
+    assert.equal(canReach(space, 0, 0, 3, 0), false);
+    assert.equal(canReach(space, 0, 0, 0, -3), true);
 });

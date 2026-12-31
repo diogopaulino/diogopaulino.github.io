@@ -156,6 +156,21 @@ export class Foto {
         }
     }
 
+    archive() {
+        if (!this.album || !this.index) return null;
+        // Codifica só após um novo disparo, nunca a cada quadro ou pausa.
+        if (this.saved?.index !== this.index) this.saved = {
+            index: this.index, jpg: this.album.canvas.toDataURL('image/jpeg', .81)
+        };
+        return this.saved;
+    }
+
+    restore(image, index) {
+        this.index = index;
+        this.album = album(image.width > image.height);
+        this.album.canvas.getContext('2d').drawImage(image, 0, 0);
+    }
+
     offerDownload(canvas) {
         const link = document.createElement('a');
         link.className = 'photo-download';
@@ -181,7 +196,7 @@ export class Foto {
         if (!this.active) return;
         this.active = this.pending = false;
         this.advice = null;
-        this.album = null;
+        this.saved = this.album = null;
         this.panel.remove();
         this.app.rig.eyes = this.previous;
     }

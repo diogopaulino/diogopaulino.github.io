@@ -1,3 +1,4 @@
+import { transact } from './caderno.js';
 /**
  * Contra-relógio opcional entre os canais 1 e 6. A distância é a do modelo.
  * A roda dianteira cruza cada faixa uma única vez. Errar o arco soma 3 s,
@@ -85,8 +86,10 @@ export class Pedal {
                     app.saveSettings();
                     this.record(result);
                 }
+                const prize = 15 * (gates.length - this.faults);
+                transact(app, 'Pedal dos canais', prize);
                 app.ui.toast((pb ? 'Novo recorde' : 'Chegada') + ' · ' + format(result) +
-                    (this.faults ? ' (inclui +' + this.faults * 3 + ' s)' : ' · 5 de 5 arcos'), 6000);
+                    (this.faults ? ' (inclui +' + this.faults * 3 + ' s)' : ' · 5 de 5 arcos') + ' · + R$ ' + prize, 6000);
                 app.audio.chime(true);
                 return;
             }

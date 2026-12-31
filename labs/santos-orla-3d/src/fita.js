@@ -41,7 +41,7 @@ export class Tape {
         };
         this.el.querySelector('[data-dismiss]').onclick = () => this.close();
         this.el.addEventListener('cancel', e => { e.preventDefault(); this.close(); });
-        this.el.addEventListener('keydown', e => e.stopPropagation());
+        this.el.addEventListener('keydown', e => { if (this.el.open) e.stopPropagation(); });
         this.endings = new Set(options.map(p => p.id).filter(id => this.app.settings.tape?.[id]));
     }
 
@@ -50,6 +50,11 @@ export class Tape {
         this.targetAt(FOUNTAIN);
         const a = this.app;
         a.goTo(this.target.x - 4, this.target.z, Math.PI / 2);
+    }
+
+    restore(id, part) {
+        this.part = Math.max(0, Math.min(steps.length, part | 0));
+        this.targetAt([FOUNTAIN, SHELL, MANSION, LIGHT].find(p => p.id === id) || FOUNTAIN);
     }
 
     targetAt(place) {
@@ -87,6 +92,7 @@ export class Tape {
     close() {
         this.silence();
         this.el.close();
+        this.app.canvas?.focus({ preventScroll: true });
         this.app.input.clear();
         this.app.actionT = 0;
     }
@@ -96,12 +102,14 @@ export class Tape {
         this.app.player.pickup = null;
     }
 
-    say(speaker, message, answers) {
+    say(speaker, message, answers, place = null) {
         this.silence();
         this.listen.hidden = !this.app.city.voice.voice;
         const el = this.el;
         el.classList.remove('editing');
-        const t = this.target;
+        el.classList.toggle('plate', !!place);
+        el.querySelector('small').textContent = (place ? place.story || 'Placa fria' : 'A fita do Canal 3') + ' · Ficção';
+        const t = place || this.target;
         const photo = el.querySelector('img');
         photo.src = t.photo;
         photo.alt = t.name;
@@ -111,10 +119,17 @@ export class Tape {
         el.querySelector('fieldset').hidden = true;
         const choices = el.querySelector('[data-answers]');
         choices.replaceChildren();
-        for (const [label, action] of answers) {
+        for (const [label, action, image] of answers) {
             const button = document.createElement('button');
             button.type = 'button';
             button.textContent = label;
+            if (image) {
+                const thumb = document.createElement('img');
+                thumb.src = 'assets/placa/' + image + '.webp';
+                thumb.alt = 'Táxi ' + ({ pai: 'amarelo', azul: 'azul', prata: 'branco' })[image];
+                button.className = 'photo-choice';
+                button.prepend(thumb);
+            }
             button.onclick = action;
             choices.append(button);
         }

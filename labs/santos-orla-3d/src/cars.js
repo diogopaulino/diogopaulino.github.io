@@ -17,15 +17,27 @@
  *
  * Interior: o vidro é uma face pintada; o raio do olho segue por dentro da cabine e encontra
  * bancos, motorista e passageiros (elipsoides), com `aCrew.x` por instância: 0 = estacionado e
- * vazio, 0 a 1 = semente que decide quem vai junto, 2 = jogador, 3 = jogador e passageiro.
- * Os outros três canais guardam os amassados da frente e de trás, e a seta ligada.
- * No ônibus os passageiros ficam em um plano de assentos a cada 0,8 m.
+ * vazio, 0 a 1 = semente que decide quem vai junto, 1,1 a 1,7 = prefixo da patrulha,
+ * 2 = jogador, 3 = jogador e passageiro.
+ * Os outros três canais guardam os amassados da frente e de trás, placa e seta.
+ * No ônibus a projeção lateral escolhe uma fileira a cada 0,8 m. Só resolve os detalhes
+ * da pessoa através do vidro a até 16 m. A partir de 38 m basta o fundo do salão.
  *
  * ~1 mil triângulos por carro, um material, um desenho por carroceria.
  */
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../shared/gfx/core.js';
 import { night } from './lights.js';
+import { badge } from './giroflex.js';
+
+// Amostras do mesmo céu da cena. O reflexo de baixa frequência não precisa
+// renderizar seis vistas do mundo nem fazer leituras de tela por carro.
+const horizon = { value: new THREE.Color(0xb0cddd) };
+const zenith = { value: new THREE.Color(0x548aba) };
+export function vehicleSky(sky) {
+    horizon.value = sky.horizonColor;
+    zenith.value = sky.zenithColor;
+}
 
 const SPECS = {
     hatch: {
@@ -84,7 +96,7 @@ function atlas() {
     mask.fillRect(0, 0, AW, AH);
     grey.fillStyle = '#fff';
     grey.fillRect(0, 0, AW, AH);
-    const M = { paint: '#f00', glass: '#0f0', lamp: '#00f', none: '#000' };
+    const M = { paint: '#f00', glass: '#0f0', lamp: '#00f', plate: '#f0f', none: '#000' };
     /** Pincel em metros do carro. m = máscara (tinta, vidro, luz, nada), g = cinza 0–1. */
     const brush = (kind, view) => {
         const s = SPECS[kind];
@@ -124,7 +136,7 @@ function atlas() {
                 c.fill();
             }),
             // o atlas estica cada vista num eixo: a letra é desenhada em metros e cabe em `fit`
-            text: (g, str, a, y, size, fit) => each('none', g, (c) => {
+            text: (g, str, a, y, size, fit, m = 'none') => each(m, g, (c) => {
                 const v = h / (s.roof + 0.12);
                 c.translate(...at(a, y));
                 c.scale(w / wide / v, 1);
@@ -189,8 +201,7 @@ function atlas() {
         for (let i = 0; i < 3; i++) face.line('none', 0.42, [[-hw * 0.44, hy + 0.02 - i * 0.045], [hw * 0.44, hy + 0.02 - i * 0.045]], 0.01);
         face.rect('none', 0.85, 0, hy - 0.015, 0.11, 0.08);
         face.rect('none', 0.05, 0, s.ground + 0.13, s.W * 0.58, 0.13);
-        face.rect('none', 0.93, 0, s.ground + 0.27, 0.4, 0.125);
-        face.text(0.08, 'SAN7O26', 0, s.ground + 0.262, 0.095, 0.35);
+        face.rect('plate', 0.93, 0, s.ground + 0.27, 0.4, 0.125);
         face.rect('none', 0.06, 0, s.ground + 0.02, s.W, 0.06);
 
         const back = brush(kind, 'rear');
@@ -203,8 +214,7 @@ function atlas() {
             back.poly('none', 0.8, [[k * hw * 0.78, ty - 0.02], [k * hw * 0.62, ty - 0.02], [k * hw * 0.63, ty - 0.055], [k * hw * 0.78, ty - 0.06]]);
         }
         back.line('none', 0.05, [[-hw * 0.58, ty + 0.07], [-hw * 0.62, ty - 0.26], [hw * 0.62, ty - 0.26], [hw * 0.58, ty + 0.07]], 0.01);
-        back.rect('none', 0.93, 0, ty - 0.165, 0.4, 0.125);
-        back.text(0.08, 'SAN7O26', 0, ty - 0.17, 0.095, 0.35);
+        back.rect('plate', 0.93, 0, ty - 0.165, 0.4, 0.125);
         back.rect('none', 0.78, 0, ty + 0.01, 0.1, 0.07);
         back.rect('none', 0.06, 0, s.ground + 0.1, s.W * 0.86, 0.18);
         back.rect('none', 0.65, hw * 0.55, s.ground + 0.07, 0.1, 0.05);
@@ -234,17 +244,25 @@ function atlas() {
     face.poly('glass', 0.12, [[-1.17, 1.3], [1.17, 1.3], [1.14, 2.5], [-1.14, 2.5]]);
     face.line('none', 0.04, [[0, 1.3], [0, 2.5]], 0.03);
     face.rect('none', 0.02, 0, 2.76, 1.9, 0.32);
-    for (let i = 0; i < 15; i++) if (i !== 4) face.rect('lamp', 0.8, -0.82 + i * 0.117, 2.76, 0.07, 0.17);
+    face.text(0.88, '106   ORLA', 0, 2.76, 0.255, 1.68, 'lamp');
     for (const k of [1, -1]) face.rect('lamp', 0.95, k * 0.92, 0.88, 0.4, 0.2);
     face.rect('none', 0.05, 0, 0.58, 2.3, 0.2);
-    face.rect('none', 0.93, 0, 0.62, 0.42, 0.13);
+    face.rect('plate', 0.93, 0, 0.62, 0.42, 0.13);
     const back = brush('bus', 'rear');
     back.rect('none', 0.03, 0, 2.34, 2.1, 0.88);
     back.rect('glass', 0.1, 0, 2.34, 2.0, 0.78);
+    back.rect('none', 0.04, 0, 2.57, 0.66, 0.3);
+    back.text(0.92, '106', 0, 2.56, 0.24, 0.5, 'lamp');
+    back.text(0.21, 'S A N T O S', 0, 1.72, 0.144, 1.15);
     back.rect('none', 0.07, 0, 1.2, 1.3, 0.62);
     for (let i = 0; i < 6; i++) back.line('none', 0.2, [[-0.6, 0.98 + i * 0.09], [0.6, 0.98 + i * 0.09]], 0.012);
-    for (const k of [1, -1]) back.rect('lamp', 0.5, k * 1.06, 1.24, 0.17, 0.58);
-    back.rect('none', 0.93, 0, 0.66, 0.42, 0.13);
+    for (const k of [1, -1]) {
+        back.rect('none', 0.02, k * 1.06, 1.24, 0.2, 0.63);
+        for (const y of [1.06, 1.24, 1.42]) back.rect('lamp', 0.5, k * 1.06, y, 0.145, 0.14);
+        back.rect('none', 0.82, k * 0.78, 0.68, 0.51, 0.064);
+        for (const x of [0.6, 0.8, 1]) back.rect('lamp', 0.25, k * x, 0.68, 0.1, 0.06);
+    }
+    back.rect('plate', 0.93, 0, 0.66, 0.42, 0.13);
     back.rect('none', 0.06, 0, 0.45, 2.4, 0.16);
 
     // roda de liga: cinco raios duplos sobre o disco escuro
@@ -273,6 +291,15 @@ function atlas() {
     }
     disc(0.7, wr * 0.2);
     disc(0.3, wr * 0.09);
+
+    // Faixa antes vazia entre as vistas lateral e frontal, abaixo da roda.
+    // A placa de cada instância combina sete glifos da própria textura.
+    const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    grey.font = 'bold 19px monospace';
+    grey.textAlign = 'center';
+    grey.textBaseline = 'middle';
+    grey.fillStyle = '#101010';
+    for (let i = 0; i < glyphs.length; i++) grey.fillText(glyphs[i], 584 + i % 4 * 16, 92 + Math.floor(i / 4) * 24);
 
     // junta as duas telas em RGBA cru (sem alfa pré-multiplicado), de baixo para cima
     const m = mask.getImageData(0, 0, AW, AH).data;
@@ -432,78 +459,209 @@ export function carBody(kind) {
 const CABIN = `
 varying vec3 vEye;
 flat varying float vCrew;
-float blob(vec3 o, vec3 d, vec3 c, vec3 r) {
-    vec3 p = (o - c) / r, q = d / r;
-    float b = dot(p, q), a = dot(q, q);
-    float h = b * b - a * (dot(p, p) - 1.0);
-    return h < 0.0 ? 1e3 : (-b - sqrt(h)) / a;
-}
 float draw1(float n) { return fract(sin(n * 91.7 + min(vCrew, 2.0) * 437.3) * 4375.85); }
 vec3 cloth3(float k) {
-    return k < 0.25 ? vec3(0.55, 0.53, 0.5) : k < 0.45 ? vec3(0.05, 0.09, 0.2) : k < 0.62 ? vec3(0.36, 0.05, 0.05) : k < 0.8 ? vec3(0.03) : vec3(0.08, 0.2, 0.16);
+    return k < 0.25 ? vec3(0.67,0.61,0.48) : k < 0.45 ? vec3(0.08,0.23,0.46) :
+        k < 0.62 ? vec3(0.52,0.082,0.032) : k < 0.8 ? vec3(0.12,0.06,0.16) : vec3(0.036,0.36,0.32);
 }
-vec3 skin3(float k) { return mix(vec3(0.16, 0.08, 0.05), vec3(0.6, 0.36, 0.25), k); }
-/** Cor do que o raio encontra na cabine; o fundo é escuro. */
-vec3 cabin(vec3 o, vec3 d, bool bus) {
-    vec3 col = vec3(0.012, 0.015, 0.017);
-    float best = 40.0;
-    if (bus) {
-        float side = o.x > 0.0 ? 1.0 : -1.0;
-        if (abs(d.x) > 0.12) {
-            float t = (side * 0.86 - o.x) / d.x;
-            vec3 p = o + d * max(t, 0.0);
-            float row = floor(p.z / 0.8);
-            float seat = draw1(row + side * 40.0);
-            vec2 q = vec2(p.z - (row + 0.5) * 0.8, p.y);
-            if (p.z < 4.6 && p.z > -5.4) {
-                if (q.y < 1.72 && abs(q.x + 0.18) < 0.09) col = vec3(0.03, 0.06, 0.16);
-                if (vCrew > 0.0 && seat < 0.55) {
-                    if (length((q - vec2(0.0, 1.42)) / vec2(0.2, 0.32)) < 1.0) col = cloth3(draw1(row + 7.0)) * 0.75;
-                    if (length((q - vec2(0.03, 1.86)) / vec2(0.1, 0.13)) < 1.0) col = q.y > 1.9 || q.x < -0.02 ? vec3(0.02, 0.014, 0.01) : skin3(draw1(row + 3.0)) * 0.8;
-                }
+// Raio no espaço do banco. rgb guarda a superfície mais próxima, w a sua
+// distância do vidro. A normal do elipsoide dá volume mesmo na sombra.
+bool shape(inout vec4 hit, vec3 o, vec3 d, vec3 center, vec3 r, vec3 color) {
+    vec3 p = (o - center) / r, q = d / r;
+    float b = dot(p,q), a = dot(q,q);
+    float h = b * b - a * (dot(p,p) - 1.0);
+    if (h < 0.0) return false;
+    float t = (-b - sqrt(h)) / a;
+    if (t <= 0.0 || t >= hit.w) return false;
+    vec3 n = p + t * q;
+    float light = 0.57 + dot(n,vec3(0.11,0.27,0.17)) + 0.13 * abs(n.x);
+    hit = vec4(color * light, t);
+    return true;
+}
+void face(inout vec4 hit, vec3 o, vec3 d, vec3 skin, float seed, bool police) {
+    vec3 hair = mix(vec3(0.019,0.012,0.009), vec3(0.18,0.083,0.034), seed * seed);
+    vec3 r = vec3(0.086,0.121,0.101);
+    if (shape(hit,o,d,vec3(0.0),r,skin)) {
+        vec3 n = (o + d * hit.w) / r;
+        vec2 p = vec2(abs(n.x),n.y);
+        vec2 eye = p - vec2(0.371,0.01);
+        if (n.z > 0.47) {
+            // Órbitas, sobrancelhas, íris e boca acompanham a curva do rosto.
+            hit.rgb *= 0.78 + smoothstep(0.14,0.29,length(eye)) * 0.22;
+            if (length(vec2(eye.x * 0.407,eye.y)) < 0.062) {
+                hit.rgb = abs(eye.x) < 0.075 ? vec3(0.019,0.011,0.008) : vec3(0.56,0.47,0.38);
+                if (eye.y > 0.029) hit.rgb *= 0.18;
+                if (length(eye - vec2(-0.027,0.012)) < 0.014) hit.rgb = vec3(0.8);
             }
+            if (abs(eye.y - 0.125 + eye.x * eye.x * 0.77) < 0.026 && abs(eye.x) < 0.21) hit.rgb = hair;
+            if (p.x < 0.244 && abs(p.y + 0.47 - 0.54 * p.x * p.x) < 0.031) hit.rgb *= vec3(0.52,0.18,0.19);
+            hit.rgb *= 1.0 - 0.13 * smoothstep(0.35,0.51,-p.y) * (1.0 - smoothstep(0.2,0.6,p.x));
         }
-        if (vCrew > 0.0) {
-            float t = blob(o, d, vec3(0.62, 1.62, 4.95), vec3(0.24, 0.36, 0.17));
-            if (t < best) { best = t; col = vec3(0.16, 0.24, 0.38); }
-            t = blob(o, d, vec3(0.62, 2.08, 5.0), vec3(0.1, 0.135, 0.115));
-            if (t < best) col = skin3(draw1(1.0));
-        }
-        return col;
+        if (n.z < -0.24 + 0.37 * n.y) hit.rgb = hair * 0.45;
     }
-    float lift = vCar.z > 0.4 ? 0.17 : 0.0;
-    for (int i = 0; i < 4; i++) {
-        float s = mod(float(i), 2.0) < 0.5 ? 1.0 : -1.0;
-        float back = i > 1 ? -0.92 : 0.0;
-        vec3 at = vec3(s * 0.35, 0.86 + lift, -0.1 + back);
-        float t = blob(o, d, at + vec3(0.0, 0.0, -0.2), vec3(0.23, 0.32, 0.09));
-        if (t < best) { best = t; col = vec3(0.035); }
-        t = blob(o, d, at + vec3(0.0, 0.36, -0.21), vec3(0.13, 0.085, 0.055));
-        if (t < best) { best = t; col = vec3(0.04); }
-        // 2 e 3 reservam a mesma pessoa ao volante, sem e com passageiro.
-        bool here = vCrew >= 2.0 ? (i == 0 || (i == 1 && vCrew == 3.0)) : vCrew > 0.0 && (i == 0 || (i == 1 && draw1(2.0) < 0.42) || (i > 1 && draw1(float(i) + 5.0) < 0.14));
-        if (!here) continue;
-        float n = float(i) * 3.0;
-        t = blob(o, d, at + vec3(0.0, 0.02, 0.0), vec3(0.21, 0.28, 0.13));
-        if (t < best) { best = t; col = cloth3(draw1(n + 11.0)); }
-        vec3 head = at + vec3(0.0, 0.41, 0.02);
-        t = blob(o, d, at + vec3(0.0, 0.3, 0.0), vec3(0.055, 0.1, 0.055));
-        if (t < best) { best = t; col = skin3(draw1(n + 13.0)) * 0.7; }
-        t = blob(o, d, head, vec3(0.082, 0.118, 0.1));
-        if (t < best) {
-            best = t;
-            vec3 p = o + d * t - head;
-            bool hair = p.y > 0.05 || p.z < -0.02 - p.y * 0.4;
-            col = hair ? vec3(0.03, 0.02, 0.014) : skin3(draw1(n + 13.0));
-        }
-        if (i > 0) continue;
-        // braços até o volante
-        for (float k = -1.0; k < 2.0; k += 2.0) {
-            t = blob(o, d, at + vec3(k * 0.17, 0.05, 0.2), vec3(0.045, 0.06, 0.2));
-            if (t < best) { best = t; col = skin3(draw1(13.0)); }
-        }
+    shape(hit,o,d,vec3(0,-0.019,0.093),vec3(0.014,0.029,0.019),skin);
+    shape(hit,o,d,vec3(sign(o.x)*0.084,-0.014,0),vec3(0.013,0.025,0.019),skin * 0.8);
+    shape(hit,o,d,vec3(0,0.026,-0.046),vec3(0.099,0.113,0.087),hair);
+    if (police) {
+        shape(hit,o,d,vec3(0,0.092,-0.01),vec3(0.11,0.058,0.12),vec3(0.024,0.064,0.14));
+        shape(hit,o,d,vec3(0,0.064,0.088),vec3(0.091,0.009,0.073),vec3(0.018,0.028,0.058));
+    } else {
+        shape(hit,o,d,vec3(-0.01,0.089,0.008),vec3(0.091,0.048,0.104),hair);
+        if (seed > 0.6) shape(hit,o,d,vec3(0,-0.078,-0.09),vec3(0.106,0.16,0.053),hair);
     }
-    return col;
+}
+void wheel(inout vec4 hit, vec3 o, vec3 d, float steer) {
+    // Disco inclinado. Aros, raios e mãos seguem o esterço do carro.
+    vec3 p = o - vec3(0.0,0.146,0.408);
+    float den = d.z - 0.45 * d.y;
+    if (abs(den) < 0.001) return;
+    float t = (0.45 * p.y - p.z) / den;
+    if (t < 0.0 || t >= hit.w) return;
+    vec2 q = (p + t * d).xy * vec2(1.0,1.1);
+    q = mat2(cos(steer),-sin(steer),sin(steer),cos(steer)) * q;
+    float a = length(q);
+    if (a > 0.192) return;
+    if (a > 0.163 || abs(q.y) < 0.019 || a < 0.066 || (q.y < 0.0 && abs(q.x) < 0.019))
+        hit = vec4(vec3(a < 0.022 ? 0.31 : a < 0.065 ? 0.045 : 0.014), t);
+}
+// Uma fileira por raio lateral no ônibus. Nos carros examinamos até quatro
+// bancos, descartando por esfera os que o raio não pode atingir.
+void seat(inout vec4 hit, vec3 o, vec3 d, float id, bool occupied, bool driver, bool bus, bool detail) {
+    vec3 delta = o + vec3(0,-0.11,0) - d * dot(o + vec3(0,-0.11,0),d);
+    if (dot(delta,delta) > (driver ? 0.33 : 0.24)) return;
+    vec3 fabric = bus ? vec3(0.026,0.12,0.26) : vec3(0.047,0.046,0.048);
+    shape(hit,o,d,vec3(0,0.0,-0.19),vec3(0.25,0.344,0.115),fabric);
+    shape(hit,o,d,vec3(0,0.325,-0.20),vec3(0.145,0.112,0.062),fabric * 1.15);
+    if (!occupied) return;
+    bool officer = vCrew > 1.0 && vCrew < 2.0;
+    bool visitor = driver && vCrew >= 2.0;
+    vec3 skin = mix(vec3(0.31,0.125,0.061),vec3(0.94,0.59,0.37),draw1(id + 13.0));
+    vec3 shirt = visitor ? vec3(0.78,0.77,0.73) : officer ? vec3(0.033,0.078,0.164) :
+        bus && driver ? vec3(0.17,0.37,0.62) : cloth3(draw1(id + 11.0));
+    if (shape(hit,o,d,vec3(0,0.008,0),vec3(0.21,0.256,0.142),shirt)) {
+        vec3 p = o + d * hit.w;
+        // A camisa listrada do visitante continua a mesma ao assumir o volante.
+        if (visitor && detail && fract(abs(p.x) * 12.0 + 0.25) < 0.5) hit.rgb *= 0.048;
+        if (p.z > 0.0 && p.y > 0.187 + abs(p.x) * 0.54) hit.rgb = skin * 0.56;
+        if ((!bus || driver) && p.z > 0.0 && abs(p.x * sign(id - 0.5) + p.y * 0.73) < 0.023) hit.rgb = vec3(0.015);
+        if (officer && p.y > 0.118 && p.y < 0.155 && abs(p.x + 0.086) < 0.025) hit.rgb = vec3(0.8,0.54,0.11);
+    }
+    vec3 head = vec3(0,0.35,0.038);
+    if (!detail) {
+        shape(hit,o,d,head,vec3(0.099,0.131,0.109),skin * 0.66);
+        return;
+    }
+    shape(hit,o,d,vec3(0,0.228,0.017),vec3(0.054,0.088,0.058),skin * 0.59);
+    face(hit,o-head,d,skin,visitor ? 0.32 : draw1(id + 2.0),officer);
+    float turn = vCrew >= 2.0 ? uDrive.x : 0.0;
+    for (float k=-1.0; k<2.0; k+=2.0) {
+        shape(hit,o,d,vec3(k*0.179,0.074,0.042),vec3(0.064,0.132,0.085),visitor ? vec3(0.022) : shirt);
+        if (!driver) continue;
+        float rise = 0.07 + k * turn * 0.16;
+        vec3 hand = vec3(k*0.16,rise+0.14,0.406+rise*0.45);
+        // Antebraço inclinado do cotovelo até o punho.
+        float slope = (hand.y - 0.015) / (hand.z - 0.085);
+        vec3 a = o - hand;
+        a.y -= slope * a.z;
+        shape(hit,a,vec3(d.x,d.y - slope*d.z,d.z),vec3(0,0,-0.176),vec3(0.044,0.056,0.21),skin * 0.84);
+        shape(hit,o,d,hand,vec3(0.044,0.048,0.039),skin);
+    }
+    if (driver) wheel(hit,o,d,turn);
+}
+vec3 cabin(vec3 o, vec3 d, bool bus) {
+    float distance2 = dot(vEye,vEye);
+    vec4 hit = vec4(0.014,0.021,0.026,40.0);
+    if (distance2 > 1444.0) return hit.rgb;
+    bool detail = distance2 < 256.0;
+    int count = bus ? 2 : 4;
+    for (int i = 0; i < count; i++) {
+        vec3 at;
+        float id = float(i) * 3.0;
+        bool here = vCrew > 0.0;
+        if (bus) {
+            if (i == 0) {
+                at = vec3(0.64,1.67,4.87);
+            } else {
+                if (abs(d.x) < 0.12) break;
+                float side = sign(o.x);
+                float t = (side * 0.86 - o.x) / d.x;
+                vec3 p = o + d * t;
+                if (t < 0.0 || p.z >= 4.0 || p.z <= -5.6) break;
+                float row = floor(p.z / 0.8);
+                id = row + side * 40.0;
+                at = vec3(side * 0.86,1.49,(row + 0.5) * 0.8);
+                here = here && draw1(id) < 0.64;
+                if (t < hit.w && p.y > 2.27 && p.y < 2.30) hit = vec4(0.68,0.46,0.035,t);
+            }
+        } else {
+            float lift = vCar.z > 0.4 ? 0.17 : 0.0;
+            float side = i == 0 || i == 2 ? 1.0 : -1.0;
+            at = vec3(side*0.355,0.818+lift,i<2 ? 0.166 : -0.79);
+            if (i > 0) here = vCrew >= 2.0 ? (i == 1 && (vCrew == 3.0 || vCrew == 5.0)) :
+                here && (i == 1 ? draw1(2.0) < 0.42 : draw1(float(i) + 5.0) < 0.14);
+        }
+        seat(hit,o-at,d,id,here,i==0,bus,detail);
+    }
+    if (bus && o.z > 4.1 && abs(d.z) > 0.02) {
+        // Painel sob o volante e coluna de direção.
+        float t = (5.5 - o.z) / d.z;
+        vec3 p = o + d * t;
+        if (t > 0.0 && t < hit.w && p.y < 1.64 && abs(p.x) < 1.22)
+            hit = vec4(p.y > 1.614 ? vec3(0.095) : vec3(0.026),t);
+        shape(hit,o,d,vec3(0.64,1.584,5.27),vec3(0.053,0.255,0.06),vec3(0.018));
+    }
+    return hit.rgb;
+}
+`;
+
+const PATROL = `
+uniform sampler2D uBadge;
+// Formato ABC1D23. Código zero é SAN7O26 (dois táxis em "Placa fria").
+// As demais placas fictícias começam de A a R. Só ler o glifo de perto.
+float plateInk(sampler2D atlas) {
+    float d2 = dot(vEye, vEye);
+    if (d2 > 400.0) return 0.72;
+    bool bus = vCar.z > 0.5;
+    bool suv = vCar.z > 0.39;
+    float front = bus ? 0.62 : suv ? 0.52 : vCar.z < 0.372 ? 0.47 : 0.46;
+    float rear = bus ? 0.66 : suv ? 0.825 : 0.685;
+    float x = vBody.x * sign(vBody.z) * 19.0 + 3.5;
+    float y = (vBody.y - (vBody.z > 0.0 ? front : rear)) * 9.0 + 0.5;
+    if (x < 0.0 || x >= 7.0 || y < 0.0 || y > 1.0) return 0.93;
+    int n = int(vDent.z + 0.5);
+    int serial = n == 0 ? 316725626 : (n % 50000 * 32743 + 117) % 316368000;
+    int i = int(x);
+    int g = i == 0 ? serial / 17576000 : i == 1 ? serial / 676000 % 26 : i == 2 ? serial / 26000 % 26 :
+        i == 3 ? 26 + serial / 2600 % 10 : i == 4 ? serial / 100 % 26 : i == 5 ? 26 + serial / 10 % 10 : 26 + serial % 10;
+    vec2 pixel = vec2(584 + g % 4 * 16, 92 + g / 4 * 24) + vec2((fract(x) - 0.5) * 12.0, (0.5 - y) * 20.0);
+    vec2 uv = vec2(pixel.x, 1024.0 - pixel.y) / 1024.0;
+    return textureLod(atlas, uv, min(2.0, d2 * 0.03)).a * 0.93;
+}
+vec3 patrolPaint(vec3 paint) {
+    vec3 white = vec3(0.806, 0.823, 0.831);
+    vec3 gold = vec3(0.98, 0.54, 0.038);
+    vec3 p = vBody;
+    if (p.y > 1.64 && abs(p.x) < 0.53 && abs(p.z + 0.65) < 0.32) {
+        float id = vCrew > 3.0 || vCrew < 0.0 ? 7.0 : floor(vCrew * 10.0 + 0.5) - 11.0;
+        vec2 uv = vec2(-p.x / 1.06, (p.z + 0.65) / 0.64) + 0.5;
+        uv += vec2(mod(id, 4.0), 1.0 - floor(id / 4.0));
+        return mix(paint, white, texture2D(uBadge, uv * 0.25).a);
+    }
+    if (abs(p.x) > 0.8) {
+        float line = p.y - 0.24 * max(0.0, -p.z - 0.75);
+        if (abs(line - 0.412) < 0.035) return gold;
+        if (line > 0.46 && abs(p.z + (p.y - 0.75) * 0.37) < 1.03 && p.y < 1.03) {
+            vec2 uv = vec2(0.5 - sign(p.x) * p.z / 1.77, (p.y - 0.47) / 0.45);
+            if (all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0))))
+                return texture2D(uBadge, vec2(uv.x, 0.5 + 0.5 * uv.y)).rgb;
+            return white;
+        }
+    } else if (p.z > 1.26 && p.z < 1.75 && abs(p.x) < 0.71 && p.y > 0.8) {
+        return texture2D(uBadge, vec2(p.x / 1.42 + 0.5, 0.5 + (1.75 - p.z) / 0.98)).rgb;
+    } else if (p.z < -2.1 && abs(p.y - 0.55) < 0.092) {
+        return mod(floor(8.0 * (abs(p.x) - p.y)), 2.0) < 1.0 ? gold : paint;
+    }
+    return paint;
 }`;
 
 export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0)) {
@@ -512,16 +670,21 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0)) {
     const hub = '(vCar.z - (vCar.z > 0.5 ? 0.08 : 0.055))';
     material.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = night;
+        sh.uniforms.uBadge = { value: badge() };
+        sh.uniforms.uCarHorizon = horizon;
+        sh.uniforms.uCarZenith = zenith;
         // Um vetor para a frota inteira. Só o carro do visitante lê o esterço,
         // a suspensão (arfagem e rolagem) e o estado das lanternas de freio e ré.
         sh.uniforms.uDrive = { value: drive };
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nuniform vec4 uDrive;\nattribute vec4 aCar;\nattribute vec4 aCrew;\nvarying vec3 vEye;\nflat varying float vCrew;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec2 vDent;')
+            .replace('#include <common>', '#include <common>\nuniform vec4 uDrive;\nattribute vec4 aCar;\nattribute vec4 aCrew;\nvarying vec3 vEye;\nflat varying float vCrew;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec3 vDent;')
             .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
                 vCar = aCar;
                 vBody = position;
                 vCrew = aCrew.x;
-                vDent = vec2(0.0, aCrew.w);
+                // Nos carros da balsa aCrew tem um único canal (w = 1).
+                float plate = aCrew.w < 3.0 ? 8000.0 + floor(aCrew.x * 999.0) : floor(aCrew.w / 3.0) - 1.0;
+                vDent = vec3(0.0, mod(aCrew.w, 3.0) - 1.0, plate);
                 vEye = transpose(mat3(instanceMatrix)) * (cameraPosition - instanceMatrix[3].xyz);
                 float axle = position.z > 0.0 ? aCar.x : aCar.y;
                 float radius = ${hub};
@@ -541,7 +704,7 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0)) {
                 if (aCar.w > 3.5) {
                     transformed.zy = vec2(axle, radius) + spin * (transformed.zy - vec2(axle, radius));
                     if (aCrew.x >= 2.0 && position.z > 0.0) {
-                        vec2 pivot = vec2(sign(position.x) * 0.76, axle);
+                        vec2 pivot = vec2(sign(position.x) * (aCar.z > 0.5 ? 1.12 : 0.76), axle);
                         transformed.xz = pivot + steering * (transformed.xz - pivot);
                     }
                 } else {
@@ -555,8 +718,10 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0)) {
                     }
                 }`);
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', `#include <common>\nuniform vec4 uDrive;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec2 vDent;\nvec4 carMask;\nfloat carGloss;\n${CABIN}`)
-            .replace('#include <map_fragment>', 'carMask = texture2D(map, vMapUv);\ncarGloss = 0.0;')
+            .replace('#include <common>', `#include <common>\nuniform vec4 uDrive;\nuniform vec3 uCarHorizon, uCarZenith;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec3 vDent;\nvec4 carMask;\nfloat carGloss;\n${CABIN}\n${PATROL}`)
+            .replace('#include <map_fragment>', `carMask = texture2D(map, vMapUv);
+                if (carMask.r + carMask.b > 1.4) carMask = vec4(0.0, 0.0, 0.0, plateInk(map));
+                carGloss = 0.0;`)
             .replace('#include <color_fragment>', `
                 vec3 paint = diffuseColor.rgb;
                 #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)
@@ -569,7 +734,13 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0)) {
                     if (arch < 0.0) discard;
                     // faixa azul da frota municipal
                     if (vCar.z > 0.5) paint = mix(paint, vec3(0.012, 0.13, 0.34), step(0.72, vBody.y) * step(vBody.y, 1.28));
-                    vec3 other = mix(vec3(carMask.a * carMask.a), carMask.g > 0.3 ? cabin(vBody, normalize(vBody - vEye), vCar.z > 0.5) * 0.4 : vec3(0.014, 0.022, 0.026), carMask.g);
+                    if ((vCrew > 1.0 && vCrew < 2.0) || vCrew > 3.0 || vCrew < 0.0) paint = patrolPaint(paint);
+                    // O motorista fica à esquerda. As portas do ônibus são só à direita.
+                    if (vCar.z > 0.5 && vBody.x > 1.15 && vBody.y > 1.59 && vBody.y < 2.52 && vBody.z > 4.37 && vBody.z < 5.75)
+                        carMask = vec4(0.0,1.0,0.0,0.12);
+                    vec3 interior = vec3(0.014,0.022,0.026);
+                    if (carMask.g > 0.3) interior = cabin(vBody, normalize(vBody - vEye), vCar.z > 0.5);
+                    vec3 other = mix(vec3(carMask.a * carMask.a), interior * 0.74, carMask.g);
                     other = mix(other, vBody.z > 0.0 ? vec3(0.8, 0.84, 0.88) : vec3(0.42, 0.012, 0.01), carMask.b);
                     diffuseColor.rgb = mix(other, paint * mix(1.0, carMask.a, 0.6), carMask.r);
                     diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.15, 0.75, vBody.y)) * (0.5 + 0.5 * smoothstep(-0.02, 0.018, arch));
@@ -603,15 +774,28 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0)) {
             .replace('#include <emissivemap_fragment>', `
                 if (vCar.w < 0.5) {
                     bool board = vCar.z > 0.5 && vBody.y > 2.0;
-                    vec3 glow = vBody.z < 0.0 ? vec3(3.4, 0.12, 0.05) : board ? vec3(2.4, 1.05, 0.12) : vec3(6.4, 5.8, 4.8);
+                    // Vidro fumê e verniz: a incidência rasante reflete mais
+                    // o horizonte. Preservar a vista da cabine olhando de frente.
+                    if (carGloss > 0.1) {
+                        vec3 eye = normalize(vViewPosition);
+                        vec3 ray = (vec4(reflect(-eye, normal), 0.0) * viewMatrix).xyz;
+                        float edge = 1.0 - clamp(dot(eye, normal), 0.0, 1.0);
+                        float grazing = edge * edge * edge;
+                        float elevation = ray.y + 0.08;
+                        vec3 sky = mix(uCarHorizon, uCarZenith, smoothstep(0.0, 0.7, elevation));
+                        vec3 light = mix(uCarZenith * 0.15, sky, smoothstep(-0.17, 0.04, elevation));
+                        float reflection = carMask.g * (0.052 + 0.46 * grazing) + carMask.r * (0.013 + 0.15 * grazing);
+                        totalEmissiveRadiance += light * reflection * carGloss;
+                    }
+                    vec3 glow = board ? vec3(2.4, 1.05, 0.12) : vBody.z < 0.0 ? vec3(3.4, 0.12, 0.05) : vec3(6.4, 5.8, 4.8);
                     totalEmissiveRadiance += glow * carMask.b * (board ? 0.35 + uNight : uNight);
                     if (vBody.x * vDent.y > 0.55) totalEmissiveRadiance += vec3(6.8, 2.1, 0.04) * carMask.b;
-                    if (vCrew >= 2.0 && vBody.z < 0.0) {
+                    if (vCrew >= 2.0 && vBody.z < 0.0 && !board) {
                         totalEmissiveRadiance += glow * carMask.b * max(0.0, uDrive.w);
                         if (uDrive.w < 0.0 && abs(vBody.x) < 0.66) totalEmissiveRadiance += vec3(3.0) * carMask.b;
                     }
                     // salão do ônibus aceso; no carro, só o brilho do painel
-                    totalEmissiveRadiance += carMask.g * uNight * (vCar.z > 0.5 ? vec3(0.62, 0.64, 0.6) : vec3(0.012, 0.014, 0.018));
+                    totalEmissiveRadiance += carMask.g * uNight * (vCar.z > 0.5 ? diffuseColor.rgb * 0.78 + vec3(0.034,0.042,0.046) : diffuseColor.rgb * 0.15);
                 }`);
     };
     material.customProgramCacheKey = () => 'orlaCars';

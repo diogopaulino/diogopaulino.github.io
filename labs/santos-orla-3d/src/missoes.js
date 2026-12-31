@@ -1,7 +1,10 @@
 /** Missões da orla. O mapa e o radar compartilham os endereços e o progresso. */
+import { transact } from './caderno.js';
 import * as THREE from 'three';
 import { PLACES, S0, warpZ, unwarpZ, worldGroundY, shoreline, seaDepth } from './config.js';
 import { startX } from './pedal.js';
+import { Mare, MARE } from './mare.js';
+import { Placa, PLATE } from './placa.js';
 import { Tape, TAPE } from './fita.js';
 import { FOTO, Foto } from './foto.js';
 
@@ -15,12 +18,12 @@ const DROPS = [
     point('Terminal de balsas', PLACES.balsa.x, -7.75)
 ];
 const TASKS = [
-    TAPE,
+    TAPE, PLATE, MARE,
     { ...START, id: 'resgate', description: 'Dani avistou alguém pedindo ajuda em frente ao Posto 3. Lance a boia e traga o banhista à areia. R$ 120.' },
     { ...RELEASE, id: 'expresso', description: 'A equipe de Dani vai filmar a travessia. Busque câmera e lentes e chegue à balsa em 3 min. Batidas custam tempo. R$ 180.' },
     { ...FOTO, description: 'Jô quer montar uma exposição sobre o surfe. ' + FOTO.description + ' R$ 90.' },
     { ...point('Táxi do Gonzaga', PLACES.bandeiras.x, -4.15), id: 'taxi', description: 'Busque um passageiro e leve-o ao destino. Dirija sem bater nem passar no vermelho para ganhar o bônus.' },
-    { ...point('Pedal dos canais', startX, 5.78), id: 'pedal', description: 'Cruze os cinco arcos na ciclovia até o Canal 6. Cada erro custa três segundos.' }
+    { ...point('Pedal dos canais', startX, 5.78), id: 'pedal', description: 'Cruze os cinco arcos na ciclovia até o Canal 6. Cada acerto rende R$ 15 na chegada.' }
 ];
 
 function buoy() {
@@ -50,7 +53,15 @@ export class Missions {
         this.text = document.getElementById('taskGoal');
         this.clock = document.getElementById('taskTime');
         this.tape = new Tape(this);
+        this.placa = new Placa(this);
+        this.mare = new Mare(this);
         this.foto = new Foto(app, () => this.finish(90));
+        this.refresh();
+    }
+
+    refresh() {
+        const { app } = this;
+        this.tape.endings = new Set(['pinacoteca', 'farois'].filter(id => app.settings.tape?.[id]));
         this.list = TASKS.map((m) => ({ ...m, done: m.id === 'pedal' ? !!app.settings.pedalBest
             : m.id === 'taxi' ? !!app.settings.rides : !!app.settings.completed?.[m.id] }));
     }
@@ -61,7 +72,13 @@ export class Missions {
         set(this.clock, clock);
     }
 
+    get allowDriving() {
+        return !this.id || this.id === 'fita' || this.id === 'placa';
+    }
+
     get target() {
+        if (this.id === 'mare') return this.mare.target;
+        if (this.id === 'placa') return this.placa.target;
         if (this.id === 'fita') return this.tape.target;
         if (this.id === 'foto') return this.foto.target;
         if (this.id === 'expresso') return DROPS[this.stage];
@@ -71,6 +88,11 @@ export class Missions {
 
     start(id) {
         const a = this.app;
+        if (a.patrol?.locked) return;
+        a.robbery?.reset();
+        a.effects?.reset();
+        a.actionKit?.reset();
+        a.caderno?.hide();
         this.stop();
         if (id === 'pedal') return a.startRace();
         a.city.dropTour();
@@ -91,6 +113,8 @@ export class Missions {
             a.driver.taxi();
             return;
         }
+        if (id === 'placa' && !this.placa.start()) return;
+        if (id === 'mare') this.mare.start();
         if (id === 'fita') this.tape.start();
         if (id === 'foto') this.foto.start();
         if (id === 'expresso') {
@@ -122,6 +146,8 @@ export class Missions {
     }
 
     stop() {
+        if (this.id === 'mare') this.mare.stop();
+        if (this.id === 'placa') this.placa.stop();
         if (!this.id) return;
         if (this.id === 'fita') this.tape.stop();
         if (this.id === 'foto') this.foto.stop();
@@ -142,14 +168,14 @@ export class Missions {
         this.stop();
         mission.done = true;
         a.settings.completed = { ...a.settings.completed, [mission.id]: true };
-        a.driver.cash += reward;
-        a.settings.cash = a.driver.cash;
-        a.saveSettings();
+        transact(a, mission.name, reward);
         a.audio.chime(true);
         a.ui.toast(`Missão cumprida · ${mission.name} · + R$ ${reward}`, 4300);
     }
 
     get action() {
+        if (this.id === 'mare') return this.mare.action;
+        if (this.id === 'placa') return this.placa.action;
         if (this.id === 'fita') return this.tape.action;
         if (this.id === 'foto') return this.foto.action;
         if (this.id === 'resgate' && !this.stage && this.aimed()) return 'Lançar boia';
@@ -164,6 +190,8 @@ export class Missions {
     }
 
     act() {
+        if (this.id === 'mare') return this.mare.act();
+        if (this.id === 'placa') return this.placa.act();
         if (this.id === 'fita') return this.tape.act();
         if (this.id === 'foto') return this.foto.act();
         if (this.id !== 'resgate' || this.stage || !this.aimed()) return;
@@ -174,6 +202,8 @@ export class Missions {
     }
 
     update(dt) {
+        if (this.id === 'mare') return this.mare.update(dt);
+        if (this.id === 'placa') return this.placa.update();
         if (!this.id) return;
         if (this.id === 'fita') return this.tape.update();
         if (this.id === 'foto') return this.foto.update(dt);
@@ -241,11 +271,12 @@ export class Missions {
             goal = d >= 27 ? 'Alcance o banhista' : this.aimed() ? 'Lance a boia' : 'Olhe para o banhista';
         } else {
             // Lançamento em arco, com altura máxima 1,7 m acima da interpolação.
-            const u = Math.min(1, this.wait += dt);
+            const u = this.stage === 2 ? 1 : Math.min(1, this.wait += dt);
             ring.visible = true;
             ring.rotation.x = Math.PI / 2;
             ring.rotation.y = 0;
-            ring.position.set(s.x, y, s.z).lerp(this.from, 1 - u);
+            ring.position.set(s.x, y, s.z);
+            if (u < 1) ring.position.lerp(this.from, 1 - u);
             ring.position.y += 6.8 * u * (1 - u);
             if (u === 1) this.stage = 2;
             goal = this.stage === 2 ? 'Puxe até a areia seca' : 'Boia a caminho';

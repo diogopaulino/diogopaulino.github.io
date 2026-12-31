@@ -162,6 +162,13 @@ export class OrlaAudio {
         gain.gain.setTargetAtTime(0.065 + load * 0.047, t, 0.07);
     }
 
+    shot() {
+        if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
+        this._step(2250, 0.055, 0.68, 0);
+        this._step(220, 0.2, 1.45, 0);
+        this._step(680, 0.26, 0.18, -1, 0.08);
+    }
+
     bump(speed) {
         if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
         const amp = unit(speed / 12);
@@ -202,7 +209,74 @@ export class OrlaAudio {
         }
     }
 
-    update(player, camera, night, parts, walking) {
+    /** Sirene e rotor compartilham o barramento do mundo. A modulação roda
+     * no relógio do áudio, inclusive em celulares que desenham poucos quadros.
+     * Só a viatura mais próxima é audível para não somar cinco sirenes. */
+    patrolMix(state, eye, pan, t) {
+        if (!this.sirens && !state?.level) return;
+        const ctx = this.ctx;
+        if (!this.sirens) {
+            const channel = () => {
+                const gain = ctx.createGain();
+                const balance = ctx.createStereoPanner();
+                gain.gain.value = 0;
+                gain.connect(balance).connect(this.master);
+                return { gain, balance };
+            };
+            const patrol = channel();
+            const sweep = ctx.createOscillator();
+            const range = ctx.createGain();
+            const carrier = ctx.createOscillator();
+            carrier.type = 'triangle';
+            carrier.frequency.value = 875;
+            carrier.connect(patrol.gain);
+            range.gain.value = 265;
+            sweep.connect(range).connect(carrier.frequency);
+            sweep.start();
+            carrier.start();
+            const rotor = channel();
+            const fan = ctx.createOscillator();
+            fan.frequency.value = 18;
+            const flutter = ctx.createGain();
+            flutter.gain.value = 0.85;
+            const air = ctx.createBufferSource();
+            air.buffer = this.noise;
+            air.loop = true;
+            const muffler = ctx.createBiquadFilter();
+            muffler.type = 'lowpass';
+            muffler.frequency.value = 210;
+            const chop = ctx.createGain();
+            fan.connect(flutter).connect(chop.gain);
+            air.connect(muffler).connect(chop).connect(rotor.gain);
+            fan.start();
+            air.start();
+            this.sirens = { patrol, sweep, carrier, rotor };
+        }
+        const { patrol, sweep, carrier, rotor } = this.sirens;
+        let near = null;
+        let distance = 160;
+        if (state?.level) for (const c of state.patrols) {
+            if (c.off || !c.responding) continue;
+            const d = Math.hypot(c.x - eye.x, c.z - eye.z);
+            if (d < distance) { near = c; distance = d; }
+        }
+        if (near) {
+            const dx = near.x - eye.x;
+            const dz = near.z - eye.z;
+            // Correção Doppler na direção radial da viatura em relação ao ouvinte.
+            const radial = (near.dir * near.v * dx) / Math.max(1, distance);
+            carrier.frequency.setTargetAtTime(875 * 343 / (343 + radial), t, 0.15);
+            sweep.frequency.setTargetAtTime(distance < 21 ? 2.85 : 0.48, t, 0.10);
+            patrol.balance.pan.setTargetAtTime(pan(dx, dz), t, 0.10);
+        }
+        patrol.gain.gain.setTargetAtTime(0.105 * (1 - distance / 160) ** 2, t, 0.12);
+        const h = state?.level >= 4 && state.heli;
+        const power = h ? unit(1 - Math.hypot(h.x - eye.x, h.z - eye.z) / 180) : 0;
+        rotor.gain.gain.setTargetAtTime(power * 0.75, t, 0.25);
+        if (h) rotor.balance.pan.setTargetAtTime(pan(h.x - eye.x, h.z - eye.z), t, 0.18);
+    }
+
+    update(player, camera, night, parts, walking, police) {
         if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
         const t = this.ctx.currentTime;
         // as faixas (areia, jardim, pista) são as do corte canônico; a posição real só entra na distância
@@ -227,6 +301,7 @@ export class OrlaAudio {
         const ez = unwarpZ(eye.x, eye.z);
         const right = camera.matrixWorld.elements;
         const pan = (dx, dz) => (dx * right[0] + dz * right[2]) / Math.max(1, Math.hypot(dx, dz));
+        this.patrolMix(police, eye, pan, t);
         const height = unit(1 - (eye.y - 6) / 95);
         const mix = (name, level, direction = 0) => {
             const l = this.layers[name];

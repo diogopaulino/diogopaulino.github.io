@@ -13,8 +13,8 @@
  *   pivô = cabeça do visitante, suavizado (λ = 14) para absorver o balanço do passo;
  *   dir = (−sin ψ·cos p, sin p, −cos ψ·cos p);  pos = pivô + dir · braço
  *   braço = min(distância desejada, primeira colisão − 0,35 m):
- *     colisões em 2D (plano XZ) contra a fachada dos prédios (z = −29,6), e os
- *     obstáculos sólidos (círculos/retângulos, com altura opcional `h`);
+ *     colisões em 2D (plano XZ) contra a linha das fachadas, postes, ônibus
+ *     e obstáculos sólidos (círculos/retângulos, com altura opcional `h`);
  *   o braço encurta na hora (nunca atravessa parede) e volta a abrir devagar (λ = 3).
  *   A câmera nunca desce abaixo do chão (+0,35 m).
  * Troca de vista: 0,3 s, em volta do visitante. De modo (mapa/drone → passeio): 0,9 s.
@@ -46,8 +46,11 @@ const DRONE_POINTS = [];
 }
 const FACADE_Z = ZONES.buildFront + 0.4; // corte canônico; o recuo real sai de warpZ
 const ARM_MARGIN = 0.35;
-const ARM_MIN = 0.6;
 const EYE = 1.66;
+function pivotHeight(player) {
+    if (player.vehicle) return player.vehicle.kind === 3 ? 3.6 : 1.86;
+    return player.riding ? 1.78 : 1.62;
+}
 const REST = 0.2;
 const TILT = { inside: [-1.25, 1.5], outside: [0.04, 0.5] };
 const TAN_H = Math.tan((58 * Math.PI) / 360);
@@ -188,6 +191,7 @@ export class OrlaCamera {
 
     /** A câmera está dentro da cabeça? Na bike o corpo fica à vista enquanto se olha para a frente. */
     within(player) {
+        if (!this.inside && !player.vehicle && this.arm < 0.74) return true;
         if (this.inside ? this.swapT < 0.5 : this.swapT > 0.35) return false;
         return !player.riding || Math.cos(player.look - player.yaw) < 0.25;
     }
@@ -197,27 +201,45 @@ export class OrlaCamera {
      * near·√(1 + tan²35° + (aspecto·tan 35°)²) do olho e não pode passar do raio do corpo.
      */
     nearFor(player) {
-        const tight = this.phase === 'walk' && this.inside && (player.riding || player.space?.solid(player.x, player.z, 0.95));
-        return tight ? 0.16 : this.baseNear;
+        const tight = this.phase === 'walk' && (this.inside ? player.riding || player.space?.solid(player.x, player.z, 0.95) : this.arm < 0.8);
+        return tight ? Math.min(0.14, this.baseNear) : this.baseNear;
     }
 
     /** Distância livre (m, ao longo de dir) do pivô até a 1ª colisão, até `max`. */
-    _clearance(px, py, pz, dir, max) {
+    _clearance(px, py, pz, dir, max, cars) {
         const ch = Math.hypot(dir.x, dir.z);
         if (ch < 1e-4) return max;
         const hx = dir.x / ch;
         const hz = dir.z / ch;
         let tH = max * ch; // distância horizontal
-        // fachada contínua dos prédios
-        const facade = warpZ(px, FACADE_Z);
-        if (hz < -1e-4 && pz + hz * tH < facade) tH = Math.max(0, (pz - facade) / -hz);
-        for (let i = 0; i < this.blockers.length; i++) {
-            const b = this.blockers[i];
+        // A avenida faz curvas. Mesmo olhando paralelo à pista, a fachada pode
+        // entrar no caminho da câmera alguns metros depois do pivô.
+        let gap = pz - warpZ(px, FACADE_Z);
+        if (gap < 2 * tH) {
+            for (let at = 0; at < tH;) {
+                const next = Math.min(tH, at + 1);
+                const end = pz + hz * next - warpZ(px + hx * next, FACADE_Z);
+                if (end < 0 && end < gap) {
+                    tH = gap < 0 ? 0 : at + (next - at) * gap / (gap - end);
+                    break;
+                }
+                at = next;
+                gap = end;
+            }
+        }
+        const fixed = this.blockers.length;
+        const count = fixed + (cars?.length || 0);
+        for (let i = 0; i < count; i++) {
+            const b = i < fixed ? this.blockers[i] : cars[i - fixed];
+            // O braço já passa sobre os carros baixos. O ônibus pode cobrir
+            // a vista ou até engolir a câmera quando para junto ao visitante.
+            if (i >= fixed && b.x1 - b.x0 < 10) continue;
             let t = Infinity;
             if (b.r) {
                 const r = b.r + 0.2;
                 const ox = px - b.x;
                 const oz = pz - b.z;
+                if (Math.abs(ox) > tH + r || Math.abs(oz) > tH + r) continue;
                 const bq = ox * hx + oz * hz;
                 const c = ox * ox + oz * oz - r * r;
                 if (c < 0) continue; // pivô dentro (visitante encostado): ignora
@@ -243,10 +265,22 @@ export class OrlaCamera {
             }
             if (t < 0 || t >= tH) continue;
             // passa por cima de obstáculos baixos (fontes, bancos)
-            if (b.h !== undefined && py + (dir.y / ch) * t > groundY(b.x ?? b.x0, b.z ?? b.z0) + b.h) continue;
+            const h = i < fixed ? b.h : 3.3;
+            if (h !== undefined && py + (dir.y / ch) * t > groundY(b.x ?? b.x0, b.z ?? b.z0) + h + 0.12) continue;
             tH = t;
         }
         return tH / ch;
+    }
+
+    /** Não deixa o balanço da bicicleta ou a interpolação entre vistas
+     * deslocar o olho através do obstáculo que já encurtou o braço. */
+    _guard(player, out, y) {
+        const dir = this._dir.set(out.x - player.x, out.y - y, out.z - player.z);
+        const d = dir.length();
+        if (d < 0.05) return;
+        dir.multiplyScalar(1 / d);
+        const free = this._clearance(player.x, y, player.z, dir, d + 0.12, player.blockers) - 0.12;
+        if (free < d) out.set(player.x, y, player.z).addScaledVector(dir, Math.max(0, free));
     }
 
     /**
@@ -255,13 +289,17 @@ export class OrlaCamera {
      */
     _walkPose(player, out, lookOut, smooth = false) {
         const riding = !!player.riding;
+        const bus = player.vehicle?.kind === 3;
         const yaw = player.look;
         if (player.vehicle && this.inside) {
             // Vista do capô. O olho fica além do para-brisa, sem atravessar a
             // cabine simulada no material do vidro, mesmo ao olhar para os lados.
             const a = player.yaw;
-            const h = player.vehicle.kind === 2 ? 1.52 : 1.34;
-            out.set(player.x + Math.sin(a) * 0.82, player.y + h, player.z + Math.cos(a) * 0.82);
+            const h = bus ? 2.32 : player.vehicle.kind === 2 ? 1.52 : 1.34;
+            const front = bus ? 6.18 : 0.82;
+            const side = bus ? 0.62 : 0;
+            out.set(player.x + Math.sin(a) * front + Math.cos(a) * side, player.y + h,
+                player.z + Math.cos(a) * front - Math.sin(a) * side);
             const p = this.pitch - 0.14;
             lookOut.set(out.x + Math.sin(yaw) * Math.cos(p), out.y - Math.sin(p), out.z + Math.cos(yaw) * Math.cos(p));
             return 0;
@@ -280,15 +318,16 @@ export class OrlaCamera {
             const ry = riding ? player.yaw : yaw;
             out.set(px + Math.sin(ry) * ahead + Math.cos(ry) * side, player.y + h - 0.02 * Math.abs(Math.sin(player.phase)) * swing - (this.reducedMotion ? 0 : player.dip),
                 pz + Math.cos(ry) * ahead - Math.sin(ry) * side);
+            if (riding) this._guard(player, out, out.y);
             const p = this.pitch - 0.14;
             lookOut.set(out.x + Math.sin(yaw) * Math.cos(p), out.y - Math.sin(p), out.z + Math.cos(yaw) * Math.cos(p));
             return 0;
         }
         // Braço mais longo para enxergar a próxima faixa por cima do teto.
-        const d = player.vehicle ? (8.6 + (this.reducedMotion ? 0 : 1.1 * smoothstep(4, 24, player.speed))) * Math.max(0.92, this.zoom)
+        const d = player.vehicle ? ((bus ? 16.5 : 8.6) + (this.reducedMotion ? 0 : 1.1 * smoothstep(4, 24, player.speed))) * Math.max(0.92, this.zoom)
             : this.dist * (riding ? 1.12 : 1) * this.zoom;
         const px = smooth ? this.pivot.x : player.x;
-        const py = smooth ? this.pivot.y : player.y + (player.vehicle ? 1.86 : riding ? 1.78 : 1.62);
+        const py = smooth ? this.pivot.y : player.y + pivotHeight(player);
         const pz = smooth ? this.pivot.z : player.z;
         const cp = Math.cos(this.pitch);
         const sp = Math.sin(this.pitch);
@@ -297,15 +336,22 @@ export class OrlaCamera {
         const ox = px + Math.cos(yaw) * side;
         const oz = pz - Math.sin(yaw) * side;
         this._dir.set(-Math.sin(yaw) * cp, sp + 0.25 / Math.max(d, 1), -Math.cos(yaw) * cp).normalize();
-        const free = Math.max(ARM_MIN, this._clearance(ox, py, oz, this._dir, d + ARM_MARGIN) - ARM_MARGIN);
-        const want = Math.min(d, free);
+        // A suavização atrasa o pivô durante uma curva. Traçar desde a posição
+        // real evita começar do outro lado de um poste ou dentro da parede.
+        this._dir.multiplyScalar(d);
+        this._dir.x += ox - player.x;
+        this._dir.z += oz - player.z;
+        const distance = this._dir.length();
+        this._dir.normalize();
+        const free = this._clearance(player.x, py, player.z, this._dir, distance + ARM_MARGIN, player.blockers) - ARM_MARGIN;
+        const want = clamp(free, 0, distance);
         let arm = want;
         if (smooth) {
             // encurta na hora; abre devagar
             this.arm = want < this.arm ? want : damp(this.arm, want, 3, this._dt || 0.016);
             arm = this.arm;
         }
-        out.set(ox + this._dir.x * arm, py + this._dir.y * arm, oz + this._dir.z * arm);
+        out.set(player.x, py, player.z).addScaledVector(this._dir, arm);
         const floor = groundY(out.x, out.z) + 0.35;
         if (out.y < floor) out.y = floor;
         // olha um pouco à frente do visitante
@@ -322,7 +368,7 @@ export class OrlaCamera {
     snap(player) {
         this.rode = player.riding;
         this.inside = this.eyes[player.vehicle ? 'car' : player.riding ? 'bike' : 'foot'];
-        this.pivot.set(player.x, player.y + (player.vehicle ? 1.86 : player.riding ? 1.78 : 1.62), player.z);
+        this.pivot.set(player.x, player.y + pivotHeight(player), player.z);
         this.arm = this._walkPose(player, this.pos, this.look, false);
         this.camera.position.copy(this.pos);
         this.camera.lookAt(this.look);
@@ -486,7 +532,7 @@ export class OrlaCamera {
         this.calm += dt;
         if (this.calm > 0.8 && player.speed > 1) this.pitch = damp(this.pitch, REST, 1.2, dt);
         this.setFov(this._walkFov(player, aspect, dt));
-        const head = player.y + (player.vehicle ? 1.86 : player.riding ? 1.78 : 1.62);
+        const head = player.y + pivotHeight(player);
         const kp = 1 - Math.exp(-14 * dt);
         this.pivot.x += (player.x - this.pivot.x) * kp;
         this.pivot.y += (head - this.pivot.y) * (1 - Math.exp(-8 * dt));
@@ -508,6 +554,7 @@ export class OrlaCamera {
                 const e = this.swapT * this.swapT * (3 - 2 * this.swapT);
                 this.toQuat.copy(cam.quaternion);
                 cam.position.lerpVectors(this._b.copy(this.fromPos).add(at), this.pos, e);
+                this._guard(player, cam.position, head);
                 cam.quaternion.copy(this.fromQuat).slerp(this.toQuat, e);
             }
         }

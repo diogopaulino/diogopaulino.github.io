@@ -2276,3 +2276,164 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     .driving .task-panel { left: 42%; width: calc(58% - 162px - var(--safe-right)); padding: 6px; }
     .driving .task-panel strong { display: none; }
 }
+
+/* Extrato da abordagem. O diálogo segura o mundo até a escolha do jogador. */
+#policeHistory { font-size: .8rem; color: #b9ccd6; }
+#pauseOverlay button:disabled { opacity: .48; cursor: default; }
+.game-shell:has(#incident[open], #wallet[open]) #pauseOverlay { display: none; }
+#wallet, #incident {
+    margin: auto;
+    padding: clamp(16px, 3.2vw, 30px);
+    width: min(490px, 94vw);
+    max-height: 92dvh;
+    border: 1px solid #ffffff36;
+    border-top: 4px solid #ff937d;
+    border-radius: 12px;
+    color: #fff;
+    background: #0d1a23;
+    overflow-y: auto;
+    font: 500 1rem/1.4 'Outfit', sans-serif;
+}
+#wallet::backdrop, #incident::backdrop { background: #07141dab; backdrop-filter: blur(4px); }
+#incident header {
+    position: static;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: .78rem;
+    font-weight: 750;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: #ffae98;
+}
+#incidentStars { font-size: 1rem; color: var(--sun); }
+#incident h2 { margin: .5rem 0; font-size: clamp(1.65rem, 5vw, 2rem); letter-spacing: -.035em; line-height: 1.05; }
+#incident p { margin: 0; color: #d9e6ee; }
+#incident dl {
+    display: flex;
+    justify-content: space-between;
+    margin: 1.2rem 0;
+    padding: .95rem 0;
+    border-block: 1px solid #ffffff23;
+}
+#incident dt { color: #b6c7d1; font-size: .82rem; }
+#incident dd { margin: 0; font-size: clamp(.94rem, 3.8vw, 1.25rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+#incidentFee { color: #ffae98; }
+#incidentBalance { color: #82f6c2; }
+.incident-actions { margin-top: 1.25rem; display: flex; gap: 8px; }
+.incident-actions button { flex: 1; background: #82f6c2; min-height: 46px; border-radius: 7px; font-weight: 700; color: #051d23; }
+#incidentRetry { background: #253947; color: white; }
+#incidentRetry[hidden] { display: none; }
+@media (max-height: 520px) {
+    #incident { padding: 12px 16px; font-size: .9rem; }
+    #incident dl { margin: .65rem 0; padding: .5rem 0; }
+    #incident h2 { margin: .25rem 0; font-size: 1.55rem; }
+    .incident-actions { margin-top: .75rem; }
+}
+
+/* A carteira reaproveita a pausa e mantém o tempo de jogo congelado. */
+#walletButton {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: .65rem;
+    gap: .5rem;
+    padding: .4rem .75rem;
+    min-height: 44px;
+    border: 1px solid #82f6c24d;
+    border-radius: 8px;
+    color: #82f6c2;
+    background: #82f6c212;
+}
+#walletButton:hover { background: #82f6c226; }
+#walletButton span:last-child { font-size: 1.4rem; }
+#wallet { border-top-color: #82f6c2; }
+.wallet-head, #walletList li { display: flex; justify-content: space-between; gap: .8rem; }
+#walletTitle { font-size: 1.125rem; margin: 0; }
+#walletCash { font-size: 2.2rem; line-height: 1.1; }
+#walletCash, #wallet .credit { color: #82f6c2; }
+#wallet .debit { color: #ffae98; }
+#wallet h3 { font-size: 1rem; margin: 1rem 0 .35rem; }
+#wallet p, #walletList { font-size: .92rem; color: #c9d7df; margin: 0; padding: 0; }
+#walletList li { padding: .45rem 0; border-top: 1px solid #ffffff20; }
+#walletList b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#wallet button { min-height: 44px; border-radius: 8px; }
+#walletClose { width: 44px; height: 44px; font-size: 1.4rem; background: #ffffff16; color: white; }
+#repair { width: 100%; margin-top: 1rem; background: #82f6c2; color: #071a23; font-weight: 700; }
+#repair:disabled { background: #213745; color: #bbcdd8; cursor: default; }
+#wallet label { display: flex; align-items: center; gap: .6rem; font-size: .92rem; min-height: 46px; }
+#factsEnabled { accent-color: #82f6c2; width: 18px; height: 18px; }
+#bulletin {
+    position: absolute;
+    top: calc(var(--safe-top) + 5rem);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    width: min(380px, 46vw);
+    border-radius: 8px;
+    border-left: 3px solid #ffd58c;
+    padding: .7rem .95rem;
+    background: #07151fe6;
+    color: #fff;
+    pointer-events: auto;
+    text-align: left;
+    font: 500 .96rem/1.3 'Outfit', sans-serif;
+    box-shadow: 0 4px 18px #0002;
+}
+#bulletin strong { display: block; color: #ffd58c; margin-bottom: .2rem; }
+#bulletin strong::after { content: ' ↗'; }
+.hud:has(.toast:not([hidden])) #bulletin,
+.hud:has(.hint-bar:not([hidden], .is-faded)) #bulletin,
+.hud:has(#actionButton:not([hidden])) #bulletin,
+#taxiButton[hidden], .hud[data-mission=placa] #taxiButton { display: none; }
+@media (max-width: 920px) {
+    #bulletin { left: calc(var(--safe-left) + 12px); width: min(370px, calc(100% - 90px)); top: calc(var(--safe-top) + 10.5rem); transform: none; font-size: .88rem; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    #pauseOverlay :is(h2,.eyebrow) { display: none; }
+    #walletButton { margin: .25rem 0; }
+    #bulletin { top: calc(var(--safe-top) + .65rem); left: 37%; width: 40%; font-size: .78rem; padding: .45rem .6rem; transform: none; }
+}
+.tape.plate .cassette, .driving[data-mission=placa] .task-panel { display: none; }
+
+/* A primeira tela tem três entradas. O mapa também dá acesso ao guia. */
+.welcome-actions #startButton { grid-column: 1 / -1; }
+#pauseOverlay :is(#respawnSlot, #surrenderSlot) { grid-column: 1 / -1; }
+#pauseOverlay :is(#respawnSlot, #surrenderSlot):empty { display: none; }
+#respawnButton { width: 100%; }
+#surrenderSlot #respawnButton { color: #ffd58c; }
+#moreOptions summary {
+    padding: 12px 0 8px;
+    color: #c9d7df;
+    font-size: .9rem;
+    min-height: 44px;
+    cursor: pointer;
+}
+#moreOptions .card-actions { margin-top: 0; }
+#pauseOverlay button[hidden] { display: none; }
+#pauseOverlay .compact-card { max-height: 94dvh; overflow-y: auto; }
+@media (max-height: 520px) and (orientation: landscape) {
+    #pauseOverlay .card-actions { margin-top: .5rem; grid-template-columns: repeat(4, 1fr); }
+    #pauseOverlay #moreOptions .card-actions { grid-template-columns: repeat(3, 1fr); }
+    #pauseOverlay :is(#respawnSlot, #surrenderSlot) { grid-column: auto; }
+    #pauseOverlay #surrenderSlot { grid-column: span 2; }
+    #pauseOverlay .card-actions button { font-size: .82rem; }
+}
+.tape .photo-choice {
+    display: grid;
+    grid-template-columns: min(32%, 105px) 1fr;
+    align-items: center;
+    padding: 0 6px 0 0;
+    background: #203644;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .045em;
+}
+.tape .photo-choice:is(:focus-visible, :hover) { box-shadow: inset 0 0 0 2px #82f6c2; }
+.photo-choice img { display: block; width: 100%; border-radius: 6px 0 0 6px; }
+.tape.plate:has(.photo-choice) [data-answers] { gap: 5px; }
+@media (max-width: 760px) {
+    .tape .photo-choice { font-size: .9rem; }
+    .tape.plate:has(.photo-choice) figure { min-height: 15dvh; }
+}

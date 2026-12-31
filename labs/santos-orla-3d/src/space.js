@@ -20,6 +20,19 @@ const LOW = 0.4;
 const HIGH = 1.75;
 const FIXED = 1;
 export const DAY = 2;
+const REMOVABLE = 4;
+
+/** Alcance curto de uma interação. A folga final permite tocar a própria peça,
+ * como a madeira de um banco, sem atravessar o obstáculo diante dela. */
+export function canReach(space, x, z, tx, tz, margin = 0) {
+    if (!space) return true;
+    const dx = tx - x, dz = tz - z;
+    const distance = Math.hypot(dx, dz);
+    for (let i = .14; i < distance - margin; i += .16) {
+        if (space.solid(x + dx * i / distance, z + dz * i / distance, .11)) return false;
+    }
+    return true;
+}
 
 export class SolidMap {
     /** `box` troca o recorte do setor por outro: { width, z0, z1, top } (m; `top` = cota mais alta do chão + corpo). */
@@ -34,6 +47,47 @@ export class SolidMap {
         this.nz = Math.ceil(((box?.z1 ?? (deck ? 520 : 250)) - this.z0) / CELL);
         this.cells = new Uint8Array(this.nx * this.nz);
         this.layer = FIXED;
+        this.furniture = [];
+    }
+
+    /** Células de um móvel em separado, sem apagar um poste ou parede na mesma célula. */
+    movable(x, z, halfX, halfZ, resistance, smash) {
+        const i0 = Math.max(0, Math.floor((x - halfX - this.x0) / CELL));
+        const i1 = Math.min(this.nx - 1, Math.floor((x + halfX - this.x0) / CELL));
+        const j0 = Math.max(0, Math.floor((z - halfZ - this.z0) / CELL));
+        const j1 = Math.min(this.nz - 1, Math.floor((z + halfZ - this.z0) / CELL));
+        const item = { i0, i1, j0, j1, resistance, smash };
+        this.furniture.push(item);
+        this.setBroken(item, false);
+        return item;
+    }
+
+    setBroken(item, broken) {
+        if (item.broken === broken) return;
+        item.broken = broken;
+        for (let j = item.j0; j <= item.j1; j++) {
+            for (let i = item.i0; i <= item.i1; i++) {
+                const k = j * this.nx + i;
+                if (!broken) this.cells[k] |= REMOVABLE;
+                else if (!this.furniture.some(f => !f.broken && f.i0 <= i && f.i1 >= i && f.j0 <= j && f.j1 >= j)) {
+                    this.cells[k] &= ~REMOVABLE;
+                }
+            }
+        }
+    }
+
+    breakAt(x, z, r, speed, dir) {
+        if (!this.hit(x, z, r, REMOVABLE)) return 0;
+        for (const f of this.furniture) {
+            if (f.broken || speed < f.resistance) continue;
+            const dx = Math.max(0, this.x0 + f.i0 * CELL - x, x - this.x0 - (f.i1 + 1) * CELL);
+            const dz = Math.max(0, this.z0 + f.j0 * CELL - z, z - this.z0 - (f.j1 + 1) * CELL);
+            if (dx * dx + dz * dz >= r * r) continue;
+            this.setBroken(f, true);
+            f.smash(speed, dir);
+            return f.resistance;
+        }
+        return 0;
     }
 
     mark(x, z) {
@@ -100,6 +154,7 @@ export class SolidMap {
         if (!pos || mesh.geometry.isInstancedBufferGeometry) return;
         const index = mesh.geometry.index?.array;
         const total = index ? index.length : pos.length / 3;
+        const removable = mesh.geometry.userData?.removable;
         const count = mesh.isInstancedMesh ? mesh.count : 1;
         const v = new Float64Array(9);
         let work = 0;
@@ -115,7 +170,12 @@ export class SolidMap {
                     m[c * 4 + r] = s;
                 }
             }
+            let skip = 0;
             for (let t = 0; t < total; t += 3) {
+                if (removable && t === removable[skip]?.start) {
+                    t = removable[skip++].end - 3;
+                    continue;
+                }
                 for (let c = 0; c < 3; c++) {
                     const i = (index ? index[t + c] : t + c) * 3;
                     const x = pos[i];
@@ -174,7 +234,7 @@ export class SolidMap {
         }
     }
 
-    hit(x, z, r, mask = FIXED | DAY) {
+    hit(x, z, r, mask = FIXED | DAY | REMOVABLE) {
         if (x + r < this.x0 || x - r > this.x1) return false;
         const i0 = Math.max(0, Math.floor((x - r - this.x0) / CELL));
         const i1 = Math.min(this.nx - 1, Math.floor((x + r - this.x0) / CELL));
@@ -206,12 +266,20 @@ export function createSpace(loaded) {
         solid(x, z, r) {
             if (onIsland(z)) return !!this.island?.hit(x, z, r);
             const c = sectorOf(x);
-            const mask = this.night ? FIXED : FIXED | DAY;
+            const mask = this.night ? FIXED | REMOVABLE : FIXED | DAY | REMOVABLE;
             for (let i = c - 1; i <= c + 1; i++) {
                 const map = loaded.get(i)?.space;
                 if (map && map.hit(x, z, r, mask)) return true;
             }
             return false;
+        },
+        breakAt(x, z, r, speed, dir) {
+            const c = sectorOf(x);
+            for (let i = c - 1; i <= c + 1; i++) {
+                const cost = loaded.get(i)?.space?.breakAt(x, z, r, speed, dir);
+                if (cost) return cost;
+            }
+            return 0;
         },
         /** Ponto livre mais próximo a até `reach` m, ou null. */
         nearest(x, z, r, reach = 2.5) {

@@ -1,7 +1,8 @@
 /** Liga o carro da avenida ao visitante, à sinalização e às corridas de táxi.
  * O trânsito é o único dono da posição e da malha do carro. */
+import { transact } from './caderno.js';
 import { JUNCTIONS, carLight } from './signals.js';
-import { requestFare, STOP_RADIUS } from './taxi.js';
+import { Fare, requestFare, STOP_RADIUS } from './taxi.js';
 import { BEACHES } from './config.js';
 import { beachAt } from './utils.js';
 
@@ -41,6 +42,7 @@ export class Driver {
 
     start(destination) {
         const a = this.app;
+        if (a.patrol.locked) return;
         if (destination) a.follow(destination);
         else {
             if (a.state === 'menu') a.start({ skipIntro: true });
@@ -63,7 +65,9 @@ export class Driver {
             ui.toast('Nenhum carro livre aqui');
             return;
         }
+        this.app.actionKit.reset();
         this.app.dismissCoach();
+        $('taxiButton').hidden = car.kind === 3 || !!car.police;
         input.clear();
         aim.clear();
         player.riding = false;
@@ -75,7 +79,7 @@ export class Driver {
         this.app.syncBikeUi();
         ui.els.hud.classList.add('driving');
         ui.setAction('');
-        ui.setHint(touch() ? 'Empurre para acelerar, puxe para dar ré. Arraste para olhar.' :
+        ui.setHint(touch() ? 'Vire no analógico esquerdo. Segure os pedais para acelerar, frear ou dar ré.' :
             'W acelera · S freia e dá ré · A/D mudam de faixa · Espaço freia');
         this.refresh();
     }
@@ -86,11 +90,11 @@ export class Driver {
         const { player, ui, rig, input, aim } = this.app;
         const point = force ? player.spawn : this.traffic.exitCar();
         if (!point) {
-            ui.toast('Pare junto a um trecho livre da calçada para sair', 2400);
+            ui.toast(this.car.onPath ? 'Volte à pista e pare antes de sair' : 'Pare junto a um trecho livre da calçada para sair', 2400);
             return;
         }
         this.cancelFare();
-        if (force || this.app.missions.id !== 'fita') this.app.missions.stop();
+        if (force || !this.app.missions.allowDriving) this.app.missions.stop();
         if (force) this.traffic.leaveCar();
         input.clear();
         aim.clear();
@@ -104,7 +108,7 @@ export class Driver {
 
     turn() {
         if (!this.traffic.turnAround()) {
-            this.app.ui.toast('Pare e aguarde uma brecha na outra pista', 2200);
+            this.app.ui.toast(this.car?.onPath ? 'Volte à pista antes de fazer o retorno' : 'Pare e aguarde uma brecha na outra pista', 2200);
             return;
         }
         this.app.player.drive(this.car, 0);
@@ -120,6 +124,18 @@ export class Driver {
         this.traffic.honk();
     }
 
+    restoreFare({ pickup, drop, passenger, bonus }) {
+        this.fare = new Fare(pickup, drop);
+        this.fare.bonus = bonus ? 4 : 0;
+        this.car.taxi = true;
+        this.car.passenger = passenger;
+        this.app.player.pickup = passenger ? null : pickup;
+        this.fare.target = passenger ? drop : pickup;
+        $('taxiButton').setAttribute('aria-pressed', 'true');
+        set($('taxiLabel'), 'Cancelar');
+        this.refresh();
+    }
+
     cancelFare() {
         if (!this.fare) return;
         this.fare = null;
@@ -130,7 +146,7 @@ export class Driver {
     }
 
     taxi() {
-        if (!this.car || this.app.missions.id) return;
+        if (!this.car || this.app.missions.id || this.car.kind === 3 || this.car.police) return;
         const { player, ui } = this.app;
         if (this.fare) {
             this.cancelFare();
@@ -156,9 +172,10 @@ export class Driver {
         const car = this.traffic.drive(dt, input);
         player.drive(car, dt);
         if (car.impact > 1.5) audio.bump(car.impact);
+        // Mesma leitura para o taxímetro e a câmera de trânsito, sem contar o retorno.
+        const red = LIGHTS.some((j) => (j.x - before) * car.dir > 0 && (car.x - j.x) * car.dir >= 0 && carLight(j, time) === 2);
+        this.app.patrol.driving(dt, red);
         if (this.fare) {
-            // Cruzar o eixo do sinal de frente, só durante um passo físico (nunca no retorno).
-            const red = LIGHTS.some((j) => (j.x - before) * car.dir > 0 && (car.x - j.x) * car.dir >= 0 && carLight(j, time) === 2);
             const event = this.fare.update(car, dt, red);
             if (event === 'pickup') {
                 player.pickup = null;
@@ -167,10 +184,8 @@ export class Driver {
             } else if (event === 'paid') {
                 const value = this.fare.fare + this.fare.bonus;
                 settings.rides = ++this.rides;
-                this.cash += value;
-                settings.cash = this.cash;
+                transact(this.app, 'Táxi · ' + this.fare.drop.name, value);
                 this.app.missions.list.find(m => m.id === 'taxi').done = true;
-                this.app.saveSettings();
                 ui.toast(`+ R$ ${value}${this.fare.bonus ? ' com bônus' : ''} · Total R$ ${this.cash}`, 3800);
                 audio.chime(true);
                 this.cancelFare();
@@ -210,7 +225,10 @@ export class Driver {
             title = goal.name;
             detail = car.dir < 0 ? 'Faça o retorno' : Math.abs(d) <= 12 ? 'Pare aqui' :
                 d < 0 ? `Dê ré por ${Math.round(-d)} m` : `Parada · ${Math.round(d)} m`;
-        } else if (this.app.missions.id === 'fita' || this.app.pinned) {
+        } else if (this.app.missions.id === 'placa' && !this.app.missions.target) {
+            detail = 'Placa fria';
+            title = this.app.patrol.active ? 'Despiste a patrulha' : 'Saia da Concha';
+        } else if (this.app.missions.target || this.app.pinned) {
             const goal = this.app.missions.target || this.app.pinned;
             const d = (goal.x - car.x) * car.dir;
             title = goal.short || goal.name;

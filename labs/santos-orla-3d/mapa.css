@@ -212,6 +212,7 @@ dialog.street-map {
 .map-info span { display: block; color: #beccd2; font-size: .86rem; margin-top: 3px; }
 .map-foot [data-cmd=go] { background: var(--aqua); color: #061718; padding: 0 20px; }
 .map-foot [data-cmd=go]:hover { background: #afffe6; }
+.map-foot [data-cmd=go]:disabled { background: #28353e; color: #b8c5c9; cursor: not-allowed; }
 @media (max-width: 800px), (max-height: 520px) {
     .map-head, .map-foot { padding-block: 8px; gap: 6px; }
     .map-head [data-cmd=missions] { display: inline-flex; }
@@ -234,4 +235,40 @@ dialog.street-map {
     .map-tools { grid-template-columns: 1fr 1fr; }
     .map-view small { bottom: 4px; }
     .map-view [data-scale] { bottom: 23px; }
+}
+
+/* Legenda policial e atalho para o último contato registrado. */
+.map-police-key {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    margin: 12px 8px 0;
+    gap: 7px;
+    font-size: .7rem;
+}
+.map-police-key span { display: flex; align-items: center; gap: 5px; }
+.map-police-key span::before { content: ''; width: 9px; height: 9px; background: #92d4ff; }
+.map-police-key span:first-child::before { clip-path: polygon(100% 50%, 0 0, 14% 50%, 0 100%); }
+.map-police-key span:nth-child(2)::before { border-radius: 50%; }
+.map-police-key span:last-child::before { border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #92d4ff; }
+.map-view [data-cmd=search] {
+    position: absolute;
+    left: calc(var(--pad) + 48px);
+    top: calc(var(--pad) - 3px);
+    max-width: calc(100% - 80px);
+    background: #08151eed;
+    border: 1px solid #8ed6ff8c;
+    text-align: left;
+    font-size: .84rem;
+    line-height: 1.1;
+    color: #99dbff;
+}
+.map-view [data-cmd=search][data-seen=true] { color: #ff988f; border-color: #ff878478; }
+.map-view [data-cmd=search] small {
+    display: block;
+    position: static;
+    max-width: none;
+    margin-top: 2px;
+    font-size: .71rem;
+    font-weight: 500;
 }

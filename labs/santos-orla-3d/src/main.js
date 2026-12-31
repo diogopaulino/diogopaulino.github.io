@@ -25,6 +25,7 @@ import { pickTier, detectSoftwareGL, detectMobile, smoothstep } from '../../shar
 import { Guide } from '../../shared/gfx/guide.js';
 import { sharpRatio, ratioFloor } from '../../shared/gfx/resolution.js';
 
+import { canReach } from './space.js';
 import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, LAND_Y, ZONES, worldGroundY, warpZ, shoreline, hasSand, onIsland } from './config.js';
 import { boatAt } from './palmas.js';
 import { World, SPAWN } from './world.js';
@@ -34,6 +35,14 @@ import { OrlaCamera } from './camera.js';
 import { Input } from './input.js';
 import { Aim } from './mira.js';
 import { OrlaAudio } from './audio.js';
+import { Assalto } from './assalto.js';
+import { Barracas } from './lona.js';
+import { Controles } from './controles.js';
+import { Partidas } from './partidas.js';
+import { Efeitos } from './efeitos.js';
+import { Acao } from './acao.js';
+import { Caderno } from './caderno.js';
+import { Patrulha } from './patrulha.js';
 import { Driver } from './volante.js';
 import { Mapa } from './mapa.js';
 import { Missions } from './missoes.js';
@@ -274,18 +283,19 @@ class App {
         this.timing.compiled = Math.round(performance.now() - t0);
         await new Promise((resolve) => setTimeout(resolve, 0));
 
-        // aquece o pós-processamento e as sombras atrás do loading (evita travada no 1º frame)
-        this.post.render(this.scene, this.camera, 0.016);
-
-        this.timing.ready = Math.round(performance.now() - t0);
         this.bindUI();
         this.input.bind();
         window.addEventListener('resize', () => { this._pendingResize = true; });
         this.onResize();
 
+        // O primeiro quadro já usa a luz e a névoa do horário salvo. Evita
+        // renderizar duas vezes o fundo quando o menu permanece estático.
+        this.state = 'menu';
+        this.frame(0.016);
+        this.menuDirty = false;
+        this.timing.ready = Math.round(performance.now() - t0);
         this.ui.hideLoading();
         this.ui.showMenu(true);
-        this.state = 'menu';
         this.city.openHash();
         requestAnimationFrame(this.loop);
     }
@@ -297,6 +307,10 @@ class App {
 
     applyMode(mode) {
         if (!VIEW_MODES[mode]) return;
+        if (this.patrol?.active && mode !== 'tourist') {
+            this.ui.toast('Durante a busca, abra o mapa pelo radar.');
+            return;
+        }
         if (this.missions?.id && mode !== 'tourist') return;
         if (this.race.active && mode !== 'tourist') {
             this.race.stop(this.player);
@@ -337,6 +351,7 @@ class App {
             onGuide: () => this.city.showGuide(),
             onWaypoint: (point) => {
                 if (this.paused) this.setPaused(false);
+                if (this.missions.id === 'placa') return this.ui.toast('Encerre a missão na pausa para trocar o destino.');
                 if (this.state === 'menu') this.start({ skipIntro: true });
                 this.cancelTask();
                 this.applyMode('tourist');
@@ -349,6 +364,7 @@ class App {
     }
 
     goal() {
+        if (this.missions.id === 'placa') return this.missions.target;
         return this.missions.target || this.driver.fare?.target ||
             (this.mode === 'tourist' ? (this.driver.car ? this.pinned : this.target) : null);
     }
@@ -361,6 +377,7 @@ class App {
 
     startRace() {
         if (this.paused) this.setPaused(false);
+        if (this.patrol.locked) return;
         if (this.state === 'menu') this.start({ skipIntro: true });
         this._landedOnce = true;
         this.dismissCoach();
@@ -407,7 +424,7 @@ class App {
         const stick = document.getElementById('moveStick');
         if (this.player.vehicle) {
             stick.querySelector('.stick-hint').textContent = 'dirigir';
-            stick.setAttribute('aria-label', 'Acelerar, frear e virar');
+            stick.setAttribute('aria-label', 'Arraste para os lados para virar');
             return;
         }
         stick.querySelector('.stick-hint').textContent = this.player.riding ? 'pedalar' : 'andar';
@@ -421,6 +438,10 @@ class App {
 
     /** Teleporte para um marco (menu "Roteiro", rótulo no mapa) ou para o início. */
     goTo(x, z, yaw, pitch = 0.2) {
+        this.robbery.reset();
+        this.effects.reset();
+        this.actionKit.reset();
+        this.caderno.hide();
         if (this.state === 'menu') this.start({ skipIntro: true });
         this.city.dropTour();
         this.race.stop(this.player);
@@ -442,6 +463,7 @@ class App {
     }
 
     goToSpot(id) {
+        if (this.patrol.locked) return;
         const spot = spotById(id);
         const go = () => {
             this.goTo(spot.x, spot.z, spot.face, spot.pitch);
@@ -466,6 +488,7 @@ class App {
 
     /** Travessia entre a Ponte Edgard Perdigão e a Ilha das Palmas; o destino marcado continua valendo. */
     sail({ to, toast }) {
+        if (this.patrol.locked) return;
         const { pinned } = this;
         this.input.clear();
         this.cut(() => {
@@ -495,6 +518,10 @@ class App {
 
     /** Passeio guiado: a câmera enquadra o ponto e o visitante espera no lugar de chegada. */
     visitSpot(spot) {
+        this.robbery.reset();
+        this.effects.reset();
+        this.actionKit.reset();
+        this.caderno.hide();
         if (this.state === 'menu') this.start({ skipIntro: true });
         this.race.stop(this.player);
         this.dismissCoach();
@@ -519,7 +546,14 @@ class App {
         this.driver = new Driver(this);
         this.radar = new Radar($('radar'));
         this.mapa = new Mapa($('streetMap'));
+        this.patrol = new Patrulha(this);
         this.missions = new Missions(this);
+        this.stalls = new Barracas(this);
+        this.effects = new Efeitos(this);
+        this.actionKit = new Acao(this);
+        this.caderno = new Caderno(this);
+        this.robbery = new Assalto(this);
+        this.saves = new Partidas(this);
         for (const id of ['radar', 'mapButton', 'pauseMap']) $(id).addEventListener('click', () => this.openMap());
         $('missionsButton').addEventListener('click', () => this.openMap(true));
         $('cancelTask').addEventListener('click', () => {
@@ -556,7 +590,7 @@ class App {
                 this.ui.setDay(this.dayStop);
             });
         });
-        $('startButton').addEventListener('click', () => this.start({
+        $('startButton').addEventListener('click', () => this.saves.current ? this.saves.load(this.saves.current) : this.start({
             skipIntro: this.mode === 'map' || this.mode === 'cinematic' || matchMedia('(prefers-reduced-motion: reduce)').matches
         }));
         $('resumeButton')?.addEventListener('click', () => this.setPaused(false));
@@ -565,6 +599,7 @@ class App {
             this.backToMenu();
         });
         $('respawnButton')?.addEventListener('click', () => {
+            if (this.patrol.active) return this.patrol.settle(true);
             this.setPaused(false);
             this.goTo(SPAWN.x, SPAWN.z, SPAWN.yaw);
         });
@@ -641,6 +676,7 @@ class App {
             if (label && this.state === 'playing' && !this.paused) this.city.showSpot(label.dataset.id);
         });
 
+        this.controles = new Controles(this);
         bindTaps($('hud'));
         bindTaps($('worldLabels'));
         this.canvas.addEventListener('wheel', (e) => {
@@ -652,7 +688,7 @@ class App {
         window.addEventListener('keydown', (e) => {
             const tag = e.target?.tagName;
             if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.repeat) return;
-            if (this.mapa.isOpen || this.city.open || settings.open || e.metaKey || e.ctrlKey) return;
+            if ($('saves').open || $('wallet').open || this.patrol.dialog.open || this.missions.tape.el.open || this.mapa.isOpen || this.city.open || settings.open || e.metaKey || e.ctrlKey) return;
             if (e.code === 'KeyN' && !this.paused) return this.openMap();
             if (this.state !== 'playing') {
                 if (e.code === 'KeyM') this.toggleMute();
@@ -771,6 +807,11 @@ class App {
     }
 
     backToMenu() {
+        this.saves.auto();
+        this.robbery.reset();
+        this.effects.reset();
+        this.actionKit.reset();
+        this.caderno.hide();
         this.missions.stop();
         this.driver.exit(true);
         this.menuDirty = true;
@@ -786,17 +827,26 @@ class App {
         this.beacon.group.visible = false;
         this.ui.showHud(false);
         this.ui.showMenu(true);
-        this.ui.setStartLabel(this.visited.size ? 'Continuar' : 'Explorar a orla');
+        this.saves.updateMenu();
     }
 
     setPaused(p) {
         if (p && this.state !== 'playing') return;
+        if (p && !this.paused) this.saves.auto();
         this.paused = p;
         this.input.clear();
         this.aim.clear();
         document.getElementById('cancelTask').hidden = !(this.race.active || this.missions.id || this.driver.fare);
         document.getElementById('raceRetry').textContent = this.race.active ? 'Reiniciar pedal' : 'Pedal dos canais';
+        if (p) {
+            this.ui.setTour(this.visited);
+            this.patrol.pauseOptions();
+            const retry = document.getElementById('raceRetry');
+            retry.hidden = !this.race.active;
+            document.getElementById('moreOptions').open = false;
+        }
         this.ui.showPause(p);
+        if (!p) this.canvas.focus({ preventScroll: true });
         this.city.onPause(p);
         this.ui.els.hud.inert = p;
         this.ui.els.labels.inert = p;
@@ -882,7 +932,7 @@ class App {
         const offer = (x, y, zc, ry, lift, mode, name) => {
             const z = warpZ(x, zc);
             const d = Math.hypot(x - player.x, z - player.z);
-            if (d >= bestD || life?.taken(x, z)) return;
+            if (d >= bestD || life?.taken(x, z) || !canReach(player.space, player.x, player.z, x, z, .72)) return;
             bestD = d;
             best = { x, y, z, ry, lift, mode, name };
         };
@@ -900,6 +950,7 @@ class App {
 
     /** Toque curto na cena: senta no lugar tocado ou abre a história do que está sob o dedo. */
     tapScene(px, py) {
+        if (this.actionKit.armed) return this.actionKit.fire();
         if (this.state !== 'playing' || this.paused || this.race.active) return;
         if (this.mode === 'map') {
             const id = this.ui.labelAt(px, py, 34);
@@ -942,15 +993,36 @@ class App {
     act() {
         if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.race.active) return;
         if (this.driver.car) return this.driver.exit();
-        if (this.missions.id && (this.missions.id !== 'fita' || this.missions.action)) return this.missions.act();
+        if (this.missions.id && (!this.missions.allowDriving || this.missions.action)) return this.missions.act();
+        if (this.robbery.act()) return;
+        const cyclist = this.findBike();
+        if (cyclist && this.world.parts.life.takeBike(cyclist)) {
+            this.toggleBike();
+            this.patrol.theft('bike');
+            this.actionT = 0;
+            return;
+        }
         // O jogador pode ter andado entre a oferta (5 Hz) e o toque.
         const car = this.findCar();
-        if (car) return this.driver.enter(this.driver.traffic.enterCar(car));
+        if (car) {
+            const alarm = car.police ? 'police' : car.movingTarget ? 'driver' : car.private ? 'alarm' : '';
+            this.driver.enter(this.driver.traffic.enterCar(car));
+            if (this.driver.car && alarm) this.patrol.theft(alarm);
+            return;
+        }
         if (this.missions.id) return;
         if (this.player.seat) this.player.stand();
-        else if (this.offer) this.player.sit(this.offer);
-        else if (this.boat) this.sail(this.boat);
+        else if (this.offer) {
+            const seat = this.findSeat();
+            if (seat) this.player.sit(seat);
+        } else if (this.boat) this.sail(this.boat);
         else if (this.nearSpot) this.city.showSpot(this.nearSpot.id);
+    }
+
+    findBike() {
+        const p = this.player;
+        if (p.seat || p.riding || p.air || p.vault || p.vehicle || !p.canRide()) return null;
+        return this.world.parts.life.nearBike(p.x, p.z);
     }
 
     findCar() {
@@ -966,14 +1038,20 @@ class App {
         this.actionT = this.missions.id ? 0.07 : 0.2;
         const { player } = this;
         const ready = this.rig.phase === 'walk' && !this.race.active && !player.vehicle;
-        const drivingAllowed = !this.missions.id || this.missions.id === 'fita';
+        const drivingAllowed = this.missions.allowDriving;
         this.nearCar = ready && drivingAllowed ? this.findCar() : null;
         this.offer = ready && !this.missions.id ? this.findSeat() : null;
         this.boat = ready && !player.seat ? boatAt(player.x, player.z) : null;
         let action = '';
         if (ready) {
             if (this.missions.id) action = this.missions.action;
-            if (!action && this.nearCar) action = 'Entrar no carro';
+            else action = this.robbery.action;
+            if (!action && drivingAllowed && this.findBike()) action = 'Pegar bike do ciclista';
+            if (!action && this.nearCar) {
+                const c = this.nearCar;
+                action = c.police ? 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' :
+                    c.movingTarget ? 'Tomar o volante' : c.private ? 'Pegar carro com alarme' : 'Entrar no carro';
+            }
             if (!this.missions.id && !action) {
                 action = player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : this.boat?.label || '';
             }
@@ -1054,7 +1132,7 @@ class App {
     discover(lm) {
         this.see(lm);
         this.discoverT = 2.6;
-        if (this.missions.id || this.driver.car) return;
+        if (this.missions.id || this.driver.car || this.patrol.active) return;
         const n = this.visited.size;
         const total = SPOTS.length;
         if (n >= total) {
@@ -1114,6 +1192,7 @@ class App {
         }
         const frozen = this.state === 'playing' && (this.paused || this.missions.tape.el.open);
         const step = frozen ? 0 : dt;
+        this.stalls.update();
         this.time += step;
 
         const aspect = this.camera.aspect;
@@ -1146,9 +1225,13 @@ class App {
             if (this.rig.phase !== 'visit' && !this.driver.car) this.nearSpot = this.findSpot();
             if (!this.driver.car) this.ui.updatePlace(this.player.x, this.player.z, this.nearSpot);
             this.camera.updateMatrixWorld();
-            if (!locked) this.missions.update(step);
+            this.actionKit.update(step);
+            this.effects.update(step);
+            if (!locked) this.patrol.update(step);
+            if (!locked && !this.paused) this.missions.update(step);
             this.ui.syncLabels(this.camera, SPOTS, ((!this.driver.car && !this.missions.id) || this.mode === 'map') && this.ui.showLabels && cam.landed && !this.race.active && this.rig.phase !== 'visit', this.player);
-            if (cam.landed && this.rig.phase === 'walk' && !this.race.active) this.updateTour(step);
+            if (cam.landed && !locked && !this.race.active && !this.patrol.active && !this.actionKit.armed) this.updateTour(step);
+            this.caderno.update(step);
             if (this.rig.phase === 'visit') this.city.update(step);
             if (cam.landed) this.updateActions(step);
             const radarOn = this.rig.phase === 'walk' && !this.race.active && this.coachT < 0;
@@ -1163,7 +1246,7 @@ class App {
         // objetivo: seta + farol
         this.player.mesh.visible = this.rig.phase !== 'visit';
         this.player.cloak(this.rig.phase === 'walk' && this.rig.within(this.player));
-        const showGuide = !this.missions.id && !this.driver.car && this.state === 'playing' && cam.landed && this.mode === 'tourist' && this.rig.phase === 'walk' && this.target;
+        const showGuide = !this.patrol.active && !this.missions.id && !this.driver.car && this.state === 'playing' && cam.landed && this.mode === 'tourist' && this.rig.phase === 'walk' && this.target;
         if (showGuide) {
             const t = this.target;
             this.guide.update(this.camera, this.player.x, this.player.z, { x: t.x, z: t.z, name: t.name, near: DISCOVER_RADIUS * 0.6 });
@@ -1179,7 +1262,7 @@ class App {
         }
 
         if (!frozen && this.state === 'playing') {
-            this.audio.update(this.player, this.camera, this.world.sky.night, this.world.parts, this.rig.phase === 'walk');
+            this.audio.update(this.player, this.camera, this.world.sky.night, this.world.parts, this.rig.phase === 'walk', this.patrol.state);
         }
         // Velocidade no HUD a 4 Hz
         this.hudAccum += dt;
@@ -1199,6 +1282,10 @@ class App {
         }
         const radius = Math.min(420, Math.max(this.quality.shadowRadius, camH * 3.6));
         this.world.update(this.time, step, this.camera, this.rig.focus, radius, this.player);
+        if (this.state === 'playing' && !frozen) {
+            this.robbery.update(step);
+            this.saves.update(step);
+        }
 
         const p = this.post.params;
         const env = this.world.env;

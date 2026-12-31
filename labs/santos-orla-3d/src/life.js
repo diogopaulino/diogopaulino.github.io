@@ -48,15 +48,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pose, skate, stride, takeOf } from './people.js';
-import { bikeGeometry, ride } from './bike.js';
-import { clipOf, loadMotion, motionReady, play } from './motion.js';
+import { bikeGeometry, ride, AXLE_Y, HUB } from './bike.js';
+import { lightScene, litByLamps } from './lights.js';
+import { clipOf, loadMotion, locomotion, motionReady, play, strideLength } from './motion.js';
 import { Crowd } from './crowd.js';
 import { loadAvatar, loadAvatarIndex, addCrowdKind, crowdHeight } from './avatars.js';
 import { dogRig, dogStride, poseDog } from './dogs.js';
 import { seeded, damp, clamp } from '../../shared/gfx/core.js';
 import {
     ZONES, CANALS, LAND_Y, PLATFORMS, WALK, WALK_WEST, WALK_EAST, FOOTBRIDGE_Z,
-    SECTOR, SECTOR_ORIGIN, ANGLERS, sectorOf, groundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, hasSand, gardenKind
+    SECTOR, SECTOR_ORIGIN, ANGLERS, sectorOf, groundY, worldGroundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, hasSand, gardenKind
 } from './config.js';
 import { gardenPathA, gardenPathB, twoPaths } from './terrain.js';
 import { JUNCTIONS } from './signals.js';
@@ -65,6 +66,7 @@ import { P } from './props.js';
 import { KIOSK_BAY } from './kiosks.js';
 import { DUSK } from './batch.js';
 import { createGames } from './games.js';
+import { Reacoes, fallenBike } from './queda.js';
 
 
 /** Skate de 80 cm ao longo de x: shape com pontas erguidas, trucks e rodas; topo a 10,5 cm. */
@@ -152,6 +154,12 @@ const PLAYERS = ['h5', 'm5', 'h5', 'm5', 'h6'];
 const KIDS = ['c1', 'c2', 'c3'];
 // aparelhos modestos carregam só nove avatares (menos memória e menos lotes)
 const LITE = new Set(['h1', 'h3', 'h5', 'h6', 'm1', 'm2', 'm5', 'm6', 'c1']);
+// Mantêm o corpo e a roupa mesmo se a história reencontrar a pessoa em outro bairro.
+const STORY = new Map([
+    ['Lia', { who: 31001, roster: ['m6'] }],
+    ['Beto', { who: 31002, roster: ['h6'] }],
+    ['Nina', { who: 31003, roster: ['m1'] }]
+]);
 // ocupação dos lugares dos setores e da areia (fração dos lugares com alguém)
 const P_BENCH = 0.3;
 const P_SEAT = 0.3;
@@ -182,10 +190,14 @@ export function createLife(quality) {
     const nSkate = low ? 2 : SKATE_LINES.length;
     const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate + 1, low);
     const passenger = { h: crowd.add() };
+    const reactions = new Reacoes();
     root.add(crowd.root);
     const HAND_R = crowd.joints.findIndex((j) => j.bone.name === 'handR');
     const FOOT_L = crowd.joints.findIndex((j) => j.bone.name === 'footL');
     const FOOT_R = crowd.joints.findIndex((j) => j.bone.name === 'footR');
+    const hips = crowd.joints.find((j) => j.bone.name === 'hips');
+    const chest = crowd.joints.find((j) => j.bone.name === 'chest');
+    const head = crowd.joints.find((j) => j.bone.name === 'head');
     const HAND_L = crowd.joints.findIndex((j) => j.bone.name === 'handL');
 
     // ---------- elenco: os avatares chegam em paralelo, sem segurar a entrada ----------
@@ -203,7 +215,8 @@ export function createLife(quality) {
         return Promise.all(list.filter((it) => wanted.has(it.id)).map(async (it) => {
             const avatar = await loadAvatar(it.url, { normalMap: false });
             avatar.info = it;
-            addCrowdKind(crowd, it.id, avatar, lods);
+            // Chegam depois de a orla já ter acendido os postes. Os níveis dividem o material.
+            litByLamps(addCrowdKind(crowd, it.id, avatar, lods)[0].mesh.material);
             cast.set(it.id, avatar);
             stats.bytes += it.bytes.bin + it.bytes.webp;
             stats.avatars++;
@@ -214,7 +227,7 @@ export function createLife(quality) {
     const BREEDS = ['caramelo', 'labrador', 'salsicha', 'poodle', 'pastor', 'pug', 'collie', 'beagle', 'husky', 'chocolate'].slice(0, nDog);
     for (const breed of BREEDS) {
         loadAvatar(new URL(`../assets/caes/${breed}.bin`, import.meta.url).href).then((avatar) => {
-            addCrowdKind(crowd, breed, avatar, lods);
+            litByLamps(addCrowdKind(crowd, breed, avatar, lods)[0].mesh.material);
             rigs.set(breed, dogRig(avatar.meta));
             stats.dogs++;
         }).catch((error) => console.warn('Vida: cão indisponível.', error));
@@ -223,6 +236,7 @@ export function createLife(quality) {
     const _look = { kind: '', height: 0, build: 1, tint: [1, 0, 1] };
     /** Decide quem é pelo endereço; a roupa só entra quando o avatar chega (`dress`). */
     function identify(p, who, roster) {
+        p.fall = p.alarm = p.threat = null;
         p.kind = roster[Math.floor(hash(who, 1) * roster.length)];
         p.who = who;
         p.caution = hash(who, 8);
@@ -257,6 +271,11 @@ export function createLife(quality) {
     }
     /** Passo da tomada na velocidade atual; ao frear a passada encurta e o corpo volta ao repouso. */
     function step(w, dt, t) {
+        if (w.threat?.done) {
+            const speed = w.cur / w.scale;
+            w.phase += w.cur * dt / (strideLength(w.sex, speed) * w.scale);
+            return locomotion(w.h, w.sex, w.phase, speed, { clip: w.rest, u: t / w.rest.dur });
+        }
         const r = w.cur / (w.take.speed * w.scale);
         const short = Math.min(1, r);
         w.phase += (w.cur * dt) / (w.take.ciclo * w.scale * (0.5 + 0.5 * short) * Math.max(1, r) ** 0.5);
@@ -406,11 +425,16 @@ export function createLife(quality) {
             kind: '', who: 0, ready: false, scale: 1
         };
         w.cur = w.speed;
+        w.baseDir = w.dir;
         walkers.push(w);
     }
     const renew = (w) => {
         w.gen++;
-        identify(w, w.id * 131 + w.gen, w.child ? ROSTER.kids : w.run ? ROSTER.sport : w.lane.beach ? ROSTER.beach : ROSTER.street);
+        w.dir = w.baseDir;
+        const roster = w.child ? ROSTER.kids : w.run ? ROSTER.sport : w.lane.beach ? ROSTER.beach : ROSTER.street;
+        identify(w, w.id * 131 + w.gen, roster);
+        if (w.mate?.kind === w.kind) w.kind = roster.find(id => id !== w.kind) ?? w.kind;
+        w.pedestrian = !w.child && !KIDS.includes(w.kind) ? 'via-' + w.who : null;
         w.alert = w.dodge = w.sidestep = w.side = 0;
         w.seen = false;
         w.take = null;
@@ -592,7 +616,7 @@ export function createLife(quality) {
         groups.push(group);
     }
     function place(roster, who, mode, x, y, zc, ry, lift, seated, day, water, z = null) {
-        group.people.push({ roster, who, mode, x, y, zc, ry, lift, seated, day, water, z });
+        group.people.push({ roster, who, mode, x, y, zc, ry, lift, seated, day, water, z, bench: group.bench });
     }
     function seat() {
         groups.sort((a, b) => a.d - b.d);
@@ -637,15 +661,18 @@ export function createLife(quality) {
             s.mode = n.mode;
             s.lift = n.lift;
             s.seated = n.seated;
+            s.bench = n.bench;
             s.day = n.day;
             s.water = n.water;
             s.game = null;
             s.t0 = hash(n.who, 9) * 40;
             if (!bodies[i] || s.roster !== n.roster) identify(s, n.who, n.roster);
+            s.pedestrian = !s.seated && !s.water && s.mode !== 'lie' && s.mode !== 'play' && !KIDS.includes(s.kind) ? 'local-' + s.who : null;
             s.roster = n.roster;
         });
         rest.forEach((s, i) => {
             s.game = null;
+            s.bench = null;
             spots[used + i] = s;
         });
         games.reset();
@@ -658,15 +685,41 @@ export function createLife(quality) {
     phones.count = 0;
     root.add(phones);
     const grip = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.35, Math.PI / 2, 0)).setPosition(0.03, -0.1, 0.035);
+    const wallet = new THREE.Mesh(P.merge([
+        P.box(0.105, 0.074, 0.022, 0, 0, 0, 0x723829),
+        P.box(0.094, 0.018, 0.01, 0, 0.037, 0, 0xc6d6aa),
+        P.box(0.038, 0.018, 0.006, 0.036, 0, 0.012, 0x431f12)
+    ]), new THREE.MeshStandardMaterial({ vertexColors: true }));
+    wallet.matrixAutoUpdate = wallet.visible = false;
+    root.add(wallet);
+    function handover(p) {
+        const s = p.threat;
+        if (!s?.amount || s.done || s.age < s.time - 0.57) return;
+        wallet.visible = wallet.matrixWorldNeedsUpdate = true;
+        wallet.matrix.multiplyMatrices(crowd.joints[HAND_R].world, grip);
+    }
 
-    // sombra de contato sob cada pé: o mapa de sombras não resolve os últimos centímetros e o corpo parecia flutuar
+    // Um único lote para o contato de solas, pneus e corpos com o piso. A opacidade
+    // vem da altura de cada junta; ao levantar, a sombra se dissipa gradualmente.
     const feet = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
-        map: footShadowTexture(), transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8
-    }), low ? 72 : 160);
+        map: footShadowTexture(), transparent: true, vertexColors: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8
+    }), low ? 96 : 192);
+    const shade = new THREE.InstancedBufferAttribute(new Uint8Array(feet.instanceMatrix.count * 4).fill(255), 4, true);
+    feet.geometry.setAttribute('color', shade.setUsage(THREE.DynamicDrawUsage));
+    feet.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     feet.name = 'pes';
     feet.frustumCulled = false;
     feet.count = 0;
     root.add(feet);
+
+    const imprint = new THREE.Matrix4();
+    function contact(x, y, z, angle, w, d, alpha, tilt) {
+        if (alpha <= 0 || feet.count >= feet.instanceMatrix.count) return;
+        q.setFromAxisAngle(up, angle);
+        if (tilt) q.premultiply(tilt);
+        shade.setW(feet.count, alpha);
+        feet.setMatrixAt(feet.count++, imprint.compose(v.set(x, y + 0.022, z), q, s.set(w, 1, d)));
+    }
 
     /** Mancha do pé cuja junta (matriz `foot`, a 8,5 cm da sola) está sobre o piso `y`; some a 22 cm do chão. */
     function tread(foot, y, tilt = null) {
@@ -675,17 +728,64 @@ export function createLife(quality) {
         if (lift > 0.22 || lift < -0.2 || feet.count >= feet.instanceMatrix.count) return;
         const k = 1 - Math.max(0, lift) / 0.22;
         const a = Math.atan2(f[8], f[10]);
-        q.setFromAxisAngle(up, a);
-        if (tilt) q.premultiply(tilt);
-        feet.setMatrixAt(feet.count++, m.compose(v.set(f[12] + Math.sin(a) * 0.055, y + 0.022, f[14] + Math.cos(a) * 0.055), q, s.set(0.34 * k, 1, 0.54 * k)));
+        contact(f[12] + Math.sin(a) * 0.055, y, f[14] + Math.cos(a) * 0.055, a, 0.34, 0.54, k, tilt);
+    }
+
+    function resting(hip, torso, skull) {
+        const a = hip.elements, b = torso.elements, c = skull.elements;
+        const x = (a[12] + b[12]) / 2, z = (a[14] + b[14]) / 2;
+        const y = worldGroundY(x, z);
+        const angle = Math.atan2(b[12] - a[12], b[14] - a[14]);
+        contact(x, y, z, angle, 0.79, 1.32, 0.78 * clamp((y + 0.59 - (a[13] + b[13]) / 2) * 3));
+        const floor = worldGroundY(c[12], c[14]);
+        contact(c[12], floor, c[14], angle, 0.44, 0.5, 0.7 * clamp((floor + 0.4 - c[13]) * 4));
+    }
+
+    function treadCrowd(p, distance) {
+        if (distance >= 32 || p.water) return;
+        if (p.fall || p.mode === 'lie') resting(hips.world, chest.world, head.world);
+        tread(crowd.joints[FOOT_L].world, p.h.object.position.y);
+        tread(crowd.joints[FOOT_R].world, p.h.object.position.y);
+    }
+
+    function treadBike(matrix) {
+        const f = matrix.elements;
+        const angle = Math.atan2(f[8], f[10]);
+        const side = 1 - f[5] * f[5];
+        for (const hub of [-HUB, HUB]) {
+            const x = f[12] + AXLE_Y * f[4] + hub * f[8];
+            const z = f[14] + AXLE_Y * f[6] + hub * f[10];
+            contact(x, worldGroundY(x, z), z, angle, 0.18 + side * 0.72, 0.55 + side * 0.35, 0.87 - side * 0.5);
+        }
     }
 
     const slope = new THREE.Quaternion();
     const normal = new THREE.Vector3();
+    let visitor = null;
+    let officers = [];
+    function treadOfficers() {
+        for (const o of officers) {
+            if (!o.active || !o.h.object.visible || (o.x - cam.x) ** 2 + (o.z - cam.z) ** 2 > 32 ** 2) continue;
+            o.h.object.updateWorldMatrix(true, true);
+            const b = o.h.bones;
+            const y = worldGroundY(o.x, o.z);
+            if (o.fall) resting(b.hips.matrixWorld, b.chest.matrixWorld, b.head.matrixWorld);
+            tread(b.footL.matrixWorld, y);
+            tread(b.footR.matrixWorld, y);
+        }
+    }
     /** Pés do visitante, com a mancha deitada na inclinação do piso (rampas da pista de skate). */
     function treadPlayer(player) {
         const b = player?.human?.bones;
-        if (!b || player.vehicle || player.riding || player.seat || player.alt - player.ground > 0.25) return;
+        if (!b || player.vehicle || player.seat || player.alt - player.ground > 0.25) return;
+        if (player.riding) {
+            for (const wheel of [player.bike.wheelF, player.bike.wheelR]) {
+                wheel.getWorldPosition(v);
+                contact(v.x, worldGroundY(v.x, v.z), v.z, player.yaw + (wheel === player.bike.wheelF ? player.steer : 0), 0.18, 0.55, 0.87);
+            }
+            return;
+        }
+        player.mesh.updateWorldMatrix(true, true);
         const { x, cz } = player;
         normal.set(groundY(x - 0.1, cz) - groundY(x + 0.1, cz), 0.2, groundY(x, cz - 0.1) - groundY(x, cz + 0.1)).normalize();
         slope.setFromUnitVectors(up, normal);
@@ -713,6 +813,7 @@ export function createLife(quality) {
                     const who = address(b.x, b.z);
                     if (!within(b.x) || hash(who, 20) >= P_BENCH) continue;
                     gather(b.x, 0.9, fx);
+                    group.bench = b;
                     const side = hash(who, 21) < 0.5 ? -1 : 1;
                     place(ROSTER.seated, who, hash(who, 22) < 0.4 ? 'cross' : 'sit', b.x + side * 0.42, b.y, b.z - 0.06, b.ry || 0, 0.56, true, false, false);
                     if (hash(who, 23) < 0.4) place(ROSTER.seated, who + 1, 'sit', b.x - side * 0.36, b.y, b.z - 0.06, (b.ry || 0) + side * 0.25, 0.56, true, false, false);
@@ -882,7 +983,7 @@ export function createLife(quality) {
             const climb = _p0.y - LAND_Y + (i ? 0 : 1.55);
             const v0 = i ? 3.6 : 6.6;
             const speed = Math.sqrt(Math.max(4, v0 * v0 - 19.6 * climb));
-            k.u += (speed * dt * 0.02) / Math.max(0.02, _p1.distanceTo(_p0));
+            if (!k.fall) k.u += (speed * dt * 0.02) / Math.max(0.02, _p1.distanceTo(_p0));
             const o = k.h.object;
             // x do corpo = rumo do skate; y = normal do piso
             _p1.sub(_p0).normalize();
@@ -891,11 +992,14 @@ export function createLife(quality) {
             _basis.makeBasis(_p1, _n, _side);
             o.quaternion.setFromRotationMatrix(_basis);
             o.position.copy(_p0);
+            reactions.register(k);
             const distance = sight(o.position);
             if (distance < 0) continue;
             skate(k.h, 0.35 + 0.4 * Math.max(0, 1 - climb) + 0.12 * Math.sin(t * 2.1 + i), Math.sin(t * 1.7 + i * 2));
+            reactions.pose(k);
             crowd.write(k.h);
             crowd.show(k.h, distance, casts);
+            if (k.fall) treadCrowd(k, distance);
             boardMesh.setMatrixAt(count++, m.compose(o.position, o.quaternion, one));
         }
         boardMesh.count = count;
@@ -966,7 +1070,7 @@ export function createLife(quality) {
                 c.pause -= dt;
                 go = 0;
             }
-            c.cur = damp(c.cur, go, go < c.cur ? 7 : 4, dt);
+            c.cur = c.fall ? 0 : damp(c.cur, go, go < c.cur ? 7 : 4, dt);
             if (c.cur < 0.02) c.cur = 0;
             c.s += c.dir * c.cur * dt;
             if (c.s < 0 || c.s > c.len) {
@@ -988,17 +1092,20 @@ export function createLife(quality) {
             c.x = x;
             c.z = z;
             c.cz = zc;
-            if (c.onRoad) traffic?.people.push(c);
+            if (c.onRoad && !c.fall) traffic?.people.push(c);
             if (Math.abs(x - cam.x) > maxDist || x < WALK_WEST || x > WALK_EAST) continue;
             const o = c.h.object;
             o.position.set(x, groundY(x, zc), z);
             o.rotation.y = c.yaw;
+            reactions.register(c);
             const distance = sight(o.position);
             if (distance < 0) continue;
             step(c, dt, t);
-            notice(c.h, c.yaw, x, z, ctx.player, heard(x, z, c.caution));
+            if (!c.fall) notice(c.h, c.yaw, x, z, ctx.player, heard(x, z, c.caution));
+            reactions.pose(c);
             crowd.write(c.h);
             crowd.show(c.h, distance, casts);
+            treadCrowd(c, distance);
         }
     }
 
@@ -1150,8 +1257,15 @@ export function createLife(quality) {
         }
 
         crowd.begin();
+        reactions.begin(dt, player, space);
+        wallet.visible = false;
         feet.count = 0;
+        if (player?.mesh && visitor !== player.mesh) {
+            lightScene(player.root);
+            visitor = player.mesh;
+        }
         treadPlayer(player);
+        treadOfficers();
         frame++;
         hornAge += dt;
         bodies.length = 0;
@@ -1163,9 +1277,10 @@ export function createLife(quality) {
         for (let i = 0; i < walkers.length; i++) {
             const w = walkers[i];
             w.alert = w.seen ? heard(w.lx, w.lz, w.caution) : 0;
-            const brake = w.seen ? yieldWay(w, player, dt) : 1;
+            const held = w.threat && !w.threat.done;
+            const brake = w.seen && !w.fall && !held ? yieldWay(w, player, dt) : 1;
             // e desvia do que restar no caminho (poste, banco, mesa)
-            if (w.seen && (i + frame) % 6 === 0) {
+            if (w.seen && !w.fall && (i + frame) % 6 === 0) {
                 w.side = 0;
                 const xa = w.x + w.dir * 1.3;
                 const za = warpZ(xa, w.lane.z(xa)) + detour(w.lane, xa) + w.off + w.dodge;
@@ -1179,14 +1294,26 @@ export function createLife(quality) {
                     }
                 }
             }
-            w.sidestep = damp(w.sidestep, w.side, 3.5, dt);
+            if (!w.fall) w.sidestep = damp(w.sidestep, w.side, 3.5, dt);
             // Quem acompanha pode frear sozinho e depois retoma a posição ao lado do par.
             let pace = w.speed;
             if (w.mate) {
                 const lag = (w.mate.x + 0.2 - w.x) * w.dir;
                 pace = w.mate.cur + (Math.abs(lag) < R ? clamp(lag, -0.5, 0.5) : 0);
             }
-            w.cur = damp(w.cur, Math.max(0, pace) * brake, brake < 0.3 ? 9 : 5, dt);
+            if (w.alarm?.age > 0 && w.alarm.age < 0.8) pace *= 0.2;
+            if (w.threat?.done) {
+                if (!w.threat.turned) {
+                    w.threat.turned = true;
+                    w.dir = Math.sign(w.x - w.threat.x) || w.dir;
+                    // A dupla sai pelo mesmo lado do passeio e volta ao fluxo ao ser reciclada.
+                    if (w.mate) w.mate.dir = w.dir;
+                    if (walkers[i + 1]?.mate === w) walkers[i + 1].dir = w.dir;
+                }
+                const run = clamp((w.threat.time + 3.8 - w.threat.age) / 1.5);
+                pace += Math.max(0, 4.15 - pace) * run;
+            }
+            w.cur = damp(w.cur, held || w.fall ? 0 : Math.max(0, pace) * brake, held || w.fall ? 12 : brake < 0.3 ? 9 : 5, dt);
             w.x += w.dir * w.cur * dt;
             if (w.x > fx + R || w.x < fx - R) {
                 w.x = fx - R + mod(w.x - (fx - R), span);
@@ -1215,6 +1342,7 @@ export function createLife(quality) {
             const o = w.h.object;
             o.position.set(w.x, groundY(w.x, zc), z);
             o.rotation.y = w.yaw;
+            reactions.register(w);
             const distance = sight(o.position);
             if (distance < 0) continue;
             if (w.take) step(w, dt, t);
@@ -1228,10 +1356,12 @@ export function createLife(quality) {
                 (right ? w.h.bones.armR : w.h.bones.armL).rotation.x = -0.3;
                 (right ? w.h.bones.foreR : w.h.bones.foreL).rotation.x = -0.5;
             }
-            notice(w.h, w.yaw, w.x, z, player, w.alert);
+            if (!w.fall) notice(w.h, w.yaw, w.x, z, player, w.alert);
+            reactions.pose(w);
             crowd.write(w.h);
             crowd.show(w.h, distance, casts);
-            if (distance < 32) for (const j of [FOOT_L, FOOT_R]) tread(crowd.joints[j].world, o.position.y);
+            treadCrowd(w, distance);
+            if (w.threat) handover(w);
             if (w.dog) walkDog(w, t, dt, distance, casts);
         }
         leashGeo.setDrawRange(0, leashCount * 8);
@@ -1243,23 +1373,28 @@ export function createLife(quality) {
         if (pickup && Math.abs(pickup.x - cam.x) < maxDist) {
             if (passenger.stop !== pickup) {
                 passenger.stop = pickup;
-                identify(passenger, Math.round(pickup.x * 10), pickup.water ? ROSTER.beach : ROSTER.street);
+                const actor = STORY.get(pickup.who);
+                if (actor) identify(passenger, actor.who, actor.roster);
+                else identify(passenger, Math.round(pickup.x * 10), pickup.water ? ROSTER.beach : ROSTER.street);
             }
             if (passenger.ready || dress(passenger)) {
                 const h = passenger.h;
                 h.object.position.set(pickup.x, pickup.y ?? LAND_Y, pickup.sidewalk ?? pickup.z);
                 h.object.rotation.y = pickup.ry ?? (pickup.dir > 0 ? Math.PI : 0);
+                reactions.register(passenger);
                 const distance = sight(h.object.position);
                 if (distance >= 0) {
                     pose(h, 'idle', t, passenger.sex, passenger.who >>> 0);
-                    notice(h, h.object.rotation.y, pickup.x, h.object.position.z, player);
+                    if (!passenger.fall) notice(h, h.object.rotation.y, pickup.x, h.object.position.z, player);
                     // Acena para o carro que se aproxima.
                     if (pickup.waving !== false) {
                         h.bones.armR.rotation.x = -2.35;
                         h.bones.foreR.rotation.z = 0.32 * Math.sin(5.5 * t);
                     }
+                    reactions.pose(passenger);
                     crowd.write(h);
                     crowd.show(h, distance, casts);
+                    treadCrowd(passenger, distance);
                 }
             }
         }
@@ -1268,21 +1403,31 @@ export function createLife(quality) {
         for (let i = 0; i < used; i++) {
             const p = spots[i];
             if ((p.day && night > DUSK) || Math.abs(p.x - cam.x) > maxDist || (!p.ready && !dress(p))) continue;
+            if (p.bench?.broken) {
+                p.bench = null;
+                p.mode = 'idle';
+                p.lift = 0;
+                p.seated = false;
+                reactions.startle(p.x, p.z);
+            }
             const o = p.h.object;
             let y = p.y + (p.lift ? p.lift - 0.52 * p.scale : 0);
             if (p.water) y = Math.max(y, ocean.surfaceAt(p.x, p.z, t, seaDepth(p.zc, p.x)) - 1.05 * p.scale);
             o.position.set(p.x, y, p.z);
             o.rotation.y = p.ry;
+            reactions.register(p);
             const distance = sight(o.position);
             if (distance < 0) continue;
             if (p.game) games.pose(p, t + p.t0);
             else pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
-            if (p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play') notice(p.h, p.ry, p.x, p.z, player, heard(p.x, p.z, p.caution));
+            if (!p.fall && p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play') notice(p.h, p.ry, p.x, p.z, player, heard(p.x, p.z, p.caution));
+            reactions.pose(p);
             crowd.write(p.h);
             crowd.show(p.h, distance, casts);
-            if (distance < 32 && !p.water) for (const j of [FOOT_L, FOOT_R]) tread(crowd.joints[j].world, p.y);
+            treadCrowd(p, distance);
             if (p.game) games.hold(p, crowd.joints[HAND_R].world);
-            if (p.mode === 'phone' && phoneCount < phones.instanceMatrix.count && distance < 40 && takeOf('phone', p.sex, p.who >>> 0)) {
+            if (p.threat) handover(p);
+            else if (!p.fall && p.mode === 'phone' && phoneCount < phones.instanceMatrix.count && distance < 40 && takeOf('phone', p.sex, p.who >>> 0)) {
                 phones.setMatrixAt(phoneCount++, m.multiplyMatrices(crowd.joints[HAND_R].world, grip));
             }
         }
@@ -1302,33 +1447,57 @@ export function createLife(quality) {
             }
             // na curva do desvio ninguém passa a 25 km/h
             if (detour(c.lane, c.x + c.dir * 6)) target = Math.min(target, 3.6);
-            c.cur = damp(c.cur, target, target < c.cur ? 4 : 1, dt);
+            if (c.taken) {
+                c.walkTime += dt;
+                target = c.walkTime < 1.4 ? 0 : 1.36;
+            } else if (c.alarm?.age > 0 && c.alarm.age < 1.2) target *= 0.34;
+            c.cur = damp(c.cur, c.fall ? 0 : target, c.fall ? 10 : target < c.cur ? 4 : 1, dt);
             c.x += c.dir * c.cur * dt;
             if (c.x > fx + RC || c.x < fx - RC) {
                 c.x = fx - RC + mod(c.x - (fx - RC), 2 * RC);
+                // Só recicla uma bicicleta depois que o antigo dono saiu da janela.
+                c.taken = false;
                 identify(c, 9000 + i + 97 * ++c.gen, i % 3 ? ROSTER.sport : ROSTER.street);
             }
             c.phase += c.cur * dt * 1.197;
-            if (!riding || Math.abs(c.x - cam.x) > maxDist || (!c.ready && !dress(c))
+            if ((!riding && !c.taken) || Math.abs(c.x - cam.x) > maxDist || (!c.ready && !dress(c))
                 || c.x < WALK_WEST + 30 || c.x > WALK_EAST - 30 || bandScale(c.x, c.zc) < 0.35) continue;
             const o = c.h.object;
             const off = detour(c.lane, c.x);
             const turn = detour(c.lane, c.x + 0.5) - detour(c.lane, c.x - 0.5);
-            const z = warpZ(c.x, c.zc) + off;
-            o.position.set(c.x, off ? groundY(c.x, unwarpZ(c.x, z)) : groundY(c.x, c.zc), z);
+            let z = warpZ(c.x, c.zc) + off;
+            if (c.taken) {
+                // O ex-ciclista sai da ciclovia pelo lado do passeio. Em frente a uma
+                // barreira, continua paralelo até encontrar uma passagem.
+                const sidewalk = warpZ(c.x, LANES[1].z(c.x)) + detour(LANES[1], c.x);
+                const next = o.position.z + clamp(sidewalk - o.position.z, -1.5 * dt, 1.5 * dt);
+                z = c.fall || space.solid(c.x, next, 0.25) ? o.position.z : next;
+            }
+            o.position.set(c.x, groundY(c.x, unwarpZ(c.x, z)), z);
             c.turn = damp(c.turn, turn, 5, dt);
             o.rotation.y = Math.atan2(c.dir, c.dir * (warpSlope(c.x, c.zc) + c.turn));
+            if (c.taken && c.walkTime < 1.4 && player) o.rotation.y = Math.atan2(player.x - c.x, player.z - z);
+            reactions.register(c, c.taken ? 'person' : 'bike');
             const distance = sight(o.position);
             if (distance < 0) continue;
-            ride(c.h, c.phase);
+            if (!c.taken) ride(c.h, c.phase);
+            else {
+                if (c.cur > 0.18) stride(c.h, c.phase * 3.52, c.cur);
+                else pose(c.h, 'idle', t, c.sex, c.who >>> 0);
+                if (!c.fall) notice(c.h, o.rotation.y, c.x, z, player);
+            }
+            reactions.pose(c);
             crowd.write(c.h);
             crowd.show(c.h, distance, casts);
-            bikes.setMatrixAt(nb, m.compose(o.position, q.setFromAxisAngle(up, o.rotation.y), one));
+            if (c.taken || c.fall) treadCrowd(c, distance);
+            if (c.taken) continue;
+            bikes.setMatrixAt(nb, c.fall ? fallenBike(c, m, v, one) : m.compose(o.position, q.setFromAxisAngle(up, o.rotation.y), one));
+            if (distance < 32) treadBike(m);
             bikes.setColorAt(nb++, c.color);
         }
         crossStreet(t, dt, ctx, maxDist);
         rideBoards(t, dt);
-        feet.instanceMatrix.needsUpdate = feet.count > 0;
+        shade.needsUpdate = feet.instanceMatrix.needsUpdate = feet.count > 0;
         feet.visible = feet.count > 0;
         bikes.count = nb;
         bikes.visible = nb > 0;
@@ -1364,6 +1533,13 @@ export function createLife(quality) {
 
     return {
         root, update, ready, stats, radius: R, walkers, spots, cyclists, crossers, bodies, honk,
+        trackOfficers(list) { officers = list; },
+        forEachTarget: reactions.forEachTarget.bind(reactions),
+        hasTarget: p => p.targetFrame === reactions.frame,
+        hit: reactions.hit.bind(reactions),
+        startle: reactions.startle.bind(reactions),
+        nearBike: reactions.nearBike.bind(reactions),
+        takeBike: reactions.takeBike.bind(reactions),
         /** Alguém ocupa o lugar em (x, z)? */
         taken(x, z) {
             for (let i = 0; i < used; i++) if (Math.hypot(spots[i].x - x, spots[i].z - z) < 0.45 && (!spots[i].day || night < 0.6)) return true;

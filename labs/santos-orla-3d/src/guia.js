@@ -296,6 +296,7 @@ export class CityGuide {
 
     startTour(list, auto = true) {
         this._leave();
+        if (this.app.patrol.locked) return;
         this.tour = { list: [...list], i: 0, auto, left: Infinity };
         this._stop();
     }
@@ -403,7 +404,7 @@ export class CityGuide {
     _bind() {
         const { app } = this;
         const on = (id, type, fn) => $(id).addEventListener(type, fn);
-        for (const id of ['routeButton', 'pauseRoutes', 'guide', 'cityButton']) on(id, 'click', () => this.showGuide());
+        for (const id of ['pauseRoutes', 'guide', 'cityButton']) on(id, 'click', () => this.showGuide());
         on('placeInfo', 'click', () => app.nearSpot && this.showSpot(app.nearSpot.id));
         on('spotFilters', 'click', (e) => {
             const chip = e.target.closest('[data-filter]');

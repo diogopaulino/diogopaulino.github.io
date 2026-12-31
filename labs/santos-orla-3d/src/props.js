@@ -1023,8 +1023,8 @@ export function createProps(quality, terrain, batch) {
         if (mod(k, 2) === 0) bins.push({ x: x + 1.6, y: LAND_Y, z: ZONES.walk[0] + 0.6 });
         else if (gardenKind(x + 4.2) !== 2) bins.push({ x: x + 4.2, y: LAND_Y, z: ZONES.promenade[0] + 0.7 });
     }
-    batch.add(T.bench, benches, { small: true });
-    batch.add(T.bin, bins, { small: true });
+    batch.add(T.bench, benches, { small: true, removable: true });
+    batch.add(T.bin, bins, { small: true, removable: true });
 
     // ---------- quiosques ----------
     batch.add(T.kiosk, kiosks);
@@ -1210,7 +1210,7 @@ export function createProps(quality, terrain, batch) {
     // ---------- abrigos de ônibus: os pontos do mapa na avenida ----------
     const stops = inRange(BUS_STOPS).filter((b) => !inCanal(b.x, 14)).map((b) => (b.side < 0
         ? { x: b.x, y: LAND_Y, z: ZONES.cityWalk[1] - 0.9, ry: 0 }
-        : { x: b.x, y: LAND_Y, z: ZONES.walk[0] + 0.3, ry: Math.PI }));
+        : { x: b.x, y: LAND_Y, z: ZONES.walk[0] + 0.82, ry: Math.PI }));
     const green = (b) => Math.abs(b.x + S0 - 5046) < 30;
     batch.add(T.stop, stops.filter((b) => !green(b)));
     batch.add(T.stopGreen, stops.filter(green));
@@ -1248,7 +1248,9 @@ export function createProps(quality, terrain, batch) {
         solids: [
             ...tents.map((t) => ({ x0: t.x - 2.5, x1: t.x + 2.5, z0: t.z - 1.5, z1: t.z - 0.6, h: 0.9 })),
             ...stands.map((s) => ({ x0: s.x - 1.75, x1: s.x + 1.75, z0: s.z - 1.2, z1: s.z + 1.2, h: 2.6 })),
-            ...stops.map((s) => ({ x0: s.x - 2.1, x1: s.x + 2.1, z0: s.z - 0.85, z1: s.z + 0.2, h: 2.5 })),
+            // A parede de vidro fica no fundo. No lado do mar o abrigo está
+            // girado e o retângulo de colisão também precisa acompanhar a rotação.
+            ...stops.map((s) => ({ x0: s.x - 2.1, x1: s.x + 2.1, z0: s.z + (s.ry ? -0.2 : -0.85), z1: s.z + (s.ry ? 0.85 : 0.2), h: 2.5 })),
             ...toilets.map((s) => ({ x0: s.x - 2.4, x1: s.x + 2.4, z0: s.z - 1.7, z1: s.z + 1.7, h: 2.8 }))
         ],
         update() {},

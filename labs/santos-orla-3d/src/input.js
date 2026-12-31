@@ -25,6 +25,8 @@ export class Input {
         this.walk = false;
         this.jump = false;
         this.braking = false;
+        this.accelerating = false;
+        this.reversing = false;
         this.runToggle = false; // botão "Correr" do toque
         this.keys = new Set();
         this.touch = { active: false, x: 0, y: 0, sprint: false, jumpAt: -JUMP_BUFFER };
@@ -50,7 +52,7 @@ export class Input {
 
     /** Solta tudo (troca de aba, perda de foco, pausa). */
     clear = () => {
-        this.braking = false;
+        this.braking = this.accelerating = this.reversing = false;
         this.keys.clear();
         this.setTouchMove(0, 0);
         this.touch.jumpAt = -JUMP_BUFFER;
@@ -115,6 +117,9 @@ export class Input {
             forward -= y;
             strafe += (Math.sign(x) * Math.max(0, Math.abs(x) - slack)) / (1 - slack);
         }
+        // Independentes do dedo que esterça e dos comandos de teclado.
+        if (this.accelerating) forward++;
+        if (this.reversing) forward--;
 
         this.forward = Math.max(-1, Math.min(1, forward));
         this.strafe = Math.max(-1, Math.min(1, strafe));
@@ -122,7 +127,7 @@ export class Input {
         this.lookY = lookY;
         this.run = k.has('ShiftLeft') || k.has('ShiftRight') || this.runToggle || this.touch.sprint;
         this.walk = k.has('KeyC') && !this.run;
-        this.jump = this.braking || k.has('Space') || performance.now() - this.touch.jumpAt < JUMP_BUFFER;
+        this.jump = this.braking || (this.accelerating && this.reversing) || k.has('Space') || performance.now() - this.touch.jumpAt < JUMP_BUFFER;
 
         return this;
     }

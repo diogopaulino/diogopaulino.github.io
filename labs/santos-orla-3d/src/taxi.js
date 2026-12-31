@@ -58,7 +58,7 @@ export function requestFare(car, number, space) {
     return null;
 }
 
-class Fare {
+export class Fare {
     constructor(pickup, drop) {
         this.pickup = this.target = pickup;
         this.drop = drop;

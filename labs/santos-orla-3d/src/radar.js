@@ -152,11 +152,11 @@ function disc(g, x, z, r, color) {
 }
 
 // Afasta o ícone do carro quando já estamos na porta, sem cobrir o jogador.
-function parked(g, dx, dz, angle) {
+function parked(g, dx, dz, angle, reserved) {
     const distance = Math.max(1, Math.hypot(dx, dz));
     const k = Math.max(1, 26 / distance);
     g.save();
-    g.strokeStyle = g.fillStyle = '#8ff5da';
+    g.strokeStyle = g.fillStyle = reserved ? '#ffb05b' : '#8ff5da';
     g.lineWidth = 1.5;
     g.beginPath();
     g.moveTo(dx, dz);
@@ -205,6 +205,8 @@ function destination(g, dx, dz) {
 
 // Os mesmos pictogramas e cores no mapa, nas missões e no radar.
 export const SYMBOL = {
+    mare: 'M2 9L4 4H20L22 9H2M4 9V20H20V9M8 20V14H13V20M8 4L7 9M16 4L17 9',
+    placa: 'M12 2L21 6V11C21 16 17 20 12 22C7 20 3 16 3 11V6ZM12 7L13.3 10L16.5 10.3L14 12.5L14.8 15.7L12 14L9.2 15.7L10 12.5L7.5 10.3L10.7 10Z',
     fita: 'M2 5H22V19H2ZM6 19L8 15H16L18 19M9 10A2 2 0 1 1 5 10A2 2 0 1 1 9 10M19 10A2 2 0 1 1 15 10A2 2 0 1 1 19 10M7 8H17M7 12H17',
     taxi: 'M3 17V11L6 5H18L21 11V17H3ZM3 11H21M6 17V20M18 17V20M7 14H8M16 14H17M10 3H14',
     pedal: 'M8 16A3.5 3.5 0 1 1 1 16A3.5 3.5 0 0 1 8 16M23 16A3.5 3.5 0 1 1 16 16A3.5 3.5 0 0 1 23 16M4 16L9 8H16L12 16H4M7 5L12 16M14 4H16L20 16M5 5H9',
@@ -227,9 +229,121 @@ export function missionPin(g, m, size) {
     g.restore();
 }
 
+// A região tracejada é a última pista recebida pelo rádio, em metros do mundo.
+// O mapa e o radar têm a mesma origem local (o jogador), mas escalas diferentes.
+export function searchArea(g, police, k, player) {
+    if (!police?.level || police.seen || !police.radius) return;
+    const x = k * (police.x - player.x);
+    const z = k * (police.z - player.z);
+    const r = k * police.radius;
+    g.save();
+    disc(g, x, z, r, '#61aff539');
+    g.lineWidth = 2;
+    g.strokeStyle = '#8ad3ff';
+    g.setLineDash([6, 4]);
+    g.stroke();
+    g.setLineDash([]);
+    disc(g, x, z, 5, INK);
+    disc(g, x, z, 3.5, '#93d8ff');
+    g.restore();
+}
+
+// O giro do radar inclina as viaturas conforme a pista. A aeronave continua legível
+// de qualquer ângulo. Unidades a caminho aparecem no aro mesmo antes de entrar no raio.
+export function policeUnits(g, police, k, player, rotation) {
+    if (!police) return;
+    const mini = rotation !== undefined;
+    const scale = mini ? 0.76 : 1;
+    const active = police.level > 0;
+    const color = active && police.seen ? '#ff8a82' : '#92d4ff';
+    function pin(unit, kind) {
+        const dx = k * (unit.x - player.x);
+        const dz = k * (unit.z - player.z);
+        const d = Math.hypot(dx, dz);
+        if (mini && d > 85 && (!active || unit.responding === false)) return;
+        // Guarde o centro para a seta do jogador, mesmo durante a abordagem.
+        const extent = mini ? Math.min(80, d) : d;
+        const shift = Math.max(kind === 'heli' ? 28 : 20, extent) / (d || 1);
+        g.save();
+        g.translate(d ? dx * shift : 0, d ? dz * shift : -23);
+        g.scale(scale, scale);
+        if (kind === 'car') {
+            if (unit.dir < 0) g.rotate(Math.PI);
+            polygon(g, [[11, 0], [-7, -9], [-5, 0], [-7, 9]], INK);
+            polygon(g, [[7, 0], [-4, -5.5], [-3, 0], [-4, 5.5]], unit.responding === false ? '#92d4ff' : color);
+        } else if (kind === 'heli') {
+            g.rotate(-(rotation || 0));
+            disc(g, 0, 0, 13, INK);
+            g.lineWidth = 2;
+            g.strokeStyle = color;
+            g.stroke();
+            g.lineCap = 'round';
+            g.beginPath();
+            g.moveTo(-6, -5); g.lineTo(7, -5);
+            g.moveTo(1, -5); g.lineTo(1, -2);
+            g.moveTo(-9, -3); g.lineTo(-7, 0); g.lineTo(-2, 1);
+            g.moveTo(-3, 6); g.lineTo(6, 6);
+            g.stroke();
+            g.fillStyle = '#fff';
+            g.beginPath();
+            g.ellipse(2, 1, 5.5, 3.5, 0, 0, Math.PI * 2);
+            g.fill();
+        } else {
+            disc(g, 0, 0, 6, INK);
+            disc(g, 0, 0, 4, color);
+        }
+        g.restore();
+    }
+    for (const car of police.patrols) if (!car.off) pin(car, 'car');
+    for (const person of police.officers) pin(person, 'officer');
+    if (police.heli) pin(police.heli, 'heli');
+}
+
+// As cinco estrelas e o texto pertencem ao HUD. A simulação continua dona do nível,
+// dos tempos e do motivo da ocorrência. Só o avanço da barra muda a cada quadro.
+const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2 15 8.5 22 9.4 16.8 14.4 18.1 21.5 12 18 5.9 21.5 7.2 14.4 2 9.4 9 8.5Z"/></svg>';
+class Wanted {
+    constructor(button) {
+        this.radar = button;
+        this.el = document.createElement('div');
+        this.el.className = 'wanted';
+        this.el.hidden = true;
+        this.el.setAttribute('role', 'status');
+        this.el.innerHTML = '<div aria-hidden="true">' + STAR.repeat(5) + '</div><b></b><span></span><i></i>';
+        this.stars = this.el.querySelectorAll('svg');
+        this.status = this.el.querySelector('b');
+        this.reason = this.el.querySelector('span');
+        button.after(this.el);
+    }
+
+    update(state) {
+        if (!state) return;
+        const { level, status, seen, progress, reason } = state;
+        if (this.el.hidden) this.el.hidden = false;
+        if (this.level !== level || this.last !== status || this.seen !== seen || this.cause !== reason) {
+            this.level = level;
+            this.last = status;
+            this.seen = seen;
+            this.cause = reason;
+            const mode = !level ? 'idle' : status === 'Abordagem' ? 'stop' : seen ? 'chase' : 'search';
+            this.el.dataset.alert = this.radar.dataset.alert = mode;
+            this.stars.forEach((s, i) => s.classList.toggle('lit', i < level));
+            this.status.textContent = status;
+            this.reason.textContent = reason;
+            this.el.setAttribute('aria-label', level ? 'Procurado, nível ' + level + ' de 5. ' + status + '. ' + reason : 'Sem ocorrências');
+        }
+        const amount = Math.round((progress || 0) * 100);
+        if (amount !== this.amount) {
+            this.el.style.setProperty('--progress', amount / 100);
+            this.amount = amount;
+        }
+    }
+}
+
 export class Radar {
     constructor(button) {
         this.button = button;
+        this.wanted = new Wanted(button);
         const canvas = button.querySelector('canvas');
         canvas.width = canvas.height = R * 4;
         this.g = canvas.getContext('2d');
@@ -245,6 +359,7 @@ export class Radar {
         if (this.button.hidden !== !player) this.button.hidden = !player;
         if (!player || time < this.next) return;
         this.next = time + 1 / 20;
+        this.wanted.update(this.police);
         const { x, z, look } = player;
         const radius = driving ? 144 : player.riding ? 112 : 84;
         const k = R / radius;
@@ -266,10 +381,11 @@ export class Radar {
         g.drawImage(this.base.canvas, k * (this.cx - TILE - x), k * (this.cz - TILE - z), k * 2 * TILE, k * 2 * TILE);
         g.fillStyle = '#293a44';
         for (const c of traffic.cars) {
-            if (c.off || Math.abs(c.x - x) > radius || Math.abs(c.z - z) > radius) continue;
+            if (c.off || c.police || Math.abs(c.x - x) > radius || Math.abs(c.z - z) > radius) continue;
             const w = c.kind === 3 ? 9 : 5;
             g.fillRect(k * (c.x - x) - w / 2, k * (c.z - z) - 1.4, w, 2.8);
         }
+        searchArea(g, this.police, k, player);
         // Mesmo código de cores da carta que se abre com um toque no minimapa.
         if (!driving) for (const spot of SPOTS) {
             if (spot.id === target?.id || Math.abs(spot.x - x) > radius || Math.abs(spot.z - z) > radius) continue;
@@ -291,7 +407,8 @@ export class Radar {
         }
         if (target) destination(g, k * (target.x - x), k * (target.z - z));
         const car = !driving && traffic.nearbyCar(x, z, radius * 0.75);
-        if (car) parked(g, k * (car.x - x), k * (car.z - z), angle);
+        if (car) parked(g, k * (car.x - x), k * (car.z - z), angle, car.private);
+        policeUnits(g, this.police, k, player, angle);
         g.restore();
 
         // Norte legível em qualquer orientação.

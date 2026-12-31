@@ -54,3 +54,111 @@
 @media (max-height: 620px) and (orientation: portrait) {
     .is-touch .hud:has(.toast:not([hidden]), .hint-bar:not([hidden], .is-faded)) .radar { visibility: hidden; }
 }
+
+/* Em telas largas, a ocorrência divide a primeira linha com o título. A barra
+   mede a fuga ou a abordagem. No contato visual, as duas cores ficam acesas. */
+.wanted {
+    --signal: #ff9283;
+    --progress: 0;
+    position: absolute;
+    top: calc(max(4px, var(--safe-top)) + 2px);
+    right: calc(max(12px, var(--safe-right)) + 58px);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    width: 266px;
+    height: 40px;
+    padding: 4px 11px 6px;
+    border-radius: 8px;
+    color: white;
+    background: #061520ed;
+    box-shadow: 0 4px 16px #0e111b42, inset 0 0 0 1px #ffffff30;
+    overflow: hidden;
+    pointer-events: none;
+}
+.wanted[hidden], .radar[hidden] + .wanted,
+.hud:is([hidden], [inert], [data-mode="cinematic"], [data-mode="map"], .flying) .wanted { display: none; }
+.wanted[data-alert="search"] { --signal: #8ddcff; }
+.wanted[data-alert="stop"] { --signal: #ffc56c; }
+.wanted > div { display: flex; gap: 2px; grid-row: 1 / 3; }
+.wanted svg {
+    width: 21px;
+    height: 21px;
+    stroke: #b7c6d2a8;
+    stroke-width: 1.7;
+    stroke-linejoin: round;
+    fill: none;
+}
+.wanted svg.lit { fill: var(--signal); stroke: var(--signal); }
+.wanted b, .wanted span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.05;
+}
+.wanted b { font-size: .87rem; font-weight: 700; }
+.wanted span { font-size: .72rem; color: #d1dfea; }
+.wanted span:empty { display: none; }
+.wanted b:has(+ span:empty) { grid-row: 1 / 3; }
+.wanted i { position: absolute; inset: auto 0 0; height: 3px; background: #ffffff30; }
+.wanted i::before {
+    content: '';
+    display: block;
+    height: 100%;
+    background: var(--signal);
+    transform-origin: left;
+    transform: scaleX(var(--progress));
+}
+.wanted[data-alert="chase"] i { background: linear-gradient(90deg, #7acfff 30%, #ffd9cd 50%, #ff817d 70%); }
+.wanted[data-alert="idle"] {
+    width: auto;
+    height: 30px;
+    top: calc(max(4px, var(--safe-top)) + 7px);
+    grid-template-columns: auto;
+    padding: 4px 9px;
+    background: #06152095;
+    box-shadow: inset 0 0 0 1px #ffffff30;
+}
+.wanted[data-alert="idle"] svg { width: 16px; height: 16px; }
+.wanted[data-alert="idle"] :is(b, span, i) { display: none; }
+.radar[data-alert="search"]::after { border: 2px dashed #9cdcff; }
+.radar[data-alert="stop"]::after { border: 2px solid #ffc56c; box-shadow: inset 0 0 20px #ffac45ac; }
+.radar[data-alert="chase"]::after {
+    border: 2px solid;
+    border-color: #ff908d #ff908d #8ad3ff #8ad3ff;
+    box-shadow: inset 0 0 16px #fc7e76a8;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .radar[data-alert="chase"]::after { animation: pursuit 1.8s infinite alternate ease-in-out; }
+    .wanted i::before { transition: transform .12s linear; }
+    @keyframes pursuit {
+        to {
+            border-color: #8ad3ff #8ad3ff #ff908d #ff908d;
+            box-shadow: inset 0 0 16px #7ccfff99;
+        }
+    }
+}
+@media (max-width: 899px) {
+    /* Em telas estreitas, trocar apenas o letreiro preserva os dois comandos
+       das pontas e não move o mapa, a missão ou os controles de direção. */
+    .wanted { right: auto; left: 50%; translate: -50% 0; }
+    .game-shell.is-playing:has(.hud:not([hidden], [inert], .flying, [data-mode=cinematic], [data-mode=map]) .radar:not([hidden]) + .wanted:not([hidden], [data-alert=idle])) header .app-logo {
+        visibility: hidden;
+    }
+    .wanted[data-alert="idle"] { right: calc(max(12px, var(--safe-right)) + 58px); left: auto; translate: none; }
+}
+@media (max-width: 620px) {
+    .wanted[data-alert="idle"] { display: none; }
+}
+@media (max-width: 415px) {
+    .wanted {
+        width: min(242px, 100vw - 130px);
+        padding-inline: 8px;
+        column-gap: 8px;
+    }
+    .wanted > div { gap: 1px; }
+    .wanted svg { width: clamp(15px, 5vw, 19px); height: clamp(15px, 5vw, 19px); }
+    .wanted b { font-size: .79rem; }
+    .wanted span { font-size: .69rem; }
+}
