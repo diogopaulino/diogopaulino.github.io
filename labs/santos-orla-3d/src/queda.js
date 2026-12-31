@@ -249,7 +249,7 @@ export class Reacoes {
 
     takeBike(p) {
         const me = this.player;
-        if (!p || !me || me.vehicle || me.riding || me.air || me.vault || p !== this.nearBike(me.x, me.z)) return false;
+        if (!p || !me || me.vehicle || me.riding || me.air || p !== this.nearBike(me.x, me.z)) return false;
         p.taken = true;
         p.targetType = 'person';
         p.cur = p.walkTime = 0;

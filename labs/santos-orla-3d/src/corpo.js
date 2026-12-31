@@ -137,7 +137,7 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
     const sport = info.id === 'h6' || info.id === 'm6' || info.id === 'h7';
     const woman = info.sexo === 'f';
     const beach = place === 'areia' || place === 'agua';
-    out.old = !child && (info.faixa === 'idoso' ? r(1) < 0.85 : !(sport && place === 'corrida') && r(1) < (beach ? 0.2 : 0.25));
+    out.old = place === 'veterano' || (!child && (info.faixa === 'idoso' ? r(1) < 0.85 : !(sport && place === 'corrida') && r(1) < (beach ? 0.2 : 0.25)));
     const b = r(2), amount = r(3);
     out.fat = out.muscle = 0;
     if (child) out.fat = -0.1 + 0.45 * amount * amount;
@@ -146,6 +146,7 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
     else if (b < 0.51) out.fat = -0.5 + 0.2 * amount;
     else if (b < (out.old ? 0.54 : 0.67)) { out.muscle = 0.55 + 0.45 * amount; out.fat = -0.08; }
     else out.fat = -0.12 + 0.3 * amount;
+    if (place === 'sofrido') out.fat = Math.min(out.fat, -0.2);
     if (sport || place === 'corrida') out.fat = Math.min(out.fat, 0.35);
     // pele: só escurece os modelos claros; nos outros já está na textura
     const s = r(4);
@@ -159,7 +160,7 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
     if (!swim) return out;
     const p = r(9);
     out.print = p < 0.5 ? 0 : p < 0.66 ? 1 : p < 0.88 ? 2 : 3;
-    const dressed = place === 'agua' ? 0.12 : place === 'areia' ? 0.34 : 0.86;
+    const dressed = place === 'agua' || place === 'ducha' ? 0.12 : place === 'areia' ? 0.34 : 0.86;
     const over = r(10) < dressed;
     const any = (list, salt) => list[Math.floor(r(salt) * list.length)];
     if (woman) {

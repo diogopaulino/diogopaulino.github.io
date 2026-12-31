@@ -33,9 +33,10 @@ import { surf, timber, steel, glass, lit, cloth } from './batch.js';
 import { LAMPS, beachRowAt, floodAt } from './lights.js';
 import {
     ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
-    warpZ, unwarpZ, bandScale, gardenKind, hasSand, sandWidth, onSand, crossingAt, MOUTHS
+    warpZ, unwarpZ, bandScale, gardenKind, hasSand, sandWidth, onSand, crossingAt, MOUTHS, mapX, mapZ
 } from './config.js';
 import { GYM, GYMS, gymParts } from './ginastica.js';
+import { FITNESS, PLAYGROUNDS, SHOWERS } from './pontos.js';
 import { YARD, yardParts } from './parquinho.js';
 import { CANVAS, HUES, clubBanner, clubTables, clubTent, drinkCart, foodCart, menuBoard, plasticSet } from './areia.js';
 import { MENUS } from './cardapio.js';
@@ -293,15 +294,25 @@ const settleAt = (g, m, dx, dz, busy = []) => {
     }
     return null;
 };
-/** Academia de inox perto de cada canal e o parquinho de troncos logo ao lado. */
-export const GYM_SPOTS = [];
-export const YARD_SPOTS = [];
+/** Ponto do mapa na areia, com o conjunto inteiro para fora da guia. */
+const mappedSpot = ([s, n], d) => {
+    const x = mapX(s);
+    const z = mapZ(n);
+    return { x, z: unwarpZ(x, unwarpZ(x, z) < 40 ? z : Math.max(z, warpZ(x, ZONES.sandTop) + d / 2 + 0.8)), ry: 0 };
+};
+/** Academia de inox e parquinho de troncos: os mapeados no lugar exato, os outros perto de cada canal. */
+export const GYM_SPOTS = FITNESS.map((p) => mappedSpot(p, GYM.d));
+export const YARD_SPOTS = PLAYGROUNDS.map((p) => mappedSpot(p, YARD.d));
 for (const g of GYMS) {
-    const busy = [...GYM_SPOTS.map((q) => ({ x: q.x, w: GYM.w })), ...YARD_SPOTS.map((q) => ({ x: q.x, w: YARD.w }))];
-    const at = settleAt(g, 4.2, GYM.w / 2, GYM.d / 2, busy);
-    if (!at) continue;
-    GYM_SPOTS.push(at);
-    const yard = settleAt({ x: at.x + GYM.w / 2 + 3 + YARD.w / 2, ry: 0 }, 5.5, YARD.w / 2, YARD.d / 2, [...busy, { x: at.x, w: GYM.w }]);
+    const busy = () => [...GYM_SPOTS.map((q) => ({ x: q.x, w: GYM.w })), ...YARD_SPOTS.map((q) => ({ x: q.x, w: YARD.w }))];
+    let at = GYM_SPOTS.find((q) => Math.abs(q.x - g.x) < 90);
+    if (!at) {
+        at = settleAt(g, 4.2, GYM.w / 2, GYM.d / 2, busy());
+        if (!at) continue;
+        GYM_SPOTS.push(at);
+    }
+    if (YARD_SPOTS.some((q) => Math.abs(q.x - at.x) < 90)) continue;
+    const yard = settleAt({ x: at.x + GYM.w / 2 + 3 + YARD.w / 2, ry: 0 }, 5.5, YARD.w / 2, YARD.d / 2, busy());
     if (yard) YARD_SPOTS.push(yard);
 }
 /** Pontos de ônibus da avenida: [x, lado] com lado −1 = calçada dos prédios, +1 = calçadão. */
@@ -1073,9 +1084,11 @@ export function createProps(quality, terrain, batch) {
         return { x, y: groundY(x, z), z };
     }), { small: true });
 
-    // ---------- chuveiros: um conjunto a cada três acessos (~100 m) ----------
-    batch.add(T.shower, openings.filter((x) => mod(Math.round((x - 8) / 34), 3) === 0)
-        .map((x) => ({ x: x + 4.2, y: groundY(x, ZONES.sandTop + 1), z: ZONES.sandTop + 1, ry: Math.PI })), { small: true });
+    // ---------- chuveiros, nos 16 pontos do mapa ----------
+    const showers = SHOWERS.map(([s, n]) => ({ x: mapX(s), z: unwarpZ(mapX(s), mapZ(n)) }))
+        .filter((q) => q.x >= X_WEST && q.x < X_EAST && !inCanal(q.x, 2))
+        .map((q) => ({ ...q, y: groundY(q.x, q.z), ry: Math.PI }));
+    batch.add(T.shower, showers, { small: true });
 
     // ---------- equipamentos com endereço no mapa (estações, paraciclos, sanitários, bebedouros) ----------
     // (s, n) do mapa → corte canônico. Só a faixa entre a avenida e a areia; o que está no
@@ -1356,6 +1369,7 @@ export function createProps(quality, terrain, batch) {
         plasticSeats,
         tables,
         yards,
+        showers,
         coolers,
         bins,
         tents,

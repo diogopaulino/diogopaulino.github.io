@@ -22,7 +22,7 @@ export class Assalto {
         const a = this.app, p = a.player, kit = a.actionKit;
         return a.mode === 'tourist' && kit.armed && kit.available && !kit.loading && !kit.recoil &&
             !a.missions.id && !a.driver.fare && !a.driver.car && !a.race.active &&
-            !p.vehicle && !p.riding && !p.air && !p.vault && !p.seat;
+            !p.vehicle && !p.riding && !p.air && !p.seat;
     }
 
     candidate() {

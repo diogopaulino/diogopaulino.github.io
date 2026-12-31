@@ -55,6 +55,12 @@ export class Manobras {
         this.show('Caiu', 'A linha foi embora', 1.8);
     }
 
+    stuck() {
+        this.app.audio.bump(1.5);
+        this.app.syncBikeUi();
+        this.app.ui.setHint('A rodinha afundou na areia. Skate debaixo do braço', 2400);
+    }
+
     pop() { this.app.audio.board('pop'); }
     land({ hard }) { this.app.audio.board('land', hard); }
     push() { this.app.audio.board('push'); }

@@ -44,6 +44,7 @@ import { FROTA, article } from './frota.js';
 import { Esbarroes } from './esbarroes.js';
 import { Manobras } from './manobras.js';
 import { Treino } from './treino.js';
+import { Balanco } from './balanco.js';
 import { Barracas } from './lona.js';
 import { Controles } from './controles.js';
 import { Partidas } from './partidas.js';
@@ -619,6 +620,7 @@ class App {
         this.bumps = new Esbarroes(this);
         this.tricks = new Manobras(this);
         this.training = new Treino(this);
+        this.swing = new Balanco(this);
         this.player.afterPose = (dt) => this.training.settle(dt);
         this.saves = new Partidas(this);
         for (const id of ['radar', 'mapButton', 'pauseMap']) $(id).addEventListener('click', () => this.openMap());
@@ -1078,6 +1080,7 @@ class App {
         if (this.boarding.active || this.player.down || this.player.climb) return;
         if (this.driver.car) return this.driver.exit();
         if (this.training.active) return this.training.stop();
+        if (this.swing.active) return this.swing.stop();
         if (this.missions.id && (!this.missions.allowDriving || this.missions.action)) return this.missions.act();
         if (this.robbery.act()) return;
         const cyclist = this.findBike();
@@ -1096,6 +1099,8 @@ class App {
         if (this.missions.id) return;
         const gear = this.training.find();
         if (gear) return this.training.start(gear);
+        const swing = this.swing.find();
+        if (swing) return this.swing.start(swing);
         if (this.player.seat) this.player.stand();
         else if (this.offer) {
             const seat = this.findSeat();
@@ -1112,13 +1117,13 @@ class App {
 
     findBike() {
         const p = this.player;
-        if (p.seat || p.riding || p.air || p.vault || p.vehicle || !p.canRide()) return null;
+        if (p.seat || p.riding || p.air || p.vehicle || !p.canRide()) return null;
         return this.world.parts.life.nearBike(p.x, p.z);
     }
 
     findCar() {
         const p = this.player;
-        if (p.seat || p.riding || p.air || p.vault || p.vehicle) return null;
+        if (p.seat || p.riding || p.air || p.vehicle) return null;
         return this.driver.traffic.nearbyCar(p.x, p.z);
     }
 
@@ -1146,7 +1151,7 @@ class App {
                 action = c.police ? 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' : c.movingTarget ? `Tomar ${article(type)}` :
                     c.private ? `Pegar ${type.name} com alarme` : `${type.two ? 'Subir' : 'Entrar'} n${article(type)}`;
             }
-            if (!this.missions.id && !action) action = this.training.active ? 'Parar treino' : this.training.find()?.spot.verb || '';
+            if (!this.missions.id && !action) action = this.training.active ? 'Parar treino' : this.swing.active ? 'Descer' : this.training.find()?.spot.verb || (this.swing.find() ? 'Balançar' : '');
             if (!this.missions.id && !action) {
                 action = player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : this.boat?.label || '';
             }

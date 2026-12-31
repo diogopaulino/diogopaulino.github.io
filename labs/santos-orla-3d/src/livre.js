@@ -70,6 +70,14 @@ export function terrainStops(x, z, r, cz = unwarpZ(x, z)) {
 }
 
 const soft = {};
+/** Roda pequena ou pneu liso afunda na areia fofa: `sink` m/s² a menos, sem firmeza. */
+function bog(roll) {
+    soft.id = SAND.id;
+    soft.mu = 0.36;
+    soft.drag = 0.03;
+    soft.roll = roll;
+    return soft;
+}
 function soften(floor, k) {
     soft.id = floor.id;
     soft.mu = 1 - (1 - floor.mu) * k;
@@ -373,7 +381,7 @@ function step(c, input, cars, people, dt, space) {
     const type = FROTA[c.kind] ?? FROTA[1];
     const two = twoWheels(c);
     // Pneu alto e tração nas quatro sentem só uma parte do piso ruim.
-    const floor = c.surface.mu < 1 && type.dirt ? soften(c.surface, type.dirt) : c.surface;
+    const floor = c.surface === SAND && type.sink ? bog(type.sink) : c.surface.mu < 1 && type.dirt ? soften(c.surface, type.dirt) : c.surface;
     const speed = Math.abs(c.v);
     const wet = 1 - 0.22 * clamp(c.wetness || 0, 0, 1);
     const mu = floor.mu * wet * type.grip;

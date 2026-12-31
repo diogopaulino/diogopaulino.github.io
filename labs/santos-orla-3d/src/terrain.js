@@ -294,8 +294,9 @@ export function openingsIn(x0, x1) {
     return lattice(OPEN_STEP, 8, x0, x1).filter((x) => hasSand(x) && !inCanal(x, 8)
         && !PLATFORMS.some((p) => x > p.x0 - 3 && x < p.x1 + 3));
 }
-/** Há passagem na mureta em x? */
+/** Dá para passar do calçadão à areia em x? Em toda a praia; no cais há mureta. */
 export function isOpening(x, half = RAMP_HALF - 0.3) {
+    if (hasSand(x)) return true;
     const k = Math.round((x - 8) / OPEN_STEP) * OPEN_STEP + 8;
     return Math.abs(x - k) < half && openingsIn(k - 0.5, k + 0.5).length > 0;
 }
@@ -707,13 +708,11 @@ export function createTerrain(quality) {
         }
     }
 
-    // Onde há areia: mureta baixa de sentar. No cais da Ponta da Praia: balaustrada histórica
-    // sobre o muro, que desce até a água.
-    const wallTop = LAND_Y + 0.62;
+    // Onde há areia: só a guia de granito, com a areia 10 cm abaixo. No cais da Ponta da Praia:
+    // balaustrada histórica sobre o muro, que desce até a água.
     {
         let wx = X_WEST;
         const wallCuts = [
-            ...openings.map((x) => [x - RAMP_HALF, x + RAMP_HALF]),
             ...canals.map((c) => [c.x - c.width / 2 - 0.4, c.x + c.width / 2 + 0.4]),
             ...PLATFORMS.map((p) => [p.x0, p.x1])
         ].filter(([a, b]) => b > X_WEST && a < X_EAST).sort((a, b) => a[0] - b[0]);
@@ -726,26 +725,10 @@ export function createTerrain(quality) {
                 if (!hasSand((p + q) / 2)) {
                     G.wall.push(box(p, q, -2, LAND_Y, ZONES.wall - 0.22, ZONES.wall + 0.22, 1.6));
                     if (q - p > 1.1) balustrade(G.wall, G.curb, p, q);
-                } else {
-                    G.wall.push(box(p, q, SAND_Y0 - 0.9, wallTop, ZONES.wall - 0.22, ZONES.wall + 0.22, 1.6));
-                    G.curb.push(box(p, q, wallTop, wallTop + 0.08, ZONES.wall - 0.31, ZONES.wall + 0.31, 1.2));
-                }
+                } else G.curb.push(box(p, q, SAND_Y0 - 0.5, LAND_Y + 0.012, ZONES.wall - 0.16, ZONES.wall + 0.2, 1.2));
             }
             wx = Math.max(wx, b);
         }
-    }
-    // rampas de acesso
-    for (const x of openings) {
-        const g = new THREE.PlaneGeometry(2 * RAMP_HALF, 2.0, 1, 1);
-        g.rotateX(-Math.PI / 2);
-        const p = g.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-            const z = p.getZ(i);
-            p.setY(i, z < 0 ? LAND_Y : SAND_Y0 + 0.03);
-        }
-        g.translate(x, 0, ZONES.wall + 0.75);
-        g.computeVertexNormals();
-        G.concreteFlat.push(applyWorldUV(g, 3));
     }
 
     // ---------- areia ----------
@@ -765,7 +748,7 @@ export function createTerrain(quality) {
             return sandY(x, z) + dune;
         }, 5.4));
     };
-    for (const [x0, x1] of landSpans()) sandPatch(x0, x1, ZONES.wall + 0.2);
+    for (const [x0, x1] of landSpans()) sandPatch(x0, x1, ZONES.wall + 0.16);
     for (const c of canals) sandPatch(Math.max(X_WEST, c.x - c.width / 2), Math.min(X_EAST, c.x + c.width / 2), canalEnd(c));
 
     // ---------- canais 1–7 ----------

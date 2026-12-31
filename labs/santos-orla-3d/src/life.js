@@ -76,6 +76,7 @@ import { terrainStops } from './livre.js';
 import { skateboardGeometry } from './skate.js';
 import { REGULARS, exercise, stroke } from './ginastica.js';
 import { bodyOf } from './corpo.js';
+import { createScenes, isScene, poseScene } from './cenas.js';
 
 /** Quem treina na estação: séries de repetições e uma pausa com os pés no chão. */
 const WORKOUT = { barra: { time: 2.3, reps: 7, rest: 9 }, flexao: { time: 1.6, reps: 12, rest: 8 } };
@@ -741,8 +742,8 @@ export function createLife(quality) {
         group = { d: Math.abs(x - fx) * weight, people: [], game };
         groups.push(group);
     }
-    function place(roster, who, mode, x, y, zc, ry, lift, seated, day, water, z = null) {
-        group.people.push({ roster, who, mode, x, y, zc, ry, lift, seated, day, water, z, bench: group.bench });
+    function place(roster, who, mode, x, y, zc, ry, lift, seated, day, water, z = null, tag = null) {
+        group.people.push({ roster, who, mode, x, y, zc: z === null ? zc : unwarpZ(x, z), ry, lift, seated, day, water, z, tag, bench: group.bench });
     }
     function seat() {
         groups.sort((a, b) => a.d - b.d);
@@ -792,10 +793,10 @@ export function createLife(quality) {
             s.seated = n.seated;
             s.bench = n.bench;
             s.day = n.day;
-            s.water = n.water;
+            s.water = n.water && n.tag !== 'ducha';
             s.game = null;
             s.t0 = hash(n.who, 9) * 40;
-            if (!bodies[i] || s.roster !== n.roster) identify(s, n.who, n.roster);
+            if (!bodies[i] || s.roster !== n.roster) identify(s, n.who, n.roster, n.tag || (n.water ? 'agua' : null));
             s.pedestrian = !s.seated && !s.water && s.mode !== 'lie' && s.mode !== 'play' && !KIDS.includes(s.kind) ? 'local-' + s.who : null;
             s.roster = n.roster;
         });
@@ -932,6 +933,9 @@ export function createLife(quality) {
     // ---------- vôlei e frescobol ----------
     const games = createGames(crowd, low ? 6 : 24);
     root.add(games.root);
+    const scenes = createScenes(crowd, low);
+    root.add(scenes.root);
+    const cast4 = { ...ROSTER, beachAdult: ROSTER.beach.filter((id) => !KIDS.includes(id)) };
     const STAND = ['hips', 'phone', 'idle', 'talk'];
     const WAIT = ['phone', 'idle', 'hips', 'phone'];
     const BATHE = ['idle', 'wave', 'hips', 'idle'];
@@ -1035,6 +1039,10 @@ export function createLife(quality) {
                     }
                 }
             }
+            scenes.plan(fx, far, {
+                hash, gather, place, roster: cast4, within, free: (x, z, r) => (canalAt(x, r + 1) ? null : space.nearest(x, z, r)),
+                showers: sectors.flatMap((sector) => sector.props.showers || [])
+            });
             for (let k = Math.ceil((fx - far) / BEACH_CELL); k * BEACH_CELL < fx + far; k++) {
                 const x = k * BEACH_CELL + (hash(k, 30) - 0.5) * 7;
                 if (!within(x) || !beachOk(x)) continue;
@@ -1599,6 +1607,7 @@ export function createLife(quality) {
         }
         // ---------- parados ----------
         games.step(t, dt, cam, maxDist, night);
+        scenes.begin();
         for (let i = 0; i < used; i++) {
             const p = spots[i];
             if (p.gone) {
@@ -1617,8 +1626,10 @@ export function createLife(quality) {
                 reactions.register(p);
                 const distance = sight(p.h.object.position);
                 if (distance < 0) continue;
-                if (p.flee.t < 0.1) pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
-                else runPose(p, dt, t);
+                if (p.flee.t < 0.1) {
+                    if (isScene(p.mode)) poseScene(p.h, p.mode, t + p.t0, p.who >>> 0);
+                    else pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
+                } else runPose(p, dt, t);
                 reactions.pose(p);
                 crowd.write(p.h);
                 crowd.show(p.h, distance, casts);
@@ -1642,20 +1653,23 @@ export function createLife(quality) {
             const distance = sight(o.position);
             if (distance < 0) continue;
             if (p.game) games.pose(p, t + p.t0);
+            else if (isScene(p.mode)) poseScene(p.h, p.mode, t + p.t0, p.who >>> 0);
             else if (WORKOUT[p.mode] && !p.fall) train(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
             else pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
             if (!p.fall && player && (p.mode === 'lie' || p.mode === 'phone')) occupy(p, player);
-            if (!p.fall && p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play' && !WORKOUT[p.mode]) notice(p.h, p.ry, p.x, p.z, player, heard(p.x, p.z, p.caution));
+            if (!p.fall && p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play' && !WORKOUT[p.mode] && !isScene(p.mode)) notice(p.h, p.ry, p.x, p.z, player, heard(p.x, p.z, p.caution));
             reactions.pose(p);
             crowd.write(p.h);
             crowd.show(p.h, distance, casts);
             treadCrowd(p, distance);
+            if (!p.fall && isScene(p.mode)) scenes.hold(p, t, distance);
             if (p.game) games.hold(p, crowd.joints[HAND_R].world);
             if (p.threat) handover(p);
             else if (!p.fall && p.mode === 'phone' && phoneCount < phones.instanceMatrix.count && distance < 40 && takeOf('phone', p.sex, p.who >>> 0)) {
                 phones.setMatrixAt(phoneCount++, m.multiplyMatrices(crowd.joints[HAND_R].world, grip));
             }
         }
+        scenes.end(night, cam.x, t);
         phones.count = phoneCount;
         phones.visible = phoneCount > 0;
         phones.instanceMatrix.needsUpdate = phoneCount > 0;

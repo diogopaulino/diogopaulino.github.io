@@ -26,6 +26,7 @@
  * Jardins: 5.335 m × ~45–50 m ≈ 218.800 m² (Guinness). Ciclovia ~7,9 km.
  * Camada visual: malha procedural (sem Photorealistic 3D Tiles — exigiriam chave no cliente).
  */
+import { PLAYGROUNDS, SHOWERS } from './pontos.js';
 import { REAL } from './orla-real.js';
 import { measuredWater } from './praia.js';
 
@@ -88,15 +89,15 @@ export const ZONES = {
     bike: [3.6, 6.6],          // ciclovia
     garden: [7, 40],           // jardins da orla
     promenade: [40, 45.5],     // passeio da praia (quiosques, postos)
-    wall: 45.8,                // mureta
+    wall: 45.8,                // guia rente à areia; mureta só no cais da Ponta da Praia
     sandTop: 47,
     waterline: 217,            // linha d'água na maré média
     walkMax: 278               // até onde dá para entrar no mar: água no peito (~1,3 m)
 };
 
 /** Declividade da areia (m/m) e cota no topo da praia. */
-export const SAND_Y0 = 2.0;
-export const SAND_SLOPE = SAND_Y0 / (ZONES.waterline - ZONES.sandTop);
+export const SAND_Y0 = 2.5; // guia do calçadão 10 cm acima da areia, sem muro (fotos da obra do Embaré, 2026)
+export const SAND_SLOPE = 2 / (ZONES.waterline - ZONES.sandTop); // fundo do mar rente à praia
 /** Declive do fundo depois da arrebentação (m/m) e onde ele começa, além da linha d'água. */
 const SHELF = 0.035;
 const SHELF_Z = ZONES.waterline + 44;
@@ -460,6 +461,10 @@ export const GARDEN_KEEPOUT = [
     { x0: PLACES.fonteSapo.x - 18.7, x1: PLACES.fonteSapo.x + 12.5, z0: unwarpZ(PLACES.fonteSapo.x, PLACES.fonteSapo.z - 11), z1: unwarpZ(PLACES.fonteSapo.x, PLACES.fonteSapo.z + 9.2) },
     // Aquário Municipal: pegada de 45,4 × 65,5 m, no canteiro entre as pistas (fora do jardim)
     { x0: PLACES.aquario.x - 24, x1: PLACES.aquario.x + 24, z0: unwarpZ(PLACES.aquario.x, PLACES.aquario.z - 33), z1: unwarpZ(PLACES.aquario.x, PLACES.aquario.z + 33) },
+    // chuveiros e parquinhos que o mapa põe dentro do jardim (pontos.js)
+    ...SHOWERS.map(([s, n]) => ({ x: mapX(s), z: unwarpZ(mapX(s), mapZ(n)), r: 2.6 })),
+    ...PLAYGROUNDS.map(([s, n]) => [mapX(s), mapZ(n)]).filter(([x, z]) => unwarpZ(x, z) < 40)
+        .map(([x, z]) => ({ x0: x - 8, x1: x + 8, z0: unwarpZ(x, z - 4), z1: unwarpZ(x, z + 4) })),
     // esculturas e bustos do jardim (monuments.js)
     ...MONUMENTS.map(({ x, z, r }) => ({ x, z: unwarpZ(x, z), r }))
 ];
@@ -832,7 +837,9 @@ export const BIKE = {
     sprintCruise: 13.5, // m/s — equilíbrio no sprint
     maxAccel: 5.0,      // m/s² — teto da arrancada
     crr: 0.008,
-    crrSand: 0.2,       // ~5,5 m/s pedalando na areia
+    crrSand: 0.4,       // areia fofa: ~2,5 m/s, pneu afundando
+    crrWet: 0.13,       // areia batida perto da água: quase como no piso
+    crrGrass: 0.075,
     coastBrake: 0.5,    // m/s² — freio leve quando solta o pedal (sem embalar indefinidamente)
     cda: 0.6,
     rho: 1.2,

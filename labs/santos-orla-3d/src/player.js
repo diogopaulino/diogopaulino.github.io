@@ -62,7 +62,7 @@ import { SharedBike, WHEEL_R, ride } from './bike.js';
 
 const G = 9.81;
 
-/** Há passagem na mureta em x? (acesso/rampa, plataforma ou canal) — sem closures. */
+/** Dá para sair do calçadão em x? (praia, plataforma ou canal; no cais há mureta) — sem closures. */
 export function wallGap(x) {
     if (isOpening(x)) return true;
     for (let i = 0; i < PLATFORMS.length; i++) if (x > PLATFORMS[i].x0 + 0.6 && x < PLATFORMS[i].x1 - 0.6) return true;
@@ -80,7 +80,6 @@ const SLIDE = [0.44, -0.44, 0.87, -0.87, 1.31, -1.31];
 /** Degrau que se sobe andando (m) e o que a roda vence. */
 const STEP = 0.5;
 const CURB = 0.32;
-const VAULT = 0.42; // s
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -112,7 +111,6 @@ export class Player {
         this.air = false;
         this.airK = 0;            // 0 no chão … 1 no ar (pose)
         this.dip = 0;             // m que a vista afunda ao aterrissar
-        this.vault = null;        // passagem por cima da mureta em curso
         this.climb = null;        // subida com as mãos em curso
         this.relief = null;       // cotas em volta, enquanto está fora do chão
         this.lookup = new Relevo();
@@ -186,7 +184,7 @@ export class Player {
         this.speed = 0;
         this.vx = this.vz = this.vy = this.turning = 0;
         this.air = false;
-        this.vault = this.climb = this.relief = this.down = null;
+        this.climb = this.relief = this.down = null;
         this.alt = this.ground;
         Object.assign(this.mesh.rotation, { x: 0, y: 0, z: 0 });
         this.bv = 0;
@@ -365,7 +363,7 @@ export class Player {
             this.dropBike();
             return 'Bike no descanso, seguindo a pé';
         }
-        if (this.vault || this.air || this.climb || this.down) return '';
+        if (this.air || this.climb || this.down) return '';
         if (!this.canRide()) return 'Na água não dá para pedalar';
         this.pickBike();
         this.stand();
@@ -381,7 +379,7 @@ export class Player {
     /** Sobe no skate ou desce dele, em qualquer piso duro. */
     toggleSkate() {
         if (this.skate.on) return this.skate.dismount();
-        if (this.vault || this.air || this.climb || this.down || this.vehicle) return '';
+        if (this.air || this.climb || this.down || this.vehicle) return '';
         if (this.riding) this.toggleBike();
         if (!this.skate.canUse()) return 'Na areia o skate não anda';
         this.stand();
@@ -424,7 +422,7 @@ export class Player {
             this.dropBike(true);
             this.lean = this.pitch = this.bv = this.steer = 0;
         }
-        this.seat = this.vault = this.climb = null;
+        this.seat = this.climb = null;
         this.seated = 0;
         const fly = clamp((v - 5) / 12, 0, 1);
         this.down = {
@@ -455,12 +453,12 @@ export class Player {
     /** Rótulo do andar atual (HUD). */
     get gait() {
         if (this.seat) return 'Sentado';
-        if (this.workout) return 'Treinando';
+        if (this.workout) return this.workout.label || 'Treinando';
         if (this.skate.on) return this.skate.grind ? 'Na barra' : this.skate.air ? 'No ar' : this.speed < 0.2 ? 'Skate parado' : 'Skate';
         if (this.riding) return this.speed < 0.2 ? 'Bike parada' : 'Pedalando';
         if (this.down) return 'No chão';
         if (this.climb) return 'Subindo';
-        if (this.air || this.vault) return 'Pulando';
+        if (this.air) return 'Pulando';
         if (this.speed < 0.15) return 'Parado';
         const depth = platformAt(this.x, this.cz) ? 0 : seaDepth(this.cz, this.x);
         if (depth > 0.2) return 'Na água';
@@ -553,7 +551,7 @@ export class Player {
             poseHuman(this.human, 'idle', this.idleT);
         }
         if (this.climb) return this.haul();
-        this.airK = damp(this.airK, this.air || this.vault ? 1 : 0, 14, dt);
+        this.airK = damp(this.airK, this.air ? 1 : 0, 14, dt);
         if (this.airK > 0.01) this.leap(this.airK);
         this.skate.idle(dt);
         this.afterPose?.(dt);
@@ -684,7 +682,7 @@ export class Player {
         const onDeck = platformAt(this.x, this.cz);
         nz = Math.min(nz, onDeck ? (onDeck.area ? Infinity : onDeck.z1) : ZONES.walkMax + shoreline(nx) - ZONES.waterline);
 
-        // mureta: só nos acessos
+        // mureta do cais
         const crossing = (this.cz - ZONES.wall) * (nz - ZONES.wall) < 0 || Math.abs(nz - ZONES.wall) < 0.45;
         if (crossing && !wallGap(nx)) {
             nz = this.cz < ZONES.wall ? Math.min(nz, ZONES.wall - 0.45) : Math.max(nz, ZONES.wall + 0.45);
@@ -745,7 +743,7 @@ export class Player {
             const k = v > 0 ? Math.max(0, v - Math.max(v, WALK.stopSpeed) * WALK.friction * dt) / v : 0;
             this.vx *= k;
             this.vz *= k;
-            this.vault = this.climb = null;
+            this.climb = null;
             this.air = false;
             if (this.skate.on) this.toggleSkate();
             this.alt = this.ground;
@@ -876,46 +874,9 @@ export class Player {
         this.dip = 0.06;
     }
 
-    /** Passa por cima da mureta no rumo (dx, dz), se ela estiver logo ali e o outro lado livre. */
-    _vault(dx, dz) {
-        const gap = ZONES.wall - this.cz;
-        const side = Math.sign(gap);
-        if (Math.abs(gap) > 1.15 || dz * side < 0.4 || !hasSand(this.x) || platformAt(this.x, this.cz) || wallGap(this.x)) return false;
-        const cz = ZONES.wall + side * 0.95;
-        const x = this.x + clamp((dx / Math.abs(dz)) * Math.abs(cz - this.cz), -1.4, 1.4);
-        const z = warpZ(x, cz);
-        if (this.space?.solid(x, z, WALK.radius)) return false;
-        this.vault = { t: 0, x0: this.x, z0: this.cz, y0: this.alt, x1: x, z1: cz, y1: groundY(x, cz), dx, dz };
-        this.pushT = 0;
-        return true;
-    }
-
-    _updateVault(dt) {
-        const v = this.vault;
-        v.t = Math.min(1, v.t + dt / VAULT);
-        const k = v.t;
-        this.x = lerp(v.x0, v.x1, k);
-        this.cz = lerp(v.z0, v.z1, k);
-        this.z = warpZ(this.x, this.cz);
-        // parábola que passa 12 cm acima da mureta (0,7 m) no meio do caminho
-        const lift = LAND_Y + 0.82 - (v.y0 + v.y1) / 2;
-        this.alt = lerp(v.y0, v.y1, k) + 4 * lift * k * (1 - k);
-        this.travelled += Math.hypot(v.x1 - v.x0, v.z1 - v.z0) * (dt / VAULT);
-        if (k < 1) return;
-        this.vault = null;
-        this.vx = v.dx * 4;
-        this.vz = v.dz * 4;
-        this.vy = 0;
-        this.dip = 0.07;
-    }
-
     _updateWalk(dt, input) {
         const W = WALK;
         this.lean = damp(this.lean, 0, 8, dt);
-        if (this.vault) {
-            this._updateVault(dt);
-            return;
-        }
         if (this.climb) {
             this._updateClimb(dt);
             return;
@@ -931,8 +892,7 @@ export class Player {
         const dz = len > 1e-3 ? (fz * input.forward + fx * input.strafe) / len : 0;
         const wish = Math.min(1, len) * vmax;
 
-        let jump = input.jump && !this.air && !this._vault(dx || fx, dz || fz);
-        if (this.vault) return;
+        const jump = input.jump && !this.air;
         // No ar também dá para agarrar uma borda.
         if (jump || (this.air && this.vy < 1.5 && wish > 1 && (this.grabT = (this.grabT || 0) - dt) <= 0)) {
             this.grabT = 0.12;
@@ -959,10 +919,6 @@ export class Player {
         this.vz = (this.z - z0) / dt;
         this.speed = dist / dt;
         this._fall(dt, jump);
-        // insistiu contra a mureta: passa por cima
-        const pushing = wish > 1 && Math.abs(this.cz - ZONES.wall) < 0.95 && dz * Math.sign(ZONES.wall - this.cz) > 0.75;
-        this.pushT = pushing ? this.pushT + dt : 0;
-        if (this.pushT > 0.3) this._vault(dx, dz);
         if (this.air) return;
         const cycle = motionReady() ? strideLength('m', this.speed / this.mesh.scale.y) * this.mesh.scale.y : this.speed < W.speed
             ? lerp(W.cycleWalk, W.cycleRun, smoothstep(W.strollSpeed, W.speed, this.speed))
@@ -974,7 +930,8 @@ export class Player {
         const B = BIKE;
         const throttle = Math.max(0, input.forward);
         const braking = input.forward < -0.1;
-        const sand = this.cz > ZONES.wall && !platformAt(this.x, this.cz);
+        const floor = surfaceAt(this.x, this.cz).id;
+        const crr = floor === 'areia' ? B.crrSand : floor === 'areia-firme' || floor === 'água' ? B.crrWet : floor === 'grama' ? B.crrGrass : B.crr;
         let v = this.bv;
 
         // rampa: diferença de altura entre os dois eixos
@@ -993,7 +950,7 @@ export class Player {
             const push = 1 + (B.burst - 1) * clamp(1 - v / (input.run ? B.sprintCruise : B.cruise), 0, 1);
             F += Math.min(((input.run ? B.sprintPower : B.power) * push * throttle) / Math.max(v, B.v0), B.mass * B.maxAccel);
         }
-        const resist = (sand ? B.crrSand : B.crr) * B.mass * G + 0.5 * B.rho * B.cda * v * v;
+        const resist = crr * B.mass * G + 0.5 * B.rho * B.cda * v * v;
         let a = F / B.mass;
         const vPrev = v;
         if (braking) {
@@ -1021,6 +978,8 @@ export class Player {
             // curva fechada: tira velocidade para caber
             if (Math.abs(aim) > 1 && v > 4) a -= 6;
         }
+        // na areia fofa a roda da frente escava e a bike serpenteia
+        if (floor === 'areia' && v > 0.6) steer += 0.09 * Math.sin(this.travelled * 2.1 + 2 * Math.sin(this.travelled * 0.7));
         this.steer = damp(this.steer, steer, 9, dt);
 
         v += a * dt;

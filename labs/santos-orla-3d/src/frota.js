@@ -6,6 +6,7 @@
  *   lock    rad de esterço parado                               high   m acima do teto baixo de um sedã:
  *                                                                      altura da vista e do banco
  *   voice   altura do ronco; os elétricos só zunem
+ *   sink    m/s² perdidos na areia fofa por roda pequena ou pneu liso
  *   share   peso no sorteio do trânsito e das vagas (o ônibus entra à parte)
  *
  * Números de jogo, na proporção dos reais: o esportivo passa de 200 km/h, o jipe perde no
@@ -22,12 +23,12 @@ export const FROTA = [
     { id: 'conversivel', name: 'conversível', mass: 1.4, power: 7.6, top: 38, brake: 10.2, grip: 1.12, lock: 0.58, high: -0.12, share: 5, voice: 1.18 },
     { id: 'jipe', name: 'jipe', mass: 1.75, power: 5.6, top: 27, brake: 8.4, grip: 0.94, dirt: 0.3, lock: 0.66, high: 0.17, share: 5, voice: 0.85 },
     { id: 'moto', name: 'moto', mass: 0.27, power: 8.6, top: 40, brake: 9.4, grip: 1.08, dirt: 0.8, lock: 0.62, high: 0, share: 7, two: true, voice: 1.7 },
-    { id: 'scooter', name: 'scooter', mass: 0.2, power: 5.8, top: 25, brake: 8, grip: 1, lock: 0.7, high: 0, share: 4, two: true, voice: 2.1 },
+    { id: 'scooter', name: 'scooter', mass: 0.2, power: 5.8, top: 25, brake: 8, grip: 1, sink: 2.6, lock: 0.7, high: 0, share: 4, two: true, voice: 2.1 },
     { id: 'motoneta', name: 'motoneta', mass: 0.18, power: 5.2, top: 24, brake: 7.6, grip: 1, dirt: 0.9, lock: 0.7, high: 0, share: 6, two: true, voice: 1.9 },
-    { id: 'superbike', name: 'superesportiva', mass: 0.29, power: 12.5, top: 58, brake: 11, grip: 1.24, lock: 0.5, high: 0, share: 2, two: true, voice: 1.45 },
+    { id: 'superbike', name: 'superesportiva', mass: 0.29, power: 12.5, top: 58, brake: 11, grip: 1.24, sink: 3.6, lock: 0.5, high: 0, share: 2, two: true, voice: 1.45 },
     { id: 'bigtrail', name: 'big trail', mass: 0.36, power: 9.6, top: 46, brake: 9.6, grip: 1.08, dirt: 0.4, lock: 0.6, high: 0.08, share: 2, two: true, voice: 1.05 },
-    { id: 'eletrica', name: 'moto elétrica', mass: 0.15, power: 4.6, top: 13, brake: 7, grip: 0.98, lock: 0.75, high: 0, share: 1, two: true, voice: 6, electric: true },
-    { id: 'patinete', name: 'patinete', mass: 0.1, power: 3.4, top: 7.2, brake: 5.5, grip: 0.92, lock: 0.8, high: 0.1, share: 0, two: true, voice: 9, electric: true }
+    { id: 'eletrica', name: 'moto elétrica', mass: 0.15, power: 4.6, top: 13, brake: 7, grip: 0.98, sink: 2.4, lock: 0.75, high: 0, share: 1, two: true, voice: 6, electric: true },
+    { id: 'patinete', name: 'patinete', mass: 0.1, power: 3.4, top: 7.2, brake: 5.5, grip: 0.92, sink: 3.1, lock: 0.8, high: 0.1, share: 0, two: true, voice: 9, electric: true }
 ];
 
 export const BUS = 3;

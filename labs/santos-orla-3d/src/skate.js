@@ -305,11 +305,30 @@ export class Skate {
         const ramp = steep > 0.12;
         const floor = surfaceAt(p.x, p.cz);
         const raised = p.relief && at.y > groundY(p.x, p.cz) + 0.12;
-        const rough = raised || floor.id === undefined ? 0 : { grama: 2.6, areia: 6, 'areia-firme': 4, água: 6 }[floor.id] ?? 0;
+        const rough = raised || floor.id === undefined ? 0 : { grama: 3.4, areia: 6, 'areia-firme': 4, água: 6 }[floor.id] ?? 0;
         let v = p.bv;
+        // Areia: a rodinha de 54 mm afunda e trava. Devagar a tábua para e ele desce; embalado, tropeça.
+        if (rough >= 4) {
+            if (Math.abs(v) > 2.6) return this.bail(Math.abs(v));
+            v -= Math.sign(v) * Math.min(Math.abs(v), 14 * dt);
+            p.bv = v;
+            p.x += Math.sin(p.yaw) * v * dt;
+            p.z += Math.cos(p.yaw) * v * dt;
+            p.cz = unwarpZ(p.x, p.z);
+            p.alt = at.y;
+            this.push = 0;
+            this.stuck = (this.stuck || 0) + dt;
+            if (this.stuck > 0.3) {
+                this.stuck = 0;
+                this.dismount();
+                this.emit('stuck');
+            }
+            return;
+        }
+        this.stuck = 0;
 
         const go = Math.max(0, input.forward), stop = input.forward < -0.1;
-        const top = (input.run ? 8.2 : 5.6) * (rough ? 0.4 : 1);
+        const top = (input.run ? 8.2 : 5.6) * (rough ? 0.3 : 1);
         // Remada: um pé no chão empurra durante um terço do ciclo.
         const want = go > 0.2 && !ramp && v > -0.4 && v < top && !this.manual;
         if (want || this.push > 0) {

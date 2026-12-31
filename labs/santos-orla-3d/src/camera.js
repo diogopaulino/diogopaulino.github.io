@@ -327,7 +327,7 @@ export class OrlaCamera {
         }
         if (this.inside) {
             const still = this.reducedMotion ? 0 : 1;
-            const swing = riding || player.air || player.vault ? 0 : still * Math.min(1, player.speed / 3);
+            const swing = riding || player.air ? 0 : still * Math.min(1, player.speed / 3);
             const seat = player.seated || 0;
             // sentado, o olho desce e recua com o corpo
             const h = riding ? 1.7 - 0.09 * player.foot : lerp(EYE, 1.2, seat);
