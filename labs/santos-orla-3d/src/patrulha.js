@@ -66,7 +66,7 @@ export class Patrulha {
 
     theft(type) {
         const a = this.app;
-        if (type === 'bike') return this.state.report(a.player, 'Bicicleta tomada', 1, 'Ciclista');
+        if (type === 'bike') return this.state.report(a.player, 'Bicicleta ou elétrico tomado', 1, 'Ciclista');
         if (type === 'police') this.state.report(a.player, 'Viatura tomada', 3, 'Patrulha');
         else if (type === 'driver') this.state.report(a.player, 'Veículo tomado', 2, 'Motorista');
         else this.state.report(a.player, 'Carro com alarme', 1, 'Central');

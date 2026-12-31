@@ -22,7 +22,7 @@ const LOCK = 5 * DEG;
 const LOCK_RANGE = 38;
 const STREAK = 5;
 const coarse = () => matchMedia('(pointer: coarse)').matches;
-const HEIGHTS = [1.47, 1.45, 1.66, 3.08];
+const HEIGHTS = [1.47, 1.45, 1.66, 3.08, 1.68, 1.25, 1.3, 1.84, 1.1, 1.1, 1.1, 1.1, 1.3, 1.1, 1.1];
 const vec = () => new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
 const scope = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M2 12H7M17 12H22M12 2V7M12 17V22"/><circle cx="12" cy="12" r="1"/></svg>';

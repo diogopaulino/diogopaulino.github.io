@@ -2,6 +2,7 @@
  * O áudio procedural continua disponível offline se uma faixa falhar.
  * Fontes e licenças em assets/audio/creditos.txt.
  */
+import { FROTA } from './frota.js';
 import { ZONES, shoreline, platformAt, onIsland, unwarpZ } from './config.js';
 import { palmasShore } from './palmas.js';
 
@@ -153,13 +154,15 @@ export class OrlaAudio {
             return;
         }
         this.running = true;
+        const type = car.boat ? null : FROTA[car.kind];
+        const quiet = type?.electric;
         const speed = Math.abs(car.v);
         const gear = speed < 7 ? 1 : speed < 14 ? 0.58 : speed < 21 ? 0.36 : 0.25;
-        const rpm = 850 + speed * 415 * gear + 22 * Math.sin(t * 7);
+        const rpm = (850 + speed * 415 * gear + 22 * Math.sin(t * 7)) * (type?.voice ?? 1);
         const load = car.brake ? 0.1 : unit(speed / 12);
         osc.frequency.setTargetAtTime(rpm / 30, t, 0.09);
-        filter.frequency.setTargetAtTime(125 + load * 210, t, 0.12);
-        gain.gain.setTargetAtTime(0.065 + load * 0.047, t, 0.07);
+        filter.frequency.setTargetAtTime((125 + load * 210) * (quiet ? 2.4 : Math.max(1, type?.voice ?? 1)), t, 0.12);
+        gain.gain.setTargetAtTime(quiet ? load * 0.022 : 0.065 + load * 0.047, t, 0.07);
     }
 
     shot() {

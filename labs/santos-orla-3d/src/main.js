@@ -40,6 +40,7 @@ import { Assalto } from './assalto.js';
 import { Rua } from './rua.js';
 import { Embarque } from './embarque.js';
 import { photographCrew } from './tripulacao.js';
+import { FROTA, article } from './frota.js';
 import { Esbarroes } from './esbarroes.js';
 import { Barracas } from './lona.js';
 import { Controles } from './controles.js';
@@ -262,6 +263,7 @@ class App {
         // Os carros mostram um vulto ao volante até a foto da tripulação ficar pronta.
         this.world.parts.life?.ready.then(() => photographCrew(this.renderer, this.world.parts.life.cast, this.outfit, { high: 144, medium: 112 }[tier] ?? 80))
             .catch((error) => console.warn('Tripulação: sem fotos, os carros seguem com vultos.', error));
+        this.world.parts.life?.ready.then(() => this.world.parts.traffic.riders.load(this.world.parts.life.cast, tier === 'low' ? 2 : 1));
         this.player.blockers = this.world.playerSolids();
         this.player.space = this.world.sectors.space;
         this.player.people = this.world.parts.life?.bodies ?? [];
@@ -1101,12 +1103,14 @@ class App {
         if (ready) {
             if (this.missions.id) action = this.missions.action;
             else action = this.robbery.action;
-            if (!action && drivingAllowed && this.findBike()) action = 'Tomar a bike';
+            const cyclist = !action && drivingAllowed && this.findBike();
+            if (cyclist) action = cyclist.ev ? `Tomar ${article(FROTA[cyclist.ev])}` : 'Tomar a bike';
             if (!action && this.ownBike()) action = 'Subir na bike';
             if (!action && this.nearCar) {
                 const c = this.nearCar;
-                action = c.police ? 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' :
-                    c.movingTarget ? 'Tomar o volante' : c.private ? 'Pegar carro com alarme' : 'Entrar no carro';
+                const type = FROTA[c.kind] ?? FROTA[1];
+                action = c.police ? 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' : c.movingTarget ? `Tomar ${article(type)}` :
+                    c.private ? `Pegar ${type.name} com alarme` : `${type.two ? 'Subir' : 'Entrar'} n${article(type)}`;
             }
             if (!this.missions.id && !action) {
                 action = player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : this.boat?.label || '';

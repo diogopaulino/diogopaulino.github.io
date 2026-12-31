@@ -8,9 +8,11 @@
  *   saída            porta abre 0,3 · fica de pé até 0,95 · fecha até 1,3 (já livre)
  * O carro só passa ao jogador quando ele chega à porta. Se o caminho estiver fechado, desiste.
  * A porta é a esquerda; se ela não abre (parede, outro carro), entra pela direita e passa por dentro.
+ * Na moto a perna passa por cima do banco; se há piloto, ele é empurrado antes.
  * Saltar com o carro andando a mais de 5 m/s joga o corpo no chão e o carro segue solto.
  */
 import { besideCar } from './livre.js';
+import { twoWheels } from './frota.js';
 import { covers } from './space.js';
 import { groundY, unwarpZ } from './config.js';
 import { clipOf, play } from './motion.js';
@@ -44,6 +46,15 @@ export class Embarque {
         const from = { x: player.x, z: player.z };
         const to = { x: position.x, z: position.z, yaw: rotation.y };
         if (!world.parts.life.takeBike(cyclist)) return false;
+        const { ev } = cyclist;
+        if (ev) {
+            const car = this.traffic.enterCar(this.traffic.adopt({ kind: ev, ...to, tint: cyclist.color }));
+            if (!car) return false;
+            this.straddle({ side: 1, driven: true }, car);
+            const { shove } = this.stage;
+            this.stage.shove = () => shove(cyclist);
+            return true;
+        }
         player.dropBike(false, to.x, to.z, to.yaw);
         const dx = to.x - from.x, dz = to.z - from.z;
         const d = Math.hypot(dx, dz) || 1;
@@ -68,14 +79,15 @@ export class Embarque {
         const s = this.stage;
         const { player } = this.app;
         s.t += dt;
-        const k = span(s.t, 0.3, 0.75);
+        const k = s.off ? 1 - span(s.t, 0, 0.5) : span(s.t, 0.3, 0.75);
+        if (s.car) s.to = { x: s.car.x, z: s.car.z, yaw: s.car.yaw };
         player.x = lerp(s.from.x, s.to.x, k);
         player.z = lerp(s.from.z, s.to.z, k);
         player.cz = unwarpZ(player.x, player.z);
         player.vx = player.vz = player.speed = 0;
         player.sync(dt);
         player.mesh.rotation.y = wrap(s.face + wrap(s.to.yaw - s.face) * k - player.yaw);
-        const push = Math.sin(Math.PI * clamp(s.t / 0.5, 0, 1));
+        const push = s.off ? 0 : Math.sin(Math.PI * clamp(s.t / 0.5, 0, 1));
         const b = player.human.bones;
         for (const [arm, fore, w] of [[b.armL, b.foreL, 1], [b.armR, b.foreR, -1]]) {
             arm.rotation.x += (-1.45 - arm.rotation.x) * push;
@@ -87,9 +99,18 @@ export class Embarque {
             s.shove();
             s.shove = null;
         }
-        if (s.t > 0.38) b.thighR.rotation.x -= 1.1 * Math.sin(Math.PI * k);
+        if (s.t > 0.38 || s.off) b.thighR.rotation.x -= 1.1 * Math.sin(Math.PI * k);
         if (s.t < 0.75) return;
         this.stage = null;
+        if (s.off) {
+            player.yaw = player.look;
+            player.mesh.rotation.y = wrap(s.to.yaw - player.yaw);
+            return;
+        }
+        if (s.car) {
+            s.car.crewless = false;
+            return this.app.driver.enter(s.car);
+        }
         player.yaw = s.to.yaw;
         player.mesh.rotation.y = 0;
         const hint = player.toggleBike();
@@ -109,7 +130,7 @@ export class Embarque {
         const driven = !!car.movingTarget && car.kind !== 3;
         const bus = car.kind === 3;
         const door = bus ? 4.95 : DOOR;
-        const reach = car.wid / 2 + 0.44;
+        const reach = car.wid / 2 + (twoWheels(car) ? 0.3 : 0.44);
         const free = (side) => {
             const p = this.at(car, door, side * reach);
             return !player.space?.solid(p.x, p.z, 0.26) &&
@@ -174,6 +195,7 @@ export class Embarque {
         }
         car.crewless = !s.driven;
         Object.assign(s, { name: 'enter', car, t: 0, from: { x: player.x, z: player.z, yaw: player.yaw + player.mesh.rotation.y }, seated: false, out: false });
+        if (twoWheels(car)) return this.straddle(s, car, officer);
         s.smash = s.alarm === 'alarm' ? 0.5 : 0;
         s.pull = s.driven ? 0.75 : 0;
         s.officer = officer ? source : null;
@@ -184,6 +206,26 @@ export class Embarque {
         if (s.alarm && !s.driven) patrol.theft(s.alarm);
         if (s.alarm === 'alarm') audio.alarm?.();
         else world.parts.life.startle(player.x, player.z);
+    }
+
+    /** Moto: empurra quem está em cima, se houver, e passa a perna. */
+    straddle(s, car) {
+        const { player, patrol, world, audio } = this.app;
+        car.crewless = true;
+        car.v = 0;
+        const out = { x: -s.side * Math.cos(car.yaw), z: s.side * Math.sin(car.yaw) };
+        this.stage = {
+            name: 'bike', car, t: s.driven ? 0 : 0.3, from: { x: player.x, z: player.z }, to: car, face: Math.atan2(car.x - player.x, car.z - player.z),
+            shove: s.driven ? (owner) => {
+                const p = this.at(car, 0, -s.side * 0.55);
+                if (owner) world.parts.life.hit(owner, 'person', (car.x - player.x) || out.x, (car.z - player.z) || out.z, 4);
+                else world.parts.life.eject(car.plateId, p.x, p.z, car.yaw, out.x, out.z, 4);
+                patrol.theft(owner ? 'bike' : 'driver');
+                audio.bump(4);
+            } : null
+        };
+        if (s.alarm && !s.driven) patrol.theft(s.alarm);
+        if (s.alarm === 'alarm') audio.alarm?.();
     }
 
     eject() {
@@ -306,6 +348,11 @@ export class Embarque {
         const spot = this.traffic.exitCar();
         if (!spot) return false;
         const look = player.look;
+        if (twoWheels(car)) {
+            player.reset(spot.x, spot.z, look);
+            this.stage = { name: 'bike', off: true, t: 0, from: { x: spot.x, z: spot.z }, car: spot.car, to: spot.car, face: car.yaw };
+            return true;
+        }
         player.reset(spot.x, spot.z, spot.yaw);
         player.look = player.yaw = look;
         this.stage = {
@@ -336,17 +383,19 @@ export class Embarque {
         player.sync(0);
     }
 
-    /** Salta com o carro em movimento. */
-    bail() {
+    /** Salta com o carro em movimento; (kx, kz) é o embalo de quem foi arremessado da moto. */
+    bail(kx, kz) {
         const { player } = this.app;
         const car = this.app.driver.car;
-        const { vx, vz } = car;
+        const thrown = kx !== undefined;
+        const vx = thrown ? kx : car.vx, vz = thrown ? kz : car.vz;
         const spot = this.traffic.exitCar(true);
         if (!spot) return false;
         const look = player.look;
         player.reset(spot.x, spot.z, look);
         const side = spot.side || 1;
-        player.tumble(vx * 0.7 + Math.cos(car.yaw) * side * 2.4, vz * 0.7 - Math.sin(car.yaw) * side * 2.4);
+        const aside = thrown ? 0.6 : 2.4;
+        player.tumble(vx * 0.7 + Math.cos(car.yaw) * side * aside, vz * 0.7 - Math.sin(car.yaw) * side * aside);
         this.app.audio.bump(6);
         return true;
     }

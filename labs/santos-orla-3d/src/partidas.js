@@ -5,6 +5,7 @@
  */
 import { atSea } from './navegacao.js';
 import { validVehicle } from './direcao.js';
+import { FROTA } from './frota.js';
 import { STORAGE_KEY, BEACHES, DAY_STOPS, WALK, BIKE } from './config.js';
 import { beachAt } from './utils.js';
 import { spotById } from './catalogo.js';
@@ -197,7 +198,7 @@ export class Partidas {
             if (d) {
                 head.textContent += ' · ' + beachAt(d.x, BEACHES).name;
                 const task = a.missions.list.find(m => m.id === d.task.id);
-                const mode = d.task.id === 'baia' ? 'Bote' : d.car ? (d.car.kind === 3 ? 'Ônibus' : d.car.police ? 'Viatura' : 'Carro') : d.riding ? 'Bicicleta' : 'A pé';
+                const mode = d.task.id === 'baia' ? 'Bote' : d.car ? (d.car.kind === 3 ? 'Ônibus' : d.car.police ? 'Viatura' : FROTA[d.car.kind].name.replace(/^./, c => c.toUpperCase())) : d.riding ? 'Bicicleta' : 'A pé';
                 const free = d.task.id === 'baia' && d.task.stage === 3;
                 sub.textContent = (free ? 'Navegação livre' : task?.name || 'Exploração livre') + ' · ' + mode;
                 fine.textContent = date.format(new Date(d.at)) + ' · R$ ' + d.state.cash + (d.pursuit ? ' · ' + '★'.repeat(d.pursuit.level) : '');

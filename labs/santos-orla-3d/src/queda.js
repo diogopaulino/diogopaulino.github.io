@@ -253,8 +253,10 @@ export class Reacoes {
         p.taken = true;
         p.targetType = 'person';
         p.cur = p.walkTime = 0;
-        this.borrowed = me.bike;
-        this.borrowed?.repaint(p.color);
+        if (!p.ev) {
+            this.borrowed = me.bike;
+            this.borrowed?.repaint(p.color);
+        }
         this.startle(me.x, me.z);
         return true;
     }

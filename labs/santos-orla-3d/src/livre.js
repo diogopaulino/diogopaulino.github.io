@@ -5,7 +5,7 @@
  * Estado: posição (x, z), rumo `yaw` (frente = (sen, cos)), velocidade no referencial do carro
  * (`v` para a frente, `side` para a direita) e guinada `spin` (rad/s). Subpassos de até 1/60 s.
  *
- *   motor        a = P − k·v² − r(piso)              P = 5,4 (ônibus 2,4) m/s²
+ *   motor        a = P − k·v² − r(piso)              P e a máxima de cada tipo em frota.js; k = 0,55·P/v_máx²
  *   volante      ω* = v·tan(δ)/L, limitado pela aderência: |ω*| ≤ 0,92·μ·g/|v|
  *   pneu         a velocidade lateral some a até μ·g; com o freio de mão, a 38 % disso (derrapa)
  *   batida       impulso no ponto de contato, com massa e momento de inércia dos dois corpos:
@@ -19,11 +19,11 @@ import {
     fitsPlatform, groundY, hasSand, platformAt, seaDepth, shoreline, unwarpZ, warpSlope, warpZ
 } from './config.js';
 import { MASS, dent, reportHit } from './direcao.js';
+import { FROTA, twoWheels } from './frota.js';
 import { project, streetAt } from './travessas.js';
 
 const G = 9.81;
 const FORD = 0.36;          // m de água que o carro ainda atravessa
-const TOP = 28;             // m/s
 const REVERSE = 8;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const smooth = (n, goal, k, dt) => n + (goal - n) * (1 - Math.exp(-k * dt));
@@ -67,6 +67,15 @@ export function terrainStops(x, z, r, cz = unwarpZ(x, z)) {
         if (cz < ZONES.promenade[0] - 0.3 ? !bridge : cz > ZONES.wall && cz < canalEnd(c) + r && !beachBridgeAt(x, cz)) return true;
     }
     return false;
+}
+
+const soft = {};
+function soften(floor, k) {
+    soft.id = floor.id;
+    soft.mu = 1 - (1 - floor.mu) * k;
+    soft.drag = floor.drag * k;
+    soft.roll = floor.roll * k;
+    return soft;
 }
 
 const stops = (space, x, z, r) => !!space?.solid(x, z, r) || terrainStops(x, z, r);
@@ -282,6 +291,8 @@ export function release(c) {
     c.odo ??= 0;
     c.vy = 0;
     c.stun = 0;
+    c.lean = 0;
+    c.foot = twoWheels(c) ? 1 : 0;
     c.tiltX = c.tiltZ = 0;
     c.pullingOut = c.end = false;
     c.cz = unwarpZ(c.x, c.z);
@@ -359,10 +370,13 @@ const disc = {};
 function step(c, input, cars, people, dt, space) {
     const { forward = 0, strafe = 0, jump } = input;
     const bus = c.kind === 3;
-    const floor = c.surface;
+    const type = FROTA[c.kind] ?? FROTA[1];
+    const two = twoWheels(c);
+    // Pneu alto e tração nas quatro sentem só uma parte do piso ruim.
+    const floor = c.surface.mu < 1 && type.dirt ? soften(c.surface, type.dirt) : c.surface;
     const speed = Math.abs(c.v);
     const wet = 1 - 0.22 * clamp(c.wetness || 0, 0, 1);
-    const mu = floor.mu * wet;
+    const mu = floor.mu * wet * type.grip;
     const grip = mu * G * 0.92;
 
     // ---- pedais: freia até parar e só então engata a ré ----
@@ -371,12 +385,12 @@ function step(c, input, cars, people, dt, space) {
     else c.reverseT += dt;
     const rolling = floor.roll + floor.drag * speed * speed;
     if (braking || !forward || (forward < 0 && c.reverseT < 0.16)) {
-        const decel = jump ? (bus ? 6 : 7.5) * mu : braking ? (bus ? 6.5 : 9) * Math.abs(forward) * mu : 0.85 + 0.002 * speed * speed;
+        const decel = jump ? (bus ? 6 : 7.5) * mu : braking ? type.brake * Math.abs(forward) * mu : 0.85 + 0.002 * speed * speed;
         c.v = Math.sign(c.v) * Math.max(0, speed - (decel + rolling) * dt);
     } else {
-        const power = (bus ? 2.4 : 5.4) * (0.45 + 0.55 * floor.mu) * (1 - 0.35 * (c.damage || 0));
-        const a = forward > 0 ? power * forward - 0.0068 * speed * speed : 3.6 * forward;
-        c.v = clamp(c.v + a * dt - Math.sign(c.v) * Math.min(speed, rolling * dt), -REVERSE, TOP);
+        const power = type.power * (0.45 + 0.55 * floor.mu) * (1 - 0.35 * (c.damage || 0));
+        const a = forward > 0 ? power * forward - 0.55 * type.power * (speed / type.top) ** 2 : (two ? 1.6 : 3.6) * forward;
+        c.v = clamp(c.v + a * dt - Math.sign(c.v) * Math.min(speed, rolling * dt), two ? -1.6 : -REVERSE, type.top);
     }
     c.brake = smooth(c.brake, braking || (forward < 0 && c.v === 0) ? 1 : 0, 16, dt);
     spare(c, people, dt);
@@ -384,7 +398,7 @@ function step(c, input, cars, people, dt, space) {
     // ---- volante: o curso encurta com a velocidade ----
     c.steer = smooth(c.steer, clamp(strafe, -1, 1), strafe ? 7 : 11, dt);
     const base = c.len * 0.6;
-    const lock = (bus ? 0.72 : 0.6) / (1 + speed * 0.045);
+    const lock = type.lock / (1 + speed * 0.045);
     c.lock = lock;
     const limit = grip * (jump ? 1.5 : 1) / Math.max(2.5, speed);
     let turn = clamp(c.v * Math.tan(c.steer * lock) / base, -limit, limit);
@@ -411,6 +425,11 @@ function step(c, input, cars, people, dt, space) {
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     let vx = sn * c.v - cs * c.side, vz = cs * c.v + sn * c.side;
     let x = c.x + vx * dt, z = c.z + vz * dt;
+    // A moto deita o quanto a curva pede, φ = atan(v·ω/g); parada, o pé no chão a segura.
+    if (two) {
+        c.lean = smooth(c.lean || 0, clamp(Math.atan(c.v * c.spin / G), -0.85, 0.85), 9, dt);
+        c.foot = smooth(c.foot || 0, speed < 0.7 && !c.vy ? 1 : 0, 9, dt);
+    }
     c.contact = false;
     for (let pass = 0; pass < 4; pass++) {
         if (!touches(c, x, z, yaw, space, disc)) break;

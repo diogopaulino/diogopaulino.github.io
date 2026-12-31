@@ -41,7 +41,9 @@ import { damp, seeded } from '../../shared/gfx/core.js';
 import { ZONES, CANALS, LAND_Y, WORLD_WEST, WORLD_EAST, WALK_WEST, WALK_EAST, WALK, PLACES, warpZ, warpSlope, unwarpZ } from './config.js';
 import { BUS_STOPS as STOPS, signTexture } from './props.js';
 import { CROSSINGS, MOUTHS } from './terrain.js';
-import { CAR_KINDS, carBody, carMaterial, vehicleSky } from './cars.js';
+import { FROTA, pickKind, twoWheels } from './frota.js';
+import { Motociclistas } from './piloto.js';
+import { CAR_KINDS, carBody, carMaterial, lamps, vehicleSky } from './cars.js';
 import {
     atCurb, collide, driver, mergeSafe, validVehicle, placeInStreet, streetObstacle, trafficConditions
 } from './direcao.js';
@@ -184,14 +186,15 @@ export function createTraffic(quality) {
         for (let i = 0; i < perLane; i++) {
             // um ônibus municipal a cada sete veículos das faixas da direita
             const isBus = li >= 2 && i % 7 === Math.min(3, perLane - 1);
-            const kind = isBus ? 3 : Math.floor(rnd() * 3);
+            const kind = isBus ? 3 : pickKind(rnd());
+            const two = !!FROTA[kind].two;
             const calm = isBus ? 1 : hash(i, li + 15);
             const car = {
                 lane, cz: lane.z, x: -R + gap * i + rnd() * gap * 0.55, z: 0, yaw: 0, kind, dir: lane.dir, movingTarget: true,
                 tint: new THREE.Color(isBus ? 0xf5f5f3 : rnd.pick(PAINT)),
                 plateId: nextPlate++,
                 pace: isBus ? 0.91 : 1.11 - calm * 0.22,
-                amax: isBus ? 0.9 : 2.25 - calm * 0.9,
+                amax: isBus ? 0.9 : (two ? 3 : 2.25) - calm * 0.9,
                 headway: 1.03 + calm * 0.64, reaction: 0.22 + calm * 0.48,
                 v: 0, brake: 0, crew: 0.08 + rnd() * 0.92, held: null, len: kinds[kind].L, wid: kinds[kind].W,
                 honkT: 0, replyT: 0, giveWay: 0, from: null, retry: 0, wait: 0, sideSpeed: 0,
@@ -290,7 +293,7 @@ export function createTraffic(quality) {
                 p.private = !moved && hash(k, side + 8) < 1 / 3;
                 p.police = !!moved?.police;
                 p.plateId = moved?.plateId ?? 2000 + p.slot;
-                p.kind = moved?.kind ?? Math.floor(hash(k, side + 4) * 3);
+                p.kind = moved?.kind ?? pickKind(hash(k, side + 4));
                 p.frontDent = moved?.frontDent ?? 0;
                 p.rearDent = moved?.rearDent ?? 0;
                 p.damage = Math.min(1, p.frontDent + p.rearDent);
@@ -325,7 +328,7 @@ export function createTraffic(quality) {
             p.slot = null;
             p.plateId = c.plateId;
             p.frontDent = p.rearDent = p.damage = 0;
-            p.kind = Math.floor(c.r * 2.999);
+            p.kind = pickKind((c.r * 3.7) % 1);
             p.dir = -1;
             p.x = c.x;
             p.z = c.z;
@@ -384,7 +387,16 @@ export function createTraffic(quality) {
         w.onStrike = c.onStrike;
         settle(w);
         w.street = streetAt(w.x, w.z);
+        // Sem ninguém segurando, a moto tomba; deixada de propósito, fica no descanso.
+        w.fallen = 0;
+        w.lying = false;
         outline(w.rect, w);
+        return w;
+    }
+    /** Um elétrico da ciclovia passa a existir como veículo solto, onde o dono dele estava. */
+    function adopt({ kind, x, z, yaw, tint }) {
+        const w = abandon({ kind, x, z, yaw, tint, len: kinds[kind].L, wid: kinds[kind].W, plateId: nextPlate++ });
+        w.onStrike = unleash;
         return w;
     }
     const at = {}, bt = {};
@@ -393,13 +405,16 @@ export function createTraffic(quality) {
      * por conta do motorista; o resto solta o carro da faixa ou da vaga.
      */
     function unleash(o, by, hit) {
-        if (o.wreck) {
-            o.loose ??= { vx: 0, vz: 0, w: 0, age: 0 };
-            return o;
-        }
         velocity(by, at);
         velocity(o, bt);
         const closing = (bt.x - at.x) * hit.nx + (bt.z - at.z) * hit.nz;
+        if (o.wreck) {
+            // Dois carros parados e encostados não podem se acordar um ao outro para sempre.
+            if (!o.loose && Math.abs(closing) < 0.3) return o;
+            o.loose ??= { vx: 0, vz: 0, w: 0, age: 0 };
+            if (twoWheels(o)) o.lying = true;
+            return o;
+        }
         if (o.lane && closing < 2.4) return o;
         const w = abandon(o);
         w.loose = { vx: bt.x, vz: bt.z, w: 0, age: 0 };
@@ -413,6 +428,18 @@ export function createTraffic(quality) {
             } else cars.splice(cars.indexOf(o), 1);
             hide(o);
         } else vacate(o);
+        if (twoWheels(w)) {
+            w.lying = true;
+            w.crew = 0;
+            // O piloto voa por cima do guidão e a moto não volta para a faixa.
+            if (w.ai) {
+                const v = Math.hypot(bt.x, bt.z) || 1;
+                life?.eject?.(w.plateId, w.x, w.z, w.yaw, bt.x / v - 0.5 * hit.nx, bt.z / v - 0.5 * hit.nz, Math.max(5, closing + 0.4 * v));
+                w.ai.replaceIn = 6;
+                reserve.push(w.ai);
+                w.ai = null;
+            }
+        }
         if (closing > 3) onHonk?.(w.x, w.z);
         return w;
     }
@@ -505,6 +532,7 @@ export function createTraffic(quality) {
                 continue;
             }
             if (w.hunt) dispatch.patrols.push(w);
+            if (w.lying && w.fallen < 1) w.fallen = Math.min(1, w.fallen + dt * (1.2 + 3 * w.fallen));
             if (w.loose) {
                 const steps = Math.ceil(dt * 60);
                 let moving = false;
@@ -545,7 +573,7 @@ export function createTraffic(quality) {
                 o.rearImpact = Math.max(o.rearImpact || 0, closing);
             } else {
                 const b = unleash(o, w, hit);
-                strike(w, b, hit);
+                if (!b.wreck || b.loose) strike(w, b, hit);
                 if (b.loose && !touches(b, b.x - hit.nx * hit.depth / 2, b.z - hit.nz * hit.depth / 2, b.yaw, player?.space)) {
                     b.x -= hit.nx * hit.depth / 2;
                     b.z -= hit.nz * hit.depth / 2;
@@ -796,6 +824,7 @@ export function createTraffic(quality) {
         c.onStrike = unleash;
         // Quem salta deixa o carro seguir solto com o embalo que tinha.
         if (moving) {
+            c.lying = twoWheels(c);
             velocity(vehicle, at);
             c.loose = { vx: at.x, vz: at.z, w: vehicle.spin || 0, age: 0 };
         }
@@ -880,7 +909,7 @@ export function createTraffic(quality) {
     const capacity = parked.length + cars.length + FLEET + wrecks.length + 1;
     const pose = new THREE.Vector4();
     const weather = trafficConditions();
-    const lamps = { value: 0 };
+
     const odo = { value: 0 };
     const door = new Porta(root, kinds);
     const material = carMaterial(pose, lamps, odo, door.uniform);
@@ -1277,11 +1306,17 @@ export function createTraffic(quality) {
     const matrix = new THREE.Matrix4();
     const frustum = new THREE.Frustum();
     const ball = new THREE.Sphere();
-    const counts = [0, 0, 0, 0];
+    const counts = kinds.map(() => 0);
+    const riders = new Motociclistas(root, Math.min(24, cars.length));
     const marked = [];
     const tilt = new THREE.Euler();
     /** Rumo, caimento do terreno e suspensão do carro. */
     function attitude(v) {
+        if (twoWheels(v)) {
+            // Em curva deita com o embalo; parada pende para o descanso; largada, cai de lado.
+            const lean = v === vehicle ? v.lean + (v.crewless ? 0.14 : 0.06 * v.foot) : v.lying ? v.fallen * 1.36 : v.crew ? 0 : 0.16;
+            return q.setFromEuler(tilt.set(v.tiltX || 0, v.yaw, (v.lying ? 0 : v.tiltZ || 0) - lean, 'YXZ'));
+        }
         if (!v.tiltX && !v.tiltZ) return q.setFromAxisAngle(up, v.yaw);
         return q.setFromEuler(tilt.set(v.tiltX, v.yaw, v.tiltZ, 'YXZ'));
     }
@@ -1292,6 +1327,7 @@ export function createTraffic(quality) {
         attitude(v);
         mesh.setMatrixAt(i, mtx.compose(pos.set(v.x, v.y ?? ROAD_Y, v.z), q, one));
         mesh.setColorAt(i, v.tint);
+        if (v.lane && v !== vehicle && twoWheels(v)) riders.put(v.kind, v.plateId, v.v < 0.4, mtx);
         let crew = v === vehicle ? (v.crewless ? 0 : v.passenger ? 3 : 2) : v.crew || 0;
         if (v.police) {
             marked.push(v);
@@ -1302,7 +1338,7 @@ export function createTraffic(quality) {
         const plateAndTurn = (v.plateId + 1) * 3 + 1 + (now % 0.7 < 0.36 ? turn : 0);
         mesh.geometry.attributes.aCrew.setXYZW(i, crew, v.frontDent, v.rearDent, plateAndTurn);
         const ground = v.ground ?? ROAD_Y;
-        contactShadows.setMatrixAt(contactShadows.count++, mtx.compose(pos.set(v.x, ground + 0.018, v.z), q, scale.set(k.W * 1.38, 1, k.L * 1.22)));
+        contactShadows.setMatrixAt(contactShadows.count++, mtx.compose(pos.set(v.x, ground + 0.018, v.z), twoWheels(v) ? q.setFromAxisAngle(up, v.yaw) : q, scale.set(k.W * (twoWheels(v) ? 0.95 : 1.38), 1, k.L * 1.22)));
         if (lit > 0.05) {
             const f = k.L / 2 - 0.14;
             beams.setColorAt(beams.count, beamColor.setScalar(lit));
@@ -1339,6 +1375,7 @@ export function createTraffic(quality) {
         frustum.setFromProjectionMatrix(matrix);
         marked.length = 0;
         counts.fill(0);
+        riders.begin();
         contactShadows.count = beams.count = brakes.count = 0;
         // dois passes: primeiro quem projeta sombra (prefixo do lote), depois o resto visível
         for (let pass = 0; pass < 2; pass++) {
@@ -1351,15 +1388,16 @@ export function createTraffic(quality) {
                 const k = kinds[c.kind];
                 const bus = c.kind === 3;
                 q.setFromAxisAngle(up, c.yaw + Math.PI);
-                for (const side of [-1, 1]) {
+                for (const side of twoWheels(c) ? [0] : [-1, 1]) {
                     const lx = side * (k.W / 2 - (bus ? 0.28 : 0.24));
                     const back = k.L / 2 + 0.02;
-                    pos.set(c.x - Math.sin(c.yaw) * back + Math.cos(c.yaw) * lx, (c.y ?? ROAD_Y) + (bus ? 1.05 : 0.86), c.z - Math.cos(c.yaw) * back - Math.sin(c.yaw) * lx);
-                    brakes.setMatrixAt(brakes.count++, mtx.compose(pos, q, scale.set(0.42 * c.brake, 0.26, 1)));
+                    pos.set(c.x - Math.sin(c.yaw) * back + Math.cos(c.yaw) * lx, (c.y ?? ROAD_Y) + (bus ? 1.05 : kinds[c.kind].belt - 0.03), c.z - Math.cos(c.yaw) * back - Math.sin(c.yaw) * lx);
+                    brakes.setMatrixAt(brakes.count++, mtx.compose(pos, q, scale.set((side ? 0.42 : 0.24) * c.brake, side ? 0.26 : 0.18, 1)));
                 }
             }
             if (pass === 0) meshes.forEach((m, i) => { m.userData.casters = counts[i]; });
         }
+        riders.end();
         drawPatrols(marked, camera, now, frustum);
         meshes.forEach((m, i) => {
             m.count = counts[i];
@@ -1385,9 +1423,10 @@ export function createTraffic(quality) {
         get parked() { return parkedCount; },
         get vehicle() { return vehicle; },
         door,
+        riders,
         /** O motorista escolhido pelo jogador segura o carro até ele chegar à porta. */
         hold(c) { c.fright = Math.max(c.fright || 0, 0.4); },
-        nearbyCar, enterCar, startCar, leaveCar, exitCar, saveVehicle, restoreVehicle,
+        nearbyCar, enterCar, adopt, startCar, leaveCar, exitCar, saveVehicle, restoreVehicle,
         drive, honk, hit, setCrowd,
         forEachParked(fn) {
             for (let i = 0; i < parkedCount; i++) if (!parked[i].gone) fn(parked[i]);

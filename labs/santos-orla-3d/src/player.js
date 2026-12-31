@@ -53,6 +53,9 @@ import { covers } from './space.js';
 import { Relevo, TREAD } from './relevo.js';
 import { carTop } from './cars.js';
 import { fallPose } from './queda.js';
+import { FROTA, twoWheels } from './frota.js';
+import { pilot, wearHelmet } from './piloto.js';
+import { MOTOS } from './motos.js';
 import { SharedBike, WHEEL_R, ride } from './bike.js';
 
 const G = 9.81;
@@ -166,6 +169,8 @@ export class Player {
 
     reset(x = this.spawn.x, z = this.spawn.z, yaw = Math.PI * 0.5) {
         this.vehicle = null;
+        wearHelmet(this.human, false);
+        if (this.human) this.human.bones.hips.position.x = 0;
         this.freeLook = 0;
         this.root.visible = true;
         this.seat = this.rise = null;
@@ -250,7 +255,8 @@ export class Player {
         this.vehicle = car;
         // No bote o piloto usa o próprio avatar. No carro fica visível o
         // ocupante do lote de veículos, sentado atrás do para-brisa.
-        this.root.visible = !!car.boat;
+        const two = twoWheels(car);
+        this.root.visible = !!car.boat || two;
         this.x = car.x;
         this.z = car.z;
         this.cz = car.cz;
@@ -259,12 +265,30 @@ export class Player {
         this.vz = car.vz;
         this.yaw = car.yaw;
         this.speed = Math.abs(car.v);
+        if (two) this.pilot(car, dt);
         if (!dt) {
             this.look = car.yaw;
             this.freeLook = 0;
         } else if ((this.freeLook -= dt) <= 0 && this.speed > 0.2) {
             this.look += wrap(this.yaw - this.look) * (1 - Math.exp(-5.2 * dt));
         }
+    }
+
+    /** Sentado na moto: o corpo acompanha a inclinação, o guidão e o embalo. */
+    pilot(car, dt) {
+        const kind = FROTA[car.kind].id;
+        this.root.position.set(car.x, car.y, car.z);
+        this.root.rotation.y = car.yaw;
+        this.tilt.rotation.order = 'YXZ';
+        const lean = (car.lean || 0) + 0.06 * (car.foot || 0);
+        this.tilt.rotation.set(car.tiltX || 0, 0, (car.tiltZ || 0) - lean);
+        this.mesh.rotation.set(0, 0, 0);
+        this.gaze = damp(this.gaze, clamp(wrap(this.look - car.yaw), -1.1, 1.1), 8, dt);
+        pilot(this.human, kind, {
+            steer: car.steer * -0.36 / (1 + 0.05 * Math.abs(car.v)), lean, foot: car.foot || 0, gaze: this.gaze,
+            tuck: smoothstep(16, 34, car.v), brake: Math.abs(car.v) > 2 ? car.brake : 0
+        });
+        wearHelmet(this.human, !MOTOS[kind].bare);
     }
 
     /** Onde dá para pegar a bike: calçadão/jardim/passeio ou plataformas (não na areia). */

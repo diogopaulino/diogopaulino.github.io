@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { P } from './props.js';
+import { twoWheels } from './frota.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const HINGE = 0.72;
@@ -73,13 +74,14 @@ export class Porta {
     update(attitude) {
         for (const l of this.leaves) if (l) l.visible = false;
         const c = this.car;
-        const wide = c && c.kind < 3 && this.open > 0.004;
+        const wide = c && c.kind !== 3 && !twoWheels(c) && this.open > 0.004;
         this.uniform.value.w = wide ? this.side : 0;
         if (!wide) return;
         this.uniform.value.set(c.x, c.y, c.z, this.side);
         const k = this.kinds[c.kind];
         const l = this.leaves[c.kind] ??= leaf(k.L, k.W, k.ground, k.belt, k.roof);
         if (!l.parent) this.scene.add(l);
+        l.userData.pane.scale.setScalar(k.open ? 0 : 1);
         l.visible = true;
         // Na porta direita a folha é espelhada.
         l.scale.x = this.side;

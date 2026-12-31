@@ -1,5 +1,6 @@
 /**
- * Carrocerias da avenida: hatch, sedã, SUV e ônibus municipal.
+ * Carrocerias da avenida: hatch, sedã, SUV, ônibus municipal, picape, esportivo, conversível e
+ * jipe. Motos e scooters usam o mesmo material com a malha de motos.js.
  *
  * Cada carroceria é uma superfície contínua torneada em seções transversais ao longo do
  * comprimento (como as balizas de um casco):
@@ -23,12 +24,18 @@
  * Os outros três canais guardam os amassados da frente e de trás, placa e seta.
  * No ônibus a projeção lateral escolhe uma fileira a cada 0,8 m. A partir de 38 m basta o fundo do salão.
  *
+ * O raio do arco também identifica o porte no shader: < 0,36 moto · 0,383 esportivo · 0,387
+ * conversível · > 0,4 cabine alta · > 0,5 ônibus. No conversível a cabine aberta é uma redoma
+ * invisível: o raio que não acha banco nem gente é descartado e mostra o que está atrás.
+ *
  * ~1 mil triângulos por carro, um material, um desenho por carroceria.
  */
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../shared/gfx/core.js';
 import { night } from './lights.js';
 import { badge } from './giroflex.js';
+import { FROTA } from './frota.js';
+import { MOTOS, motoGeometry } from './motos.js';
 
 // Amostras do mesmo céu da cena. O reflexo de baixa frequência não precisa
 // renderizar seis vistas do mundo nem fazer leituras de tela por carro.
@@ -57,9 +64,31 @@ const SPECS = {
     bus: {
         L: 12.1, W: 2.52, ground: 0.34, belt: 1.36, roof: 3.08, r: 0.48, front: 2.55, rear: 3.25,
         top: [[-1, 2.7], [-0.995, 2.96], [-0.97, 3.07], [-0.5, 3.09], [0.5, 3.09], [0.955, 3.07], [0.985, 2.96], [1, 2.66]]
+    },
+    picape: {
+        L: 4.95, W: 1.86, ground: 0.27, belt: 1.02, roof: 1.68, r: 0.37, front: 0.86, rear: 1.02,
+        cab: [-0.4, 0.42], bed: -0.46, wheel: 1,
+        top: [[-1, 0.98], [-0.99, 1.07], [-0.97, 1.09], [-0.5, 1.09], [-0.46, 1.11], [-0.38, 1.58], [-0.33, 1.655], [-0.24, 1.68], [0.06, 1.67], [0.16, 1.62], [0.42, 1.13], [0.48, 1.09], [0.86, 1.03], [0.965, 0.88], [1, 0.68]]
+    },
+    esportivo: {
+        L: 4.42, W: 1.88, ground: 0.14, belt: 0.81, roof: 1.25, r: 0.328, front: 0.86, rear: 0.86,
+        cab: [-0.62, 0.4], wheel: 1, two: true, sill: 0.93,
+        top: [[-1, 0.72], [-0.985, 0.9], [-0.95, 0.945], [-0.86, 0.93], [-0.7, 0.98], [-0.4, 1.18], [-0.2, 1.245], [-0.02, 1.25], [0.08, 1.225], [0.45, 0.87], [0.52, 0.84], [0.82, 0.735], [0.95, 0.62], [1, 0.48]]
+    },
+    conversivel: {
+        L: 4.3, W: 1.82, ground: 0.15, belt: 0.83, roof: 1.3, r: 0.332, front: 0.84, rear: 0.84,
+        cab: [-0.44, 0.3], wheel: 1, two: true, open: true,
+        top: [[-1, 0.72], [-0.985, 0.88], [-0.93, 0.925], [-0.6, 0.94], [-0.5, 0.91], [-0.42, 0.872], [0.3, 0.872], [0.42, 0.9], [0.52, 0.87], [0.84, 0.77], [0.955, 0.64], [1, 0.5]]
+    },
+    jipe: {
+        L: 4.0, W: 1.84, ground: 0.3, belt: 1.02, roof: 1.84, r: 0.4, front: 0.68, rear: 0.7,
+        cab: [-0.88, 0.32], boxy: true,
+        top: [[-1, 1.0], [-0.99, 1.24], [-0.975, 1.76], [-0.94, 1.83], [-0.5, 1.845], [0.1, 1.84], [0.2, 1.79], [0.35, 1.14], [0.4, 1.09], [0.9, 1.05], [0.97, 1.0], [1, 0.74]]
     }
 };
-export const CAR_KINDS = ['hatch', 'sedan', 'suv', 'bus'];
+export const CAR_KINDS = FROTA.map((k) => k.id);
+/** Tipos com carroceria pintada no atlas. */
+const BODIES = Object.keys(SPECS);
 
 const curve = (pts, z) => {
     let i = 0;
@@ -71,18 +100,19 @@ const curve = (pts, z) => {
 // ---------- atlas ----------
 // Medidas em unidades; a textura tem FINE pixels por unidade.
 const AW = 1024;
-const AH = 1024;
-const FINE = 2;
+const AH = 2048;
+const FINE = globalThis.matchMedia?.('(pointer: coarse)').matches ? 1.25 : 2;
 const ROWH = 256;
-// centro e raio (px) da roda de liga, na coluna livre entre a lateral e a frente
-const WHEEL = [608, 40, 28];
+// centro e raio (px) das rodas, na coluna livre entre a lateral e a frente: liga comum e a de raios finos
+const WHEELS = [[608, 40, 28], [608, 1990, 28]];
 /** Retângulo (px) de cada projeção: lateral, frente e traseira por carroceria. */
 const slot = (kind, view) => {
-    const row = CAR_KINDS.indexOf(kind) * ROWH;
+    const index = BODIES.indexOf(kind);
+    const row = index * ROWH;
     if (view === 'side') return [2, row + 2, 572, 252];
     if (view === 'front') return [642, row + 2, 188, 252];
     if (view === 'rear') return [834, row + 2, 188, 252];
-    if (view === 'top' && kind !== 'bus') return [577, 334 + CAR_KINDS.indexOf(kind) * 230, 60, 226];
+    if (view === 'top' && kind !== 'bus') return [577, (index < 3 ? 334 : 1026 - 4 * 230) + index * 230, 60, 226];
     return [2, row + 2, 4, 4];
 };
 const project = (kind, view, x, y, z) => {
@@ -169,40 +199,50 @@ function atlas() {
         };
     };
 
-    for (const kind of ['hatch', 'sedan', 'suv']) {
+    for (const kind of BODIES) {
+        if (kind === 'bus') continue;
         const s = SPECS[kind];
         const f = s.L / 2;
         const sedan = kind === 'sedan';
         const top = (z) => curve(s.top, z / f);
         const side = brush(kind, 'side');
         // moldura preta e vidros: o contorno segue o perfil do teto
-        const z0 = (sedan ? -0.6 : -0.86) * f;
-        const z1 = 0.44 * f;
+        // tampa ou caçamba atrás da cabine: o vidro traseiro começa mais alto que a cintura
+        const deck = sedan || s.two || s.bed;
+        const z0 = (s.cab?.[0] ?? (sedan ? -0.6 : -0.86)) * f;
+        const z1 = (s.cab?.[1] ?? 0.44) * f;
         const dlo = [[z1 + 0.05, s.belt + 0.03]];
         for (let i = 16; i >= 0; i--) {
             const z = lerp(z0, z1, i / 16);
             dlo.push([z, Math.max(s.belt + 0.03, top(z) - 0.1)]);
         }
         dlo.push([z0 - 0.04, s.belt + 0.1], [z0 + 0.08, s.belt + 0.03]);
-        side.poly('none', 0.03, dlo, 0.014);
-        side.poly('glass', 0.1, dlo);
+        if (!s.open) {
+            side.poly('none', 0.03, dlo, 0.014);
+            side.poly('glass', 0.1, dlo);
+        }
         const post = (z, w) => side.poly('none', 0.03, [[z - w, s.belt], [z + w, s.belt], [z + w - 0.05, s.roof], [z - w - 0.05, s.roof]]);
         const mid = 0.02 * f;
-        post(mid, 0.045);
-        post((sedan ? -0.48 : -0.52) * f, 0.03);
+        if (s.two) { if (!s.open) post(-0.21 * f, 0.05); }
+        else {
+            post(mid, 0.045);
+            post((sedan ? -0.48 : s.bed ? -0.36 : -0.52) * f, 0.03);
+        }
         side.line('none', sedan ? 0.62 : 0.05, [[z0 + 0.06, s.belt + 0.018], [z1 + 0.05, s.belt + 0.018]], 0.02);
         // vãos das portas, maçanetas, friso e soleira
-        const dz = (sedan ? -0.5 : -0.54) * f;
-        side.line('none', 0.05, [[0.43 * f, s.belt - 0.02], [0.45 * f, s.belt - 0.2], [0.42 * f, s.ground + 0.17], [dz + 0.42, s.ground + 0.17], [dz + 0.12, s.ground + 0.42], [dz, s.belt - 0.12], [dz + 0.02, s.belt]], 0.011);
-        side.line('none', 0.05, [[mid, s.belt], [mid - 0.01, s.belt - 0.3], [mid + 0.02, s.ground + 0.17]], 0.011);
-        for (const z of [mid + 0.16, dz + 0.2]) {
+        const dz = (s.two ? -0.24 : s.bed ? -0.36 : sedan ? -0.5 : -0.54) * f;
+        if (s.two) side.line('none', 0.05, [[0.42 * f, s.belt - 0.02], [0.43 * f, s.belt - 0.2], [0.4 * f, s.ground + 0.14], [dz + 0.12, s.ground + 0.14], [dz + 0.02, s.belt - 0.2], [dz, s.belt]], 0.011);
+        else side.line('none', 0.05, [[0.43 * f, s.belt - 0.02], [0.45 * f, s.belt - 0.2], [0.42 * f, s.ground + 0.17], [dz + 0.42, s.ground + 0.17], [dz + 0.12, s.ground + 0.42], [dz, s.belt - 0.12], [dz + 0.02, s.belt]], 0.011);
+        if (!s.two) side.line('none', 0.05, [[mid, s.belt], [mid - 0.01, s.belt - 0.3], [mid + 0.02, s.ground + 0.17]], 0.011);
+        if (s.bed) side.line('none', 0.05, [[s.bed * f, s.ground + 0.2], [s.bed * f, 1.08]], 0.014);
+        for (const z of s.two ? [dz + 0.2] : [mid + 0.16, dz + 0.2]) {
             side.rect('paint', 0.18, z, s.belt - 0.1, 0.2, 0.055);
             side.rect('paint', 1, z, s.belt - 0.09, 0.19, 0.026);
         }
         side.line('paint', 0.62, [[-0.8 * f, s.belt - 0.2], [0.8 * f, s.belt - 0.235]], 0.01);
-        side.oval('none', 0.05, dz - 0.16, s.belt - 0.16, 0.15, 0.15, 0.009);
+        side.oval('none', 0.05, s.two ? -0.74 * f : dz - 0.16, s.belt - 0.16, 0.15, 0.15, 0.009);
         side.line('paint', 0.8, [[-0.86 * f, s.belt - 0.13], [0.84 * f, s.belt - 0.17]], 0.012);
-        side.rect('none', 0.06, 0, s.ground + 0.04, s.L * 0.56, kind === 'suv' ? 0.14 : 0.07);
+        side.rect('none', 0.06, 0, s.ground + 0.04, s.L * 0.56, s.ground > 0.22 ? 0.14 : 0.07);
         // faróis e lanternas dobram na lateral
         // O conjunto cabe abaixo da quina do capô, onde acaba a projeção frontal.
         const nose = s.top.at(-2)[1];
@@ -218,7 +258,7 @@ function atlas() {
 
         const face = brush(kind, 'front');
         const hw = s.W / 2;
-        const cowl = curve(s.top, 0.52);
+        const cowl = curve(s.top, s.boxy ? 0.4 : 0.52);
         const crest = s.roof - 0.055;
         face.poly('none', 0.03, [[-hw * 0.83, cowl], [hw * 0.83, cowl], [hw * 0.665, crest + 0.01], [-hw * 0.665, crest + 0.01]], 0.012);
         face.poly('glass', 0.1, [[-hw * 0.81, cowl + 0.035], [hw * 0.81, cowl + 0.035], [hw * 0.65, crest], [-hw * 0.65, crest]]);
@@ -251,14 +291,16 @@ function atlas() {
         face.line('none', 0.12, [[-0.036, hy - 0.026], [-0.014, hy - 0.014], [0.014, hy - 0.03], [0.036, hy - 0.018]], 0.01);
         face.rect('none', 0.05, 0, s.ground + 0.13, s.W * 0.58, 0.13);
         for (let i = 0; i < 3; i++) face.line('none', 0.22, [[-s.W * 0.27, s.ground + 0.095 + i * 0.035], [s.W * 0.27, s.ground + 0.095 + i * 0.035]], 0.006);
-        face.rect('plate', 0.93, 0, s.ground + 0.27, 0.4, 0.125);
+        face.rect('plate', 0.93, 0, s.ground + (s.two ? 0.2 : 0.27), 0.4, 0.125);
         face.rect('none', 0.06, 0, s.ground + 0.02, s.W, 0.06);
 
         const back = brush(kind, 'rear');
-        const sill = sedan ? 1.02 : s.belt + 0.07;
-        back.poly('none', 0.03, [[-hw * 0.77, sill], [hw * 0.77, sill], [hw * 0.64, crest], [-hw * 0.64, crest]], 0.02);
-        back.poly('glass', 0.08, [[-hw * 0.76, sill + 0.02], [hw * 0.76, sill + 0.02], [hw * 0.62, crest - 0.01], [-hw * 0.62, crest - 0.01]]);
-        for (let i = 1; i < 6; i++) back.line('glass', 0.2, [[-hw * 0.6, lerp(sill, crest, i / 6)], [hw * 0.6, lerp(sill, crest, i / 6)]], 0.004);
+        const sill = s.sill ?? (sedan ? 1.02 : s.bed ? 1.14 : s.belt + 0.07);
+        if (!s.open) {
+            back.poly('none', 0.03, [[-hw * 0.77, sill], [hw * 0.77, sill], [hw * 0.64, crest], [-hw * 0.64, crest]], 0.02);
+            back.poly('glass', 0.08, [[-hw * 0.76, sill + 0.02], [hw * 0.76, sill + 0.02], [hw * 0.62, crest - 0.01], [-hw * 0.62, crest - 0.01]]);
+        }
+        for (let i = 1; i < 6 && !s.open && !s.bed; i++) back.line('glass', 0.2, [[-hw * 0.6, lerp(sill, crest, i / 6)], [hw * 0.6, lerp(sill, crest, i / 6)]], 0.004);
         for (const k of [1, -1]) {
             back.poly('lamp', 0.5, [[k * hw * 0.99, ty + 0.09], [k * hw * 0.56, ty + 0.06], [k * hw * 0.6, ty - 0.07], [k * hw * 0.99, ty - 0.1]]);
             back.line('lamp', 0.95, [[k * hw * 0.98, ty + 0.055], [k * hw * 0.6, ty + 0.036]], 0.018);
@@ -284,10 +326,23 @@ function atlas() {
             over.line('paint', 0.7, [[k * hw * 0.5, c0], [k * hw * 0.4, 0.92 * f]], 0.02);
             over.rect('none', 0.08, k * hw * 0.3, 0.57 * f, 0.03, 0.03);
             over.line('none', 0.12, [[k * hw * 0.62, 0.12 * f], [k * hw * 0.62, -0.42 * f]], 0.014);
-            if (sedan) over.line('none', 0.05, [[k * hw * 0.8, -0.72 * f], [k * hw * 0.78, -0.97 * f]], 0.012);
+            if (deck && !s.bed) over.line('none', 0.05, [[k * hw * 0.8, -0.72 * f], [k * hw * 0.78, -0.97 * f]], 0.012);
         }
-        if (!sedan) over.line('none', 0.05, [[-hw * 0.6, -0.8 * f], [hw * 0.6, -0.8 * f]], 0.012);
-        over.poly('none', 0.03, [[-0.035, -0.5 * f], [0.035, -0.5 * f], [0.012, -0.4 * f], [-0.012, -0.4 * f]].map(([x, z]) => [x, z + (sedan ? 0.12 * f : 0)]));
+        if (s.bed) {
+            // capota marítima sobre a caçamba, com as costelas marcando a lona
+            over.rect('none', 0.2, 0, -0.74 * f, s.W * 0.84, 0.49 * f);
+            for (let i = 0; i < 5; i++) over.line('none', 0.29, [[-hw * 0.82, (-0.93 + i * 0.095) * f], [hw * 0.82, (-0.93 + i * 0.095) * f]], 0.018);
+            over.line('none', 0.62, [[-hw * 0.86, -0.965 * f], [hw * 0.86, -0.965 * f]], 0.03);
+        }
+        if (s.open) {
+            // boca da cabine, com o arremate cromado, e a capota recolhida atrás dos bancos
+            over.rect('none', 0.66, 0, -0.045 * f, s.W * 0.84, 0.74 * f);
+            over.rect('glass', 0.1, 0, -0.045 * f, s.W * 0.8, 0.71 * f);
+            over.rect('none', 0.1, 0, -0.5 * f, s.W * 0.74, 0.13 * f);
+            over.line('none', 0.2, [[-hw * 0.7, -0.5 * f], [hw * 0.7, -0.5 * f]], 0.012);
+        }
+        if (!deck) over.line('none', 0.05, [[-hw * 0.6, -0.8 * f], [hw * 0.6, -0.8 * f]], 0.012);
+        if (!s.open) over.poly('none', 0.03, [[-0.035, -0.5 * f], [0.035, -0.5 * f], [0.012, -0.4 * f], [-0.012, -0.4 * f]].map(([x, z]) => [x, z + (sedan ? 0.12 * f : 0)]));
     }
 
     // ônibus: faixa de janelas, portas do lado da calçada e letreiro de LED
@@ -335,32 +390,34 @@ function atlas() {
     back.rect('plate', 0.93, 0, 0.66, 0.42, 0.13);
     back.rect('none', 0.06, 0, 0.45, 2.4, 0.16);
 
-    // roda de liga: cinco raios duplos sobre o disco escuro
-    const [wx, wy, wr] = WHEEL;
-    const disc = (g, r) => {
-        const v = Math.round(g * 255);
-        grey.fillStyle = `rgb(${v},${v},${v})`;
-        grey.beginPath();
-        grey.arc(wx, wy, r, 0, Math.PI * 2);
-        grey.fill();
-    };
-    mask.fillStyle = '#000';
-    mask.fillRect(wx - wr - 2, wy - wr - 2, wr * 2 + 4, wr * 2 + 4);
-    disc(0.05, wr + 2);
-    disc(0.62, wr * 0.97);
-    disc(0.06, wr * 0.86);
-    disc(0.16, wr * 0.5);
-    grey.strokeStyle = 'rgb(172,176,180)';
-    grey.lineWidth = wr * 0.13;
-    for (let i = 0; i < 5; i++) for (const k of [-0.14, 0.14]) {
-        const a = (i / 5) * Math.PI * 2;
-        grey.beginPath();
-        grey.moveTo(wx + Math.cos(a) * wr * 0.12, wy + Math.sin(a) * wr * 0.12);
-        grey.lineTo(wx + Math.cos(a + k) * wr * 0.9, wy + Math.sin(a + k) * wr * 0.9);
-        grey.stroke();
-    }
-    disc(0.7, wr * 0.2);
-    disc(0.3, wr * 0.09);
+    // rodas: cinco raios duplos na de liga comum, dez raios finos com aba polida na outra
+    WHEELS.forEach(([wx, wy, wr], fine) => {
+        const disc = (g, r) => {
+            const v = Math.round(g * 255);
+            grey.fillStyle = `rgb(${v},${v},${v})`;
+            grey.beginPath();
+            grey.arc(wx, wy, r, 0, Math.PI * 2);
+            grey.fill();
+        };
+        mask.fillStyle = '#000';
+        mask.fillRect(wx - wr - 2, wy - wr - 2, wr * 2 + 4, wr * 2 + 4);
+        disc(0.05, wr + 2);
+        disc(fine ? 0.86 : 0.62, wr * 0.97);
+        disc(0.06, wr * (fine ? 0.9 : 0.86));
+        disc(fine ? 0.3 : 0.16, wr * (fine ? 0.6 : 0.5));
+        grey.strokeStyle = fine ? 'rgb(120,124,130)' : 'rgb(172,176,180)';
+        grey.lineWidth = wr * (fine ? 0.085 : 0.13);
+        const arms = fine ? 10 : 5;
+        for (let i = 0; i < arms; i++) for (const k of fine ? [0] : [-0.14, 0.14]) {
+            const a = (i / arms) * Math.PI * 2;
+            grey.beginPath();
+            grey.moveTo(wx + Math.cos(a) * wr * 0.12, wy + Math.sin(a) * wr * 0.12);
+            grey.lineTo(wx + Math.cos(a + k) * wr * 0.92, wy + Math.sin(a + k) * wr * 0.92);
+            grey.stroke();
+        }
+        disc(0.7, wr * 0.2);
+        disc(0.3, wr * 0.09);
+    });
 
     // Faixa antes vazia entre as vistas lateral e frontal, abaixo da roda.
     // A placa de cada instância combina sete glifos da própria textura.
@@ -409,7 +466,9 @@ const ARCH = (bus) => (bus ? 0.08 : 0.055);
 
 /** Malha da carroceria + rodas. `aCar` = (z do eixo dianteiro, z do traseiro, raio do arco, peça). */
 export function carBody(kind) {
+    if (MOTOS[kind]) return { ...MOTOS[kind], geometry: motoGeometry(kind, { wheel: WHEELS[1], plate: project('sedan', 'rear', 0, 0.685, 0), size: [AW, AH] }) };
     const s = SPECS[kind];
+    const WHEEL = WHEELS[s.wheel || 0];
     const isBus = kind === 'bus';
     const f = s.L / 2;
     const hw = s.W / 2;
@@ -429,15 +488,15 @@ export function carBody(kind) {
     };
 
     // ---- seções ----
-    const extra = isBus ? [-0.75, -0.25, 0, 0.25, 0.75] : [0.3, -0.35, 0.68, kind === 'sedan' ? -0.56 : -0.72];
+    const extra = isBus ? [-0.75, -0.25, 0, 0.25, 0.75] : [0.3, -0.35, 0.68, s.bed ? -0.74 : kind === 'sedan' ? -0.56 : -0.72];
     const cuts = [...new Set([...s.top.map((q) => q[0]), ...extra])].sort((a, b) => a - b);
-    const width = (z) => hw * (1 - (isBus ? 0.03 : 0.13) * smoothstep(isBus ? 0.93 : 0.66, 1, Math.abs(z)) ** 1.5);
+    const width = (z) => hw * (1 - (isBus ? 0.03 : s.boxy ? 0.06 : 0.13) * smoothstep(isBus ? 0.93 : 0.66, 1, Math.abs(z)) ** 1.5);
     const section = (z) => {
         const y = curve(s.top, z);
         const w = width(z);
         const cab = clamp((y - s.belt) / (s.roof - s.belt), 0, 1);
         const belt = Math.min(s.belt, y - 0.04);
-        const wTop = lerp(w * 0.86, isBus ? w * 0.965 : w * 0.7, Math.sqrt(cab));
+        const wTop = lerp(w * 0.86, w * (isBus ? 0.965 : s.boxy ? 0.8 : 0.7), Math.sqrt(cab));
         const g0 = s.ground + (Math.abs(z) > 0.93 ? 0.05 : 0);
         const crown = isBus ? 0.03 : 0.028;
         const shoulder = isBus ? 0.995 : 0.955;
@@ -511,9 +570,54 @@ export function carBody(kind) {
             paint.forEach((g) => solid(g, 3));
             dark.forEach((g) => solid(g));
         }
-        if (kind === 'suv') solid(new THREE.BoxGeometry(0.035, 0.03, s.L * 0.38).translate(k * hw * 0.68, s.roof + 0.03, -f * 0.27));
+        if (kind === 'suv' || kind === 'jipe') solid(new THREE.BoxGeometry(0.035, 0.03, s.L * 0.38).translate(k * hw * 0.68, s.roof + 0.03, -f * 0.27));
     }
     if (isBus) solid(new THREE.BoxGeometry(1.6, 0.2, 3.2).translate(0, 3.2, -0.6), 3);
+    if (kind === 'jipe') {
+        // estepe na tampa, para-choques retos e alargadores dos para-lamas
+        solid(new THREE.CylinderGeometry(0.355, 0.355, 0.2, 22).rotateX(Math.PI / 2).translate(0, 1.3, -f - 0.1));
+        solid(new THREE.CylinderGeometry(0.21, 0.21, 0.03, 18).rotateX(Math.PI / 2).translate(0, 1.3, -f - 0.21), 3);
+        for (const k of [1, -1]) solid(new THREE.BoxGeometry(s.W * 0.94, 0.14, 0.16).translate(0, 0.5, k * (f + 0.05)));
+    }
+    if (kind === 'picape') {
+        // barra atrás da cabine
+        for (const k of [1, -1]) solid(new THREE.CylinderGeometry(0.028, 0.028, 0.52, 8).rotateX(-0.5).translate(k * hw * 0.72, 1.3, -0.52 * f));
+        solid(new THREE.CylinderGeometry(0.03, 0.03, hw * 1.44, 8).rotateZ(Math.PI / 2).translate(0, 1.52, -0.468 * f));
+    }
+    if (kind === 'esportivo') {
+        solid(new THREE.BoxGeometry(s.W * 0.78, 0.022, 0.22).rotateX(0.12).translate(0, 1.1, -f * 0.9), 3);
+        for (const k of [1, -1]) solid(new THREE.BoxGeometry(0.03, 0.17, 0.12).translate(k * hw * 0.52, 1.02, -f * 0.9));
+    }
+    if (s.open) windscreen();
+
+    /** Conversível: para-brisa com quadro e a redoma por onde se enxerga a cabine aberta. */
+    function windscreen() {
+        const low = [0.41 * f, s.belt + 0.05], high = [0.2 * f, s.roof];
+        const wl = hw * 0.8, wh = hw * 0.66;
+        const quad = (pts, n) => {
+            const v = pts.map((p) => push(p, n, project('hatch', 'front', 0, 1.2, 0), 0));
+            idx.push(v[0], v[1], v[2], v[0], v[2], v[3]);
+        };
+        quad([[-wl, low[1], low[0]], [wl, low[1], low[0]], [wh, high[1], high[0]], [-wh, high[1], high[0]]], [0, 0.45, 0.89]);
+        const long = Math.hypot(high[1] - low[1], high[0] - low[0]);
+        const slope = Math.atan2(high[0] - low[0], high[1] - low[1]);
+        for (const k of [1, -1]) solid(new THREE.BoxGeometry(0.05, long, 0.05).rotateX(slope).rotateZ(k * Math.atan2(wl - wh, long))
+            .translate(k * (wl + wh) / 2, (low[1] + high[1]) / 2, (low[0] + high[0]) / 2 - 0.02));
+        solid(new THREE.BoxGeometry(wh * 2 + 0.05, 0.05, 0.05).translate(0, high[1], high[0] - 0.02));
+        // santantônio atrás de cada banco
+        for (const k of [1, -1]) solid(new THREE.TorusGeometry(0.15, 0.022, 8, 16, Math.PI).translate(k * 0.355, 0.94, -0.36));
+        const a = hw * 0.72, z0 = -0.4 * f, z1 = 0.19 * f, y0 = s.belt + 0.045, y1 = 1.38;
+        const p = (x, y, z) => [x * a, y, z];
+        const dome = (pts, n) => {
+            const v = pts.map((q) => push(q, n, project('hatch', 'front', 0, 1.2, 0), 1));
+            idx.push(v[0], v[1], v[2], v[0], v[2], v[3]);
+        };
+        dome([p(1, y0, z1), p(1, y0, z0), p(1, y1, z0), p(1, y1, z1)], [1, 0, 0]);
+        dome([p(-1, y0, z0), p(-1, y0, z1), p(-1, y1, z1), p(-1, y1, z0)], [-1, 0, 0]);
+        dome([p(1, y0, z0), p(-1, y0, z0), p(-1, y1, z0), p(1, y1, z0)], [0, 0, -1]);
+        dome([p(-1, y0, z1), p(1, y0, z1), p(1, y1, z1), p(-1, y1, z1)], [0, 0, 1]);
+        dome([p(-1, y1, z1), p(1, y1, z1), p(1, y1, z0), p(-1, y1, z0)], [0, 1, 0]);
+    }
 
     // ---- rodas: banda (4), lateral do pneu (4) e disco do atlas (5) ----
     const seg = 24;
@@ -547,7 +651,7 @@ export function carBody(kind) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute('aCar', new THREE.Float32BufferAttribute(car, 4));
     g.setIndex(idx);
-    return { geometry: g, L: s.L, W: s.W, r: s.r, roof: s.roof, ground: s.ground, belt: s.belt };
+    return { geometry: g, L: s.L, W: s.W, r: s.r, roof: s.roof, ground: s.ground, belt: s.belt, open: !!s.open };
 }
 
 /** Pintura, vidro, borracha e luzes no mesmo material (Standard, sem a camada extra do Physical). */
@@ -632,11 +736,14 @@ void seat(inout vec4 hit, vec3 o, vec3 d, vec3 eye, float id, bool occupied, boo
     }
     if (driver) wheel(hit,o,d,vCrew >= 2.0 ? uDrive.x : 0.0);
 }
+bool cabinHit;
 vec3 cabin(vec3 o, vec3 d, bool bus) {
+    cabinHit = false;
     float distance2 = dot(vEye,vEye);
     vec4 hit = vec4(0.014,0.021,0.026,40.0);
     if (distance2 > 1444.0) return hit.rgb;
-    int count = bus ? 2 : 4;
+    bool low = vCar.z > 0.379 && vCar.z < 0.39;
+    int count = bus || low ? 2 : 4;
     for (int i = 0; i < count; i++) {
         vec3 at;
         float id = float(i) * 3.0;
@@ -657,7 +764,7 @@ vec3 cabin(vec3 o, vec3 d, bool bus) {
                 if (t < hit.w && p.y > 2.27 && p.y < 2.30) hit = vec4(0.68,0.46,0.035,t);
             }
         } else {
-            float lift = vCar.z > 0.4 ? 0.17 : 0.0;
+            float lift = vCar.z > 0.4 ? 0.17 : low ? -0.12 : 0.0;
             float side = i == 0 || i == 2 ? 1.0 : -1.0;
             at = vec3(side*0.355,0.818+lift,i<2 ? 0.166 : -0.79);
             if (i > 0) here = vCrew >= 2.0 ? (i == 1 && (vCrew == 3.0 || vCrew == 5.0)) :
@@ -673,6 +780,7 @@ vec3 cabin(vec3 o, vec3 d, bool bus) {
             hit = vec4(p.y > 1.614 ? vec3(0.095) : vec3(0.026),t);
         shape(hit,o,d,vec3(0.64,1.584,5.27),vec3(0.053,0.255,0.06),vec3(0.018));
     }
+    cabinHit = hit.w < 39.0;
     return hit.rgb;
 }
 `;
@@ -686,9 +794,11 @@ float plateInk(sampler2D atlas) {
     if (d2 > 400.0) return 0.72;
     bool bus = vCar.z > 0.5;
     bool suv = vCar.z > 0.39;
-    float front = bus ? 0.62 : suv ? 0.52 : vCar.z < 0.372 ? 0.47 : 0.46;
-    float rear = bus ? 0.66 : suv ? 0.825 : 0.685;
-    float x = vBody.x * sign(vBody.z) * 19.0 + 3.5;
+    bool low = vCar.z > 0.379 && !suv;
+    float front = bus ? 0.62 : suv ? vCar.z > 0.44 ? 0.57 : vCar.z > 0.42 ? 0.54 : 0.52 : low ? vCar.z > 0.385 ? 0.35 : 0.34 : vCar.z < 0.372 ? 0.47 : 0.46;
+    float rear = bus ? 0.66 : suv ? 0.825 : low ? vCar.z > 0.385 ? 0.635 : 0.615 : 0.685;
+    if (vCar.z < 0.36) front = rear = vCar.z > 0.32 ? 0.6 : 0.52;
+    float x = vBody.x * sign(vBody.z) * (vCar.z < 0.36 ? 31.0 : 19.0) + 3.5;
     float y = (vBody.y - (vBody.z > 0.0 ? front : rear)) * 9.0 + 0.5;
     if (x < 0.0 || x >= 7.0 || y < 0.0 || y > 1.0) return 0.93;
     int n = int(vDent.z + 0.5);
@@ -697,7 +807,7 @@ float plateInk(sampler2D atlas) {
     int g = i == 0 ? serial / 17576000 : i == 1 ? serial / 676000 % 26 : i == 2 ? serial / 26000 % 26 :
         i == 3 ? 26 + serial / 2600 % 10 : i == 4 ? serial / 100 % 26 : i == 5 ? 26 + serial / 10 % 10 : 26 + serial % 10;
     vec2 pixel = vec2(584 + g % 4 * 16, 92 + g / 4 * 24) + vec2((fract(x) - 0.5) * 12.0, (0.5 - y) * 20.0);
-    vec2 uv = vec2(pixel.x, 1024.0 - pixel.y) / 1024.0;
+    vec2 uv = vec2(pixel.x, 2048.0 - pixel.y) / vec2(1024.0, 2048.0);
     return textureLod(atlas, uv, min(2.0, d2 * 0.03)).a * 0.93;
 }
 vec3 patrolPaint(vec3 paint) {
@@ -727,13 +837,16 @@ vec3 patrolPaint(vec3 paint) {
     return paint;
 }`;
 
-export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { value: 0 }, odo = { value: 0 }, door = { value: new THREE.Vector4() }) {
+/** Faróis e lanternas acesos, de 0 a 1: um valor só para toda a frota. */
+export const lamps = { value: 0 };
+
+export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value: 0 }, odo = { value: 0 }, door = { value: new THREE.Vector4() }) {
     const material = new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.24, metalness: 0.3, envMapIntensity: 1.25 });
     material.name = 'orlaCars';
     const hub = '(vCar.z - (vCar.z > 0.5 ? 0.08 : 0.055))';
     material.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = night;
-        sh.uniforms.uTrafficLamps = lamps;
+        sh.uniforms.uTrafficLamps = lit;
         sh.uniforms.uBadge = { value: badge() };
         sh.uniforms.uCarHorizon = horizon;
         sh.uniforms.uCarZenith = zenith;
@@ -760,22 +873,24 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { val
                 float radius = ${hub};
                 mat2 spin = mat2(1.0);
                 mat2 steering = mat2(1.0);
-                if (aCar.w > 3.5) {
+                float role = mod(aCar.w, 10.0);
+                bool turns = position.z > 0.0 && (role > 3.5 && role < 5.5 || aCar.w > 9.5);
+                if (role > 3.5 && role < 5.5) {
                     // A frota roda pela posição na avenida; o jogador, pela distância percorrida.
                     float turn = -(aCrew.x >= 2.0 ? uOdo : instanceMatrix[3].x * sign(instanceMatrix[2].x)) / radius;
                     spin = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
                     objectNormal.zy = spin * objectNormal.zy;
-                    if (aCrew.x >= 2.0 && position.z > 0.0) {
-                        float a = uDrive.x;
-                        steering = mat2(cos(a), sin(a), -sin(a), cos(a));
-                        objectNormal.xz = steering * objectNormal.xz;
-                    }
+                }
+                if (turns && aCrew.x >= 2.0) {
+                    float a = uDrive.x;
+                    steering = mat2(cos(a), sin(a), -sin(a), cos(a));
+                    objectNormal.xz = steering * objectNormal.xz;
                 }`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
-                if (aCar.w > 3.5) {
-                    transformed.zy = vec2(axle, radius) + spin * (transformed.zy - vec2(axle, radius));
-                    if (aCrew.x >= 2.0 && position.z > 0.0) {
-                        vec2 pivot = vec2(sign(position.x) * (aCar.z > 0.5 ? 1.12 : 0.76), axle);
+                if (role > 3.5 && role < 5.5 || turns) {
+                    if (role < 5.5 && role > 3.5) transformed.zy = vec2(axle, radius) + spin * (transformed.zy - vec2(axle, radius));
+                    if (turns && aCrew.x >= 2.0) {
+                        vec2 pivot = aCar.z < 0.36 ? vec2(0.0, axle - aCar.z * 0.7) : vec2(sign(position.x) * (aCar.z > 0.5 ? 1.12 : 0.76), axle);
                         transformed.xz = pivot + steering * (transformed.xz - pivot);
                     }
                 } else {
@@ -798,7 +913,15 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { val
                 #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)
                     paint *= vColor.rgb;
                 #endif
-                if (vCar.w < 0.5) {
+                // 12 a 19 são as peças 2 a 9 que viram com o guidão da moto.
+                float piece = vCar.w > 10.5 ? vCar.w - 10.0 : vCar.w;
+                if (abs(piece - 1.0) < 0.5) {
+                    // redoma do conversível: só existe onde o raio encontra banco ou gente
+                    vPix = length(fwidth(normalize(vBody - vEye))) * 0.7;
+                    diffuseColor.rgb = cabin(vBody, normalize(vBody - vEye), false) * 0.95;
+                    if (!cabinHit) discard;
+                    carMask = vec4(0.0);
+                } else if (piece < 0.5) {
                     // arco de roda recortado e sua sombra na lataria
                     vec2 a = vec2(vBody.z - (vBody.z > 0.0 ? vCar.x : vCar.y), vBody.y - ${hub});
                     float arch = length(a) - vCar.z;
@@ -811,8 +934,9 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { val
                         carMask = vec4(0.0,1.0,0.0,0.12);
                     bool gap = false;
                     if (vGap != 0.0 && vBody.x * vGap > 0.3) {
-                        float belt = vCar.z > 0.4 ? 1.02 : 0.88;
-                        float roof = vCar.z > 0.4 ? 1.62 : 1.42;
+                        bool low = vCar.z > 0.379 && vCar.z < 0.39;
+                        float belt = vCar.z > 0.4 ? 1.02 : low ? 0.82 : 0.88;
+                        float roof = vCar.z > 0.4 ? 1.62 : low ? 1.2 : 1.42;
                         float front = 0.72 - 0.48 * clamp((vBody.y - belt) / (roof - belt), 0.0, 1.0);
                         gap = vBody.z > -0.4 && vBody.z < front && vBody.y > 0.32 && vBody.y < roof;
                         if (gap) carMask = vec4(0.0, 1.0, 0.0, 0.12);
@@ -832,27 +956,44 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { val
                         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.11, 0.1), scuff);
                         carGloss *= 1.0 - scuff;
                     }
-                } else if (vCar.w < 2.5) {
+                } else if (piece < 2.5) {
                     diffuseColor.rgb = vec3(0.006);
                     carMask = vec4(0.0);
-                } else if (vCar.w < 3.5) {
+                } else if (piece < 3.5) {
                     diffuseColor.rgb = paint;
                     carGloss = 1.0;
                     carMask = vec4(1.0, 0.0, 0.0, 1.0);
-                } else if (vCar.w < 4.5) {
+                } else if (piece < 4.5) {
                     diffuseColor.rgb = vec3(0.016);
                     carMask = vec4(0.0);
-                } else {
+                } else if (piece < 5.5) {
                     diffuseColor.rgb = vec3(carMask.a * carMask.a);
                     carGloss = carMask.a;
                     carMask = vec4(0.0);
+                } else {
+                    // peças das motos (motos.js): cromado, farol, lanterna, borracha e placa
+                    carMask = vec4(0.0);
+                    if (piece > 9.5) diffuseColor.rgb = vec3(plateInk(map));
+                    else if (piece < 6.5) { diffuseColor.rgb = vec3(0.42, 0.43, 0.45); carGloss = 1.0; }
+                    else if (piece < 7.5) { diffuseColor.rgb = vec3(0.8, 0.84, 0.88); carGloss = 0.8; carMask.b = carMask.a = 1.0; }
+                    else if (piece < 8.5) {
+                        // lanterna atrás; na frente, pisca âmbar apagado
+                        diffuseColor.rgb = vBody.z > 0.0 ? vec3(0.62, 0.2, 0.012) : vec3(0.4, 0.012, 0.01);
+                        carGloss = 0.8;
+                        carMask.b = vBody.z > 0.0 ? 0.0 : 1.0;
+                    } else { diffuseColor.rgb = vec3(0.021); carGloss = 0.22; }
                 }`)
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.85, mix(roughness, 0.05, carMask.g), carGloss);')
-            .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vCar.w > 4.5 ? 0.8 * carGloss : metalness * carMask.r;')
+            .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mod(vCar.w, 10.0) > 4.5 && mod(vCar.w, 10.0) < 6.5 ? 0.8 * carGloss : metalness * carMask.r;')
             .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
                 material.specularColorBlended = mix(material.specularColorBlended, vec3(0.1, 0.11, 0.115), carMask.g);
                 material.specularColor = mix(material.specularColor, vec3(0.1, 0.11, 0.115), carMask.g);`)
             .replace('#include <emissivemap_fragment>', `
+                if (vCar.w > 6.5 && carMask.b > 0.5) {
+                    float lights = vCrew > 0.0 ? max(uNight, max(uTrafficLamps, vBody.z > 0.0 ? 0.35 : 0.2)) : 0.0;
+                    totalEmissiveRadiance += (vBody.z > 0.0 ? vec3(6.8, 6.2, 5.2) : vec3(2.6, 0.09, 0.04)) * lights;
+                    if (vCrew >= 2.0 && vBody.z < 0.0) totalEmissiveRadiance += vec3(3.4, 0.12, 0.05) * max(0.0, uDrive.w);
+                }
                 if (vCar.w < 0.5) {
                     bool board = vCar.z > 0.5 && vBody.y > 2.0;
                     // Vidro fumê e verniz: a incidência rasante reflete mais
@@ -887,6 +1028,6 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { val
 
 /** Altura da carroceria a `u` m do centro (+ = frente): para-choque, capô, para-brisa e teto. */
 export function carTop(kind, u) {
-    const s = SPECS[CAR_KINDS[kind]];
+    const s = SPECS[CAR_KINDS[kind]] ?? MOTOS[CAR_KINDS[kind]];
     return curve(s.top, clamp(u / (s.L / 2), -1, 1));
 }

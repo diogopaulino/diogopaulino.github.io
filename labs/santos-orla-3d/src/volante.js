@@ -6,6 +6,7 @@ import { Fare, requestFare, STOP_RADIUS } from './taxi.js';
 import { metric } from './rotas.js';
 import { BEACHES, ZONES } from './config.js';
 import { beachAt } from './utils.js';
+import { twoWheels } from './frota.js';
 
 const $ = (id) => document.getElementById(id);
 const set = (el, value) => {
@@ -69,7 +70,7 @@ export class Driver {
         }
         this.app.actionKit.reset();
         this.app.dismissCoach();
-        $('taxiButton').hidden = car.kind === 3 || !!car.police;
+        $('taxiButton').hidden = car.kind === 3 || !!car.police || twoWheels(car);
         input.clear();
         aim.clear();
         player.riding = false;
@@ -92,10 +93,9 @@ export class Driver {
      * salta com o carro andando. `force` (guia, missão, menu) encerra sem animação.
      */
     exit(force = false) {
-        const { player, ui, rig, input, aim, boarding } = this.app;
+        const { player, ui, boarding } = this.app;
         if (force) boarding.reset();
         if (!this.car) return;
-        const point = player.spawn;
         if (!force) {
             const speed = Math.abs(this.car.v);
             if (speed > 0.9 && (speed < 5.6 || !boarding.bail())) {
@@ -107,6 +107,13 @@ export class Driver {
                 return;
             }
         }
+        this.left(force);
+    }
+
+    /** Fora do carro: solta comandos, encerra a corrida e devolve a tela de quem anda. */
+    left(force = false) {
+        const { player, ui, rig, input, aim } = this.app;
+        const point = player.spawn;
         this.stopping = 0;
         this.cancelFare();
         if (force || !this.app.missions.allowDriving) this.app.missions.stop();
@@ -151,7 +158,7 @@ export class Driver {
     }
 
     taxi() {
-        if (!this.car || this.app.missions.id || this.car.kind === 3 || this.car.police) return;
+        if (!this.car || this.app.missions.id || this.car.kind === 3 || this.car.police || twoWheels(this.car)) return;
         const { player, ui } = this.app;
         if (this.fare) {
             this.cancelFare();
@@ -181,9 +188,12 @@ export class Driver {
             else if (Math.abs(this.car.v) < 0.9) return this.exit();
             else input = { ...input, forward: 0, jump: true };
         }
+        const { vx, vz } = this.car;
         const car = this.traffic.drive(dt, input);
         player.drive(car, dt);
         if (car.impact > 1.5) audio.bump(car.impact);
+        // Batida forte de moto joga o piloto por cima do guidão.
+        if (twoWheels(car) && car.impact > 5.5 && this.app.boarding.bail(vx, vz)) return this.left();
         // Mesma leitura para o taxímetro e a câmera de trânsito, sem contar o retorno.
         const red = road && car.onRoad && !car.street && LIGHTS.some((j) => (j.x - before) * car.dir > 0 && (car.x - j.x) * car.dir >= 0 && carLight(j, time) === 2);
         this.app.patrol.driving(dt, red);
@@ -267,7 +277,7 @@ export class Driver {
             title = car.street.name;
             detail = 'Rua';
         } else if (car.surface && !car.onRoad) {
-            title = car.cz > ZONES.wall ? 'Areia da praia' : car.cz > ZONES.garden[0] ? 'Jardim da orla' : 'Fora da pista';
+            title = car.cz > ZONES.wall ? 'Areia da praia' : car.cz > ZONES.bike[0] && car.cz < ZONES.bike[1] ? 'Ciclovia' : car.cz > ZONES.garden[0] ? 'Jardim da orla' : 'Fora da pista';
             detail = 'Terreno livre';
         }
         set($('driveGoal'), title);

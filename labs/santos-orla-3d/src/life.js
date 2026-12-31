@@ -55,7 +55,7 @@ import { cover, umbrellas } from './chuva-na-rua.js';
 import { Crowd } from './crowd.js';
 import { loadAvatar, loadAvatarIndex, addCrowdKind, crowdHeight } from './avatars.js';
 import { dogRig, dogStride, poseDog } from './dogs.js';
-import { seeded, damp, clamp } from '../../shared/gfx/core.js';
+import { seeded, damp, clamp, smoothstep } from '../../shared/gfx/core.js';
 import {
     ZONES, CANALS, LAND_Y, PLATFORMS, WALK, WALK_WEST, WALK_EAST, FOOTBRIDGE_Z,
     SECTOR, SECTOR_ORIGIN, ANGLERS, sectorOf, groundY, worldGroundY, seaDepth, shoreline, warpZ, unwarpZ, warpSlope, bandScale, hasSand, gardenKind
@@ -68,6 +68,10 @@ import { KIOSK_BAY } from './kiosks.js';
 import { DUSK } from './batch.js';
 import { createGames } from './games.js';
 import { Reacoes, fallenBike } from './queda.js';
+import { FROTA } from './frota.js';
+import { CAR_KINDS, carBody, carMaterial, lamps } from './cars.js';
+import { MOTOS } from './motos.js';
+import { pilot } from './piloto.js';
 import { terrainStops } from './livre.js';
 
 
@@ -318,7 +322,7 @@ export function createLife(quality) {
     // ---------- motoristas tirados do carro ----------
     const ousted = Array.from({ length: 4 }, () => ({ h: crowd.add(), active: false, kind: '', who: 0, ready: false, scale: 1 }));
     /** O motorista cai ao lado da porta, levanta e corre. */
-    function eject(id, x, z, yaw, dx, dz) {
+    function eject(id, x, z, yaw, dx, dz, speed = 3) {
         const p = ousted.find((o) => !o.active) ?? ousted.reduce((a, b) => (a.flee.t > b.flee.t ? a : b));
         identify(p, 40000 + id * 17, ROSTER.street);
         p.gone = false;
@@ -328,7 +332,7 @@ export function createLife(quality) {
         p.h.object.rotation.y = yaw;
         flee(p, x - dx * 4, z - dz * 4, 0);
         reactions.frame === undefined || reactions.register(p);
-        reactions.hit(p, 'person', dx, dz, 3);
+        reactions.hit(p, 'person', dx, dz, speed);
     }
     function runOusted(t, dt, player) {
         for (const p of ousted) {
@@ -877,13 +881,14 @@ export function createLife(quality) {
         tread(crowd.joints[FOOT_R].world, p.h.object.position.y);
     }
 
-    function treadBike(matrix) {
+    function treadBike(matrix, ev) {
         const f = matrix.elements;
         const angle = Math.atan2(f[8], f[10]);
         const side = 1 - f[5] * f[5];
-        for (const hub of [-HUB, HUB]) {
-            const x = f[12] + AXLE_Y * f[4] + hub * f[8];
-            const z = f[14] + AXLE_Y * f[6] + hub * f[10];
+        const axle = ev ? ev.r : AXLE_Y;
+        for (const hub of ev ? [ev.back, ev.front] : [-HUB, HUB]) {
+            const x = f[12] + axle * f[4] + hub * f[8];
+            const z = f[14] + axle * f[6] + hub * f[10];
             contact(x, worldGroundY(x, z), z, angle, 0.18 + side * 0.72, 0.55 + side * 0.35, 0.87 - side * 0.5);
         }
     }
@@ -1069,6 +1074,27 @@ export function createLife(quality) {
     bikes.frustumCulled = false;
     bikes.count = 0;
     root.add(bikes);
+    // Moto elétrica e patinete dividem a ciclovia com as bikes, com a mesma malha da frota.
+    const EV = ['eletrica', 'patinete'].map((id) => FROTA.findIndex((k) => k.id === id));
+    const evs = new Map(EV.map((kind) => {
+        const { geometry } = carBody(CAR_KINDS[kind]);
+        geometry.setAttribute('aCrew', new THREE.InstancedBufferAttribute(new Float32Array(nBike * 4), 4));
+        const mesh = new THREE.InstancedMesh(geometry, carMaterial(undefined, lamps), nBike);
+        mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nBike * 3), 3);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.castShadow = true;
+        mesh.frustumCulled = false;
+        mesh.count = 0;
+        root.add(mesh);
+        return [kind, mesh];
+    }));
+    const EV_SPEED = { eletrica: 7.2, patinete: 5.4 };
+    function mounted(c, i) {
+        identify(c, 9000 + i + 97 * c.gen, i % 3 ? ROSTER.sport : ROSTER.street);
+        const u = hash(c.who, 6);
+        c.ev = u < 0.17 ? EV[0] : u < 0.42 ? EV[1] : 0;
+        c.speed = c.ev ? EV_SPEED[CAR_KINDS[c.ev]] * (0.9 + 0.2 * hash(c.who, 7)) : 4.6 + 2.6 * hash(c.who, 7);
+    }
     const cyclists = [];
     for (let i = 0; i < nBike; i++) {
         const dir = i % 2 ? 1 : -1;
@@ -1078,7 +1104,7 @@ export function createLife(quality) {
             kind: '', who: 0, ready: false, scale: 1, gen: 0
         };
         c.cur = c.speed;
-        identify(c, 9000 + i, i % 3 ? ROSTER.sport : ROSTER.street);
+        mounted(c, i);
         cyclists.push(c);
     }
 
@@ -1623,6 +1649,7 @@ export function createLife(quality) {
         // ---------- ciclistas ----------
         let nb = 0;
         const riding = !player?.onCourse;
+        for (const mesh of evs.values()) mesh.count = 0;
         for (let i = 0; i < cyclists.length; i++) {
             const c = cyclists[i];
             let target = c.speed * (1 - ctx.wet * (.12 + .22 * c.caution));
@@ -1645,7 +1672,8 @@ export function createLife(quality) {
                 c.x = fx - RC + mod(c.x - (fx - RC), 2 * RC);
                 // Só recicla uma bicicleta depois que o antigo dono saiu da janela.
                 c.taken = false;
-                identify(c, 9000 + i + 97 * ++c.gen, i % 3 ? ROSTER.sport : ROSTER.street);
+                c.gen++;
+                mounted(c, i);
             }
             c.phase += c.cur * dt * 1.197;
             if ((!riding && !c.taken) || Math.abs(c.x - cam.x) > maxDist || (!c.ready && !dress(c))
@@ -1668,7 +1696,8 @@ export function createLife(quality) {
             reactions.register(c, c.taken ? 'person' : 'bike');
             const distance = sight(o.position);
             if (distance < 0) continue;
-            if (!c.taken) ride(c.h, c.phase);
+            if (!c.taken && c.ev) pilot(c.h, CAR_KINDS[c.ev], { foot: 1 - smoothstep(0.2, 1.4, c.cur), steer: clamp(c.turn, -0.3, 0.3) });
+            else if (!c.taken) ride(c.h, c.phase);
             else {
                 if (c.cur > 0.18) stride(c.h, c.phase * 3.52, c.cur);
                 else pose(c.h, 'idle', t, c.sex, c.who >>> 0);
@@ -1679,7 +1708,16 @@ export function createLife(quality) {
             crowd.show(c.h, distance, casts);
             if (c.taken || c.fall) treadCrowd(c, distance);
             if (c.taken) continue;
-            bikes.setMatrixAt(nb, c.fall ? fallenBike(c, m, v, one) : m.compose(o.position, q.setFromAxisAngle(up, o.rotation.y), one));
+            const place = c.fall ? fallenBike(c, m, v, one) : m.compose(o.position, q.setFromAxisAngle(up, o.rotation.y), one);
+            if (c.ev) {
+                const mesh = evs.get(c.ev);
+                mesh.setMatrixAt(mesh.count, place);
+                mesh.setColorAt(mesh.count, c.color);
+                mesh.geometry.attributes.aCrew.setXYZW(mesh.count++, 0.5, 0, 0, 1);
+                if (distance < 32) treadBike(m, MOTOS[CAR_KINDS[c.ev]]);
+                continue;
+            }
+            bikes.setMatrixAt(nb, place);
             if (distance < 32) treadBike(m);
             bikes.setColorAt(nb++, c.color);
         }
@@ -1688,6 +1726,10 @@ export function createLife(quality) {
         runOusted(t, dt, player);
         shade.needsUpdate = feet.instanceMatrix.needsUpdate = feet.count > 0;
         feet.visible = feet.count > 0;
+        for (const mesh of evs.values()) {
+            mesh.visible = mesh.count > 0;
+            if (mesh.visible) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = mesh.geometry.attributes.aCrew.needsUpdate = true;
+        }
         bikes.count = nb;
         bikes.visible = nb > 0;
         bikes.instanceMatrix.needsUpdate = bikes.instanceColor.needsUpdate = true;

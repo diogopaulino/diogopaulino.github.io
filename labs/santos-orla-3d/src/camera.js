@@ -26,6 +26,7 @@
  */
 import * as THREE from 'three';
 import { INTRO, ZONES, PLACES, WORLD_WEST, WORLD_EAST, worldGroundY as groundY, warpZ } from './config.js';
+import { FROTA, twoWheels } from './frota.js';
 import { clamp, damp, lerp, smoothstep } from '../../shared/gfx/core.js';
 
 // Voo do drone: ida baixa sobre o jardim e a areia, volta alta pelo mar. Um ponto a cada
@@ -48,7 +49,7 @@ const FACADE_Z = ZONES.buildFront + 0.4; // corte canônico; o recuo real sai de
 const ARM_MARGIN = 0.35;
 const EYE = 1.66;
 function pivotHeight(player) {
-    if (player.vehicle) return player.vehicle.kind === 3 ? 3.6 : 1.86;
+    if (player.vehicle) return player.vehicle.kind === 3 ? 3.6 : twoWheels(player.vehicle) ? 1.62 + 2 * FROTA[player.vehicle.kind].high : 1.86;
     return player.riding ? 1.78 : 1.62;
 }
 const REST = 0.2;
@@ -314,8 +315,9 @@ export class OrlaCamera {
             // Vista do capô. O olho fica além do para-brisa, sem atravessar a
             // cabine simulada no material do vidro, mesmo ao olhar para os lados.
             const a = player.yaw;
-            const h = bus ? 2.32 : player.vehicle.kind === 2 ? 1.52 : 1.34;
-            const front = bus ? 6.18 : 0.82;
+            const two = twoWheels(player.vehicle);
+            const h = bus ? 2.32 : two ? 1.56 + 2 * FROTA[player.vehicle.kind].high : 1.35 + (FROTA[player.vehicle.kind]?.high || 0);
+            const front = bus ? 6.18 : two ? 0.12 : 0.82;
             const side = bus ? 0.62 : 0;
             out.set(player.x + Math.sin(a) * front + Math.cos(a) * side, player.y + h,
                 player.z + Math.cos(a) * front - Math.sin(a) * side);
@@ -343,7 +345,7 @@ export class OrlaCamera {
             return 0;
         }
         // Braço mais longo para enxergar a próxima faixa por cima do teto.
-        const d = player.vehicle ? ((bus ? 16.5 : 8.6) + (this.reducedMotion ? 0 : 1.1 * smoothstep(4, 24, player.speed))) * Math.max(0.92, this.zoom)
+        const d = player.vehicle ? ((bus ? 16.5 : twoWheels(player.vehicle) ? 6.2 : 8.6) + (this.reducedMotion ? 0 : 1.1 * smoothstep(4, 24, player.speed))) * Math.max(0.92, this.zoom)
             : this.dist * (riding ? 1.12 : 1) * this.zoom;
         const px = smooth ? this.pivot.x : player.x;
         const py = smooth ? this.pivot.y : player.y + pivotHeight(player);
