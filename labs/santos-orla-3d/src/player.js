@@ -49,6 +49,7 @@ import {
     warpZ, unwarpZ, hasSand, fitsPlatform, MONUMENTS
 } from './config.js';
 import { isOpening } from './terrain.js';
+import { smoothWall } from './emissario.js';
 import { covers } from './space.js';
 import { Relevo, TREAD } from './relevo.js';
 import { carTop } from './cars.js';
@@ -56,12 +57,13 @@ import { fallPose } from './queda.js';
 import { FROTA, twoWheels } from './frota.js';
 import { pilot, wearHelmet } from './piloto.js';
 import { MOTOS } from './motos.js';
+import { Skate } from './skate.js';
 import { SharedBike, WHEEL_R, ride } from './bike.js';
 
 const G = 9.81;
 
 /** Há passagem na mureta em x? (acesso/rampa, plataforma ou canal) — sem closures. */
-function wallGap(x) {
+export function wallGap(x) {
     if (isOpening(x)) return true;
     for (let i = 0; i < PLATFORMS.length; i++) if (x > PLATFORMS[i].x0 + 0.6 && x < PLATFORMS[i].x1 - 0.6) return true;
     for (let i = 0; i < CANALS.length; i++) if (Math.abs(x - CANALS[i].x) < CANALS[i].width / 2 + 1) return true;
@@ -163,12 +165,14 @@ export class Player {
         this.tilt.add(this.mesh);
         this.bike = new SharedBike(BIKE.color, BIKE.accent);
         this.tilt.add(this.bike.object);
+        this.skate = new Skate(this);
         scene?.add(this.root);
         this.sync(0);
     }
 
     reset(x = this.spawn.x, z = this.spawn.z, yaw = Math.PI * 0.5) {
         this.vehicle = null;
+        this.workout?.abort();
         wearHelmet(this.human, false);
         if (this.human) this.human.bones.hips.position.x = 0;
         this.freeLook = 0;
@@ -345,6 +349,7 @@ export class Player {
 
     /** Monta/desmonta. Retorna texto curto para o HUD. */
     toggleBike() {
+        if (this.skate.on) return this.skate.dismount();
         if (this.riding) {
             this.riding = false;
             this.lean = this.pitch = 0;
@@ -373,6 +378,20 @@ export class Player {
         return 'Bike · ↑ pedala · ↓ freia · ← → viram';
     }
 
+    /** Sobe no skate ou desce dele, em qualquer piso duro. */
+    toggleSkate() {
+        if (this.skate.on) return this.skate.dismount();
+        if (this.vault || this.air || this.climb || this.down || this.vehicle) return '';
+        if (this.riding) this.toggleBike();
+        if (!this.skate.canUse()) return 'Na areia o skate não anda';
+        this.stand();
+        this.seated = 0;
+        this.mesh.rotation.set(0, 0, 0);
+        const hint = this.skate.mount();
+        this.sync(0);
+        return hint;
+    }
+
     /** A bike fica onde o ciclista desceu: em pé no descanso ou caída de lado. */
     dropBike(lying = false, x = this.x, z = this.z, yaw = this.yaw) {
         const { object } = this.bike;
@@ -397,6 +416,9 @@ export class Player {
     tumble(vx, vz) {
         if (this.down || this.vehicle) return;
         const v = Math.hypot(vx, vz);
+        this.workout?.abort();
+        if (this.skate.on) this.skate.bail(v);
+        if (this.down) return;
         if (this.riding) {
             this.riding = false;
             this.dropBike(true);
@@ -433,6 +455,8 @@ export class Player {
     /** Rótulo do andar atual (HUD). */
     get gait() {
         if (this.seat) return 'Sentado';
+        if (this.workout) return 'Treinando';
+        if (this.skate.on) return this.skate.grind ? 'Na barra' : this.skate.air ? 'No ar' : this.speed < 0.2 ? 'Skate parado' : 'Skate';
         if (this.riding) return this.speed < 0.2 ? 'Bike parada' : 'Pedalando';
         if (this.down) return 'No chão';
         if (this.climb) return 'Subindo';
@@ -448,7 +472,8 @@ export class Player {
         this.root.rotation.y = this.yaw;
         this.tilt.rotation.z = -this.lean;
         this.tilt.rotation.x = -this.pitch;
-        this.bike.object.visible = this.riding || !!this.parked;
+        this.bike.object.visible = this.riding && !this.skate.on || !!this.parked;
+        if (this.skate.on) return this.skate.pose(dt);
         if (this.riding) {
             this.mesh.rotation.set(0, 0, 0);
             this.bike.pose(this.roll, this.steer, this.pedal);
@@ -466,8 +491,10 @@ export class Player {
             body.h.bones = this.human.bones;
             body.h.object.rotation.y = this.yaw;
             fallPose(body);
+            this.skate.idle(dt);
             return;
         }
+        if (this.workout) return this.workout.pose(dt);
         this.seated = clamp(this.seated + (this.seat ? dt : -dt) / 0.6, 0, 1);
         const s = this.seat;
         if (s || this.seated > 0) {
@@ -528,6 +555,8 @@ export class Player {
         if (this.climb) return this.haul();
         this.airK = damp(this.airK, this.air || this.vault ? 1 : 0, 14, dt);
         if (this.airK > 0.01) this.leap(this.airK);
+        this.skate.idle(dt);
+        this.afterPose?.(dt);
     }
 
     /** Subida: mãos na borda, corpo puxado, joelho em cima e o tronco se ergue. */
@@ -595,7 +624,7 @@ export class Player {
         const dx = nx - this.x;
         const dz = nz - this.cz;
         const d = Math.hypot(dx, dz);
-        if (d > 1e-5 && groundY(nx + (dx / d) * r * 0.8, nz + (dz / d) * r * 0.8) > this.alt + (this.riding ? CURB : STEP)) return true;
+        if (d > 1e-5 && groundY(nx + (dx / d) * r * 0.8, nz + (dz / d) * r * 0.8) > this.alt + (this.skate.on ? (smoothWall(nx, rz) ? 2 : CURB) : this.riding ? CURB : STEP)) return true;
         for (let i = 0; i < this.people.length; i++) {
             const p = this.people[i];
             if ((nx - p.x) ** 2 + (rz - p.z) ** 2 < (p.r + r) ** 2) return true;
@@ -718,6 +747,7 @@ export class Player {
             this.vz *= k;
             this.vault = this.climb = null;
             this.air = false;
+            if (this.skate.on) this.toggleSkate();
             this.alt = this.ground;
             this.bv = Math.sign(this.bv) * Math.max(0, Math.abs(this.bv) - BIKE.brake * dt);
             this.speed = this.riding ? Math.abs(this.bv) : v * k;
@@ -741,7 +771,8 @@ export class Player {
             }
             this.stand();
         }
-        if (this.riding) this._updateBike(dt, input);
+        if (this.skate.on) this.skate.update(dt, input);
+        else if (this.riding) this._updateBike(dt, input);
         else this._updateWalk(dt, input);
         this.sync(dt);
     }
@@ -892,7 +923,7 @@ export class Player {
 
         const depth = platformAt(this.x, this.cz) ? 0 : Math.max(0, seaDepth(this.cz, this.x));
         const wade = 1 - clamp(depth / 0.9, 0, 1) * 0.55;
-        const vmax = (input.run ? W.runSpeed : input.walk ? W.strollSpeed : W.speed) * wade;
+        const vmax = (input.run ? W.runSpeed * (1 + 0.1 * (this.power || 0)) : input.walk ? W.strollSpeed : W.speed) * wade;
         const len = Math.hypot(input.forward, input.strafe);
         const fx = Math.sin(this.yaw);
         const fz = Math.cos(this.yaw);

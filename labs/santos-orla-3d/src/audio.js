@@ -177,6 +177,25 @@ export class OrlaAudio {
 
     get live() { return this.started && this.enabled && this.ctx.state === 'running'; }
 
+    /** Sopro de esforço no treino; mais forte quando o fôlego acaba. */
+    effort(tired) {
+        if (!this.live) return;
+        this._step(820, 0.34, 0.1 + 0.12 * tired, 0);
+        this._step(340, 0.2, 0.08 + 0.1 * tired, 0, 0.05);
+    }
+
+    /** Skate: batida do tail, rodas no chão, remada e metal no corrimão. */
+    board(kind, hard = 0.5) {
+        if (!this.live) return;
+        if (kind === 'pop') { this._step(1900, 0.045, 0.7, 0); this._step(420, 0.09, 0.6, 0); }
+        else if (kind === 'land') { this._step(260, 0.12, 0.5 + hard, 0); this._step(1500, 0.05, 0.3 + 0.4 * hard, 0.3, 0.012); this._step(1300, 0.05, 0.25 + 0.3 * hard, -0.3, 0.04); }
+        else if (kind === 'push') this._step(620, 0.16, 0.16, 0.6);
+        else if (kind === 'flip') this._step(2600, 0.05, 0.12, 0.2);
+        else if (kind === 'catch') this._step(1100, 0.05, 0.32, 0);
+        else if (kind === 'grind') { this._step(3600, 0.12, 0.5, 0); this._step(900, 0.1, 0.4, 0); }
+        else this._step(2900, 0.11, 0.17, Math.random() - 0.5);
+    }
+
     /** Porta de carro: batida grave da chapa e o estalo da fechadura. */
     door() {
         if (!this.live) return;
@@ -399,9 +418,9 @@ export class OrlaAudio {
         mix('birds', 0.20 * (1 - rain) * garden * (1 - night), 0.25 * pan(0, 23 - ez));
         mix('summer-night', 0.14 * garden * night);
         mix('coffee-shop', height * (1 - nearest / 19) ** 2 * 0.42, dir * 0.8);
-        mix('tires', player.vehicle && !player.vehicle.boat && walking ? unit(speed / 18) * (0.42 + rain * .19) : riding && walking ? unit(speed / 6) * 0.32 : 0);
+        mix('tires', player.vehicle && !player.vehicle.boat && walking ? unit(speed / 18) * (0.42 + rain * .19) : riding && walking ? player.skate?.on && (player.skate.air || player.skate.grind) ? 0 : unit(speed / 6) * (player.skate?.on ? 0.5 : 0.32) : 0);
         this.layers.tires.filter.frequency.setTargetAtTime(300 + speed * 92, t, 0.08);
-        if (riding && walking && speed > 1.4 && t >= (this.clickAt || 0)) {
+        if (riding && !player.skate?.on && walking && speed > 1.4 && t >= (this.clickAt || 0)) {
             this._step(3800, 0.045, 0.036, 1);
             this.clickAt = t + 0.56 / speed;
         }

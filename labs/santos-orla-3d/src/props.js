@@ -35,6 +35,7 @@ import {
     ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
     warpZ, unwarpZ, bandScale, gardenKind, hasSand, crossingAt, MOUTHS
 } from './config.js';
+import { GYM, GYMS, gymParts } from './ginastica.js';
 import { REAL } from './orla-real.js';
 import { gardenPathA, openingsIn, CROSSINGS } from './terrain.js';
 import { KIOSK_GROUPS, KIOSK_TABLES, KIOSK_BAY, kioskNames, kioskParts, kioskSign, kioskTint } from './kiosks.js';
@@ -256,6 +257,9 @@ const TENTS = (() => {
     }
     return list.filter((t) => t.z > ZONES.sandTop + 2 && t.z < ZONES.waterline - 20);
 })();
+/** Estações de ginástica: a que cairia numa barraca anda de acesso em acesso até achar areia livre. */
+export const GYM_SPOTS = GYMS.map((g) => [0, 1, -1, 2, -2, 3, -3, 4, -4].map((k) => ({ ...g, x: g.x + k * 34 }))
+    .find((q) => hasSand(q.x) && TENTS.every((t) => Math.abs(t.x - q.x) > 9.5 || Math.abs(warpZ(t.x, t.z) - warpZ(q.x, q.z)) > 7))).filter(Boolean);
 /** Pontos de ônibus da avenida: [x, lado] com lado −1 = calçada dos prédios, +1 = calçadão. */
 // o abrigo de 4,5 m não cai na faixa, na boca de rua nem no retorno: anda até 14 m para o lado livre
 export const BUS_STOPS = REAL.infra.bus_stop.filter((b) => Math.abs(b[1]) < 30).map((b) => {
@@ -1125,11 +1129,14 @@ export function createProps(quality, terrain, batch) {
         for (const gx of [x - 16, x + 16]) if (wide && clear({ x: gx, z }, 1.5, 4)) goals.push({ x: gx, y: groundY(gx, z), z, ry: Math.PI / 2 });
         if (wide && clear(net, 9, 5.5)) nets.push(net);
     }
+    const gyms = inRange(GYM_SPOTS).map((g) => ({ ...g, y: groundY(g.x, g.z) }));
+    if (gyms.length) batch.add(gymParts(batch), gyms);
     /** Areia ocupada por jogo: a quadra com 2 m de escape e a boca das traves. */
     const inPlay = (x, z) => {
         const zr = warpZ(x, z);
         return nets.some((n) => Math.abs(x - n.x) < 10.5 && Math.abs(zr - warpZ(n.x, n.z)) < 7)
-            || goals.some((g) => Math.abs(x - g.x) < 3.5 && Math.abs(zr - warpZ(g.x, g.z)) < 4.5);
+            || goals.some((g) => Math.abs(x - g.x) < 3.5 && Math.abs(zr - warpZ(g.x, g.z)) < 4.5)
+            || gyms.some((g) => Math.abs(x - g.x) < GYM.w / 2 + 2 && Math.abs(zr - warpZ(g.x, g.z)) < GYM.d / 2 + 2);
     };
 
     // ---------- areia: guarda-sóis, cadeiras, cangas e coolers ----------
@@ -1251,6 +1258,7 @@ export function createProps(quality, terrain, batch) {
         bins,
         tents,
         courts: nets,
+        gyms,
         carts,
         stops,
         daySolids: [],

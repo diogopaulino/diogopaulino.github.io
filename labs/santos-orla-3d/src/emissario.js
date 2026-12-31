@@ -238,6 +238,15 @@ const PYRAMID = { x: toX(599.2), z: toZ(366.4) };
 const QUARTER = { H: 1.35, R: 1.9, from: 13, to: 37 };
 QUARTER.full = Math.acos(1 - QUARTER.H / QUARTER.R);
 QUARTER.fade = (u) => Math.min(1, Math.min(u, 1 - u) / 0.07);
+/** Onde o skate encaixa, de ponta a ponta: três corrimãos e as quinas de concreto. */
+export const RAILS = [
+    [[STAIR.x + 0.6, Y + STAIR.H + 0.72, STAIR.z + 2.7], [STAIR.x + 0.6, Y + 0.72, STAIR.z + 5.9]],
+    [[FAN.x + 1.2, Y + FAN.h + 0.6, FAN.z + 1.4], [FAN.x + 3.6, Y + 0.7, FAN.z + 4.6]],
+    [[toX(594), Y + 0.45, toZ(357.6)], [toX(599.4), Y + 0.45, toZ(359.4)]],
+    ...[-2.1, 2.1].map((s) => [[STAIR.x + 0.6 + s, Y + 0.46 + (STAIR.H - 0.04), STAIR.z + 3.3], [STAIR.x + 0.6 + s, Y + 0.46, STAIR.z + 5.62]]),
+    [[BOX.x - 2.65, Y + 0.74, BOX.z + 1.23], [BOX.x + 2.65, Y + 0.74, BOX.z + 1.23]],
+    [[PYRAMID.x - 1.18, Y + 0.96, PYRAMID.z], [PYRAMID.x + 1.18, Y + 0.96, PYRAMID.z]]
+];
 let rim = null; // eixo da rampa curva em 120 passos: [x, z, tx, tz]
 
 /** Vulcão do bowl: altura à distância d do centro. */
@@ -325,6 +334,19 @@ function skateY(x, z) {
 }
 PLATFORMS[0].relief = skateY;
 
+export const inSkatepark = (x, z) => x > toX(577) && x < toX(614.5) && z > toZ(312) && z < toZ(380.5);
+/** Parede em curva (bowl e rampa da ponta), que se sobe rodando; o resto é degrau. */
+export function smoothWall(x, z) {
+    if (!inSkatepark(x, z)) return false;
+    const bx = x - BOWL.x, bz = z - BOWL.z;
+    const r = Math.hypot(bx, bz);
+    if (r < 16) return r < lipR(Math.atan2(bz, bx)) + 0.02;
+    const y = skateY(x, z);
+    return y > 0.04 && y < QUARTER.H - 0.02 && Math.min(Math.abs(x - STAIR.x) - 7.8, Math.abs(z - STAIR.z) - 6) > 0 &&
+        Math.hypot(x - FAN.x, z - FAN.z) > 5.8 && (Math.abs(x - BOX.x) > 2.7 || Math.abs(z - BOX.z) > 1.4) &&
+        (Math.abs(x - PYRAMID.x) > 2.9 || Math.abs(z - PYRAMID.z) > 2.9);
+}
+
 function skatepark(site) {
     const { ground, batch, quality } = site;
     const low = quality.id === 'low';
@@ -409,7 +431,7 @@ function skatepark(site) {
             const len = Math.hypot(2.35, H - 0.04);
             parts.push(surf(P.box(0.58, 0.04, len, px, Y + (H + 0.42 + 0.46) / 2 + 0.01, z + 2.9 + 1.575, TILE, 0, Math.atan2(H - 0.04, 2.35)), 0.3));
         }
-        parts.push(...grind([x + 0.6, Y + H + 0.72, z + 2.7], [x + 0.6, Y + 0.72, z + 5.9], 0xe4e6e5));
+        parts.push(...grind(...RAILS[0], 0xe4e6e5));
         // planos inclinados de cada lado do patamar
         const bank = (w, bx, bz, ry) => {
             const s = new THREE.Shape([[0, H], [2.6, 0], [0, 0]].map(([a, b]) => new THREE.Vector2(a, b)));
@@ -434,7 +456,7 @@ function skatepark(site) {
             return surf(P.geo(new THREE.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false, curveSegments: 24 }).rotateX(-Math.PI / 2).translate(x, Y + y0, z), c), rough);
         };
         parts.push(arc(2.15, 2.7, h, h + 0.4, 0xbbb9b0, 0.8), arc(2.13, 2.72, h + 0.4, h + 0.445, TILE, 0.3));
-        parts.push(...grind([x + 1.2, Y + h + 0.6, z + 1.4], [x + 3.6, Y + 0.7, z + 4.6]));
+        parts.push(...grind(...RAILS[1]));
     }
     // rampa curva que fecha a ponta da pista, com o passeio e o guarda-corpo em cima
     {
@@ -482,7 +504,7 @@ function skatepark(site) {
         g.computeVertexNormals();
         g.setIndex([...Array(g.attributes.position.count).keys()]);
         parts.push(P.geo(g.translate(x, Y + 0.33, z), 0xb6b2a7), ...ledge(2.4, 0.32, 0.5, x, Y + 0.64, z));
-        parts.push(...grind([toX(594), Y + 0.45, toZ(357.6)], [toX(599.4), Y + 0.45, toZ(359.4)]));
+        parts.push(...grind(...RAILS[2]));
     }
     // piso com as manchas pigmentadas em terracota
     ground.add([plate(ring(596.5, 345.8, 5.4, 2.0, 30, 0.2), 0.042), plate(ring(606.5, 365.2, 2.6, 4.4, 30, 0.3), 0.042)], S.plaster, 0xa9806c);

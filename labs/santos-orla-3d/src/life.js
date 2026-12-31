@@ -73,26 +73,19 @@ import { CAR_KINDS, carBody, carMaterial, lamps } from './cars.js';
 import { MOTOS } from './motos.js';
 import { pilot } from './piloto.js';
 import { terrainStops } from './livre.js';
+import { skateboardGeometry } from './skate.js';
+import { REGULARS, exercise, stroke } from './ginastica.js';
 
-
-/** Skate de 80 cm ao longo de x: shape com pontas erguidas, trucks e rodas; topo a 10,5 cm. */
-function skateboardGeometry() {
-    const g = new THREE.BoxGeometry(0.8, 0.012, 0.2, 14, 1, 4);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i);
-        const end = Math.max(0, Math.abs(x) - 0.27) / 0.13;
-        p.setY(i, p.getY(i) + 0.098 + end * end * 0.045);
-        p.setZ(i, p.getZ(i) * Math.sqrt(Math.max(0.12, 1 - end * end * 0.8)));
-    }
-    g.computeVertexNormals();
-    const parts = [P.geo(g, 0x23211f)];
-    for (const x of [-0.2, 0.2]) {
-        parts.push(P.box(0.05, 0.035, 0.1, x, 0.072, 0, 0x9aa0a3), P.box(0.02, 0.02, 0.2, x, 0.05, 0, 0x9aa0a3));
-        for (const z of [-0.095, 0.095]) parts.push(P.geo(new THREE.CylinderGeometry(0.027, 0.027, 0.032, 14).rotateX(Math.PI / 2).translate(x, 0.028, z), 0xf1ede0));
-    }
-    return mergeGeometries(parts.map((q2) => q2.index ? q2.toNonIndexed() : q2));
+/** Quem treina na estação: séries de repetições e uma pausa com os pés no chão. */
+const WORKOUT = { barra: { time: 2.3, reps: 7, rest: 9 }, flexao: { time: 1.6, reps: 12, rest: 8 } };
+function train(h, id, t, sex, who) {
+    const w = WORKOUT[id];
+    const set = w.time * w.reps;
+    const at = t % (set + w.rest);
+    if (at > set) return pose(h, 'hips', t, sex, who);
+    exercise(h, id, stroke((at % w.time) / w.time), { t, tired: at / set * 0.7 });
 }
+
 
 function birdGeometry() {
     const body = new THREE.SphereGeometry(1, 8, 6);
@@ -942,7 +935,7 @@ export function createLife(quality) {
             const far = R;
             const within = (x) => Math.abs(x - fx) < far;
             for (const sector of sectors) {
-                const { benches, seats, chairs, towels, courts, carts, kiosks, tents, stops } = sector.props;
+                const { benches, seats, chairs, towels, courts, carts, kiosks, tents, stops, gyms } = sector.props;
                 for (const b of benches || []) {
                     const who = address(b.x, b.z);
                     if (!within(b.x) || hash(who, 20) >= P_BENCH) continue;
@@ -978,6 +971,12 @@ export function createLife(quality) {
                         const zc = c.z + dz / Math.max(0.35, bandScale(c.x, c.z));
                         place(ROSTER.players, who + i + 1, 'play', c.x + dx, groundY(c.x + dx, zc), zc, dx < 0 ? Math.PI / 2 : -Math.PI / 2, 0, false, true, false);
                     });
+                }
+                for (const g of gyms || []) for (const [id, dx, dz, ry] of REGULARS) {
+                    if (!within(g.x)) continue;
+                    const who = address(g.x + dx, g.z + dz * 9);
+                    gather(g.x, 0.45, fx);
+                    place(ROSTER.sport, who, id, g.x + dx, g.y, g.z, ry, 0, true, true, false, warpZ(g.x, g.z) + dz);
                 }
                 for (const c of carts || []) {
                     if (!within(c.x)) continue;
@@ -1629,9 +1628,10 @@ export function createLife(quality) {
             const distance = sight(o.position);
             if (distance < 0) continue;
             if (p.game) games.pose(p, t + p.t0);
+            else if (WORKOUT[p.mode] && !p.fall) train(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
             else pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
             if (!p.fall && player && (p.mode === 'lie' || p.mode === 'phone')) occupy(p, player);
-            if (!p.fall && p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play') notice(p.h, p.ry, p.x, p.z, player, heard(p.x, p.z, p.caution));
+            if (!p.fall && p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play' && !WORKOUT[p.mode]) notice(p.h, p.ry, p.x, p.z, player, heard(p.x, p.z, p.caution));
             reactions.pose(p);
             crowd.write(p.h);
             crowd.show(p.h, distance, casts);

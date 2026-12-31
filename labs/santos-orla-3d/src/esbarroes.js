@@ -49,7 +49,7 @@ export class Esbarroes {
         this.wait = 0.5;
         this.app.audio.bump(player.riding ? speed : 3.5);
         if (player.riding) {
-            patrol.state.report(player, type === 'officer' ? 'Agente atingido' : type === 'bike' ? 'Colisão com bicicleta' : 'Atropelamento de bike',
+            patrol.state.report(player, type === 'officer' ? 'Agente atingido' : type === 'bike' ? 'Colisão com bicicleta' : player.skate.on ? 'Pedestre atingido de skate' : 'Atropelamento de bike',
                 type === 'officer' ? 2 : 1, 'Pedestre');
             player.bv *= 0.45;
             player.steer += (Math.random() < 0.5 ? -1 : 1) * 0.35;
@@ -100,7 +100,7 @@ export class Esbarroes {
     /** Depois do passo: a bike parou de repente? */
     after() {
         const { player, audio } = this.app;
-        if (!player.riding || player.onCourse || this.last < 6.5 || player.bv > this.last * 0.3 || this.wait > 0) return;
+        if (!player.riding || player.skate.on || player.onCourse || this.last < 6.5 || player.bv > this.last * 0.3 || this.wait > 0) return;
         this.wait = 0.5;
         audio.bump(this.last);
         this.crash(0.32);

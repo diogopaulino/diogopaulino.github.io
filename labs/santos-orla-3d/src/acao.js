@@ -374,9 +374,9 @@ export class Acao {
         const k = 1 / Math.max(.01, Math.hypot(dx, dz));
         if (type === 'person' || type === 'bike') {
             // Crianças e personagens da história não são atingidos.
-            if (!world.parts.life.spared(entity)) world.parts.life.hit(entity, type, dx * k, dz * k, punch ? 3 : 8, punch ? 'punch' : 'shot');
+            if (!world.parts.life.spared(entity)) world.parts.life.hit(entity, type, dx * k, dz * k, punch ? 3 * (1 + (player.power || 0)) : 8, punch ? 'punch' : 'shot');
         }
-        else if (type === 'officer') patrol.hitOfficer(entity, dx * k, dz * k, punch ? 3 : 8, punch ? 'punch' : 'shot');
+        else if (type === 'officer') patrol.hitOfficer(entity, dx * k, dz * k, punch ? 3 * (1 + (player.power || 0)) : 8, punch ? 'punch' : 'shot');
         else if (type === 'police' || type === 'car') world.parts.traffic.hit(entity, dx * k, dz * k, point);
     }
 

@@ -42,6 +42,8 @@ import { Embarque } from './embarque.js';
 import { photographCrew } from './tripulacao.js';
 import { FROTA, article } from './frota.js';
 import { Esbarroes } from './esbarroes.js';
+import { Manobras } from './manobras.js';
+import { Treino } from './treino.js';
 import { Barracas } from './lona.js';
 import { Controles } from './controles.js';
 import { Partidas } from './partidas.js';
@@ -422,10 +424,18 @@ class App {
     }
 
     toggleBike() {
-        if (this.missions.id === 'resgate' || this.player.vehicle || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk') return;
+        if (this.missions.id === 'resgate' || this.player.vehicle || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.training.active) return;
         if (this.race.active) this.race.stop(this.player);
         const msg = this.player.toggleBike();
         this.ui.setHint(coarsePointer() && this.player.riding ? 'Bike · empurre para pedalar, puxe para frear, arraste a tela para virar' : msg, 2800);
+        this.syncBikeUi();
+    }
+
+    toggleSkate() {
+        if (this.missions.id === 'resgate' || this.player.vehicle || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.boarding.active || this.training.active) return;
+        if (this.race.active) this.race.stop(this.player);
+        const msg = this.player.toggleSkate();
+        this.ui.setHint(coarsePointer() && this.player.skate.on ? 'Skate · empurre para remar · Ollie pula · Manobra gira a tábua no ar' : msg, 3600);
         this.syncBikeUi();
     }
 
@@ -439,7 +449,7 @@ class App {
     }
 
     syncBikeUi() {
-        const on = String(!!this.player?.riding);
+        const on = String(!!this.player?.riding && !this.player.skate.on);
         const run = document.getElementById('runButton');
         const stick = document.getElementById('moveStick');
         if (this.player.vehicle) {
@@ -447,10 +457,23 @@ class App {
             stick.setAttribute('aria-label', 'Arraste para os lados para virar');
             return;
         }
-        stick.querySelector('.stick-hint').textContent = this.player.riding ? 'pedalar' : 'andar';
-        stick.setAttribute('aria-label', this.player.riding ? 'Pedalar e virar' : 'Andar');
-        document.getElementById('jumpButton').hidden = !!this.player.riding;
-        run.textContent = this.player.riding ? 'Sprint' : 'Correr';
+        const { riding, skate } = this.player;
+        stick.querySelector('.stick-hint').textContent = skate.on ? 'remar' : riding ? 'pedalar' : 'andar';
+        stick.setAttribute('aria-label', skate.on ? 'Remar e virar' : riding ? 'Pedalar e virar' : 'Andar');
+        this.ui.els.hud.dataset.ride = skate.on ? 'skate' : riding ? 'bike' : '';
+        const jump = document.getElementById('jumpButton');
+        jump.hidden = riding && !skate.on;
+        jump.textContent = skate.on ? 'Ollie' : 'Pular';
+        jump.setAttribute('aria-label', jump.textContent);
+        if (this.training?.active) {
+            jump.hidden = false;
+            jump.textContent = 'Força';
+            jump.setAttribute('aria-label', 'Fazer uma repetição');
+        }
+        document.getElementById('trickButton').hidden = !skate.on;
+        document.getElementById('skateButton').setAttribute('aria-pressed', String(skate.on));
+        document.getElementById('skateTouchButton').setAttribute('aria-pressed', String(skate.on));
+        run.textContent = riding ? 'Sprint' : 'Correr';
         run.setAttribute('aria-label', run.textContent);
         document.getElementById('bikeButton')?.setAttribute('aria-pressed', on);
         document.getElementById('bikeTouchButton')?.setAttribute('aria-pressed', on);
@@ -594,6 +617,9 @@ class App {
         this.street = new Rua(this);
         this.boarding = new Embarque(this);
         this.bumps = new Esbarroes(this);
+        this.tricks = new Manobras(this);
+        this.training = new Treino(this);
+        this.player.afterPose = (dt) => this.training.settle(dt);
         this.saves = new Partidas(this);
         for (const id of ['radar', 'mapButton', 'pauseMap']) $(id).addEventListener('click', () => this.openMap());
         $('missionsButton').addEventListener('click', () => this.openMap(true));
@@ -672,6 +698,7 @@ class App {
         $('actionButton').addEventListener('click', () => this.act());
         $('bikeButton')?.addEventListener('click', () => this.toggleBike());
         $('bikeTouchButton')?.addEventListener('click', () => this.toggleBike());
+        for (const id of ['skateButton', 'skateTouchButton']) $(id).addEventListener('click', () => this.toggleSkate());
         $('runButton')?.addEventListener('click', (e) => {
             this.input.runToggle = !this.input.runToggle;
             e.currentTarget.setAttribute('aria-pressed', String(this.input.runToggle));
@@ -782,7 +809,11 @@ class App {
                 if (e.code === 'KeyH') this.driver.honk();
                 if (e.code === 'KeyX') this.driver.taxi();
             }
-            if (e.code === 'KeyB') this.toggleBike();
+            if (e.code === 'KeyB') {
+                if (this.player.skate.on) this.toggleSkate();
+                this.toggleBike();
+            }
+            if (e.code === 'KeyZ') this.toggleSkate();
             if (e.code === 'KeyE') this.act();
             if (e.code === 'KeyV') this.toggleView();
             if (e.code === 'Enter' && !this.ui.els.coach?.hidden) this.dismissCoach();
@@ -1046,6 +1077,7 @@ class App {
         if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.race.active) return;
         if (this.boarding.active || this.player.down || this.player.climb) return;
         if (this.driver.car) return this.driver.exit();
+        if (this.training.active) return this.training.stop();
         if (this.missions.id && (!this.missions.allowDriving || this.missions.action)) return this.missions.act();
         if (this.robbery.act()) return;
         const cyclist = this.findBike();
@@ -1062,6 +1094,8 @@ class App {
         }
         if (this.ownBike()) return this.boarding.mount();
         if (this.missions.id) return;
+        const gear = this.training.find();
+        if (gear) return this.training.start(gear);
         if (this.player.seat) this.player.stand();
         else if (this.offer) {
             const seat = this.findSeat();
@@ -1112,6 +1146,7 @@ class App {
                 action = c.police ? 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' : c.movingTarget ? `Tomar ${article(type)}` :
                     c.private ? `Pegar ${type.name} com alarme` : `${type.two ? 'Subir' : 'Entrar'} n${article(type)}`;
             }
+            if (!this.missions.id && !action) action = this.training.active ? 'Parar treino' : this.training.find()?.spot.verb || '';
             if (!this.missions.id && !action) {
                 action = player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : this.boat?.label || '';
             }
@@ -1272,6 +1307,8 @@ class App {
                 if (!locked) this.missions.baia.step(step, input);
             } else if (this.boarding.active) {
                 if (!locked) this.boarding.update(step);
+            } else if (this.training.active) {
+                if (!locked) this.training.update(step, input);
             } else if (this.driver.car) {
                 this.driver.car.wetness = this.world.climate.wet;
                 if (!locked) this.driver.update(step, input);
@@ -1280,6 +1317,8 @@ class App {
                 this.player.update(step, input, locked);
                 if (!locked) this.bumps.after();
             }
+            this.tricks.update(step);
+            if (!this.training.active) this.training.idle(step);
             if (this.race.active) {
                 this.race.update(elapsed, this);
                 if (!this.race.active) this.missions.list.find(m => m.id === 'pedal').done = true;

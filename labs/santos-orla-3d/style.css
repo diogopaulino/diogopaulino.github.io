@@ -2463,3 +2463,65 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 @media (max-width: 430px) {
     .hud.driving[data-mission=baia] #radioBoat { bottom: calc(.42rem + var(--safe-bottom)); }
 }
+
+/* Skate: placar da linha e botões de manobra. */
+.combo[hidden], #trickButton[hidden] { display: none; }
+.combo {
+    position: absolute;
+    left: 50%;
+    top: 33%;
+    translate: -50% 0;
+    display: grid;
+    justify-items: center;
+    gap: .1rem;
+    max-width: min(70vw, 420px);
+    text-align: center;
+    pointer-events: none;
+    text-shadow: 0 2px 6px #000b;
+}
+.combo b { font-size: clamp(1.05rem, 3.4vw, 1.5rem); font-weight: 800; color: #fff; }
+.combo span { font-size: .84rem; font-weight: 650; color: var(--sun); }
+.combo[data-state=done] b { color: #82f6c2; }
+.combo[data-state=bail] b { color: #ff9b85; }
+#skateTouchButton { grid-area: skate; }
+#trickButton { grid-area: bike; touch-action: none; user-select: none; -webkit-user-select: none; }
+.touch-actions { grid-template: "skate bike" "run jump" / auto auto; }
+.hud[data-ride=skate] #bikeTouchButton,
+.hud[data-ride=bike] #skateTouchButton,
+.hud.driving :is(#skateTouchButton, #trickButton, .combo),
+.hud[data-mission=resgate] :is(#skateButton, #skateTouchButton) { display: none; }
+@media (max-height: 520px) and (orientation: landscape) {
+    .combo { top: 24%; max-width: 44vw; }
+}
+
+/* Treino: marcador da repetição, faixa do toque perfeito e fôlego. */
+.train[hidden] { display: none; }
+.train {
+    position: absolute;
+    left: 50%;
+    top: calc(5.4rem + var(--safe-top));
+    translate: -50% 0;
+    width: min(320px, 78vw);
+    padding: .6rem .8rem .55rem;
+    border-radius: 9px;
+    background: #071922de;
+    border: 1px solid #ffffff32;
+    color: #fff;
+    font-size: .8rem;
+    pointer-events: none;
+}
+.train header { display: flex; justify-content: space-between; gap: .6rem; }
+.train header > b { font-size: .92rem; }
+.train header span b { color: var(--sun); }
+.train-track { position: relative; height: 12px; margin: .5rem 0 .35rem; border-radius: 6px; background: #ffffff24; overflow: hidden; }
+.train-track i:first-child { position: absolute; inset: 0 10.8% 0 61.5%; background: #46d08f; }
+#trainMark { position: absolute; top: 0; bottom: 0; width: 5px; margin-left: -2.5px; background: #fff; box-shadow: 0 0 6px #000; }
+.train-air { height: 4px; border-radius: 2px; background: #ffffff1f; overflow: hidden; }
+#trainAir { display: block; height: 100%; background: var(--sun); transform-origin: left; }
+.train p { margin: .35rem 0 0; min-height: 1.2em; text-align: center; font-weight: 650; }
+.train[data-tone=good] p { color: #82f6c2; }
+.train[data-tone=bad] p { color: #ff9b85; }
+.hud:has(.train:not([hidden])) :is(.hud-top, .guide, .hint-bar, #bikeTouchButton, #skateTouchButton, #runButton) { display: none; }
+@media (max-height: 520px) and (orientation: landscape) {
+    .train { top: calc(.6rem + var(--safe-top)); width: min(300px, 40vw); padding: .4rem .7rem; }
+}

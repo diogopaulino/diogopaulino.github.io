@@ -17,7 +17,7 @@ const title = i => i ? 'Partida ' + i : 'Automático';
 const date = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const finite = Number.isFinite;
 const point = p => !!p && finite(p.x) && finite(p.z) && Math.abs(p.x) < 10000 && Math.abs(p.z) < 15000;
-const campaign = ['cash', 'ledger', 'completed', 'tape', 'mare', 'retreta', 'baia', 'rides', 'stops', 'escapes', 'pedalBest'];
+const campaign = ['cash', 'ledger', 'completed', 'tape', 'mare', 'retreta', 'baia', 'rides', 'stops', 'escapes', 'pedalBest', 'skateBest', 'strength'];
 const record = (o, fields) => Object.fromEntries(fields.map(f => [f, o[f]]));
 
 export function snapshot(a) {
@@ -40,7 +40,7 @@ export function snapshot(a) {
     return {
         version: 1, at: Date.now(), task, day: a.world.dayIndex, climate: a.world.climate?.archive(),
         x: p.seat ? p.from.x : p.x, z: p.seat ? p.from.z : p.z, yaw: p.look, pitch: a.rig.pitch,
-        riding: p.riding, car: a.driver.traffic.saveVehicle(), rounds: a.actionKit.rounds,
+        riding: p.riding && !p.skate.on, skating: p.skate.on, car: a.driver.traffic.saveVehicle(), rounds: a.actionKit.rounds,
         state: { ...record(a.settings, campaign), cash: a.driver.cash }, visited: [...a.visited],
         target: target && { x: target.x, z: target.z, name: target.name },
         broken: [...(a.world.sectors?.broken ?? [])],
@@ -107,6 +107,7 @@ function activity(a, d, image) {
             return;
         }
     } else if (d.riding && p.canRide()) p.toggleBike();
+    else if (d.skating) p.toggleSkate();
     if (id === 'pedal') {
         Object.assign(a.race, record(t, ['elapsed', 'next', 'faults']));
         a.race.showGate();
