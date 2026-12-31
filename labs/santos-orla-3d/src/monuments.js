@@ -697,11 +697,12 @@ const SEAWARD = new Set(['santoAntonio']);
 const inside = (x) => x >= X_WEST && x < X_EAST;
 
 /** Peças do trecho; `site` é o mesmo canteiro de obras de landmarks.js. */
-export function monuments(site) {
+export function* monuments(site) {
     let any = false;
     for (const m of MONUMENTS) {
         if (!inside(m.x)) continue;
         any = true;
+        yield;
         const f = frame(m.x, m.z, SEAWARD.has(m.id) ? 0 : Math.PI, worldGroundY(m.x, m.z) + 0.02);
         const parts = WORKS[m.id]({ batch: site.batch, ground: site.ground, f, site });
         site.batch.add(dressed(parts, 0.8), f.m, { real: true });

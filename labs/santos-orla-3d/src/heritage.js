@@ -69,7 +69,7 @@ const MM = 18.8 / 885;
 const X = (px) => (px - 484) * MM;
 const Y = (py) => (1840 - py) * MM;
 
-export function basilica(site) {
+export function* basilica(site) {
     const { ground, batch, quality } = site;
     const rich = quality.id !== 'low';
     const b = building(BASILICA, 0, -BASILICA[3], 1, 1, 0);
@@ -162,6 +162,7 @@ export function basilica(site) {
         add(extrude(roof, LEN - 11).translate(0, 16.4, -LEN + 6), 0x6d5a50);
         for (const s of [-1, 1]) box(s * 7.3, 10.35, -LEN / 2 - 1, 4.5, 0.22, LEN - 8, 0x6d5a50, -s * 0.3);
     }
+    yield;
     // laterais: contraforte, janela ogival da nave lateral e do clerestório a cada 5,6 m
     for (let z = -9; z > -LEN + 7; z -= 5.6) for (const s of [-1, 1]) {
         box(s * 9.3, 4.9, z, 0.7, 9.8, 0.9, GREY);
@@ -173,6 +174,7 @@ export function basilica(site) {
         }
     }
 
+    yield;
     // ===== corpo inferior (cornija em y = 1345 px) =====
     // pano central com o vão do portal vazado
     {
@@ -185,6 +187,7 @@ export function basilica(site) {
     block(45, 60, 1400, 1840, -5, -0.5, LILAC);
     block(912, 930, 1400, 1840, -5, -0.5, LILAC);
     block(45, 930, 1345, 1372, -5, -0.15, GREY);
+    yield;
     // embasamento claro
     for (const [a, c] of [[143, 275], [345, 428], [545, 630], [697, 828]]) block(a, c, 1768, 1840, 0, 0.22, PALE);
     // contrafortes com nicho cego, capitel e painel de quadrifólio
@@ -218,6 +221,7 @@ export function basilica(site) {
     arcade([[355, 'l'], [391, 0], [427, 'l'], [463, 0], [506, 0], [543, 'l'], [579, 0], [615, 'l']], 1428, 1392, 1370, 26, 0.02);
     for (const [a, c] of [[143, 275], [345, 630], [697, 828]]) block(a, c, 1430, 1440, 0, 0.2, OCHRE);
 
+    yield;
     // portal central: cinco ordens recuadas, tímpano, estátuas e porta de madeira
     const ORDERS = [[262, 1432, 0], [236, 1450, -0.3], [206, 1470, -0.62], [176, 1488, -0.95], [146, 1500, -1.28]];
     ORDERS.forEach(([w, top, z], k) => {
@@ -264,6 +268,7 @@ export function basilica(site) {
         box(X(cx), Y(1616), 0.1, 0.42, 0.24, 0.42, OCHRE);
         add(new THREE.ConeGeometry(0.26, 0.9, 6).translate(X(cx), Y(1616) + 0.55, 0.1), OCHRE);
     }
+    yield;
     // vãos laterais: arco ocre, rosácea pequena e janela geminada
     for (const cx of [209, 762]) {
         trim(cx, 112, 1596, 1590, 1494, 10, 0, 0.32, GREY);
@@ -291,6 +296,7 @@ export function basilica(site) {
         block(cx - 48, cx + 48, 1762, 1770, 0, 0.3, OCHRE);
     }
 
+    yield;
     // ===== corpo superior (y = 1312 a 965 px) =====
     block(80, 888, 965, 1345, -5, -0.3, GREY);
     const BUTTRESS2 = [108, 305, 662, 854];
@@ -304,6 +310,7 @@ export function basilica(site) {
     for (const [a, c] of [[143, 270], [340, 630], [697, 824]]) for (let px = a + 9; px < c; px += 18) {
         add(new THREE.CylinderGeometry(0.03, 0.12, 0.4, 5).rotateX(Math.PI).translate(X(px), Y(985), -0.16), PALE);
     }
+    yield;
     // janelões laterais: quadrifólio de vidro claro sobre três lancetas de treliça ocre
     for (const cx of [208, 757]) {
         trim(cx, 136, 1312, 1135, 1008, 9, -0.3, 0.5, GREY);
@@ -330,6 +337,7 @@ export function basilica(site) {
         }
         for (const dx of [-70, -24, 25, 70]) shaft(cx + dx, 1312, 1150, -0.02, 0.07);
     }
+    yield;
     // vão central: arco apontado raso, rosácea e arcaria cega na base
     trim(483, 246, 1312, 1190, 990, 9, -0.3, 0.42, GREY);
     pointed(483, 246, 1312, 1190, 990, -0.3, 0.06, 0xa7a09f);
@@ -372,6 +380,7 @@ export function basilica(site) {
         }
     }
 
+    yield;
     // ===== galeria (y = 955 a 870 px), balaustrada e gabletes =====
     block(86, 880, 866, 955, -5, -0.42, GREY);
     const gallery = (list, w) => {
@@ -409,6 +418,7 @@ export function basilica(site) {
     }
     block(334, 632, 820, 826, -0.38, -0.22, DUSK);
 
+    yield;
     // ===== torres: octógono, quatro torreões ocre, gabletes nas faces e flecha =====
     const TZ = -2.45;
     for (const cx of [213, 748]) {
@@ -468,6 +478,7 @@ export function basilica(site) {
     }
 
     ground.add(stoneParts.map((g) => b.ground(g)), S.wall, 0xffffff, true);
+    yield;
     batch.add(glassParts, b.m, { real: true });
 
     // adro de concreto com piso tátil amarelo no eixo da porta
@@ -475,9 +486,11 @@ export function basilica(site) {
     const deep = warpZ(f.x, ZONES.cityWalk[0]) - f.z - 0.15;
     ground.add(f.ground(boxGeo(36, 0.3, deep + 6.5, 0, -0.17, deep / 2 - 0.75, 3)), S.path, 0xc4c1ba);
     ground.add(f.ground(boxGeo(5.6, 0.16, 1.5, 0, 0.05, 0.4, 3)), S.path, 0xb9b5ae);
+    yield;
     batch.add(P.box(0.26, 0.02, deep - 1.6, 0, 0.0, deep / 2 + 0.6, 0xd6b65a), f.m, { real: true, cast: false, small: true });
     const posts = [];
     for (const sx of [-1, 1]) for (const lz of [deep * 0.3, deep * 0.72]) posts.push({ ...f.point(sx * 12.5, lz), y: GROUND });
+    yield;
     batch.add(batch.kit.walkPole, posts.map((p) => ({ x: p.x, y: p.y, z: p.z })), { real: true });
     for (const p of posts) batch.halos.push({ x: p.x, y: GROUND + 4.42, z: unwarpZ(p.x, p.z), s: 1.5 });
 }

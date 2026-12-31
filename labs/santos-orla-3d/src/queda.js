@@ -182,7 +182,9 @@ export class Reacoes {
             if (p.fall?.dead && player) {
                 const { x, z } = p.h.object.position;
                 const d = Math.hypot(x - player.x, z - player.z);
-                if (d > 130 || (d > 75 && p.fall.age > 20) || (d > 32 && p.fall.age > 150)) {
+                // a vaga volta ao fluxo, mas o corpo continua no lugar (`corpos.js`)
+                if (d > 130 || (d > 32 && p.fall.age > 20)) {
+                    this.onLeave?.(p);
                     p.fall = p.alarm = null;
                     p.gone = true;
                 }

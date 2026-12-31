@@ -18,6 +18,7 @@
  */
 
 import * as THREE from 'three';
+import { detail } from './lod.js';
 import { createPipeline } from '../../shared/gfx/post.js';
 import { configureAssets } from '../../shared/gfx/assets.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
@@ -987,6 +988,18 @@ class App {
         let next = this.pixelRatio;
         if (fps < 42) next = Math.max(0.75, ratioFloor(window.innerWidth, window.innerHeight, this.maxPixelRatio), next - 0.1);
         else if (fps > 57) next = Math.min(this.maxPixelRatio, next + 0.05);
+        // resolução no piso e ainda lento: encurta o detalhe distante; com folga, devolve primeiro o detalhe
+        if (fps < 42 && this.pixelRatio - next < 0.04) this.slow = Math.min(8, (this.slow || 0) + 1);
+        else if (fps > 55) this.slow = Math.max(-8, (this.slow || 0) - 1);
+        if (this.slow >= 3 && detail.k > 0.45) {
+            detail.k = Math.max(0.45, detail.k - 0.12);
+            this.slow = 0;
+        } else if (this.slow <= -4 && detail.k < 1) {
+            detail.k = Math.min(1, detail.k + 0.08);
+            this.slow = 0;
+        }
+        this.world.shadowSkip = detail.k < 0.7 ? 1 : 0;
+        if (detail.k < 1 && next > this.pixelRatio) return;
         if (Math.abs(next - this.pixelRatio) < 0.04) return;
         this.pixelRatio = next;
         // aplica no início do próximo quadro: redimensionar depois do render limpa o canvas

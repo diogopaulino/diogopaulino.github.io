@@ -9,6 +9,7 @@
  * Desenho em duas malhas instanciadas: asa fechada no chão e asa aberta, que o shader bate.
  */
 import * as THREE from 'three';
+import { SAFE, liteShadow, reach, split } from './lod.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ZONES, gardenKind, worldGroundY, warpZ } from './config.js';
 
@@ -175,8 +176,10 @@ export function createPigeons(low) {
     root.name = 'pombos';
     const max = low ? 40 : 110;
     const flocks = new Map();
+    const lite = [];
     const mesh = [false, true].map((fly) => {
         const g = pigeon(fly);
+        lite.push(split(g, 0.021));
         g.setAttribute('aMove', new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2).setUsage(THREE.DynamicDrawUsage));
         const it = new THREE.InstancedMesh(g, material(fly), max);
         it.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);
@@ -185,8 +188,20 @@ export function createPigeons(low) {
         it.castShadow = !low;
         it.count = 0;
         root.add(it);
-        return it;
+        return liteShadow(it);
     });
+    // a partir de 13 m a ave tem poucos pixels de altura: malha simplificada, sem sombra
+    const far = mesh.map((it, i) => {
+        const o = new THREE.InstancedMesh(lite[i], it.material, max);
+        o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);
+        o.geometry.setAttribute('aMove', new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2).setUsage(THREE.DynamicDrawUsage));
+        o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        o.frustumCulled = false;
+        o.count = 0;
+        root.add(o);
+        return o;
+    });
+    const all = [...mesh, ...far];
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
     const HUES = [[1.55, 0xffffff], [1.9, 0xe4e6e6], [1.35, 0xd3b7a2], [3.4, 0xffffff], [0.8, 0xc9ced4]].map(([k, c]) => new THREE.Color(c).multiplyScalar(k));
 
@@ -241,7 +256,7 @@ export function createPigeons(low) {
         const lo = Math.ceil((x - REACH) / CELL), hi = Math.floor((x + REACH) / CELL);
         for (const k of flocks.keys()) if (k < lo - 2 || k > hi + 2) flocks.delete(k);
         for (let k = lo; k <= hi; k++) if (!flocks.has(k)) flocks.set(k, hatch(k, kiosks, space));
-        const count = [0, 0];
+        const count = [0, 0, 0, 0], close = Math.min(SAFE - 1, reach(13));
         for (const f of flocks.values()) {
             if (!f) continue;
             f.wary -= dt;
@@ -292,8 +307,9 @@ export function createPigeons(low) {
                     const dip = b.pecks ? Math.max(0, Math.sin(b.turn * 9)) ** 2 : 0;
                     b.peck += (dip - b.peck) * Math.min(1, dt * 22);
                 }
-                if (Math.hypot(b.x - x, b.z - z) > REACH) continue;
-                const it = mesh[+fly], n = count[+fly];
+                const gap = Math.hypot(b.x - x, b.z - z);
+                if (gap > REACH) continue;
+                const slot = +fly + (gap > close ? 2 : 0), it = all[slot], n = count[slot];
                 if (n >= max) continue;
                 const { aMove } = it.geometry.attributes;
                 if (fly) aMove.setXY(n, b.step, b.fly > 0.82 ? (b.fly - 0.82) / 0.18 : 0);
@@ -302,10 +318,10 @@ export function createPigeons(low) {
                 m.compose(v.set(b.x, b.y, b.z), q.setFromEuler(e.set(fly ? -0.25 * Math.cos(b.fly * Math.PI) : b.peck * 0.42, b.yaw, 0, 'YXZ')), s.setScalar(1.06));
                 it.setMatrixAt(n, m);
                 it.setColorAt(n, b.hue);
-                count[+fly]++;
+                count[slot]++;
             }
         }
-        mesh.forEach((it, i) => {
+        all.forEach((it, i) => {
             it.count = count[i];
             it.visible = count[i] > 0;
             if (it.visible) it.instanceMatrix.needsUpdate = it.instanceColor.needsUpdate = it.geometry.attributes.aMove.needsUpdate = true;

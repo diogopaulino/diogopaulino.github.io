@@ -327,7 +327,7 @@ export class World {
         const map = this.renderer.shadowMap;
         map.autoUpdate = false;
         const jumped = this.shadowFocus.distanceToSquared(focus) > 4;
-        if (this.shadowTick++ % this.quality.shadowEvery && !jumped && this.blend >= 1) return;
+        if (this.shadowTick++ % (this.quality.shadowEvery + (this.shadowSkip || 0)) && !jumped && this.blend >= 1) return;
         this.shadowFocus.copy(focus);
         map.needsUpdate = true;
     }

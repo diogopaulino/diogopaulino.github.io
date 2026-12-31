@@ -221,7 +221,7 @@ export class SolidMap {
                     v[c * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
                 }
                 this.triangle(v);
-                if (++work % 60000 === 0) yield;
+                if (++work % 9000 === 0) yield;
             }
         }
     }

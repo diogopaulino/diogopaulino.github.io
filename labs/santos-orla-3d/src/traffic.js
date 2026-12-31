@@ -37,6 +37,7 @@ import { canReach, covers, outline } from './space.js';
 import { TRAVESSAS, streetAt, project } from './travessas.js';
 import { sideStreets } from './ruas.js';
 import * as THREE from 'three';
+import { liteShadow, reach, split } from './lod.js';
 import { damp, seeded } from '../../shared/gfx/core.js';
 import { ZONES, CANALS, LAND_Y, WORLD_WEST, WORLD_EAST, WALK_WEST, WALK_EAST, WALK, PLACES, warpZ, warpSlope, unwarpZ } from './config.js';
 import { BUS_STOPS as STOPS, signTexture } from './props.js';
@@ -515,9 +516,9 @@ export function createTraffic(quality) {
         const near = vehicle?.x ?? player?.x ?? fx;
         for (const w of wrecks) {
             if (!w.active) continue;
-            // Longe dos olhos, o guincho libera a pista.
+            // Só bem longe dos olhos o guincho libera a pista; perto, o carro batido fica onde parou.
             const road = w.cz > ZONES.roadN[0] - 1 && w.cz < ZONES.roadS[1] + 1 && Math.abs(w.cz - atCurb(w.dir)) > 0.8;
-            if (Math.abs(w.x - near) > (road ? 170 : 2 * R)) {
+            if (Math.abs(w.x - near) > (road ? 340 : 2 * R)) {
                 if (w.ai) {
                     w.ai.replaceIn = 5;
                     if (!w.ai.police) reserve.push(w.ai);
@@ -913,9 +914,11 @@ export function createTraffic(quality) {
     const odo = { value: 0 };
     const door = new Porta(root, kinds);
     const material = carMaterial(pose, lamps, odo, door.uniform);
-    const meshes = kinds.map((k, ki) => {
+    // as duas rodas têm malha fina: de longe e na sombra usam a versão simplificada
+    const lite = kinds.map((k) => (k.geometry.index.count > 12000 ? split(k.geometry, 0.06) : null));
+    const make = (k, ki, geometry) => {
         const n = ki === 3 ? cars.length + wrecks.length : capacity;
-        const m = new THREE.InstancedMesh(k.geometry, material, n);
+        const m = new THREE.InstancedMesh(geometry, material, n);
         m.name = CAR_KINDS[ki];
         m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -925,10 +928,11 @@ export function createTraffic(quality) {
         m.castShadow = true;
         m.receiveShadow = true;
         m.frustumCulled = false;
-        shadowSubset(m);
+        geometry.userData.lite ? liteShadow(m) : shadowSubset(m);
         root.add(m);
         return m;
-    });
+    };
+    const meshes = [...kinds.map((k, ki) => make(k, ki, k.geometry)), ...kinds.map((k, ki) => lite[ki] && make(k, ki, lite[ki]))];
 
     // Sombra de contato (AO) sob todos os veículos (estacionados + em movimento) → 1 draw call
     const shadowGeo = new THREE.PlaneGeometry(1, 1);
@@ -955,6 +959,7 @@ export function createTraffic(quality) {
     const one = new THREE.Vector3(1, 1, 1);
 
     // retângulos em coordenadas reais; a lista nunca muda de tamanho (world.js guarda as referências)
+    const eye = new THREE.Vector3();
     const footprints = [...parked, ...cars, ...dispatch.pool, ...wrecks].map((c) => c.rect);
 
     // Facho dos faróis no asfalto (as luzes em si são emissivas no material)
@@ -1307,7 +1312,7 @@ export function createTraffic(quality) {
     const matrix = new THREE.Matrix4();
     const frustum = new THREE.Frustum();
     const ball = new THREE.Sphere();
-    const counts = kinds.map(() => 0);
+    const counts = meshes.map(() => 0);
     const riders = new Motociclistas(root, Math.min(24, cars.length));
     const marked = [];
     const tilt = new THREE.Euler();
@@ -1323,8 +1328,9 @@ export function createTraffic(quality) {
     }
     function put(v, lit) {
         const k = kinds[v.kind];
-        const mesh = meshes[v.kind];
-        const i = counts[v.kind]++;
+        const slot = v.kind + (lite[v.kind] && v !== vehicle && eye.distanceToSquared(pos.set(v.x, v.y ?? ROAD_Y, v.z)) > reach(24) ** 2 ? kinds.length : 0);
+        const mesh = meshes[slot];
+        const i = counts[slot]++;
         attitude(v);
         mesh.setMatrixAt(i, mtx.compose(pos.set(v.x, v.y ?? ROAD_Y, v.z), q, one));
         mesh.setColorAt(i, v.tint);
@@ -1374,6 +1380,7 @@ export function createTraffic(quality) {
         else if (door.uniform.value.w) door.update();
         matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         frustum.setFromProjectionMatrix(matrix);
+        eye.copy(camera.position);
         marked.length = 0;
         counts.fill(0);
         riders.begin();
@@ -1396,11 +1403,12 @@ export function createTraffic(quality) {
                     brakes.setMatrixAt(brakes.count++, mtx.compose(pos, q, scale.set((side ? 0.42 : 0.24) * c.brake, side ? 0.26 : 0.18, 1)));
                 }
             }
-            if (pass === 0) meshes.forEach((m, i) => { m.userData.casters = counts[i]; });
+            if (pass === 0) meshes.forEach((m, i) => { if (m) m.userData.casters = counts[i]; });
         }
         riders.end();
         drawPatrols(marked, camera, now, frustum);
         meshes.forEach((m, i) => {
+            if (!m) return;
             m.count = counts[i];
             m.visible = m.count > 0;
             m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = m.geometry.attributes.aCrew.needsUpdate = true;

@@ -83,6 +83,8 @@ import { HOLD, createBabies } from './bebes.js';
 import { createPigeons } from './pombas.js';
 import { belongings, createBelongings } from './pertences.js';
 import { ASSENTO, cower, sitOn } from './assento.js';
+import { detail, liteShadow, split } from './lod.js';
+import { Corpos } from './corpos.js';
 import { HAWKS, createHawkers } from './ambulantes.js';
 import { MENUS } from './cardapio.js';
 
@@ -203,11 +205,13 @@ export function createLife(quality) {
     const nSpot = low ? 76 : Math.round(total * (quality.id === 'medium' ? 1.75 : 1.4));
     const nBike = Math.max(2, Math.round((quality.cyclists * 2 * RC) / OLD_LENGTH));
     const nDog = Math.min(low ? 4 : quality.id === 'medium' ? 11 : 18, Math.floor(nWalk / 5));
+    const nFallen = low ? 6 : 12;
     const nCross = low ? 4 : quality.id === 'medium' ? 9 : 14;
     const nSkate = low ? 2 : SKATE_LINES.length;
-    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate + 5, low);
+    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate + 5 + nFallen, low);
     const passenger = { h: crowd.add() };
     const reactions = new Reacoes();
+    reactions.onLeave = (p) => fallen.keep(p);
     root.add(crowd.root);
     crowd.adorn = new Adornos(crowd, low);
     root.add(crowd.adorn.root);
@@ -425,6 +429,18 @@ export function createLife(quality) {
 
     // ---------- motoristas tirados do carro ----------
     const ousted = Array.from({ length: 4 }, () => ({ h: crowd.add(), active: false, kind: '', who: 0, ready: false, scale: 1 }));
+    const fallen = new Corpos(Array.from({ length: nFallen }, () => ({ h: crowd.add(), relic: null })), (slot, r) => {
+        slot.fall = null;
+        identify(slot, r.who, [r.kind], r.place);
+        if (!dress(slot)) return false;
+        slot.h.object.position.set(r.x, groundY(r.x, unwarpZ(r.x, r.z)), r.z);
+        return true;
+    });
+    /** Quem corre só sai de cena longe ou fora do quadro: ninguém some à vista do jogador. */
+    const slipped = (p, player, near) => {
+        const d = player ? Math.hypot(p.flee.x - player.x, p.flee.z - player.z) : 999;
+        return d > 150 || (d > near && sight(p.h.object.position) < 0);
+    };
     /** O motorista cai ao lado da porta, levanta e corre. */
     function eject(id, x, z, yaw, dx, dz, speed = 3) {
         const p = ousted.find((o) => !o.active) ?? ousted.reduce((a, b) => (a.flee.t > b.flee.t ? a : b));
@@ -441,9 +457,8 @@ export function createLife(quality) {
     function runOusted(t, dt, player) {
         for (const p of ousted) {
             if (!p.active) continue;
-            const { position } = p.h.object;
-            const d = player ? Math.hypot(position.x - player.x, position.z - player.z) : 999;
-            if (p.gone || d > 95 || (p.flee.t > 24 && d > 30)) {
+            if (p.gone || slipped(p, player, p.flee.t > 24 ? 30 : 80)) {
+                fallen.keep(p);
                 p.active = false;
                 p.fall = null;
                 continue;
@@ -456,6 +471,7 @@ export function createLife(quality) {
     /** Decide quem é pelo endereço; a roupa só entra quando o avatar chega (`dress`). */
     function identify(p, who, roster, place) {
         p.place = place || (roster === ROSTER.sun ? 'areia' : roster === ROSTER.beach || roster === ROSTER.players ? 'areia' : roster === ROSTER.sport ? 'corrida' : 'rua');
+        if (p.fall?.dead) fallen.keep(p);
         p.fall = p.alarm = p.threat = p.flee = p.stagger = null;
         p.hp = 100;
         p.panic = p.talk = 0;
@@ -1277,7 +1293,8 @@ export function createLife(quality) {
     const evs = new Map(EV.map((kind) => {
         const { geometry } = carBody(CAR_KINDS[kind]);
         geometry.setAttribute('aCrew', new THREE.InstancedBufferAttribute(new Float32Array(nBike * 4), 4));
-        const mesh = new THREE.InstancedMesh(geometry, carMaterial(undefined, lamps), nBike);
+        split(geometry, 0.06);
+        const mesh = liteShadow(new THREE.InstancedMesh(geometry, carMaterial(undefined, lamps), nBike));
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nBike * 3), 3);
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.castShadow = true;
@@ -1619,7 +1636,7 @@ export function createLife(quality) {
         spread = Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, camera.aspect) * 1.2;
         // Fora do campo só importa quem ainda projeta sombra no quadro. Uma pessoa a mais de
         // 140 m tem menos de 5 px; em voo o alcance cresce com a altura.
-        const maxDist = Math.min(R, (low ? 105 : 140) + Math.max(0, Math.min(75, (cam.y - 12) * 1.4)));
+        const maxDist = Math.min(R, (low ? 105 : 140) * (0.4 + 0.6 * detail.k) + Math.max(0, Math.min(75, (cam.y - 12) * 1.4)));
         maxD2 = maxDist * maxDist;
         shadowD2 = (low ? 14 : 24) ** 2;
         const pcz = player ? player.cz ?? player.z : 1e9;
@@ -1669,7 +1686,7 @@ export function createLife(quality) {
         for (let i = 0; i < walkers.length; i++) {
             const w = walkers[i];
             if (w.flee) {
-                if (!w.gone && (!player || w.flee.t < 9 || w.flee.foe || (w.flee.x - player.x) ** 2 + (w.flee.z - player.z) ** 2 < 55 ** 2)) {
+                if (!w.gone && (!player || w.flee.t < 9 || w.flee.foe || !slipped(w, player, 45))) {
                     loose(w, t, dt);
                     if (w.hawk) hawkers.left(w);
                     w.lx = w.x;
@@ -1849,7 +1866,7 @@ export function createLife(quality) {
                 continue;
             }
             if (p.flee) {
-                if (p.flee.t > 9 && player && (p.flee.x - player.x) ** 2 + (p.flee.z - player.z) ** 2 > 55 ** 2) {
+                if (p.flee.t > 9 && player && slipped(p, player, 45)) {
                     p.gone = true;
                     continue;
                 }
@@ -2008,6 +2025,7 @@ export function createLife(quality) {
         crossStreet(t, dt, ctx, maxDist);
         rideBoards(t, dt);
         runOusted(t, dt, player);
+        fallen.update(dt, player?.x ?? fx, player?.z ?? 0, maxDist, (p) => loose(p, t, dt));
         shade.needsUpdate = feet.instanceMatrix.needsUpdate = feet.count > 0;
         feet.visible = feet.count > 0;
         for (const mesh of evs.values()) {
@@ -2051,6 +2069,7 @@ export function createLife(quality) {
         takeFlutter() { const f = flutter; flutter = null; return f; },
         root, update, ready, cast, stats, radius: R, walkers, spots, cyclists, crossers, bodies, honk,
         trackOfficers(list) { officers = list; },
+        fallen,
         /** Ambulantes ao alcance da conversa, no formato de `comercio.js`. */
         *hawkers() {
             for (const w of walkers) if (w.hawk && w.seen && !w.flee && !w.fall && !w.threat) yield { x: w.lx, z: w.lz, menu: w.hawk, name: MENUS[w.hawk].name, seller: { x: w.lx, z: w.lz }, who: w };

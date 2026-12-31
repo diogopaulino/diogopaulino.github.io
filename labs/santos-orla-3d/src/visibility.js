@@ -17,6 +17,7 @@
  * e o resto na comum.
  */
 import * as THREE from 'three';
+import { detail } from './lod.js';
 import { shadowSubset } from './flora.js';
 
 const NEAR = 54;
@@ -217,7 +218,7 @@ export function createVisibility(quality) {
                         if (!frustum.intersectsSphere(sphere)) continue;
                     }
                     const casts = mesh.castShadow && fx * fx + fz * fz < (br + shadowRadius) ** 2;
-                    const list = b.near && d2 < b.nearLimit ? close : picked;
+                    const list = b.near && d2 < b.nearLimit * detail.k * detail.k ? close : picked;
                     if (casts) list === close ? nearCasters++ : casters++;
                     const slot = slots[picked.length + close.length];
                     slot.i = i;

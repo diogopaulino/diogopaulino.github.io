@@ -82,7 +82,9 @@ function unlike(it, k) {
 }
 
 /** Aplica matriz e tinta de cada item e concatena tudo numa geometria só. */
-function bake(items) {
+const run = (steps) => { for (;;) { const r = steps.next(); if (r.done) return r.value; } };
+const bake = (items) => run(baking(items));
+function* baking(items) {
     let verts = 0;
     let indices = 0;
     for (const { g } of items) {
@@ -99,7 +101,12 @@ function bake(items) {
     const removable = [];
     let v = 0;
     let k = 0;
+    let work = 0;
     for (const { g, matrix, tint, range, own } of items) {
+        if (v - work > 14000) {
+            work = v;
+            yield;
+        }
         const a = g.attributes;
         const n = a.position.count;
         const P = a.position.array;
@@ -418,7 +425,10 @@ export class StaticBatch {
         return mesh;
     }
 
-    build() {
+    build() { return run(this.steps()); }
+
+    /** `build` em fatias, para a montagem de setor não segurar o quadro. */
+    *steps() {
         const root = new THREE.Group();
         root.name = 'static';
         // o atlas só sobe de novo para a GPU quando um setor desenhou placa nova
@@ -434,7 +444,7 @@ export class StaticBatch {
             this.slices.delete(`1:${kind}`);
         }
         for (const slice of this.slices.values()) {
-            const mesh = new THREE.Mesh(bake(slice.items), this.material);
+            const mesh = new THREE.Mesh(yield* baking(slice.items), this.material);
             mesh.castShadow = slice.cast;
             mesh.receiveShadow = true;
             mesh.matrixAutoUpdate = false;
@@ -445,6 +455,7 @@ export class StaticBatch {
             mesh.geometry.computeBoundingBox();
             root.add(mesh);
             meshes.push(mesh);
+            yield;
         }
         this.slices.clear();
         let dark = false;

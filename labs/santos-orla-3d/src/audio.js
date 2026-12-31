@@ -2,6 +2,7 @@
  * O áudio procedural continua disponível offline se uma faixa falhar.
  * Fontes e licenças em assets/audio/creditos.txt.
  */
+import { Ambiente } from './ambiente.js';
 import { FROTA } from './frota.js';
 import { ZONES, shoreline, platformAt, onIsland, unwarpZ } from './config.js';
 import { palmasShore } from './palmas.js';
@@ -15,6 +16,7 @@ export class OrlaAudio {
         this.layers = {};
         this.lastStep = -1;
         this.mixAt = 0;
+        this.street = new Ambiente(this);
     }
 
     init() {
@@ -475,7 +477,10 @@ export class OrlaAudio {
         mix('wind', 0.044 + .11 * rain + (1 - height) * 0.12 + speed * 0.016);
         mix('birds', 0.20 * (1 - rain) * garden * (1 - night), 0.25 * pan(0, 23 - ez));
         mix('summer-night', 0.14 * garden * night);
-        mix('coffee-shop', height * (1 - nearest / 19) ** 2 * 0.42, dir * 0.8);
+        const sea = isle ? palmasShore(eye.x, eye.z) : shoreline(eye.x) - ez;
+        const voices = this.street.update(t, 0.08, { sea, seaPan: pan(0, sea), height, night, rain, x: eye.x, life: parts.life, eye, pan });
+        const bar = height * (1 - nearest / 19) ** 2 * 0.42;
+        mix('coffee-shop', Math.max(bar, voices * 0.26 * (1 - 0.7 * rain)), bar > voices * 0.26 ? dir * 0.8 : 0);
         mix('tires', player.vehicle && !player.vehicle.boat && walking ? unit(speed / 18) * (0.42 + rain * .19) : riding && walking ? player.skate?.on && (player.skate.air || player.skate.grind) ? 0 : unit(speed / 6) * (player.skate?.on ? 0.5 : 0.32) : 0);
         this.layers.tires.filter.frequency.setTargetAtTime(300 + speed * 92, t, 0.08);
         if (riding && !player.skate?.on && walking && speed > 1.4 && t >= (this.clickAt || 0)) {

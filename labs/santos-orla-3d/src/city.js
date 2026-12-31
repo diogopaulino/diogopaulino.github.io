@@ -735,7 +735,7 @@ export function createCity(quality) {
  * volume (torres.js) e ganha portaria, jardim de frente e gradil (portaria.js); a caixa some só
  * quando a torre entra na tela. Quem está atrás, a até 70 m da calçada, ganha coroamento.
  */
-export function citySector({ quality, batch, terrain }) {
+export function* citySector({ quality, batch, terrain }) {
     const K = cityKit();
     const near = BUILDINGS.filter((b) => b.x >= X_WEST && b.x < X_EAST && (b.first || b.sideStreet || b.z > warpZ(b.x, ZONES.buildFront) - 70));
     const root = new THREE.Group();
@@ -765,7 +765,9 @@ export function citySector({ quality, batch, terrain }) {
     const plants = {};
     const kits = prepareGarden(quality);
 
+    let count = 0;
     for (const b of near) {
+        if (++count % 8 === 0) yield;
         // Nas fileiras de trás o contorno do mapa permanece visível em qualquer distância.
         if (b.osm?.type === 'roof' || (!b.first && b.osm?.outline)) continue;
         buildingFrame(b, base);
