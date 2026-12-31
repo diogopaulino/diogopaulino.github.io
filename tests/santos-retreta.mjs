@@ -123,29 +123,33 @@ test('a dica vem antes da marca no radar, e a missão interrompida volta ao cap�
     assert.equal(m.stage, 1);
 });
 
-test('quem foge perde fôlego, não atravessa obstáculo e só é pego a pé', () => {
-    const a = game(), p = a.player;
-    a.walk(-1500, warpZ(-1500, 42), Math.PI / 2);
-    p.space.solid = (x, z) => x > -1470 && x < -1468 && unwarpZ(x, z) < 38;
-    a.crowd = [-1478, -1456, -1450].map(x => ({ h: { object: { position: { x, z: warpZ(x, 42) } } } }));
-    const f = new Fuga(a, { who: 'Ladrão' }, 1);
-    f.actor.body = {};
-    const speed = f.actor.speed;
-    for (let i = 0; i < 300; i++) {
-        p.x = f.actor.x - 20;
+test('quem foge perde fôlego, não atravessa obstáculo e só é pego a pé', t => {
+    for (let seed = 1; seed <= 60; seed++) {
+        let n = seed;
+        t.mock.method(Math, 'random', () => (n = n * 16807 % 2147483647) / 2147483647);
+        const a = game(), p = a.player;
+        a.walk(-1500, warpZ(-1500, 42), Math.PI / 2);
+        p.space.solid = (x, z) => x > -1470 && x < -1468 && unwarpZ(x, z) < 38;
+        a.crowd = [-1478, -1456, -1450].map(x => ({ h: { object: { position: { x, z: warpZ(x, 42) } } } }));
+        const f = new Fuga(a, { who: 'Ladrão' }, 1);
+        f.actor.body = {};
+        const speed = f.actor.speed;
+        for (let i = 0; i < 300; i++) {
+            p.x = f.actor.x - 20;
+            assert.equal(f.update(.05), undefined);
+            assert.equal(p.space.solid(f.actor.x, f.actor.z), false);
+            for (const { h } of a.crowd) assert.ok(Math.hypot(h.object.position.x - f.actor.x, h.object.position.z - f.actor.z) > .5);
+        }
+        assert.ok(f.actor.speed < speed);
+        assert.ok(f.actor.x > -1440, 'contornou o muro');
+        a.walk(f.actor.x, f.actor.z, 0);
+        p.vehicle = {};
         assert.equal(f.update(.05), undefined);
-        assert.equal(p.space.solid(f.actor.x, f.actor.z), false);
-        for (const { h } of a.crowd) assert.ok(Math.hypot(h.object.position.x - f.actor.x, h.object.position.z - f.actor.z) > .5);
+        p.vehicle = null;
+        assert.equal(f.update(.05), 'pego');
+        p.x += 200;
+        assert.equal(new Fuga(a, {}, 1).update(.05), undefined);
     }
-    assert.ok(f.actor.speed < speed);
-    assert.ok(f.actor.x > -1440, 'contornou o muro');
-    a.walk(f.actor.x, f.actor.z, 0);
-    p.vehicle = {};
-    assert.equal(f.update(.05), undefined);
-    p.vehicle = null;
-    assert.equal(f.update(.05), 'pego');
-    p.x += 200;
-    assert.equal(new Fuga(a, {}, 1).update(.05), undefined);
 });
 
 test('a fuga nunca começa rumo a um canal próximo', () => {

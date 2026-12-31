@@ -12,7 +12,7 @@
 import { CANALS, WALK_EAST, WALK_WEST, hasSand, unwarpZ, warpZ, worldGroundY } from './config.js';
 
 const LANES = [31, 36, 42, 44];
-const TURNS = [0, 0.45, -0.45, 0.9, -0.9, 1.5, -1.5, 2.45, -2.45];
+const TURNS = [0, 0.45, 0.9, 1.6, -0.45, -0.9, -1.6, 2.45, -2.45];
 const RUN = 260;
 
 /** Sentido com pista livre: sem canal nem fim do calçadão nos próximos 260 m. */
@@ -33,6 +33,8 @@ export class Fuga {
         this.lane = LANES[1];
         this.turn = 1.5;
         this.crowd = [];
+        this.side = 1;
+        this.dodge = 0;
         const { player } = app;
         const x = player.x + dir * ahead;
         const z = warpZ(x, Math.min(44, Math.max(30, unwarpZ(player.x, player.z))));
@@ -77,12 +79,18 @@ export class Fuga {
             const pos = q.h.object.position;
             if (q !== o.body && Math.abs(pos.x - o.x) < 2.4 && Math.abs(pos.z - o.z) < 2.4) this.crowd.push(pos);
         });
-        const side = Math.max(-0.7, Math.min(0.7, (this.lane - unwarpZ(o.x, o.z)) * 0.16));
-        const want = Math.atan2(this.dir, side);
+        // Durante um desvio a faixa não puxa de volta contra o obstáculo.
+        this.dodge -= dt;
+        const pull = this.dodge > 0 ? 0 : Math.max(-0.7, Math.min(0.7, (this.lane - unwarpZ(o.x, o.z)) * 0.16));
+        const want = Math.atan2(this.dir, pull);
         for (const k of TURNS) {
-            const a = want + k;
+            const a = want + k * this.side;
             const s = Math.sin(a), c = Math.cos(a);
-            if (!this.free(o.x + s * 0.7, o.z + c * 0.7) || !this.free(o.x + s * 1.5, o.z + c * 1.5)) continue;
+            // Amostras a menos de um corpo entre si, para não cortar a quina de um muro.
+            if (![o.speed * dt, 0.35, 0.7, 1.1, 1.5].every(r => this.free(o.x + s * r, o.z + c * r))) continue;
+            // Mantém o lado do desvio até a pista abrir, para contornar em vez de hesitar.
+            if (k) this.dodge = 0.7;
+            if (k < 0) this.side *= -1;
             o.ry += Math.atan2(Math.sin(a - o.ry), Math.cos(a - o.ry)) * (1 - Math.exp(-9 * dt));
             o.x += s * o.speed * dt;
             o.z += c * o.speed * dt;
