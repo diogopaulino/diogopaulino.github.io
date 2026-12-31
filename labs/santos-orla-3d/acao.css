@@ -74,19 +74,4 @@
 @media (max-height: 520px) and (orientation: landscape) {
     .hud.aiming #cityButton { display: none; }
 }
-@media (max-width: 620px) and (orientation: portrait) {
-    /* A cabeça e o braço ocupam o lado inferior esquerdo da câmera de ombro. */
-    .is-touch .hud.aiming .radar {
-        --dial: clamp(76px, 12dvh, 102px);
-        top: calc(7.6rem + var(--safe-top));
-        bottom: auto;
-        visibility: visible;
-    }
-    .is-touch .hud.aiming .toast {
-        top: calc(7.9rem + var(--safe-top));
-        left: calc(max(.75rem, var(--safe-left)) + clamp(76px, 12dvh, 102px) + 8px);
-        max-width: calc(100% - 88px - clamp(76px, 12dvh, 102px));
-        font-size: .77rem;
-        padding: .55rem .68rem;
-    }
-}
+.reticle.locked { color: #ff5d4d; }

@@ -1,9 +1,14 @@
-/** Borracha no asfalto, fumaça dos pneus e faíscas de lataria. Três lotes
- * reutilizáveis. As posições ficam no mundo quando o veículo muda de direção. */
+/**
+ * Marcas e partículas do que o jogador provoca. Lotes reutilizáveis, posições no mundo.
+ *   borracha   rastro dos pneus na derrapagem (e sulco claro na areia), some em 15 s
+ *   fumaça     pneu, poeira de terra e areia, cano da arma, motor avariado (dano > 55%)
+ *   cacos      vidro, cápsulas, reboco e lascas: caem a 9,81 m/s² e quicam uma vez
+ *   furos      marca de bala em parede e chão, as 40 mais recentes
+ *   faíscas    metal contra metal
+ */
 import * as THREE from 'three';
-import { LAND_Y } from './config.js';
+import { groundY, unwarpZ, worldGroundY } from './config.js';
 
-const ROAD = LAND_Y - .14;
 const REAR = [.68, .92, .76, 3.25]; // distância do eixo traseiro ao para-choque, em cars.js
 const forward = new THREE.Vector3(0, 0, 1);
 
@@ -29,11 +34,11 @@ function texture(smoke) {
     return map;
 }
 
-function batch(scene, name, count, geometry, options) {
+function batch(scene, name, count, geometry, options, Material = THREE.MeshBasicMaterial) {
     const color = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
     color.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('color', color);
-    const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, ...options });
+    const material = new Material({ vertexColors: true, transparent: true, depthWrite: false, ...options });
     const mesh = new THREE.InstancedMesh(geometry, material, count);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -50,8 +55,14 @@ export class Efeitos {
         this.rubber = batch(app.scene, 'freada', 144, plane.rotateX(-Math.PI / 2), {
             map: texture(false), color: 0x0f1112, polygonOffset: true, polygonOffsetFactor: -1
         });
-        this.smoke = batch(app.scene, 'fumaca', 16, new THREE.PlaneGeometry(), { map: texture(true) });
+        this.smoke = batch(app.scene, 'fumaca', 72, new THREE.PlaneGeometry(), { map: texture(true) });
         this.sparks = batch(app.scene, 'faiscas', 18, new THREE.BoxGeometry(), { blending: THREE.AdditiveBlending });
+        this.chips = batch(app.scene, 'cacos', 90, new THREE.BoxGeometry(), {}, THREE.MeshLambertMaterial);
+        this.holes = batch(app.scene, 'furos', 40, new THREE.CircleGeometry(1, 10), {
+            color: 0x14110f, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+        });
+        this.shards = Array.from({ length: 90 }, () => ({ life: 0 }));
+        this.shard = this.hole = this.leak = 0;
         this.ages = new Float32Array(this.rubber.instanceMatrix.count);
         this.cloud = Array.from({ length: this.smoke.instanceMatrix.count }, () => ({}));
         this.bit = new THREE.Object3D();
@@ -65,10 +76,69 @@ export class Efeitos {
         this.mark = this.puff = this.time = this.lock = 0;
         this.ages.fill(0);
         for (const p of this.cloud) p.life = 0;
-        for (const mesh of [this.rubber, this.smoke, this.sparks]) {
+        for (const p of this.shards) p.life = 0;
+        this.shard = this.hole = 0;
+        for (const mesh of [this.rubber, this.smoke, this.sparks, this.chips, this.holes]) {
             mesh.count = 0;
             mesh.visible = false;
         }
+    }
+
+    /** Nuvem: vida em s, tamanho inicial e final em m, cor e opacidade. */
+    puffAt(x, y, z, { vx = 0, vy = 0.5, vz = 0, life = 0.85, size = 0.48, grow = 1.25, tone = [0.68, 0.7, 0.72], alpha = 0.3 } = {}) {
+        const p = this.cloud[this.puff++ % this.cloud.length];
+        Object.assign(p, { x, y, z, dx: vx, dy: vy, dz: vz, life, max: life, size, grow, tone, alpha });
+    }
+
+    chip(x, y, z, vx, vy, vz, size, tone, alpha = 1, life = 1.6, long = 1) {
+        const p = this.shards[this.shard++ % this.shards.length];
+        Object.assign(p, { x, y, z, vx, vy, vz, size, tone, alpha, life, long, spin: Math.random() * 6, floor: worldGroundY(x, z) + size * 0.5, hops: 0 });
+    }
+
+    /** Vidro lateral ou para-brisa estourado. */
+    glass(x, y, z, n = 26) {
+        for (let i = 0; i < n; i++) {
+            const a = Math.random() * 6.28, v = 0.5 + Math.random() * 1.9;
+            this.chip(x, y + (Math.random() - 0.5) * 0.35, z, Math.cos(a) * v, 0.4 + Math.random() * 1.4, Math.sin(a) * v,
+                0.014 + Math.random() * 0.022, [0.62, 0.78, 0.76], 0.85, 2.4 + Math.random());
+        }
+    }
+
+    /** Cápsula ejetada pela direita da arma. */
+    casing(x, y, z, vx, vz) {
+        this.chip(x, y, z, vx, 1.9 + Math.random() * 0.5, vz, 0.011, [0.85, 0.62, 0.2], 1, 5, 2.4);
+    }
+
+    muzzle(x, y, z, dx, dy, dz) {
+        this.puffAt(x + dx * 0.12, y + dy * 0.12, z + dz * 0.12, {
+            vx: dx * 0.9, vy: dy * 0.9 + 0.35, vz: dz * 0.9, life: 0.55, size: 0.07, grow: 0.75, tone: [0.78, 0.77, 0.74], alpha: 0.3
+        });
+    }
+
+    /**
+     * Onde a bala pegou. `n` é a normal da superfície. Metal solta faísca (acao.js); parede e
+     * calçada soltam reboco, pó e ficam furadas; areia e grama só levantam terra.
+     */
+    bullet(kind, x, y, z, n) {
+        const soft = kind === 'sand' || kind === 'earth';
+        const tone = kind === 'sand' ? [0.76, 0.66, 0.48] : kind === 'earth' ? [0.36, 0.28, 0.18] : [0.66, 0.63, 0.58];
+        for (let i = 0; i < 3; i++) this.puffAt(x + n.x * 0.05, y + n.y * 0.05, z + n.z * 0.05, {
+            vx: n.x * (0.5 + i * 0.5) + (Math.random() - 0.5) * 0.4, vy: n.y * (0.8 + i * 0.5) + 0.25, vz: n.z * (0.5 + i * 0.5) + (Math.random() - 0.5) * 0.4,
+            life: 0.5 + i * 0.22, size: 0.08 + 0.05 * i, grow: 0.8, tone, alpha: 0.42
+        });
+        for (let i = 0; i < 7; i++) this.chip(x, y, z, n.x * 2 + (Math.random() - 0.5) * 2.4, n.y * 2.4 + Math.random() * 2, n.z * 2 + (Math.random() - 0.5) * 2.4,
+            0.008 + Math.random() * 0.016, tone, 1, 1.2 + Math.random() * 0.6);
+        if (soft) return;
+        const mesh = this.holes;
+        const i = this.hole++ % mesh.instanceMatrix.count;
+        this.bit.position.set(x + n.x * 0.006, y + n.y * 0.006, z + n.z * 0.006);
+        this.bit.quaternion.setFromUnitVectors(forward, this.velocity.copy(n));
+        this.bit.scale.setScalar(0.022 + Math.random() * 0.01);
+        this.bit.updateMatrix();
+        mesh.setMatrixAt(i, this.bit.matrix);
+        mesh.geometry.attributes.color.setXYZW(i, 1, 1, 1, 0.9);
+        mesh.count = Math.min(this.hole, mesh.instanceMatrix.count);
+        mesh.visible = mesh.instanceMatrix.needsUpdate = mesh.geometry.attributes.color.needsUpdate = true;
     }
 
     // Unir os contatos dos pneus, sem desenhar um novo par por quadro a baixa
@@ -86,22 +156,22 @@ export class Efeitos {
                 const x0 = this.x + this.k * width * side, z0 = this.z - this.s * width * side;
                 const x1 = x + k * width * side, z1 = z - s * width * side;
                 const bit = this.bit;
-                bit.position.set((x0 + x1) / 2, ROAD + .009, (z0 + z1) / 2);
+                const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+                const loose = c.surface && c.surface.mu < .8;
+                bit.position.set(mx, groundY(mx, unwarpZ(mx, mz)) + .012, mz);
                 bit.rotation.set(0, Math.atan2(x1 - x0, z1 - z0), 0);
                 bit.scale.set(c.kind === 3 ? .3 : .2, 1, Math.hypot(x1 - x0, z1 - z0) + .012);
                 bit.updateMatrix();
                 const i = this.mark++ % this.ages.length;
                 tracks.setMatrixAt(i, bit.matrix);
                 this.ages[i] = 15;
-                tracks.geometry.attributes.color.setXYZW(i, 1, 1, 1, .58);
+                tracks.geometry.attributes.color.setXYZW(i, 1, 1, 1, loose ? .3 : .58);
                 tracks.count = Math.min(this.mark, this.ages.length);
-                if (Math.abs(c.v) > 11 && this.time <= 0) {
-                    const p = this.cloud[this.puff++ % this.cloud.length];
-                    p.life = .85;
-                    p.x = x1;
-                    p.z = z1;
-                    p.dx = .06 * c.vx + .32 * k * side;
-                    p.dz = .06 * c.vz - .32 * s * side;
+                if (Math.abs(c.v) > (loose ? 4 : 11) && this.time <= 0) {
+                    this.puffAt(x1, bit.position.y + .12, z1, {
+                        vx: .06 * c.vx + .32 * k * side, vz: .06 * c.vz - .32 * s * side, vy: .7, size: loose ? .6 : .48, grow: loose ? 1.9 : 1.25,
+                        life: loose ? 1.15 : .85, alpha: loose ? .34 : .28, tone: loose ? [.76, .67, .5] : [.68, .7, .72]
+                    });
                 }
             }
             if (this.time <= 0) this.time = .085;
@@ -118,6 +188,22 @@ export class Efeitos {
 
     strike(c, rear) {
         const s = Math.sin(c.yaw), k = Math.cos(c.yaw);
+        if (c.hitX !== undefined && c.surface) {
+            // Dirigindo livre, a física informa o ponto exato do contato.
+            this.sx = c.hitX;
+            this.sz = c.hitZ;
+            this.sy = c.y + .52;
+            this.power = Math.min(1, c.impact / 14);
+            this.sparks.count = 5 + Math.floor(13 * this.power);
+            this.sparks.visible = true;
+            this.lock = .46;
+            this.puffAt(this.sx, this.sy, this.sz, { size: .3, grow: 1.6, alpha: .22 * this.power, vy: .5 });
+            if (c.impact > 8) {
+                this.glass(c.hitX, c.y + .75, c.hitZ, 10 + Math.floor(20 * this.power));
+                this.app.audio?.glass?.();
+            }
+            return;
+        }
         const side = c.scrapeT > .3 ? Math.sign(c.steer) * c.wid * .5 : 0;
         const end = side ? .45 : (rear || this.speed < 0 ? -.5 : .5) * c.len;
         this.sx = c.x + end * s + side * k;
@@ -135,8 +221,9 @@ export class Efeitos {
         const same = c && this.car === c;
         this.lock = Math.max(0, this.lock - dt);
         this.time -= dt;
-        if (same && !c.onPath && !c.bounce && !c.victimImpact && c.brake > .52 &&
-            Math.abs(c.v) > 4 && (Math.abs(this.speed) - Math.abs(c.v)) / dt > 6) this.brake(c);
+        const locked = !c?.onPath && c?.brake > .52 && Math.abs(c.v) > 4 && (Math.abs(this.speed) - Math.abs(c.v)) / dt > 6;
+        const skid = c?.surface && (c.skid > .25 || (c.surface.mu < .8 && Math.abs(c.v) > 2));
+        if (same && !c.bounce && !c.victimImpact && (skid || locked)) this.brake(c);
         else this.grip = false;
         if (c) {
             // Só uma colisão registrada entre veículos gera faíscas. O indicador
@@ -163,8 +250,59 @@ export class Efeitos {
             if (changed) colors.needsUpdate = true;
             this.rubber.visible = alive;
         }
+        this.engines(dt);
+        if (this.shard) this.updateChips(dt);
         if (this.puff) this.updateSmoke(dt);
         if (this.sparks.visible) this.updateSparks();
+    }
+
+    /** Motor avariado fumega; quanto maior o dano, mais escuro. */
+    engines(dt) {
+        this.leak -= dt;
+        if (this.leak > 0) return;
+        this.leak = .11;
+        const { driver, camera } = this.app;
+        const leak = c => {
+            if (!c || !(c.damage > .55) || (c.x - camera.position.x) ** 2 + (c.z - camera.position.z) ** 2 > 3600) return;
+            const front = (c.frontDent || 0) >= (c.rearDent || 0) ? 1 : -1;
+            const u = front * (c.len / 2 - .6), dark = Math.min(1, (c.damage - .55) / .45);
+            this.puffAt(c.x + Math.sin(c.yaw) * u, (c.y ?? 0) + .95, c.z + Math.cos(c.yaw) * u, {
+                vx: (Math.random() - .5) * .3 + .25, vz: (Math.random() - .5) * .3, vy: 1.1, life: 1.5, size: .25, grow: .9,
+                tone: [.75 - .62 * dark, .75 - .62 * dark, .77 - .62 * dark], alpha: .22 + .22 * dark
+            });
+        };
+        leak(driver.car);
+        for (const w of driver.traffic?.wrecks ?? []) if (w.active) leak(w);
+    }
+
+    updateChips(dt) {
+        const mesh = this.chips;
+        let n = 0;
+        for (const p of this.shards) {
+            if (p.life <= 0) continue;
+            p.life -= dt;
+            p.vy -= 9.81 * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.z += p.vz * dt;
+            if (p.y < p.floor) {
+                p.y = p.floor;
+                const go = p.hops++ < 2 ? .35 : 0;
+                p.vy = -p.vy * go;
+                p.vx *= go;
+                p.vz *= go;
+            } else p.spin += dt * 14;
+            this.bit.position.set(p.x, p.y, p.z);
+            this.bit.rotation.set(p.spin, p.spin * .7, 0);
+            this.bit.scale.set(p.size, p.size, p.size * p.long);
+            this.bit.updateMatrix();
+            mesh.setMatrixAt(n, this.bit.matrix);
+            mesh.geometry.attributes.color.setXYZW(n++, ...p.tone, p.alpha * Math.min(1, Math.max(0, p.life) * 3));
+        }
+        mesh.count = n;
+        mesh.visible = n > 0;
+        if (!n) { this.shard = 0; return; }
+        mesh.geometry.attributes.color.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
     }
 
     updateSmoke(dt) {
@@ -173,13 +311,13 @@ export class Efeitos {
         for (const p of this.cloud) {
             if (p.life <= 0) continue;
             p.life = Math.max(0, p.life - dt);
-            const t = .85 - p.life;
-            this.bit.position.set(p.x + t * p.dx, ROAD + .12 + .7 * t, p.z + t * p.dz);
+            const t = p.max - p.life;
+            this.bit.position.set(p.x + t * p.dx, p.y + p.dy * t, p.z + t * p.dz);
             this.bit.quaternion.copy(this.app.camera.quaternion);
-            this.bit.scale.setScalar(.48 + t * 1.25);
+            this.bit.scale.setScalar(p.size + t * p.grow);
             this.bit.updateMatrix();
             mesh.setMatrixAt(n, this.bit.matrix);
-            mesh.geometry.attributes.color.setXYZW(n++, .68, .7, .72, .33 * p.life);
+            mesh.geometry.attributes.color.setXYZW(n++, ...p.tone, p.alpha * p.life / p.max);
         }
         mesh.count = n;
         mesh.visible = n > 0;

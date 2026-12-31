@@ -222,7 +222,7 @@ test('trânsito reduz o ritmo, amplia o intervalo e acende o farol baixo sob chu
     const dry = trafficConditions();
     const rain = trafficConditions(1, 1);
     const wet = trafficConditions(0, .8);
-    assert.deepEqual(dry, { pace: 1, headway: 1, lamps: 0 });
+    assert.deepEqual(dry, { pace: 1, headway: 1, lamps: 0, wet: 0 });
     assert.ok(rain.pace < wet.pace && wet.pace < dry.pace);
     assert.ok(rain.headway > wet.headway && wet.headway > dry.headway);
     assert.ok(rain.lamps > .5 && wet.lamps === 0);

@@ -68,6 +68,7 @@ import { KIOSK_BAY } from './kiosks.js';
 import { DUSK } from './batch.js';
 import { createGames } from './games.js';
 import { Reacoes, fallenBike } from './queda.js';
+import { terrainStops } from './livre.js';
 
 
 /** Skate de 80 cm ao longo de x: shape com pontas erguidas, trucks e rodas; topo a 10,5 cm. */
@@ -195,7 +196,7 @@ export function createLife(quality) {
     const nDog = Math.min(low ? 4 : quality.id === 'medium' ? 11 : 18, Math.floor(nWalk / 5));
     const nCross = low ? 4 : quality.id === 'medium' ? 9 : 14;
     const nSkate = low ? 2 : SKATE_LINES.length;
-    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate + 1, low);
+    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate + 5, low);
     const passenger = { h: crowd.add() };
     const reactions = new Reacoes();
     root.add(crowd.root);
@@ -241,10 +242,122 @@ export function createLife(quality) {
         }).catch((error) => console.warn('Vida: cão indisponível.', error));
     }
 
+    // ---------- pânico ----------
+    // Quem morreu não volta a aparecer no mesmo banco, roda ou guarda-sol.
+    const lost = new Set();
+    function forget(who) {
+        lost.add(who);
+        if (lost.size > 80) lost.delete(lost.values().next().value);
+    }
+    /**
+     * Corre para longe de (x, z) por qualquer piso livre: a cada 0,18 s escolhe, entre nove rumos,
+     * o mais próximo do oposto ao perigo que esteja aberto 0,6 e 1,5 m adiante.
+     */
+    const RUMOS = [0, 0.45, -0.45, 0.95, -0.95, 1.55, -1.55, 2.3, -2.3];
+    const open = (x, z) => x > WALK_WEST + 2 && x < WALK_EAST - 2 && !space.solid(x, z, 0.28) && !terrainStops(x, z, 0.3) && seaDepth(unwarpZ(x, z), x) < 0.35;
+    function flee(p, x, z, delay = 0) {
+        const o = p.h.object;
+        p.flee = {
+            x: o.position.x, z: o.position.z, y: o.position.y, yaw: o.rotation.y, dx: x, dz: z,
+            t: -delay, look: 0, v: 0, turn: 0, speed: 4.1 + 1.3 * hash(p.who, 51), phase: hash(p.who, 52)
+        };
+    }
+    function runAway(p, dt) {
+        const f = p.flee;
+        f.t += dt;
+        const o = p.h.object;
+        if (!p.fall && f.t > 0) {
+            if ((f.look -= dt) <= 0) {
+                f.look = 0.18;
+                const away = Math.atan2(f.x - f.dx, f.z - f.dz) + (hash(p.who, 53) - 0.5) * 0.9;
+                f.turn = null;
+                for (const a of RUMOS) {
+                    const s = Math.sin(away + a), c = Math.cos(away + a);
+                    if (!open(f.x + 0.6 * s, f.z + 0.6 * c) || !open(f.x + 1.5 * s, f.z + 1.5 * c)) continue;
+                    f.turn = away + a;
+                    break;
+                }
+            }
+            f.v = damp(f.v, f.turn === null ? 0 : f.speed * (f.t > 11 ? 0.55 : 1), 4, dt);
+            if (f.turn !== null) f.yaw += Math.atan2(Math.sin(f.turn - f.yaw), Math.cos(f.turn - f.yaw)) * (1 - Math.exp(-9 * dt));
+            const nx = f.x + Math.sin(f.yaw) * f.v * dt, nz = f.z + Math.cos(f.yaw) * f.v * dt;
+            if (open(nx, nz)) {
+                f.x = nx;
+                f.z = nz;
+            } else f.v *= 0.5;
+        } else if (p.fall) f.v = 0;
+        o.position.set(f.x, damp(f.y, groundY(f.x, unwarpZ(f.x, f.z)), 12, Math.max(0, f.t) ? dt : 0), f.z);
+        f.y = o.position.y;
+        o.rotation.y = f.yaw;
+    }
+    /** Pose da corrida, saindo da postura em que a pessoa estava. */
+    function runPose(p, dt, t) {
+        const f = p.flee;
+        const rest = clipOf(p.sex, 'idle1');
+        if (!rest) return stride(p.h, t * 9, f.v);
+        const v = f.v / p.scale;
+        f.phase += f.v * dt / (strideLength(p.sex, v) * p.scale);
+        locomotion(p.h, p.sex, f.phase, v, { clip: rest, u: t / rest.dur });
+    }
+    /** Perigo em (x, z): 85% de quem está a até 38 m foge; o resto se encolhe. */
+    function panic(x, z, range = 38) {
+        reactions.startle(x, z);
+        reactions.forEachTarget((p) => {
+            const { position } = p.h.object;
+            const d = Math.hypot(position.x - x, position.z - z);
+            if (d > range || p.threat || p === passenger || p.targetType !== 'person' || p.caution < 0.15) return;
+            const delay = 0.12 + d * 0.012 + 0.35 * p.caution;
+            if (p.lane) {
+                p.panic = 7 + 5 * p.caution;
+                p.dir = Math.sign(position.x - x) || p.dir;
+            } else if (p.away) p.away.t = Math.min(p.away.t, 4);
+            else if (p.mode && !p.water && !p.flee) flee(p, x, z, delay + (p.seated || p.mode === 'lie' ? 0.35 : 0));
+        });
+    }
+
+    // ---------- motoristas tirados do carro ----------
+    const ousted = Array.from({ length: 4 }, () => ({ h: crowd.add(), active: false, kind: '', who: 0, ready: false, scale: 1 }));
+    /** O motorista cai ao lado da porta, levanta e corre. */
+    function eject(id, x, z, yaw, dx, dz) {
+        const p = ousted.find((o) => !o.active) ?? ousted.reduce((a, b) => (a.flee.t > b.flee.t ? a : b));
+        identify(p, 40000 + id * 17, ROSTER.street);
+        p.gone = false;
+        if (!dress(p)) return;
+        p.active = true;
+        p.h.object.position.set(x, groundY(x, unwarpZ(x, z)), z);
+        p.h.object.rotation.y = yaw;
+        flee(p, x - dx * 4, z - dz * 4, 0);
+        reactions.frame === undefined || reactions.register(p);
+        reactions.hit(p, 'person', dx, dz, 3);
+    }
+    function runOusted(t, dt, player) {
+        for (const p of ousted) {
+            if (!p.active) continue;
+            const { position } = p.h.object;
+            const d = player ? Math.hypot(position.x - player.x, position.z - player.z) : 999;
+            if (p.gone || d > 95 || (p.flee.t > 24 && d > 30)) {
+                p.active = false;
+                p.fall = null;
+                continue;
+            }
+            runAway(p, dt);
+            reactions.register(p);
+            const distance = sight(position);
+            if (distance < 0) continue;
+            runPose(p, dt, t);
+            reactions.pose(p);
+            crowd.write(p.h);
+            crowd.show(p.h, distance, casts);
+            treadCrowd(p, distance);
+        }
+    }
+
     const _look = { kind: '', height: 0, build: 1, tint: [1, 0, 1] };
     /** Decide quem é pelo endereço; a roupa só entra quando o avatar chega (`dress`). */
     function identify(p, who, roster) {
-        p.fall = p.alarm = p.threat = null;
+        p.fall = p.alarm = p.threat = p.flee = null;
+        p.panic = 0;
+        p.gone = false;
         p.kind = roster[Math.floor(hash(who, 1) * roster.length)];
         p.who = who;
         p.caution = hash(who, 8);
@@ -279,7 +392,7 @@ export function createLife(quality) {
     }
     /** Passo da tomada na velocidade atual; ao frear a passada encurta e o corpo volta ao repouso. */
     function step(w, dt, t) {
-        if (w.threat?.done) {
+        if (w.threat?.done || w.panic > 0) {
             const speed = w.cur / w.scale;
             w.phase += w.cur * dt / (strideLength(w.sex, speed) * w.scale);
             return locomotion(w.h, w.sex, w.phase, speed, { clip: w.rest, u: t / w.rest.dur });
@@ -630,12 +743,15 @@ export function createLife(quality) {
     function seat() {
         groups.sort((a, b) => a.d - b.d);
         const free = new Map();
-        for (const s of spots.slice(0, used)) free.set(s.who, s);
-        const taken = new Set();
+        // Quem está caído ou correndo continua em cena até sair de vista.
+        const pinned = spots.slice(0, used).filter((s) => !s.gone && (s.fall?.dead || s.flee));
+        for (const s of spots.slice(0, used)) if (!s.gone) free.set(s.who, s);
+        const taken = new Set(pinned);
         const list = [];
         const plans = [];
         for (const g of groups) {
-            if (list.length + g.people.length > spots.length) continue;
+            if (list.length + g.people.length > spots.length - pinned.length) continue;
+            if (g.people.some((n) => lost.has(n.who) || pinned.some((s) => s.who === n.who))) continue;
             const ok = g.people.every((n) => {
                 if (n.seated || n.water) return true;
                 // ninguém fica em pé dentro de árvore, fonte, barraca ou canteiro
@@ -658,7 +774,7 @@ export function createLife(quality) {
             return s;
         });
         const rest = spots.filter((s) => !taken.has(s));
-        used = list.length;
+        used = list.length + pinned.length;
         list.forEach((n, i) => {
             const s = bodies[i] || rest.pop();
             spots[i] = s;
@@ -678,6 +794,10 @@ export function createLife(quality) {
             if (!bodies[i] || s.roster !== n.roster) identify(s, n.who, n.roster);
             s.pedestrian = !s.seated && !s.water && s.mode !== 'lie' && s.mode !== 'play' && !KIDS.includes(s.kind) ? 'local-' + s.who : null;
             s.roster = n.roster;
+        });
+        pinned.forEach((s, i) => {
+            s.game = s.bench = null;
+            spots[list.length + i] = s;
         });
         rest.forEach((s, i) => {
             s.game = null;
@@ -1052,7 +1172,7 @@ export function createLife(quality) {
         const fx = ctx.focus.x;
         if (traffic) traffic.people.length = 0;
         for (const c of crossers) {
-            if (!c.j || Math.abs(c.j.x - fx) > R) deploy(c, fx);
+            if (!c.j || c.gone || Math.abs(c.j.x - fx) > R) deploy(c, fx);
             if (!c.j || (!c.ready && !dress(c))) continue;
             if (!c.take && motionReady()) {
                 gait(c);
@@ -1078,6 +1198,10 @@ export function createLife(quality) {
             if (c.pause > 0) {
                 c.pause -= dt;
                 go = 0;
+            }
+            if (c.panic > 0) {
+                c.panic -= dt;
+                go = 4.4;
             }
             c.cur = c.fall ? 0 : damp(c.cur, go, go < c.cur ? 7 : 4, dt);
             if (c.cur < 0.02) c.cur = 0;
@@ -1324,8 +1448,13 @@ export function createLife(quality) {
                 const run = clamp((w.threat.time + 3.8 - w.threat.age) / 1.5);
                 pace += Math.max(0, 4.15 - pace) * run;
             }
+            if (w.panic > 0) {
+                w.panic -= dt;
+                pace += Math.max(0, 4.6 - pace) * clamp(w.panic / 1.5);
+            }
             w.cur = damp(w.cur, held || w.fall ? 0 : Math.max(0, pace) * brake, held || w.fall ? 12 : brake < 0.3 ? 9 : 5, dt);
             w.x += w.dir * w.cur * dt;
+            if (w.gone) w.x = fx + R * w.dir * -1.0001;
             if (w.x > fx + R || w.x < fx - R) {
                 w.x = fx - R + mod(w.x - (fx - R), span);
                 renew(w);
@@ -1425,7 +1554,31 @@ export function createLife(quality) {
         games.step(t, dt, cam, maxDist, night);
         for (let i = 0; i < used; i++) {
             const p = spots[i];
-            if ((p.day && night > DUSK) || Math.abs(p.x - cam.x) > maxDist || (!p.ready && !dress(p))) continue;
+            if (p.gone) {
+                forget(p.who);
+                continue;
+            }
+            if (p.flee) {
+                if (p.flee.t > 9 && player && (p.flee.x - player.x) ** 2 + (p.flee.z - player.z) ** 2 > 55 ** 2) {
+                    p.gone = true;
+                    continue;
+                }
+                runAway(p, dt);
+                p.x = p.flee.x;
+                p.z = p.flee.z;
+                p.zc = unwarpZ(p.x, p.z);
+                reactions.register(p);
+                const distance = sight(p.h.object.position);
+                if (distance < 0) continue;
+                if (p.flee.t < 0.1) pose(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
+                else runPose(p, dt, t);
+                reactions.pose(p);
+                crowd.write(p.h);
+                crowd.show(p.h, distance, casts);
+                treadCrowd(p, distance);
+                continue;
+            }
+            if ((p.day && night > DUSK && !p.fall) || Math.abs(p.x - cam.x) > maxDist || (!p.ready && !dress(p))) continue;
             if (p.bench?.broken) {
                 p.bench = null;
                 p.mode = 'idle';
@@ -1473,9 +1626,12 @@ export function createLife(quality) {
             if (c.taken) {
                 c.walkTime += dt;
                 target = c.walkTime < 1.4 ? 0 : 1.36;
+                if (c.panic > 0) c.panic -= dt;
+                else if (c.walkTime < 9) target = c.fall ? 0 : 3.4;
             } else if (c.alarm?.age > 0 && c.alarm.age < 1.2) target *= 0.34;
             c.cur = damp(c.cur, c.fall ? 0 : target, c.fall ? 10 : target < c.cur ? 4 : 1, dt);
             c.x += c.dir * c.cur * dt;
+            if (c.gone) c.x = fx - RC * c.dir * 1.0001;
             if (c.x > fx + RC || c.x < fx - RC) {
                 c.x = fx - RC + mod(c.x - (fx - RC), 2 * RC);
                 // Só recicla uma bicicleta depois que o antigo dono saiu da janela.
@@ -1520,6 +1676,7 @@ export function createLife(quality) {
         }
         crossStreet(t, dt, ctx, maxDist);
         rideBoards(t, dt);
+        runOusted(t, dt, player);
         shade.needsUpdate = feet.instanceMatrix.needsUpdate = feet.count > 0;
         feet.visible = feet.count > 0;
         bikes.count = nb;
@@ -1561,6 +1718,10 @@ export function createLife(quality) {
         hasTarget: p => p.targetFrame === reactions.frame,
         hit: reactions.hit.bind(reactions),
         startle: reactions.startle.bind(reactions),
+        panic, eject,
+        forEachBody: reactions.forEachBody.bind(reactions),
+        /** Crianças e personagens de missão nunca são feridos. */
+        spared: (p) => !!p.child || p === passenger || KIDS.includes(p.kind),
         nearBike: reactions.nearBike.bind(reactions),
         takeBike: reactions.takeBike.bind(reactions),
         /** Alguém ocupa o lugar em (x, z)? */

@@ -40,7 +40,7 @@ export class Ocorrencia {
         this.seen = false;
         this.reason = this.status = this.source = '';
         this.speeding = this.run = this.crashLock = this.lightLock = this.speedLock = 0;
-        this.scan = 0;
+        this.scan = this.last = 0;
         this.reports = 0;
     }
 
@@ -50,9 +50,13 @@ export class Ocorrencia {
         this.dir = p.vehicle?.dir ?? (p.vx < 0 ? -1 : 1);
     }
 
+    // O mesmo tipo de chamado em menos de 6 s confirma a ocorrência em vez de somar de novo.
+    // Uma sequência de atropelamentos ou de tiros sobe uma estrela por vez.
     report(p, reason, stars, source) {
         this.locate(p);
-        this.level = Math.min(5, this.level + stars);
+        const same = reason === this.reason && this.level && this.duration - this.last < 6;
+        if (!same) this.last = this.duration;
+        this.level = Math.min(5, this.level + (same ? 0 : this.level > 1 && stars > 1 && reason === this.reason ? 1 : stars));
         this.reason = reason;
         this.source = source;
         this.search = this.progress = this.scan = 0;
@@ -68,7 +72,7 @@ export class Ocorrencia {
         const car = p.vehicle;
         for (const u of this.patrols) {
             if (u.off) continue;
-            const ahead = (p.x - u.x) * u.dir >= 0;
+            const ahead = u.hunt ? (p.x - u.x) * Math.sin(u.yaw) + (p.z - u.z) * Math.cos(u.yaw) >= 0 : (p.x - u.x) * u.dir >= 0;
             const range = car ? (ahead ? 84 : 32) : (ahead ? 44 : 24) - 8 * night;
             const d = d2(u, p);
             if (d < range * range && (car || openSight(u, p, p.space, Math.sqrt(d)))) return true;
@@ -109,8 +113,9 @@ export class Ocorrencia {
             this.report(p, 'Colisão com viatura', 2, 'Patrulha');
         } else if (c.faultImpact > 4.5 && this.crashLock <= 0) {
             this.crashLock = 2;
-            const source = this.witness(p, world);
-            if (source) this.report(p, 'Colisão na avenida', c.faultImpact >= 14 ? 2 : 1, source);
+            // Quebrar guarda-sol ou lixeira chama a patrulha, mas não sobe uma busca já séria.
+            const source = (c.onRoad || c.faultImpact > 6 || this.level < 2) && this.witness(p, world);
+            if (source) this.report(p, c.onRoad ? 'Colisão na avenida' : 'Dano ao patrimônio', c.faultImpact >= 14 ? 2 : 1, source);
         } else if (red && this.lightLock <= 0 && c.v > 1) {
             this.lightLock = 2.5;
             this.report(p, 'Sinal vermelho', 1, 'Câmera');
@@ -129,8 +134,8 @@ export class Ocorrencia {
         if (p.vehicle) {
             if (Math.abs(p.vehicle.v) > 1.2) return false;
             return this.officers.some(u => u.ready && d2(p, u) < 3.2 ** 2 && canReach(p.space, u.x, u.z, p.x, p.z)) ||
-                this.patrols.some(u => !u.off && u.dir === p.vehicle.dir &&
-                Math.abs(u.v) < 4 && d2(p, u) < 13 ** 2 && Math.abs(u.z - p.z) < 6.5);
+                this.patrols.some(u => !u.off && Math.abs(u.v) < 4 && (u.hunt ? d2(p, u) < 9 ** 2 && canReach(p.space, u.x, u.z, p.x, p.z) :
+                u.dir === p.vehicle.dir && d2(p, u) < 13 ** 2 && Math.abs(u.z - p.z) < 6.5));
         }
         return this.officers.some(u => u.ready && d2(u, p) < 2.25 ** 2 &&
             canReach(p.space, u.x, u.z, p.x, p.z));

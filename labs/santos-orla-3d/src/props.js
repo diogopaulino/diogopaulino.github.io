@@ -1102,10 +1102,10 @@ export function createProps(quality, terrain, batch) {
     // ---------- carrinhos (milho, sorvete, coco) no passeio ----------
     const carts = [];
     T.cart.forEach((parts, i) => {
-        const spots = lattice(186, 40 + i * 62).filter(([x]) => gardenKind(x) === 0 && !inCanal(x, 3) && !nearOpening(x, 2.5) && !taken(x, ZONES.promenade[1] - 1.7, 0))
+        const spots = lattice(186, 40 + i * 62).filter(([x]) => gardenKind(x) === 0 && !inCanal(x, 3) && !nearOpening(x, 3.6) && !taken(x, ZONES.promenade[1] - 1.7, 0))
             .map(([x]) => ({ x, y: LAND_Y, z: ZONES.promenade[1] - 1.7, ry: (rnd() - 0.5) * 0.3 }));
         carts.push(...spots);
-        batch.add(parts, spots, { small: true, day: true });
+        batch.add(parts, spots, { small: true, day: true, removable: true });
     });
 
     // ---------- bancas de jornal na calçada dos prédios ----------
@@ -1183,16 +1183,23 @@ export function createProps(quality, terrain, batch) {
         if (rnd() < 0.24) buckets.push({ ...near(0.55 + rnd() * 0.3, 0.5 + rnd() * 0.3), color: rnd.pick(UMB) });
     }
     const plain = (list) => list.map(({ color, ...it }) => it);
+    // cada peça e a cópia sem cor dela quebram juntas (quebra.js)
+    const twin = (list) => {
+        const copy = plain(list);
+        list.forEach((it, i) => { it.extra = [copy[i]]; });
+        return copy;
+    };
     const small = { small: true, day: true };
-    batch.add(T.goreParts, umbrellas, { day: true });
-    batch.add(T.whiteParts, plain(umbrellas), { day: true });
-    batch.add(T.rainbowParts, rentals, { day: true });
+    const loose = { small: true, day: true, removable: true };
+    batch.add(T.goreParts, umbrellas, { day: true, removable: true });
+    batch.add(T.whiteParts, twin(umbrellas), { day: true, removable: true });
+    batch.add(T.rainbowParts, rentals, { day: true, removable: true });
     batch.add(T.danger, lattice(230, 95).filter(([x]) => hasSand(x) && !inCanal(x, 8) && !onPlatform(x, 8))
         .map(([x]) => ({ x, y: groundY(x, shoreline(x) + 3), z: shoreline(x) + 3, ry: Math.PI })), { small: true });
-    batch.add(T.chairCloth, chairs, small);
-    batch.add(T.chairFrame, plain(chairs), small);
+    batch.add(T.chairCloth, chairs, loose);
+    batch.add(T.chairFrame, twin(chairs), loose);
     batch.add(T.towelGeo, towels, small);
-    batch.add(T.cooler, coolers, small);
+    batch.add(T.cooler, coolers, loose);
     batch.add(T.bucket, buckets, small);
 
     // ---------- traves e redes de vôlei/futevôlei (redes numa malha só) ----------
@@ -1239,12 +1246,14 @@ export function createProps(quality, terrain, batch) {
         kiosks,
         postos,
         beachSpots,
+        shades: [...umbrellas, ...rentals],
+        coolers,
         bins,
         tents,
         courts: nets,
         carts,
         stops,
-        daySolids: carts.map((c) => ({ x0: c.x - 0.7, x1: c.x + 0.7, z0: c.z - 0.42, z1: c.z + 0.42 })),
+        daySolids: [],
         poles: [...walk, ...avenue, ...towers],
         solids: [
             ...tents.map((t) => ({ x0: t.x - 2.5, x1: t.x + 2.5, z0: t.z - 1.5, z1: t.z - 0.6, h: 0.9 })),

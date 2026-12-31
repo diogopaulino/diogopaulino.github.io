@@ -5,14 +5,14 @@
 import * as THREE from 'three';
 import { poseHuman } from '../../shared/gfx/human.js';
 import { person, stride } from './people.js';
-import { knockDown, tickFall, fallPose } from './queda.js';
+import { knockDown, tickFall, fallPose, carry } from './queda.js';
 import { clipOf, locomotion, motionReady, strideLength } from './motion.js';
 import { P, propMaterial } from './props.js';
 import { litByLamps } from './lights.js';
+import { covers, outline } from './space.js';
 import { isOpening } from './terrain.js';
-import { streetAt } from './travessas.js';
 import {
-    CANALS, FOOTBRIDGE_Z, WALK_EAST, WALK_WEST, ZONES, beachBridgeAt, canalEnd, hasSand,
+    CANALS, CITY_NORTH, FOOTBRIDGE_Z, WALK_EAST, WALK_WEST, ZONES, beachBridgeAt, canalEnd, hasSand,
     platformAt, seaDepth, unwarpZ, warpZ, worldGroundY
 } from './config.js';
 
@@ -235,7 +235,7 @@ function fly(h, state, t, dt, night, player) {
 function blocked(app, x, z, obstacles) {
     if (x <= WALK_WEST || x >= WALK_EAST || app.player.space?.solid(x, z, radius)) return true;
     const cz = unwarpZ(x, z);
-    if (cz < ZONES.buildFront + radius && !streetAt(x, z, radius)) return true;
+    if (z < CITY_NORTH + radius) return true;
     if (cz > ZONES.garden[0]) {
         for (const c of CANALS) {
             if (Math.abs(c.x - x) > c.width / 2 + radius + 0.4) continue;
@@ -248,9 +248,7 @@ function blocked(app, x, z, obstacles) {
         }
     }
     for (const b of obstacles) {
-        if (b.r != null) {
-            if ((b.x - x) ** 2 + (b.z - z) ** 2 < (b.r + radius) ** 2) return true;
-        } else if (x > b.x0 - radius && x < b.x1 + radius && z > b.z0 - radius && z < b.z1 + radius) return true;
+        if (covers(b, x, z, radius)) return true;
     }
     return false;
 }
@@ -310,8 +308,9 @@ function nearby(app, o, agents) {
     // A viatura fica parada durante o desembarque. O carro do jogador não está em footprints.
     for (const c of [o.car, app.driver.car]) {
         if (!c) continue;
-        const hw = (c.wid || 1.84) / 2, hl = (c.len || 4.36) / 2;
-        list.push({ x0: c.x - hl, x1: c.x + hl, z0: c.z - hw, z1: c.z + hw });
+        const box = {};
+        outline(box, { x: c.x, z: c.z, yaw: c.yaw ?? Math.PI / 2, len: c.len || 4.36, wid: c.wid || 1.84 });
+        list.push(box);
     }
 }
 
@@ -359,18 +358,20 @@ function pose(o, moved, dt, t, seated) {
         stride(h, o.phase * TAU, o.pace);
     } else poseHuman(h, 'idle', t);
     const bend = clamp(seated * 1.42, 0, 1);
+    // `side`: 1 na porta esquerda da viatura, −1 na direita, em qualquer rumo.
+    const sn = Math.sin(car.yaw), cs = Math.cos(car.yaw);
     o.door.visible = seated > 0 && seated < 1;
     if (o.door.visible) {
-        o.door.position.set(car.x + car.dir * 0.84, worldGroundY(car.x, car.z), car.z + side * 0.92);
+        o.door.position.set(car.x + sn * 0.84 + cs * side * 0.92, worldGroundY(car.x, car.z), car.z + cs * 0.84 - sn * side * 0.92);
         const swing = Math.min(1, Math.sin(seated * Math.PI) * 1.7);
-        o.door.rotation.y = (car.dir > 0 ? 0 : Math.PI) + car.dir * side * swing;
+        o.door.rotation.y = car.yaw - Math.PI / 2 - side * swing;
         h.bones.spine.rotation.x += 0.36 * bend;
         for (const leg of ['L', 'R']) {
             h.bones['thigh' + leg].rotation.x -= 1.1 * bend;
             h.bones['shin' + leg].rotation.x += 1.2 * bend;
         }
     }
-    mesh.position.set(o.x, worldGroundY(o.x, o.z) - 0.35 * bend, o.z - side * 0.91 * bend);
+    mesh.position.set(o.x - cs * side * 0.91 * bend, worldGroundY(o.x, o.z) - 0.35 * bend, o.z + sn * side * 0.91 * bend);
     mesh.rotation.y = o.yaw;
 }
 
@@ -399,11 +400,44 @@ export class Reforcos {
         app.scene.add(this.root);
     }
 
-    hit(o, type = 'officer', dx = 1, dz = 0, speed = 8) {
-        if (!o?.ready || type !== 'officer' || !knockDown(o, type, dx, dz, speed, this.app.player.space)) return false;
+    hit(o, type = 'officer', dx = 1, dz = 0, speed = 8, how) {
+        if (!o?.ready || type !== 'officer' || !knockDown(o, type, dx, dz, speed, this.app.player.space, how)) return false;
         o.ready = false;
         this.app.world.parts?.life?.startle(o.x, o.z);
         return true;
+    }
+
+    /** O agente ao volante foi puxado para fora da viatura. */
+    eject(car, x, z, dx, dz) {
+        let o = this.pool.find((a) => !a.active);
+        if (!o) {
+            if (this.pool.length >= 8) return;
+            o = this.recruit();
+        }
+        o.car = { x: 1e6, z: 1e6, yaw: 0, dir: car.dir, v: 0, gen: -1, off: true };
+        o.gen = 0;
+        o.side = 1;
+        o.homeX = o.x = x;
+        o.homeZ = o.z = z;
+        o.yaw = Math.atan2(-dx, -dz);
+        o.active = o.ready = o.h.object.visible = true;
+        o.returning = false;
+        o.fall = null;
+        o.age = 1;
+        o.phase = o.pace = o.nextPlan = o.withdraw = o.board = 0;
+        o.route.length = 0;
+        o.h.object.position.set(x, worldGroundY(x, z), z);
+        o.h.object.rotation.y = o.yaw;
+        this.hit(o, 'officer', dx, dz, 3);
+    }
+
+    recruit() {
+        const h = uniform(this.pool.length % 4);
+        this.root.add(h.object);
+        const o = { h, door: door(this.root), r: radius, route: [], near: [] };
+        this.pool.push(o);
+        o.h.object.visible = o.door.visible = false;
+        return o;
     }
 
     reset() {
@@ -416,27 +450,30 @@ export class Reforcos {
 
     deploy(car, state) {
         let o = this.pool.find((a) => !a.active);
-        if (!o) {
-            const h = uniform(this.pool.length);
-            this.root.add(h.object);
-            o = { h, door: door(this.root), r: radius, route: [], near: [] };
-            this.pool.push(o);
-            o.h.object.visible = o.door.visible = false;
+        // Com oito em cena, o corpo mais antigo dá lugar.
+        if (!o && this.pool.length >= 8) {
+            o = this.pool.filter((a) => a.fall?.dead).sort((a, b) => b.fall.age - a.fall.age)[0];
+            if (!o) return false;
+            dismiss(o);
         }
+        o ??= this.recruit();
         o.car = car;
         o.gen = car.gen;
-        o.side = state.z >= car.z ? 1 : -1;
-        o.x = car.x + car.dir * 0.21;
-        o.z = car.z + o.side * 1.53;
+        const sn = Math.sin(car.yaw), cs = Math.cos(car.yaw);
+        const at = (side) => {
+            o.side = side;
+            o.x = car.x + sn * 0.21 + cs * side * 1.53;
+            o.z = car.z + cs * 0.21 - sn * side * 1.53;
+        };
+        at((state.x - car.x) * cs - (state.z - car.z) * sn >= 0 ? 1 : -1);
         nearby(this.app, o, this.pool);
         if (blocked(this.app, o.x, o.z, o.near)) {
-            o.side *= -1;
-            o.z = car.z + o.side * 1.53;
+            at(-o.side);
             if (blocked(this.app, o.x, o.z, o.near)) return false;
         }
         o.homeX = o.x;
         o.homeZ = o.z;
-        o.yaw = o.side === 1 ? 0 : Math.PI;
+        o.yaw = Math.atan2(cs * o.side, -sn * o.side);
         o.active = car.deployed = o.h.object.visible = true;
         o.returning = o.ready = false;
         o.age = o.phase = o.pace = o.nextPlan = o.withdraw = o.board = 0;
@@ -472,7 +509,7 @@ export class Reforcos {
         const moving = driver.car && Math.abs(driver.car.v) > 1.4;
         const max = Math.min(state.level, 4);
         this.officers.length = 0;
-        if (max && !moving && state.seen && this.cooldown <= 0 && this.pool.filter((o) => o.active).length < max) {
+        if (max && !moving && state.seen && this.cooldown <= 0 && this.pool.filter((o) => o.active && !o.fall?.dead).length < max) {
             for (const p of patrols) {
                 if (p.off || p.active === false || p.responding === false || p.deployed || Math.abs(p.v) > 0.75 || distance(p, state) > 36) continue;
                 if (this.pool.some((o) => o.active && o.car === p)) continue;
@@ -484,6 +521,18 @@ export class Reforcos {
         for (const o of this.pool) {
             if (!o.active) continue;
             o.age += dt;
+            if (o.fall?.dead) {
+                o.fall.age += dt;
+                const far = distance(o, player);
+                if (far > 90 || (o.fall.age > 25 && far > 45)) {
+                    dismiss(o);
+                    continue;
+                }
+                pose(o, 0, dt, this.t, 0);
+                carry(o);
+                fallPose(o);
+                continue;
+            }
             const sameCar = o.gen === o.car.gen && o.car.deployed && o.car.active !== false && !o.car.off && Math.abs(o.car.v) <= 1.1;
             const range = distance(o, state);
             const close = state.seen && range < 29;
@@ -512,6 +561,7 @@ export class Reforcos {
             let moved = 0;
             if (o.fall) {
                 pose(o, 0, dt, this.t, 0);
+                carry(o);
                 fallPose(o);
                 continue;
             }

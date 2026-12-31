@@ -6,7 +6,7 @@
  * Toque: a metade esquerda anda e o resto da tela olha, ao mesmo tempo.
  *   Stick: nasce onde o polegar encosta e tem raio R = 52 px; a força é a distância / R. Para
  *   cima além de 1,35 R dispara; passou de 1,6 R, a base vem atrás do dedo.
- *   No carro só o eixo horizontal esterça. Os pedais usam os outros dedos.
+ *   No carro valem as setas (controles.js); com o analógico ligado, só o eixo horizontal esterça. Os pedais usam os outros dedos.
  *   Olhar: 0,0062 rad/px × sensibilidade × ganho; o ganho vai de 1 a 1,9 com a rapidez do
  *   gesto, para dar meia-volta num deslize só e ainda mirar fino devagar.
  *   Encostar sem arrastar é clique na cena.
@@ -75,7 +75,8 @@ export class Aim {
         const mouse = event.pointerType === 'mouse';
         if (mouse && event.button !== 0) return;
         const kinds = [...this.hands.values()].map((h) => h.kind);
-        const thumb = !mouse && this.walking && !kinds.includes('move')
+        const arrows = app.player.vehicle && app.settings.steer !== 'analogico';
+        const thumb = !mouse && this.walking && !arrows && !kinds.includes('move')
             && event.clientX < window.innerWidth * 0.45 && event.clientY > window.innerHeight * 0.3;
         if (!thumb && kinds.includes('look')) return;
         const x = event.clientX;

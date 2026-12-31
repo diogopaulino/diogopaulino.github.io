@@ -1,7 +1,9 @@
 /**
- * Mobiliário que cede a um choque. Banco e lixeira se desfazem num lote temporário por setor.
- * A placa tomba inteira, com a malha dela, girando na base para o lado da batida:
+ * Mobiliário que cede a um choque. Banco, lixeira e carrinho se desfazem num lote temporário
+ * por setor. Placa e guarda-sol tombam inteiros, com a malha deles, girando na base para o lado
+ * da batida:
  *   ω₀ = 0,35·v (até 6 rad/s), dω/dt = 1,5·g/L·sen θ (haste uniforme, L = 2,75 m)
+ * Cadeira e cooler são leves: saem voando com 0,7·v, rolam no ar e param deitados.
  * Peça mais forte (poste, abrigo, árvore) não entra aqui e barra o carro.
  * `force` é a menor velocidade (m/s) que quebra a peça e também o que ela tira do carro.
  */
@@ -9,11 +11,17 @@ import * as THREE from 'three';
 import { seeded } from '../../shared/gfx/core.js';
 import { warpZ, worldGroundY } from './config.js';
 import { litByLamps } from './lights.js';
+import { DUSK } from './batch.js';
 
 const LIMIT = 48;
 const BENCH = { prefix: 'b', hx: 0.93, hz: 0.33, force: 5.4 };
 const BIN = { prefix: 'l', hx: 0.23, hz: 0.23, force: 3.2 };
-const SIGN = { prefix: 'p', hx: 0.08, hz: 0.08, force: 3.6 };
+const SIGN = { prefix: 'p', hx: 0.08, hz: 0.08, force: 3.6, whole: true };
+const SHADE = { prefix: 'g', hx: 0.1, hz: 0.1, force: 1.5, whole: true, day: true };
+const CHAIR = { prefix: 'c', hx: 0.24, hz: 0.26, force: 1.2, whole: true, toss: 0.34, day: true };
+const COOLER = { prefix: 'i', hx: 0.22, hz: 0.18, force: 1.2, whole: true, toss: 0.2, day: true };
+const CART = { prefix: 'k', hx: 0.68, hz: 0.4, force: 4.6, day: true };
+const LYING = 22;           // peças inteiras no chão por setor
 const FLAT = 1.53;
 const matrix = new THREE.Matrix4();
 const position = new THREE.Vector3();
@@ -21,6 +29,7 @@ const quaternion = new THREE.Quaternion();
 const euler = new THREE.Euler();
 const scale = new THREE.Vector3();
 const color = new THREE.Color();
+const axis = new THREE.Vector3();
 
 export function furniture(group, props, space, broken = new Set()) {
     const items = [];
@@ -28,7 +37,8 @@ export function furniture(group, props, space, broken = new Set()) {
     const pieces = [];
     const fallen = [];
 
-    function scatter(b, z, bench, speed, dir) {
+    function scatter(b, z, kind, speed, dx, dz) {
+        const bench = kind !== BIN;
         if (!mesh) {
             const material = new THREE.MeshStandardMaterial({ roughness: 0.85 });
             litByLamps(material);
@@ -49,17 +59,16 @@ export function furniture(group, props, space, broken = new Set()) {
             if (pieces.length >= LIMIT) pieces.shift();
             pieces.push({
                 x: b.x + side * (bench ? 0.44 : 0.11), y: b.y + 0.25 + rnd() * 0.48, z: z + (rnd() - 0.5) * 0.43,
-                vx: impulse * dir, vy: support ? 0.4 : 1.4 + rnd() * 2.2, vz: (rnd() - 0.5) * 4,
+                vx: impulse * dx - dz * (rnd() - 0.5) * 4, vy: support ? 0.4 : 1.4 + rnd() * 2.2, vz: impulse * dz + dx * (rnd() - 0.5) * 4,
                 w: support ? 0.5 : bench ? 0.48 + rnd() * 0.54 : 0.28, h: support ? 0.16 : 0.045, d: support ? 0.22 : bench ? 0.1 : 0.33,
-                tint: support ? 0x908a80 : bench ? (side > 0 ? 0x79583e : 0x543c28) : i ? 0x246040 : 0x182823,
+                tint: support ? 0x908a80 : kind === CART ? [0xf2efe6, 0xe0b23a, 0xb8432f][i % 3] : bench ? (side > 0 ? 0x79583e : 0x543c28) : i ? 0x246040 : 0x182823,
                 tilt: 0, yaw: 0, spin: (2.2 + rnd() * 6.5) * side, age: 0
             });
         }
     }
 
-    /** Recorta do lote a malha da placa atingida e a solta com a base no chão. */
-    function topple(b, z, indices, speed, dir) {
-        const { geometry } = b.range;
+    /** Recorta do lote a malha da peça atingida e a solta com a base no chão. */
+    function topple(b, z, geometry, indices, speed, dx, dz, kind) {
         const slot = new Map();
         const index = Array.from(indices, (i) => {
             if (!slot.has(i)) slot.set(i, slot.size);
@@ -76,15 +85,46 @@ export function furniture(group, props, space, broken = new Set()) {
         let material;
         group.traverse((o) => { if (o.geometry === geometry) material = o.material; });
         const sign = new THREE.Mesh(g, material);
-        sign.name = 'placa caída';
+        sign.name = kind === SIGN ? 'placa caída' : 'peça caída';
+        sign.userData.day = kind.day;
         sign.position.set(b.x, b.y, z);
         sign.castShadow = sign.receiveShadow = true;
         group.add(sign);
-        fallen.push({ mesh: sign, dir, angle: 0.05, spin: Math.min(6, 0.35 * speed), v: 0.22 * speed });
+        if (fallen.length >= LYING) {
+            const old = fallen.shift().mesh;
+            old.removeFromParent();
+            old.geometry.dispose();
+        }
+        fallen.push(kind.toss
+            ? { mesh: sign, dx, dz, angle: 0, spin: 3 + 0.5 * speed, v: 0.7 * speed, vy: 1.6 + 0.16 * speed, lift: kind.toss }
+            : { mesh: sign, dx, dz, angle: 0.05, spin: Math.min(6, 0.35 * speed), v: 0.22 * speed });
     }
 
     function fall(p, dt) {
         const { mesh: sign } = p;
+        axis.set(p.dz, 0, -p.dx);
+        if (p.lift) {
+            p.vy -= 9.81 * dt;
+            sign.position.x += p.dx * p.v * dt;
+            sign.position.z += p.dz * p.v * dt;
+            sign.position.y += p.vy * dt;
+            p.angle += p.spin * dt;
+            const floor = worldGroundY(sign.position.x, sign.position.z) + p.lift * Math.abs(Math.sin(p.angle));
+            if (sign.position.y < floor) {
+                sign.position.y = floor;
+                p.vy = Math.abs(p.vy) * 0.3;
+                p.v *= 0.55;
+                p.spin *= 0.5;
+                if (p.vy < 0.5) {
+                    // Deitada de costas ou de lado, nunca em pé de novo.
+                    p.angle = (Math.round(p.angle / Math.PI - 0.5) + 0.5) * Math.PI;
+                    sign.position.y = worldGroundY(sign.position.x, sign.position.z) + p.lift;
+                    p.still = true;
+                }
+            }
+            sign.quaternion.setFromAxisAngle(axis, p.angle);
+            return;
+        }
         p.spin += 5.35 * Math.sin(p.angle) * dt;
         p.angle += p.spin * dt;
         if (p.angle > FLAT) {
@@ -92,36 +132,38 @@ export function furniture(group, props, space, broken = new Set()) {
             p.spin *= -0.24;
         }
         p.v = Math.max(0, p.v - 6 * dt);
-        sign.position.x += p.dir * p.v * dt;
+        sign.position.x += p.dx * p.v * dt;
+        sign.position.z += p.dz * p.v * dt;
         sign.position.y = worldGroundY(sign.position.x, sign.position.z) + 0.04 * Math.min(1, p.angle);
-        sign.rotation.z = -p.dir * p.angle;
+        sign.quaternion.setFromAxisAngle(axis, p.angle);
         p.still = !p.v && p.angle === FLAT && Math.abs(p.spin) < 0.12;
     }
 
     function register(list, kind) {
-        const bench = kind === BENCH;
-        for (const b of list) {
+        for (const b of [...list]) {
+            const ranges = [b, ...(b.extra || [])].map((e) => e.range).filter((r) => r?.index);
+            if (b.range && !ranges.length) continue;
             const z = warpZ(b.x, b.z);
             // Endereço estável da peça no calçadão, independente da qualidade gráfica.
             const key = kind.prefix + b.x + ',' + b.z;
-            const item = space.movable(b.x, z, kind.hx, kind.hz, kind.force, (speed, dir) => {
+            const item = space.movable(b.x, z, kind.hx, kind.hz, kind.force, (speed, dx, dz) => {
                 broken.add(key);
                 hide();
-                if (kind !== SIGN) scatter(b, z, bench, speed, dir);
-                else if (saved) topple(b, z, saved, speed, dir);
-            });
-            const range = b.range;
+                if (!kind.whole) scatter(b, z, kind, speed, dx, dz);
+                else ranges.forEach((r, i) => topple(b, z, r.geometry, saved[i], speed, dx, dz, kind));
+            }, kind.day);
             let saved;
-            function dirty() {
+            function dirty(range) {
                 range.index.addUpdateRange(range.start, range.end - range.start);
                 range.index.needsUpdate = true;
             }
             function hide() {
-                if (range?.index) {
-                    saved = range.index.array.slice(range.start, range.end);
+                saved = ranges.map((range) => {
+                    const kept = range.index.array.slice(range.start, range.end);
                     range.index.array.fill(0, range.start, range.end);
-                    dirty();
-                }
+                    dirty(range);
+                    return kept;
+                });
                 b.broken = true;
                 list.splice(list.indexOf(b), 1);
             }
@@ -131,9 +173,11 @@ export function furniture(group, props, space, broken = new Set()) {
                 space.setBroken(item, absent);
                 if (absent) return hide();
                 if (saved) {
-                    range.index.array.set(saved, range.start);
+                    ranges.forEach((range, i) => {
+                        range.index.array.set(saved[i], range.start);
+                        dirty(range);
+                    });
                     saved = null;
-                    dirty();
                 }
                 b.broken = false;
                 list.push(b);
@@ -143,6 +187,10 @@ export function furniture(group, props, space, broken = new Set()) {
     register(props.benches, BENCH);
     register(props.bins, BIN);
     if (props.signs) register(props.signs, SIGN);
+    if (props.shades) register(props.shades, SHADE);
+    if (props.chairs) register(props.chairs, CHAIR);
+    if (props.coolers) register(props.coolers, COOLER);
+    if (props.carts) register(props.carts, CART);
 
     function restore() {
         pieces.length = 0;
@@ -156,6 +204,9 @@ export function furniture(group, props, space, broken = new Set()) {
     if (broken.size) restore();
     return {
         restore,
+        setNight(k) {
+            for (const { mesh: m } of fallen) if (m.userData.day) m.visible = k <= DUSK;
+        },
         update(t, dt) {
             for (const p of fallen) if (!p.still) fall(p, dt);
             if (!pieces.length) return;

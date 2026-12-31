@@ -3,9 +3,8 @@
 import { transact } from './caderno.js';
 import { JUNCTIONS, carLight } from './signals.js';
 import { Fare, requestFare, STOP_RADIUS } from './taxi.js';
-import { TURN_LANE, TURN_SPEED, nextStreet, project, streetAt } from './travessas.js';
 import { metric } from './rotas.js';
-import { BEACHES } from './config.js';
+import { BEACHES, ZONES } from './config.js';
 import { beachAt } from './utils.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,6 +12,7 @@ const set = (el, value) => {
     if (el.textContent !== value) el.textContent = value;
 };
 const LIGHTS = JUNCTIONS.filter((j) => j.signal);
+const TURNS = { right: 'Direita', left: 'Esquerda', uturn: 'Meia-volta' };
 const SIGNS = ['Verde', 'Atenção', 'Pare'];
 const touch = () => matchMedia('(pointer: coarse)').matches;
 
@@ -27,7 +27,6 @@ export class Driver {
         this.cash = Math.max(0, app.settings.cash | 0);
         $('driveButton').addEventListener('click', () => this.start());
         $('exitCar').addEventListener('click', () => this.exit());
-        $('turnCar').addEventListener('click', () => this.turn());
         $('taxiButton').addEventListener('click', () => this.taxi());
         $('hornButton').addEventListener('click', () => this.honk());
         const brake = $('brakeButton');
@@ -51,6 +50,7 @@ export class Driver {
             a.applyMode('tourist');
             a.pinned = a.target = null;
         }
+        a.boarding.reset();
         // Pelo guia, sair do quarteirão atual já no sentido do destino.
         // Se o destino for uma ilha, follow() aponta para o embarque do barco.
         const x = destination ? a.player.x : a.player.spawn.x;
@@ -77,45 +77,48 @@ export class Driver {
         player.drive(car, 0);
         rig.pitch = 0.2;
         rig.zoom = 1;
-        rig.snap(player);
+        rig.glide(player);
+        this.stopping = 0;
         this.app.syncBikeUi();
         ui.els.hud.classList.add('driving');
         ui.setAction('');
-        ui.setHint(touch() ? 'Vire no analógico esquerdo. Segure os pedais para acelerar, frear ou dar ré.' :
-            'W acelera · S freia e dá ré · A/D mudam de faixa · Espaço freia');
+        ui.setHint(touch() ? 'Setas viram · pedais aceleram e freiam · dá para ir a qualquer lugar' :
+            'W acelera · S freia e dá ré · A/D viram · Espaço puxa o freio de mão · E sai');
         this.refresh();
     }
 
-    /** Saída normal guarda o carro na rua. Saltos pelo guia encerram a direção. */
+    /**
+     * O carro fica onde parou, em qualquer lugar. Devagar, freia e desce; a mais de 20 km/h,
+     * salta com o carro andando. `force` (guia, missão, menu) encerra sem animação.
+     */
     exit(force = false) {
+        const { player, ui, rig, input, aim, boarding } = this.app;
+        if (force) boarding.reset();
         if (!this.car) return;
-        const { player, ui, rig, input, aim } = this.app;
-        const point = force ? player.spawn : this.traffic.exitCar();
-        if (!point) {
-            ui.toast(this.car.street ? 'Pare mais adiante, com espaço ao lado da porta' : this.car.onPath ? 'Volte à pista e pare antes de sair' : 'Pare junto a um trecho livre da calçada para sair', 2400);
-            return;
+        const point = player.spawn;
+        if (!force) {
+            const speed = Math.abs(this.car.v);
+            if (speed > 0.9 && (speed < 5.6 || !boarding.bail())) {
+                this.stopping = 3;
+                return;
+            }
+            if (this.car && !boarding.exit()) {
+                ui.toast('Sem espaço para abrir a porta', 1800);
+                return;
+            }
         }
+        this.stopping = 0;
         this.cancelFare();
         if (force || !this.app.missions.allowDriving) this.app.missions.stop();
         if (force) this.traffic.leaveCar();
         input.clear();
         aim.clear();
-        player.reset(point.x, point.z, point.yaw);
+        if (force) player.reset(point.x, point.z, point.yaw);
         this.app.syncBikeUi();
         ui.els.hud.classList.remove('driving');
         ui.setHint('');
         this.app.actionT = 0;
-        if (!force) rig.snap(player);
-    }
-
-    turn() {
-        if (!this.traffic.turnAround()) {
-            this.app.ui.toast(this.car?.street ? 'Avance até a rua e pare para inverter o sentido' : this.car?.onPath ? 'Volte à pista antes de fazer o retorno' : 'Pare e aguarde uma brecha na outra pista', 2200);
-            return;
-        }
-        this.app.player.drive(this.car, 0);
-        this.app.rig.snap(this.app.player);
-        this.refresh();
+        if (!force) rig.glide(player);
     }
 
     honk() {
@@ -156,7 +159,7 @@ export class Driver {
         } else {
             this.fare = requestFare(this.car, this.rides, player.space);
             if (!this.fare) {
-                ui.toast('Sem chamadas à frente. Faça o retorno para buscar passageiros.');
+                ui.toast('Sem chamadas à frente. Dê meia-volta para buscar passageiros.');
                 return;
             }
             this.car.taxi = true;
@@ -171,12 +174,18 @@ export class Driver {
     update(dt, input) {
         const { player, ui, time, audio, settings } = this.app;
         const before = this.car.x;
-        const street = this.car.street;
+        const road = this.car.onRoad;
+        if (this.stopping > 0) {
+            this.stopping -= dt;
+            if (input.forward > 0.5) this.stopping = 0;
+            else if (Math.abs(this.car.v) < 0.9) return this.exit();
+            else input = { ...input, forward: 0, jump: true };
+        }
         const car = this.traffic.drive(dt, input);
         player.drive(car, dt);
         if (car.impact > 1.5) audio.bump(car.impact);
         // Mesma leitura para o taxímetro e a câmera de trânsito, sem contar o retorno.
-        const red = !street && !car.street && LIGHTS.some((j) => (j.x - before) * car.dir > 0 && (car.x - j.x) * car.dir >= 0 && carLight(j, time) === 2);
+        const red = road && car.onRoad && !car.street && LIGHTS.some((j) => (j.x - before) * car.dir > 0 && (car.x - j.x) * car.dir >= 0 && carLight(j, time) === 2);
         this.app.patrol.driving(dt, red);
         if (this.fare) {
             // Uma transversal pode passar pela mesma coordenada x da corrida.
@@ -214,9 +223,9 @@ export class Driver {
     /** O radar conhece o comprimento do arco até a curva. A primeira leitura
      * do painel usa a distância à boca até a rota correspondente ficar pronta. */
     syncTurn(turn) {
-        if (!this.turnName || turn?.kind !== 'right' || turn.label !== this.turnName || this.lastTurn === turn) return;
+        if (!this.steered || !TURNS[turn?.kind] || turn.at > 160 || this.lastTurn === turn) return;
         this.lastTurn = turn;
-        set($('driveTask'), 'Direita · ' + (turn.at < 4 ? 'Agora' : metric(turn.at)));
+        set($('driveTask'), TURNS[turn.kind] + ' · ' + (turn.at < 6 ? 'Agora' : metric(turn.at)));
     }
 
     /** Instrumentos a 10 Hz. O sinal é o mesmo que orienta os motoristas da simulação. */
@@ -229,7 +238,6 @@ export class Driver {
         $('speedBar').style.transform = `scaleX(${Math.min(1, speed / 100)})`;
         const fare = this.fare;
         const goal = !fare && (this.app.missions.target || this.app.pinned);
-        const street = goal && car.kind !== 3 && streetAt(goal.x, goal.z);
         const beach = beachAt(car.x, BEACHES).name;
         set($('drivePlace'), beach);
         let title = car.dir === 1 ? 'Ponta da Praia' : 'José Menino';
@@ -237,7 +245,7 @@ export class Driver {
         if (fare) {
             const d = (fare.target.x - car.x) * car.dir;
             const step = car.passenger ? 'Desembarque' : 'Embarque';
-            const instruction = car.dir !== fare.target.dir ? 'Faça o retorno'
+            const instruction = car.dir !== fare.target.dir ? 'Dê meia-volta'
                 : Math.abs(d) <= STOP_RADIUS ? (fare.wait ? 'Aguarde…' : 'Pare aqui')
                 : d < 0 ? `Dê ré por ${Math.round(-d)} m` : `${Math.round(d)} m`;
             detail = `${step} · ${instruction}`;
@@ -246,50 +254,29 @@ export class Driver {
             const goal = this.app.missions.target;
             const d = goal.x - car.x;
             title = goal.name;
-            detail = car.dir < 0 ? 'Faça o retorno' : Math.abs(d) <= 12 ? 'Pare aqui' :
+            detail = car.dir < 0 ? 'Dê meia-volta' : Math.abs(d) <= 12 ? 'Pare aqui' :
                 d < 0 ? `Dê ré por ${Math.round(-d)} m` : `Parada · ${Math.round(d)} m`;
         } else if (this.app.missions.id === 'placa' && !this.app.missions.target) {
             detail = 'Placa fria';
             title = this.app.patrol.active ? 'Despiste a patrulha' : 'Saia da Concha';
-        } else if (street) {
-            title = street.name;
-            const gap = car.x - street.x;
-            if (car.dir > 0) detail = gap >= 10 ? 'Faça o retorno' : 'Retorno em ' + Math.round(14 - gap) + ' m';
-            else if (gap < 2) detail = gap < -28 ? 'Faça o retorno' : 'Dê ré por ' + Math.ceil(9 - gap) + ' m';
-            else detail = 'Direita · ' + Math.round(gap) + ' m';
         } else if (goal) {
-            const d = (goal.x - car.x) * car.dir;
+            const d = this.app.radar?.path?.length || Math.hypot(goal.x - car.x, goal.z - car.z);
             title = goal.short || goal.name;
-            detail = Math.abs(d) < 28 ? 'Estacione e siga a pé'
-                : d < 0 ? 'Faça o retorno' : `Destino · ${Math.round(d)} m`;
-        }
-        const turn = nextStreet(car);
-        if (car.street) {
+            detail = d < 28 ? 'Pare e desça' : `Destino · ${metric(d)}`;
+        } else if (car.street) {
             title = car.street.name;
-            const left = Math.max(0, Math.round(car.street.length - 4 - car.depth));
-            detail = car.depth < 0 ? 'Curva · reduza' : car.outbound ? 'Orla · ' + Math.round(car.depth) + ' m'
-                : left ? 'Retorno em ' + left + ' m' : 'Pare e faça o retorno';
-            set($('drivePlace'), car.outbound ? 'Volta à avenida' : touch() ? 'Pare e toque em Retorno' : 'Pare e use Q para voltar');
-            if (street === car.street && car.depth >= 0) {
-                const d = project(goal, street).d - car.depth;
-                detail = Math.abs(d) < 6 ? 'Estacione e siga a pé' : (d < 0) !== car.outbound
-                    ? 'Faça o retorno' : 'Destino · ' + Math.round(Math.abs(d)) + ' m';
-            }
-        } else if (turn && (turn === street || (!fare && !this.app.missions.id && !this.app.pinned))) {
-            title = turn.name;
-            detail = 'Direita · ' + Math.round(car.x - turn.x) + ' m';
-            set($('drivePlace'), Math.abs(car.v) > TURN_SPEED ? 'Reduza a 36 km/h'
-                : car.cz >= TURN_LANE || car.x - turn.x > 13 ? 'Use a faixa da direita'
-                : touch() ? 'Segure à direita' : 'Segure D para entrar');
+            detail = 'Rua';
+        } else if (car.surface && !car.onRoad) {
+            title = car.cz > ZONES.wall ? 'Areia da praia' : car.cz > ZONES.garden[0] ? 'Jardim da orla' : 'Fora da pista';
+            detail = 'Terreno livre';
         }
         set($('driveGoal'), title);
-        this.turnName = street && title === street.name && !car.street && !car.end &&
-            car.dir < 0 && car.x - street.x >= 2 ? title : null;
         this.lastTurn = null;
+        this.steered = !!goal && !fare;
         this.syncTurn(this.app.radar?.path?.turn);
-        if (!this.lastTurn) set($('driveTask'), car.end && !car.street ? 'Fim da pista · Retorno' : detail);
+        if (!this.lastTurn) set($('driveTask'), detail);
         set($('meterCash'), fare ? `R$ ${fare.fare}${fare.bonus ? ' + 4' : ''}` : `R$ ${this.cash}`);
-        if (car.street) { $('driveLight').hidden = true; return; }
+        if (car.street || !car.onRoad) { $('driveLight').hidden = true; return; }
         let next = null;
         let dist = 125;
         for (const j of LIGHTS) {

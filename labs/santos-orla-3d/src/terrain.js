@@ -288,12 +288,14 @@ export { MOUTHS, CROSSINGS };
 
 /** Acessos da mureta à areia: malha global de 34 m, fora de canal, plataforma e cais. */
 const OPEN_STEP = 34;
+/** Meia largura da rampa: passa gente, trator de limpeza da praia e carro. */
+export const RAMP_HALF = 2.6;
 export function openingsIn(x0, x1) {
     return lattice(OPEN_STEP, 8, x0, x1).filter((x) => hasSand(x) && !inCanal(x, 8)
         && !PLATFORMS.some((p) => x > p.x0 - 3 && x < p.x1 + 3));
 }
 /** Há passagem na mureta em x? */
-export function isOpening(x, half = 1.5) {
+export function isOpening(x, half = RAMP_HALF - 0.3) {
     const k = Math.round((x - 8) / OPEN_STEP) * OPEN_STEP + 8;
     return Math.abs(x - k) < half && openingsIn(k - 0.5, k + 0.5).length > 0;
 }
@@ -711,7 +713,7 @@ export function createTerrain(quality) {
     {
         let wx = X_WEST;
         const wallCuts = [
-            ...openings.map((x) => [x - 1.8, x + 1.8]),
+            ...openings.map((x) => [x - RAMP_HALF, x + RAMP_HALF]),
             ...canals.map((c) => [c.x - c.width / 2 - 0.4, c.x + c.width / 2 + 0.4]),
             ...PLATFORMS.map((p) => [p.x0, p.x1])
         ].filter(([a, b]) => b > X_WEST && a < X_EAST).sort((a, b) => a[0] - b[0]);
@@ -734,7 +736,7 @@ export function createTerrain(quality) {
     }
     // rampas de acesso
     for (const x of openings) {
-        const g = new THREE.PlaneGeometry(3.6, 2.0, 1, 1);
+        const g = new THREE.PlaneGeometry(2 * RAMP_HALF, 2.0, 1, 1);
         g.rotateX(-Math.PI / 2);
         const p = g.attributes.position;
         for (let i = 0; i < p.count; i++) {

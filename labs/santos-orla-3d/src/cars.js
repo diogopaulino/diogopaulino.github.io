@@ -452,7 +452,7 @@ export function carBody(kind) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute('aCar', new THREE.Float32BufferAttribute(car, 4));
     g.setIndex(idx);
-    return { geometry: g, L: s.L, W: s.W, r: s.r, roof: s.roof };
+    return { geometry: g, L: s.L, W: s.W, r: s.r, roof: s.roof, ground: s.ground, belt: s.belt };
 }
 
 /** Pintura, vidro, borracha e luzes no mesmo material (Standard, sem a camada extra do Physical). */
@@ -664,7 +664,7 @@ vec3 patrolPaint(vec3 paint) {
     return paint;
 }`;
 
-export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { value: 0 }) {
+export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { value: 0 }, odo = { value: 0 }, door = { value: new THREE.Vector4() }) {
     const material = new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.24, metalness: 0.3, envMapIntensity: 1.25 });
     material.name = 'orlaCars';
     const hub = '(vCar.z - (vCar.z > 0.5 ? 0.08 : 0.055))';
@@ -677,12 +677,16 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { val
         // Um vetor para a frota inteira. Só o carro do visitante lê o esterço,
         // a suspensão (arfagem e rolagem) e o estado das lanternas de freio e ré.
         sh.uniforms.uDrive = { value: drive };
+        sh.uniforms.uOdo = odo;
+        // Centro do carro com a porta aberta e o lado do vão (porta.js).
+        sh.uniforms.uDoor = door;
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nuniform vec4 uDrive;\nattribute vec4 aCar;\nattribute vec4 aCrew;\nvarying vec3 vEye;\nflat varying float vCrew;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec3 vDent;')
+            .replace('#include <common>', '#include <common>\nuniform vec4 uDrive;\nuniform float uOdo;\nuniform vec4 uDoor;\nflat varying float vGap;\nattribute vec4 aCar;\nattribute vec4 aCrew;\nvarying vec3 vEye;\nflat varying float vCrew;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec3 vDent;')
             .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
                 vCar = aCar;
                 vBody = position;
                 vCrew = aCrew.x;
+                vGap = uDoor.w != 0.0 && distance(instanceMatrix[3].xyz, uDoor.xyz) < 0.06 ? uDoor.w : 0.0;
                 // Nos carros da balsa aCrew tem um único canal (w = 1).
                 float plate = aCrew.w < 3.0 ? 8000.0 + floor(aCrew.x * 999.0) : floor(aCrew.w / 3.0) - 1.0;
                 vDent = vec3(0.0, mod(aCrew.w, 3.0) - 1.0, plate);
@@ -692,7 +696,8 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { val
                 mat2 spin = mat2(1.0);
                 mat2 steering = mat2(1.0);
                 if (aCar.w > 3.5) {
-                    float turn = -instanceMatrix[3].x * sign(instanceMatrix[2].x) / radius;
+                    // A frota roda pela posição na avenida; o jogador, pela distância percorrida.
+                    float turn = -(aCrew.x >= 2.0 ? uOdo : instanceMatrix[3].x * sign(instanceMatrix[2].x)) / radius;
                     spin = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
                     objectNormal.zy = spin * objectNormal.zy;
                     if (aCrew.x >= 2.0 && position.z > 0.0) {
@@ -719,7 +724,7 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { val
                     }
                 }`);
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', `#include <common>\nuniform vec4 uDrive;\nuniform float uTrafficLamps;\nuniform vec3 uCarHorizon, uCarZenith;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec3 vDent;\nvec4 carMask;\nfloat carGloss;\n${CABIN}\n${PATROL}`)
+            .replace('#include <common>', `#include <common>\nuniform vec4 uDrive;\nflat varying float vGap;\nuniform float uTrafficLamps;\nuniform vec3 uCarHorizon, uCarZenith;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec3 vDent;\nvec4 carMask;\nfloat carGloss;\n${CABIN}\n${PATROL}`)
             .replace('#include <map_fragment>', `carMask = texture2D(map, vMapUv);
                 if (carMask.r + carMask.b > 1.4) carMask = vec4(0.0, 0.0, 0.0, plateInk(map));
                 carGloss = 0.0;`)
@@ -739,6 +744,14 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { val
                     // O motorista fica à esquerda. As portas do ônibus são só à direita.
                     if (vCar.z > 0.5 && vBody.x > 1.15 && vBody.y > 1.59 && vBody.y < 2.52 && vBody.z > 4.37 && vBody.z < 5.75)
                         carMask = vec4(0.0,1.0,0.0,0.12);
+                    bool gap = false;
+                    if (vGap != 0.0 && vBody.x * vGap > 0.3) {
+                        float belt = vCar.z > 0.4 ? 1.02 : 0.88;
+                        float roof = vCar.z > 0.4 ? 1.62 : 1.42;
+                        float front = 0.72 - 0.48 * clamp((vBody.y - belt) / (roof - belt), 0.0, 1.0);
+                        gap = vBody.z > -0.4 && vBody.z < front && vBody.y > 0.32 && vBody.y < roof;
+                        if (gap) carMask = vec4(0.0, 1.0, 0.0, 0.12);
+                    }
                     vec3 interior = vec3(0.014,0.022,0.026);
                     if (carMask.g > 0.3) interior = cabin(vBody, normalize(vBody - vEye), vCar.z > 0.5);
                     vec3 other = mix(vec3(carMask.a * carMask.a), interior * 0.74, carMask.g);
@@ -746,6 +759,7 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { val
                     diffuseColor.rgb = mix(other, paint * mix(1.0, carMask.a, 0.6), carMask.r);
                     diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.15, 0.75, vBody.y)) * (0.5 + 0.5 * smoothstep(-0.02, 0.018, arch));
                     carGloss = max(carMask.r, max(carMask.g, carMask.b));
+                    if (gap) { carGloss = 0.0; carMask = vec4(0.0); }
                     if (vDent.x > 0.0) {
                         float scratch = abs(vBody.y - 0.58 + 0.08 * sin(vBody.x * 9.0) - 0.05 * sin(vBody.z * 19.0));
                         float scuff = vDent.x * (0.32 + 0.55 * (1.0 - smoothstep(0.0, 0.05, scratch)));
@@ -802,4 +816,10 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lamps = { val
     };
     material.customProgramCacheKey = () => 'orlaCars';
     return material;
+}
+
+/** Altura da carroceria a `u` m do centro (+ = frente): para-choque, capô, para-brisa e teto. */
+export function carTop(kind, u) {
+    const s = SPECS[CAR_KINDS[kind]];
+    return curve(s.top, clamp(u / (s.L / 2), -1, 1));
 }

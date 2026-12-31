@@ -9,7 +9,7 @@ const { warpZ } = await import('../labs/santos-orla-3d/src/config.js');
 
 function setup() {
     const z = warpZ(0, -8);
-    const car = { x: 0, z, dir: 1, v: 0, gen: 1 };
+    const car = { x: 0, z, dir: 1, yaw: Math.PI / 2, v: 0, gen: 1 };
     const state = { x: 14, z: z + 2, dir: 1, level: 2, seen: true };
     const app = {
         scene: new Scene(), world: { sky: { night: 0 } },

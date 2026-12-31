@@ -40,8 +40,8 @@ export class Patrulha {
         this.state.driving(dt, a.player, this.world, red);
     }
 
-    hitOfficer(o, dx, dz, speed) {
-        return this.units.hit(o, 'officer', dx, dz, speed);
+    hitOfficer(o, dx, dz, speed, how) {
+        return this.units.hit(o, 'officer', dx, dz, speed, how);
     }
 
     shot(hit) {

@@ -47,6 +47,8 @@ export const WORLD_EAST = ORLA_LENGTH - S0 + 60;
 /** Trecho por onde o visitante circula. */
 export const WALK_WEST = -S0 + 24;
 export const WALK_EAST = ORLA_LENGTH - S0 - 30;
+/** Fundo do bairro: até aqui os prédios e as ruas vêm do levantamento (z real, m). */
+export const CITY_NORTH = -432;
 
 /**
  * O mundo é montado em setores de 176 m (uma fatia do lote estático). X_WEST e X_EAST são
