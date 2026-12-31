@@ -392,12 +392,18 @@ function sideRoads(batch, T) {
     }
 }
 
-export function avenueSector({ batch }) {
+export function avenueSector({ batch, props }) {
     const T = templates();
     const here = (x) => x >= X_WEST && x < X_EAST;
     const solids = [];
     sideRoads(batch, T);
     const put = (parts, x, z, ry = 0, y = LAND_Y, opts) => batch.add(parts, [{ x, y, z, ry }], opts);
+    // Placa ao alcance de quem sobe na calçada do mar: cede à batida (quebra.js).
+    const loose = (parts, x, z, ry) => {
+        const sign = { x, y: LAND_Y, z, ry };
+        batch.add(parts, [sign], { removable: true });
+        props.signs.push(sign);
+    };
     const stake = (x, z, r = 0.09) => solids.push({ x, z: warpZ(x, z), r });
 
     // ---------- rede elétrica ----------
@@ -437,8 +443,7 @@ export function avenueSector({ batch }) {
         const kind = ((k % 5) + 5) % 5 === 0 ? 'speed' : 'park';
         // quem lê vem de oeste na pista do mar e de leste na pista da cidade
         if (!busy(x, 1)) {
-            put([signPost(2.7), ...roadSign(batch, kind)], x, SEA_Z, -Math.PI / 2);
-            stake(x, SEA_Z, 0.06);
+            loose([signPost(2.7), ...roadSign(batch, kind)], x, SEA_Z, -Math.PI / 2);
         }
         if (!busy(x + 27, -1) && here(x + 27)) {
             put([signPost(2.7), ...roadSign(batch, kind)], x + 27, ZONES.cityWalk[1] - 0.5, Math.PI / 2);
@@ -449,8 +454,7 @@ export function avenueSector({ batch }) {
     for (const j of JUNCTIONS) {
         if (j.signal) continue;
         if (here(j.x - 3.6)) {
-            put([signPost(2.75), ...roadSign(batch, 'walk')], j.x - 3.6, SEA_Z, -Math.PI / 2);
-            stake(j.x - 3.6, SEA_Z, 0.06);
+            loose([signPost(2.75), ...roadSign(batch, 'walk')], j.x - 3.6, SEA_Z, -Math.PI / 2);
         }
         if (here(j.x + 3.6) && !MOUTHS.some((m) => Math.abs(m.x - j.x - 3.6) < m.half)) {
             put([signPost(2.75), ...roadSign(batch, 'walk')], j.x + 3.6, ZONES.cityWalk[1] - 0.5, Math.PI / 2);

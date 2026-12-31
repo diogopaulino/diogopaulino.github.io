@@ -184,6 +184,8 @@
     pointer-events: none;
 }
 .radar-nav[hidden] { display: none; }
+/* O cartão do roteiro já mostra o destino; aqui ficam só as manobras. */
+.hud:has(.guide:not([hidden])) .radar-nav[data-kind="goal"] { display: none; }
 .radar-nav svg {
     width: 23px;
     height: 23px;

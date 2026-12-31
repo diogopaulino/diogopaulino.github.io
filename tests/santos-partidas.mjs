@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import './santos-three.mjs';
 const { snapshot, validSave, Partidas } = await import('../labs/santos-orla-3d/src/partidas.js');
 
-const list = ['mare', 'taxi', 'pedal', 'foto', 'resgate', 'fita', 'placa', 'expresso', 'baia'].map(id => ({ id }));
+const list = ['mare', 'taxi', 'pedal', 'foto', 'resgate', 'fita', 'placa', 'expresso', 'baia', 'retreta'].map(id => ({ id }));
 const scene = () => ({
     missions: { id: 'mare', stage: 3, mare: { take: true }, list },
     player: { x: -1030, z: 84, look: 1.4, riding: false },
@@ -24,6 +24,17 @@ test('a partida leva a escolha da barraca, a busca e o progresso sem duplicar o 
     assert.equal(d.state.cash, 60);
     assert.deepEqual(d.used, ['via-3']);
     assert.deepEqual(d.visited, ['concha']);
+});
+
+test('a Retreta volta ao capítulo salvo, com o tempo da entrega', () => {
+    const app = scene();
+    Object.assign(app.missions, { id: 'retreta', stage: 6, elapsed: 72 });
+    app.settings.retreta = { stage: 6, cofre: true };
+    const d = JSON.parse(JSON.stringify(snapshot(app)));
+    assert.ok(validSave(d, list));
+    assert.deepEqual(d.task, { id: 'retreta', stage: 6, elapsed: 72 });
+    assert.deepEqual(d.state.retreta, { stage: 6, cofre: true });
+    for (const bad of [{ stage: 8 }, { stage: -1 }, { elapsed: null }]) assert.ok(!validSave({ ...d, task: { ...d.task, ...bad } }, list));
 });
 
 test('continuação preserva passageiro e bônus perdido e recusa uma corrida sem carro', () => {

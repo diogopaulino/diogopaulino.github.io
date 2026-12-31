@@ -29,7 +29,9 @@ wood_planks_grey, palm_tree_bark
 Fotos consultadas só como referência de forma e cor (nenhuma foi copiada para
 o projeto): Wikimedia Commons, categorias de Santos, Pinacoteca Benedicto
 Calixto, Basílica do Embaré, Aquário, canais, jardins e praias; e a série de
-monumentos da orla do jornal Novo Milênio (novomilenio.inf.br, 2007).
+monumentos da orla do jornal Novo Milênio (novomilenio.inf.br, 2007). Para a
+fachada, o nome e o número de cerca de 70 edifícios, as páginas públicas de condomínio do
+QuintoAndar e da Lopes (2026). Foram só referência de desenho: nenhuma foto é usada no jogo.
 
 O que é do mapa
 - comprimento da orla (7,5 km), largura do jardim e da areia a cada 25 m
@@ -69,7 +71,9 @@ O que é estimativa do modelo
 - a enseada está desenrolada: o eixo da avenida virou uma reta (as distâncias ao
   longo da orla e na perpendicular são as reais, a curva da baía não)
 - altura dos prédios sem registro ou referência específica (cerca de 9 em
-  cada 10), estimada por tipo, área, distância da praia e alturas da primeira fila
+  cada 10): casas pequenas por tipo e área; as demais por leitura de satélite
+  (Google Open Buildings 2.5D Temporal de 2023-06-30, CC BY 4.0), com erro médio
+  de 2 a 3 pavimentos e maior em torre acima de 20
 - largura das ruas (o mapa traz só o eixo) e dos canais 1 a 4 e 7
 - canais desenhados retos a partir do cruzamento com a avenida
 - posição dos 15 módulos de quiosque que o mapa não mostra
@@ -97,3 +101,8 @@ usam registros da avenida ou dos retratos, sem interpolar entre vizinhos.
 
 Folhas (assets/piso/folhas.webp): recortadas de periwinkle_plant e searsia_lucida; veio da madeira
 (assets/predios/madeira.webp): oak_veneer_01 com rachaduras calculadas. Poly Haven (CC0).
+
+Canais na cidade
+Eixo, trechos cobertos, pistas e recuo dos prédios: © colaboradores do OpenStreetMap (ODbL).
+Largura da água (±0,5 m) e lugar das árvores das margens: medidos sobre Esri World Imagery,
+consultado em 31/12/2026. Nenhuma imagem de satélite é redistribuída aqui.

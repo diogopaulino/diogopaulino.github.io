@@ -767,13 +767,12 @@ export function createTerrain(quality) {
     for (const c of canals) sandPatch(Math.max(X_WEST, c.x - c.width / 2), Math.min(X_EAST, c.x + c.width / 2), canalEnd(c));
 
     // ---------- canais 1–7 ----------
-    // o canal pertence ao setor que contém o seu eixo
+    // o canal pertence ao setor que contém o seu eixo; da avenida para a cidade, ver calha.js
     const canalWater = [];
     for (const c of canals) {
         if (c.x < X_WEST || c.x >= X_EAST) continue;
         const hw = c.width / 2;
         const t = 0.42; // espessura da parede da calha
-        const zN = ZONES.inland;
         const zS = canalEnd(c);
         const floorY = 0;
         // Na praia a parede da calha acompanha a areia de forma baixa e realista (+0,28 m),
@@ -781,12 +780,12 @@ export function createTerrain(quality) {
         const topAt = (z) => (z <= ZONES.wall ? LAND_Y : sandY(c.x, z) + 0.28);
         const beachSteps = [];
         for (let zz = ZONES.wall + 8; zz < zS - 3; zz += 9) beachSteps.push(zz);
-        const zCuts = [zN, ZONES.cityWalk[0], ZONES.garden[0], ZONES.promenade[0], ZONES.wall, ...beachSteps, zS];
+        const zCuts = [ZONES.cityWalk[0], ZONES.garden[0], ZONES.promenade[0], ZONES.wall, ...beachSteps, zS];
         for (let i = 0; i < zCuts.length - 1; i++) {
             const za = zCuts[i];
             const zb = zCuts[i + 1];
             // sob a avenida e o passeio a parede para embaixo da laje, sem aflorar no piso
-            const under = i === 1 ? ROAD_Y - 0.05 : i === 3 ? LAND_Y - 0.05 : 0;
+            const under = i === 0 ? ROAD_Y - 0.05 : i === 2 ? LAND_Y - 0.05 : 0;
             const ya = under || topAt(za + 0.01);
             const yb = under || topAt(zb);
             for (const s of [-1, 1]) {
@@ -804,7 +803,7 @@ export function createTerrain(quality) {
             }
         }
         G.canal.push(grid([c.x - hw, c.x + hw], zCuts, floorY, 2.4));
-        canalWater.push(grid([c.x - hw, c.x + hw], [zN, ZONES.cityWalk[0], ZONES.garden[0], ZONES.promenade[0], ZONES.wall], floorY + 0.9, 4));
+        canalWater.push(grid([c.x - hw, c.x + hw], [ZONES.cityWalk[0], ZONES.garden[0], ZONES.promenade[0], ZONES.wall], floorY + 0.9, 4));
         if (zS > ZONES.wall + 0.3) {
             const rows = [];
             for (let k = 0; k <= 14; k++) rows.push(ZONES.wall + ((zS - ZONES.wall) * k) / 14);
@@ -871,7 +870,6 @@ export function createTerrain(quality) {
         };
         parapet(ZONES.garden[0] - 0.25, FOOTBRIDGE_Z[0]);
         parapet(FOOTBRIDGE_Z[1], ZONES.promenade[0] + 0.25);
-        parapet(ZONES.inland, ZONES.cityWalk[0] + 0.25);
 
         // guarda-corpos transversais das pontes conectados aos pilaretes laterais
         for (const z of [ZONES.cityWalk[0] + 0.25, ZONES.garden[0] - 0.25, ZONES.promenade[0] + 0.25]) {

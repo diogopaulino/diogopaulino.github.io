@@ -7,6 +7,7 @@ import { route, metric } from './rotas.js';
 import { WEST, EAST, GATES } from './navegacao.js';
 import { REAL } from './orla-real.js';
 import { CATEGORIES, SPOTS } from './catalogo.js';
+import { canalRings } from './canais.js';
 import {
     S0, N0, ZONES, CANALS, PLATFORMS, ISLAND, BEACH_BRIDGES, CROSSINGS, CROSSOVERS,
     WORLD_EAST, WORLD_WEST, warpZ, shoreline, canalEnd, onIsland
@@ -120,14 +121,17 @@ export function paintMap(g, x0, z0, x1, z1, zoom, boat = false) {
             g.fillRect(p.x0, z, p.x1 - p.x0, warpZ(p.x0, p.z1) - z);
         }
     }
+    g.fillStyle = SEA;
     for (const c of CANALS) {
-        if (c.x < left - 10 || c.x > right + 10) continue;
-        g.fillStyle = SEA;
+        // o eixo do Canal 7 se afasta 230 m da foz até o fim do levantamento
+        if (c.x < left - 250 || c.x > right + 250) continue;
+        for (const ring of canalRings(c, 0)) {
+            g.beginPath();
+            for (let i = 0; i < ring.length; i += 2) g.lineTo(ring[i], ring[i + 1]);
+            g.fill();
+        }
         const z = warpZ(c.x, ZONES.garden[0]);
         g.fillRect(c.x - c.width / 2, z, c.width, warpZ(c.x, canalEnd(c)) - z);
-        const front = warpZ(c.x, ZONES.buildFront);
-        const y = Math.max(z0, -510);
-        if (front > y) g.fillRect(c.x - c.width / 2, y, c.width, front - y);
     }
     // Somente os trechos abertos têm o mesmo pavimento claro da avenida.
     // As ruas do levantamento fora do jogo continuam como referência urbana.
@@ -287,6 +291,7 @@ export function paintRoute(g, path, player, k, compact = false) {
 // Os mesmos pictogramas e cores no mapa, nas missões e no radar.
 export const SYMBOL = {
     baia: 'M3 13L12 9L21 13L18 19H6ZM7 10V5H17V10M12 5V2M2 21L7 20L12 22L17 20L22 21',
+    retreta: 'M9 18A3 3 0 1 1 3 18A3 3 0 0 1 9 18V4L21 2V15A3 3 0 1 1 15 15A3 3 0 0 1 21 15M9 9L21 7',
     mare: 'M2 9L4 4H20L22 9H2M4 9V20H20V9M8 20V14H13V20M8 4L7 9M16 4L17 9',
     placa: 'M12 2L21 6V11C21 16 17 20 12 22C7 20 3 16 3 11V6ZM12 7L13.3 10L16.5 10.3L14 12.5L14.8 15.7L12 14L9.2 15.7L10 12.5L7.5 10.3L10.7 10Z',
     fita: 'M2 5H22V19H2ZM6 19L8 15H16L18 19M9 10A2 2 0 1 1 5 10A2 2 0 1 1 9 10M19 10A2 2 0 1 1 15 10A2 2 0 1 1 19 10M7 8H17M7 12H17',

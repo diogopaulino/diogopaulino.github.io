@@ -6,6 +6,7 @@
  */
 import { REAL } from './orla-real.js';
 import { CANALS, N0, S0, WALK_WEST, WALK_EAST, ZONES, warpZ } from './config.js';
+import { canalDistance } from './canais.js';
 
 const WIDTH = { primary: 14, secondary: 11, tertiary: 9, residential: 8 };
 const LIMIT = 100;
@@ -44,7 +45,7 @@ function trace([s, name, kind, crossing, , , count, north]) {
         const pz = z - back;
         const px = axis(lines, pz, prev.x);
         if (px === undefined || Math.abs(px - prev.x) > (back === 5 ? 2.2 : 1.5) ||
-            CANALS.some(c => Math.abs(c.x - px) < c.width / 2 + 4)) break;
+            CANALS.some(c => canalDistance(c, px, pz) < c.inner / 2 + 4)) break;
         const d = prev.d + Math.hypot(px - prev.x, pz - prev.z);
         if (d > limit) break;
         prev = { x: px, z: pz, d };

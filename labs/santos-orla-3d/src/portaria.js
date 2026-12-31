@@ -39,7 +39,7 @@ function letters(batch, text, width, color, back) {
  * @param {Function} r sorteio estável
  */
 export function portaria(site, b, lobby, gap, st, r) {
-    const { batch, base, rails, plant } = site;
+    const { batch, base, rails, plant, side } = site;
     const { w, d } = b;
     const F = d / 2;
     const x0 = -w / 2;
@@ -56,7 +56,7 @@ export function portaria(site, b, lobby, gap, st, r) {
             const hw = w / 2;
             const z = F + gap - 0.12;
             const g = Math.min(1.1, hw * 0.4);
-            for (const [a, c] of [[-hw, cx - g / 2 - 0.15], [cx + g / 2 + 0.15, hw]]) {
+            for (const [a, c] of [[side[0], cx - g / 2 - 0.15], [cx + g / 2 + 0.15, side[1]]]) {
                 if (c - a < 0.4) continue;
                 parts.push(P.box(c - a, 0.75, 0.16, (a + c) / 2, 0.37, z, st.wall), P.box(c - a + 0.04, 0.06, 0.22, (a + c) / 2, 0.78, z, 0xd9d5ca));
                 rails.push({ x: (a + c) / 2, y: 0.8, z, w: c - a, h: 1.1, kind: 1, tint: metal });
@@ -102,8 +102,9 @@ export function portaria(site, b, lobby, gap, st, r) {
         const cuts = [[cx - gateHalf, cx + gateHalf]];
         if (lobby.garage) cuts.push([x0 + lobby.garage[0], x0 + lobby.garage[1]]);
         cuts.sort((p, q) => p[0] - q[0]);
-        let u = -hw;
+        let u = side[0];
         const fence = (a, c) => {
+            c = Math.min(c, side[1]);
             if (c - a < 0.35) return;
             const m = (a + c) / 2;
             parts.push(stone(P.box(c - a, wall, 0.18, m, wall / 2, z, o.muro ?? (modern ? 0x57534d : st.accent ?? 0x8b867c))), P.box(c - a, 0.05, 0.24, m, wall + 0.02, z, 0xc9c5ba));
@@ -125,7 +126,7 @@ export function portaria(site, b, lobby, gap, st, r) {
             fence(u, a);
             u = c;
         }
-        fence(u, hw);
+        fence(u, side[1]);
         // portão de pedestres: quadro, folha, coluna do porteiro eletrônico e número
         rails.push({ x: cx, y: 0.06, z, w: gateHalf * 2 - 0.14, h: 2.05, kind: 1, tint: metal });
         for (const s of [-1, 1]) parts.push(stone(P.box(0.34, 2.35, 0.4, cx + s * (gateHalf + 0.17), 1.17, z, o.muro ?? (modern ? 0x57534d : 0xcdc7ba))));
@@ -152,14 +153,14 @@ export function portaria(site, b, lobby, gap, st, r) {
         // canteiro dos dois lados do caminho
         if (gap > 2.4) {
             const step = 0.95;
-            for (let x = -hw + 0.6; x < hw - 0.4; x += step) {
+            for (let x = side[0] + 0.6; x < side[1] - 0.4; x += step) {
                 if (cuts.some(([a, c]) => x > a - 0.75 && x < c + 0.75)) continue;
                 plant('shrub', r(63) < 0.5 ? 0 : r(64) < 0.5 ? 1 : 3, x, 0, z - 0.7, 0.62 + 0.12 * r(70 + Math.round(x)));
                 if (gap > 5 && r(90 + Math.round(x * 3)) < 0.4) plant('shrub', 0, x, 0, F + 0.9 + r(120 + Math.round(x * 5)) * 0.8, 0.8);
             }
             if (gap > 6 && w > 12) for (const s of [-1, 1]) {
                 const px = s * hw * 0.68;
-                if (!cuts.some(([a, c]) => px > a - 1.2 && px < c + 1.2)) plant('coco', 0, px, 0, F + gap * 0.5, 0.62 + 0.14 * r(66 + s));
+                if (px > side[0] + 1 && px < side[1] - 1 && !cuts.some(([a, c]) => px > a - 1.2 && px < c + 1.2)) plant('coco', 0, px, 0, F + gap * 0.5, 0.62 + 0.14 * r(66 + s));
             }
         }
     }

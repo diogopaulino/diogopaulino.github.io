@@ -8,7 +8,8 @@
  *   'foto' — prédio identificado sem dúvida numa foto (vizinho de um marco);
  *   'ordem' — visto na foto, mas o lote foi escolhido pela ordem dos vizinhos (HIPÓTESE).
  *   `style` escolhe o tipo em torres.js; `accent` é a cor de moldura, peitoril ou painel.
- * SHOPS: comércio de térreo, do Overture Maps (confiança ≥ 0,68), com o `s` do ponto. A vitrine
+ * SHOPS: comércio de térreo, do Overture Maps (confiança ≥ 0,68) e, na última linha da lista, do
+ * OpenStreetMap de 2026-12-31, com o `s` do ponto. A vitrine
  * fica no prédio da 1ª fila mais próximo; cor de letreiro sem marca conhecida é ESTIMATIVA.
  * Os demais prédios seguem PALETTE, com as proporções de cor contadas nas fotos da orla.
  */
@@ -51,16 +52,10 @@ export function streetNumber(i) {
 }
 
 export const LOOKS = [
-    { s: 1270, n: -36, h: 39, kind: 1, look: 3, tint: 0xa8564c, src: 'ordem' },
-    { s: 1283, n: -43, h: 36, kind: 1, look: 4, tint: 0x7fb3a0, src: 'ordem' },
-    { s: 1301, n: -30, h: 30, kind: 1, look: 4, tint: 0xf2f1ec, src: 'ordem' },
     { s: 3600, n: -39, h: 48, kind: 1, look: 1, tint: 0xf1f0ea, src: 'ordem' },
-    { s: 3884, n: -47, kind: 1, look: 2, seed: 0.3, tint: 0xeadcc0, src: 'foto' },
     { s: 4098, n: -20, h: 33, look: 1, tint: 0x86a98a, src: 'mapa' },
     { s: 4112, n: -18, h: 33, look: 1, tint: 0x86a98a, src: 'mapa' },
     { s: 4752, n: -45, kind: 1, look: 4, tint: 0xb4c1b3, src: 'foto' },
-    { s: 4774, n: -47, kind: 1, look: 4, tint: 0xa9b9ab, src: 'foto' },
-    { s: 5514, n: -56, kind: 1, look: 1, tint: 0x969453, src: 'mapa' },
     { s: 5547, n: -66, kind: 1, look: 1, tint: 0x969453, src: 'mapa' }
 ];
 
@@ -86,11 +81,12 @@ export const SHOPS = [
     [4425, 'Buffet Maison Royale', 'comida'], [4487, 'Botiquim Santa Teresa', 'bar'], [4568, 'Cacau Show', 'sorvete'], [4632, 'Buffet Boulevard', 'comida'], [4640, 'Studio 84', 'servico'], [4650, 'Chopp Ashby', 'bar'],
     [4662, 'Praia Grill', 'comida'], [4679, 'Beach Petshop', 'loja'], [4690, 'Sorveteria Rochinha', 'sorvete'], [4694, 'Pizza Crek', 'comida'], [4895, 'Padaria Luxor', 'padaria'], [4897, 'Kalifa Pizza Bar', 'comida'],
     [5149, 'Brunella', 'sorvete'], [5183, 'Santa Felicidade', 'comida'], [5200, 'Subway', 'comida'], [5282, 'Açaí da Barra', 'sorvete'], [5452, 'Lanchonete Costa', 'comida'], [5488, 'Chiquinho Sorvetes', 'sorvete'],
-    [5496, 'Mahalo Kai', 'loja'], [5500, 'Sindicato da Cerveja', 'bar'], [5634, 'Armazém da Praia', 'bar'], [5637, 'Sub8 Coffee and Ride', 'padaria'], [5643, 'Sorvetes Rochinha', 'sorvete'], [6390, 'Comfort Hotel', 'hotel']
+    [5496, 'Mahalo Kai', 'loja'], [5500, 'Sindicato da Cerveja', 'bar'], [5634, 'Armazém da Praia', 'bar'], [5637, 'Sub8 Coffee and Ride', 'padaria'], [5643, 'Sorvetes Rochinha', 'sorvete'], [6390, 'Comfort Hotel', 'hotel'],
+    [255, 'Seu Coxinha', 'comida'], [2278, 'Caixa', 'servico'], [5179, 'Baraçai', 'comida'], [5322, 'Drogaleste', 'servico'], [6453, 'Capitães Gastronomia', 'comida'], [6590, 'Hiná Fish & Lounge', 'comida'], [6728, 'J. Garcia Restaurante', 'comida'], [6939, 'Itaú', 'servico'], [7454, 'Banco do Brasil', 'servico'], [7483, 'American Ciclo', 'loja']
 ];
 /** Letreiro de marca conhecida: [fundo, letra]. */
 export const BRANDS = {
     'Pão de Açúcar': ['#0c7a3f', '#ffffff'], DIA: ['#e2001a', '#ffffff'], 'Smart Fit': ['#141414', '#ffd400'], ibis: ['#d3122a', '#ffffff'], Subway: ['#0a7a3b', '#ffd400'],
     'Cacau Show': ['#4b2314', '#f3e3c8'], 'Chiquinho Sorvetes': ['#e4002b', '#ffffff'], 'Ragazzo · Habib’s': ['#c8102e', '#ffe14d'], Objetivo: ['#00529b', '#ffffff'], 'Comfort Hotel': ['#1c4f9c', '#f6a81c'],
-    'Pizza Prime': ['#b5121b', '#ffffff'], 'Pizza Crek': ['#b5121b', '#ffe14d'], 'Panobianco Academia': ['#111111', '#ff5a00']
+    'Pizza Prime': ['#b5121b', '#ffffff'], 'Pizza Crek': ['#b5121b', '#ffe14d'], 'Panobianco Academia': ['#111111', '#ff5a00'], Caixa: ['#0066b3', '#ffffff'], 'Itaú': ['#ec7000', '#ffffff'], 'Banco do Brasil': ['#fbdf00', '#1f3f93']
 };

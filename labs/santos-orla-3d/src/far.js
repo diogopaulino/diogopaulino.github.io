@@ -33,13 +33,16 @@ import { REAL } from './orla-real.js';
 import { skateHole } from './emissario.js';
 import { GroundBatch, S } from './ground.js';
 import { rect, grid, cuts, landSpans, materials, BIKE_GREY } from './terrain.js';
+import { createCanals, cutCanals } from './calha.js';
 import { LAMPS, beachRowAt } from './lights.js';
 import { glowTexture } from './props.js';
 import { farKit, floraMaterial, plant } from './flora.js';
 import { applyWorldUV, seeded } from '../../shared/gfx/core.js';
 
 const DROP = 0.22;
-const INLAND = -560;
+/** Sobra do recorte do piso além da água (m): sob a borda da calha e, na pista, até o passeio. */
+const BANK = 0.3;
+const KERB = 1.25;
 /** Onde acabam os prédios do mapa e começa a cidade pintada. */
 const QUILT = -445;
 // a oeste da divisa a orla continua como Praia do Itararé (São Vicente): mesmas faixas, sem setor
@@ -128,15 +131,21 @@ function farGround() {
             (gardenKind(mid) === 1 ? G.concrete : G.lawn).push(grid([xs[i], xs[i + 1]], rows, y, 4));
         }
         G.sand.push(grid(xs, sandRows, (x, z) => sandY(x, z) - DROP, 5.4));
-        // piso das quadras
-        G.inland.push(grid(xs, [QUILT, ZONES.inland, ZONES.cityWalk[0]], LAND_Y - 0.09, 6));
     }
-    // ---------- canais: calha e água vistas de longe ----------
+    // piso das quadras, já no corte real para abrir o vão dos canais
+    for (const [x0, x1] of [[WEST_FAR, WORLD_WEST], [WORLD_WEST, WORLD_EAST]]) {
+        const g = grid(cuts(x0, x1, 25), [QUILT, ZONES.inland, ZONES.cityWalk[0]], LAND_Y - 0.09, 6);
+        const p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) p.setZ(i, warpZ(p.getX(i), p.getZ(i)));
+        g.userData.real = true;
+        G.inland.push(cutCanals(g, BANK));
+    }
+    // ---------- canais, da avenida ao mar: calha e água vistas de longe (cidade: calha.js) ----------
     const water = [];
     for (const c of CANALS) {
         const hw = c.width / 2 + 0.2; // dentro da espessura da parede de perto
         const end = canalEnd(c);
-        const zs = [INLAND, ZONES.inland, ZONES.cityWalk[0], ZONES.garden[0], ZONES.wall];
+        const zs = [ZONES.cityWalk[0], ZONES.garden[0], ZONES.wall];
         for (let z = ZONES.wall + 14; z < end; z += 14) zs.push(z);
         zs.push(end);
         // na praia o topo da calha acompanha a areia, como na malha de perto
@@ -173,10 +182,10 @@ function farGround() {
         for (const road of REAL.roads[kind] || []) {
             const line = Array.isArray(road[2]) ? road[2] : road;
             const g = roadRibbon(line, width, LAND_Y - 0.012, front);
-            if (g) G.roads.push(g);
+            if (g) G.roads.push(cutCanals(g, KERB));
             // passeio de 2,6 m de cada lado, por baixo da pista
             const side = kind === 'service' ? null : roadRibbon(line, width + 5.2, LAND_Y - 0.05, front);
-            if (side) G.sides.push(side);
+            if (side) G.sides.push(cutCanals(side, BANK));
         }
     }
 
@@ -283,7 +292,7 @@ function cityQuilt(quality) {
         .translate((x0 + WORLD_EAST) / 2, LAND_Y - 0.12, (z0 + QUILT + 0.5) / 2);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) geo.attributes.uv.setXY(i, p.getX(i) / M, -p.getZ(i) / M);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map }));
+    const mesh = new THREE.Mesh(cutCanals(geo, BANK), new THREE.MeshLambertMaterial({ map }));
     mesh.name = 'cidadeFar';
     mesh.renderOrder = 1;
     return mesh;
@@ -382,7 +391,7 @@ export function createFar(quality) {
     const root = new THREE.Group();
     root.name = 'far';
     setRange(WORLD_WEST, WORLD_EAST, 0);
-    root.add(...farGround(), cityQuilt(quality));
+    root.add(...farGround(), cityQuilt(quality), createCanals(materials().surface));
     const lamps = farLamps(quality);
     root.add(lamps.mesh);
     root.add(...farFlora(quality, lamps.hole));

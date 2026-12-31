@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { BIKE, CANALS, LAND_Y, RAMP, WALK, ZONES, groundY, streetY, unwarpZ, warpZ } from '../labs/santos-orla-3d/src/config.js';
 import { SolidMap } from '../labs/santos-orla-3d/src/space.js';
 import { TRAVESSAS, streetAt, streetPoint } from '../labs/santos-orla-3d/src/travessas.js';
+import { canalX, openSpans } from '../labs/santos-orla-3d/src/canais.js';
 import { sideStreets } from '../labs/santos-orla-3d/src/ruas.js';
 
 const { BUILDINGS, occupyCity, buildingFrame } = await import('../labs/santos-orla-3d/src/city.js');
@@ -41,7 +42,13 @@ test('o mapa de ocupação preenche o interior do prédio e preserva o recuo de 
 test('árvores, canais e lotes são sólidos mesmo antes do detalhamento do setor', () => {
     const tree = sideStreets().trees.find(t => streetAt(t.x, t.z));
     assert.ok(sector(tree.x).solid(tree.x, tree.z, WALK.radius));
-    for (const c of CANALS) assert.ok(sector(c.x).solid(c.x, warpZ(c.x, -71), BIKE.radius));
+    for (const c of CANALS) {
+        for (const [z0, z1] of openSpans(c)) {
+            if (z1 < -120) continue;
+            const z = Math.max(z0, z1 - 20), x = canalX(c, z);
+            assert.ok(sector(x).solid(x, z, BIKE.radius), c.name);
+        }
+    }
     const building = BUILDINGS.find(b => !b.first && !b.osm && b.z < -75 && b.z > -110);
     assert.ok(sector(building.x).solid(building.x, building.z, WALK.radius));
 });
