@@ -1,0 +1,107 @@
+/* Postais do José Menino. A moldura de foco mede 24% do lado menor da cena. */
+.photo-kit {
+    --focus-color: var(--sun);
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.photo-kit.in-focus { --focus-color: #78f5c1; }
+.photo-info {
+    position: absolute;
+    top: calc(3.6rem + var(--safe-top));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: calc(100% - 8rem - var(--safe-left) - var(--safe-right));
+    width: max-content;
+    padding: 10px 16px;
+    background: #081c28e8;
+    color: white;
+    border: 1px solid #ffffff42;
+    border-radius: 16px;
+    box-shadow: 0 4px 12px #061b2760;
+}
+.photo-count {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--focus-color);
+    padding-right: 12px;
+    border-right: 1px solid #ffffff42;
+}
+.photo-info strong { display: block; font-size: .96rem; line-height: 1.2; }
+.photo-info span { display: block; font-size: .8rem; color: var(--focus-color); margin-top: 3px; }
+.photo-focus {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 24vmin;
+    height: 24vmin;
+    transform: translate(-50%, -50%);
+    color: var(--focus-color);
+    filter: drop-shadow(0 1px 2px #000a);
+}
+.photo-focus::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 3px solid;
+    border-radius: 8px;
+    clip-path: polygon(0 0, 20% 0, 20% 20%, 80% 20%, 80% 0, 100% 0, 100% 20%, 80% 20%, 80% 80%, 100% 80%, 100% 100%, 80% 100%, 80% 80%, 20% 80%, 20% 100%, 0 100%, 0 80%, 20% 80%, 20% 20%, 0 20%);
+}
+.photo-focus::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    border: 2px solid;
+    border-radius: 50%;
+    width: 9px;
+    height: 9px;
+}
+.photo-focus i {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    border: 9px solid transparent;
+    border-left: 14px solid currentColor;
+}
+.photo-flash { position: absolute; inset: 0; pointer-events: none; background: #fff; }
+.hud:has(.photo-kit.in-focus) .action-button { background: #78f5c1; color: #08222a; }
+.hud:has(.photo-kit) :is(#viewButton, .speed-pill) { display: none; }
+.photo-download {
+    position: absolute;
+    bottom: calc(5.5rem + var(--safe-bottom));
+    left: 50%;
+    translate: -50% 0;
+    padding: 12px 18px;
+    width: max-content;
+    min-height: 44px;
+    color: var(--sun);
+    background: #071b27ed;
+    border-radius: 24px;
+    pointer-events: auto;
+    font-weight: 650;
+    font-size: .85rem;
+}
+.hud:is([data-mission], .driving, .racing, :has(.action-button:not([hidden]))) .photo-download { display: none; }
+@media (max-width: 768px), (max-height: 520px) {
+    .photo-info { padding: 8px 10px; border-radius: 12px; gap: 8px; }
+    .photo-info strong { font-size: .82rem; }
+    .photo-info span { font-size: .74rem; }
+    .photo-count { font-size: .86rem; padding-right: 8px; }
+}
+@media (max-width: 620px) and (min-height: 521px) {
+    .photo-info { left: max(.75rem, var(--safe-left)); transform: none; max-width: calc(100% - 5.5rem); }
+    .is-touch .photo-download { bottom: calc(14.2rem + var(--safe-bottom)); }
+    .hud:has(.photo-kit) .touch-actions { grid-template-areas: ". bike" "run jump"; }
+    .is-touch .hud:has(.photo-kit) .action-button { bottom: calc(12rem + var(--safe-bottom)); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+    .hud:has(.photo-kit) .hud-actions { flex-direction: column; max-height: calc(100% - 5rem); }
+    .hud:has(.photo-kit) .action-button, .photo-download { bottom: calc(.8rem + var(--safe-bottom)); }
+    .hud:has(.photo-kit) .toast { display: none; }
+}

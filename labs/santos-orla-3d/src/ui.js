@@ -6,7 +6,9 @@
  * quando se cruzam; no modo Mapa, o roteiro com nome e os demais como pontos coloridos.
  */
 
-import { VIEW_MODES, BEACHES, ISLAND_PLACE, LANDMARKS, DAY_STOPS, CANALS, onIsland } from './config.js';
+import { VIEW_MODES, BEACHES, ISLAND_PLACE, LANDMARKS, DAY_STOPS, CANALS, ZONES, onIsland, warpZ } from './config.js';
+import { avenueAt } from './avenida.js';
+import { streetAt } from './travessas.js';
 import { SPOTS, CATEGORIES, spotDistance } from './catalogo.js';
 import { beachAt } from './utils.js';
 
@@ -189,7 +191,12 @@ export class UI {
         let key;
         let name;
         let blurb;
-        if (spot) {
+        const street = z < warpZ(x, ZONES.roadN[0]) && streetAt(x, z);
+        if (street) {
+            key = 'rua-' + street.id;
+            name = street.name;
+            blurb = 'Acesso pela ' + avenueAt(street.x);
+        } else if (spot) {
             key = spot.id;
             name = spot.name;
             blurb = spot.blurb;
@@ -197,6 +204,10 @@ export class UI {
             key = `c${canal.id}`;
             name = canal.name;
             blurb = canal.avenue;
+        } else if (z < warpZ(x, ZONES.walk[1])) {
+            name = avenueAt(x);
+            key = name;
+            blurb = 'José Menino → Ponta da Praia';
         } else {
             key = 'orla';
             name = 'Orla de Santos';
@@ -209,8 +220,8 @@ export class UI {
         setText(this.els.beachMeta, beach.vibe);
         setText(this.els.placeName, name);
         setText(this.els.placeBlurb, blurb);
-        this.els.place.classList.toggle('is-spot', !!spot);
-        document.getElementById('placeInfo').hidden = !spot;
+        this.els.place.classList.toggle('is-spot', !!spot && !street);
+        document.getElementById('placeInfo').hidden = !spot || !!street;
     }
 
     setIntro(progress, landed) {

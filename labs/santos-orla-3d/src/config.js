@@ -459,6 +459,13 @@ export const GARDEN_KEEPOUT = [
     ...MONUMENTS.map(({ x, z, r }) => ({ x, z: unwarpZ(x, z), r }))
 ];
 
+/** Cota da transversal: sai da pista da avenida e vence 12,8 cm nos
+ * últimos 1,45 m do passeio até a altura do asfalto das quadras (far.js). */
+export function streetY(z) {
+    const k = Math.max(0, Math.min(1, (z - ZONES.cityWalk[0]) / RAMP));
+    return LAND_Y - 0.012 - k * 0.128;
+}
+
 /**
  * Altura do chão caminhável em (x, z) canônico. Plataforma com volumes que se sobem a pé (a
  * pista de skate) traz `relief(x, z)`: metros acima de LAND_Y, em coordenadas reais.
@@ -477,9 +484,9 @@ export function groundY(x, z) {
     if (z > ZONES.bike[0] && z < ZONES.bike[1]) return LAND_Y - 0.02;
     if (z > ZONES.median[0] && z < ZONES.median[1]) return crossoverAt(x) !== null ? LAND_Y - 0.14 : crossingAt(x) !== null ? LAND_Y - 0.12 : LAND_Y + 0.04;
     if (z > ZONES.garden[0] && z < ZONES.garden[1]) return LAND_Y + 0.02;
-    // boca de rua: a calçada dos prédios abre e o leito passa na cota da pista
-    if (z > ZONES.cityWalk[0] && z < ZONES.roadN[0]) {
-        for (const m of MOUTHS) if (!m.canal && Math.abs(x - m.x) < m.half) return LAND_Y - 0.14;
+    if (z <= ZONES.cityWalk[0]) return streetY(z);
+    if (z <= ZONES.roadN[0]) {
+        for (const m of MOUTHS) if (!m.canal && Math.abs(x - m.x) < m.half) return streetY(z);
     }
     if (z > ZONES.roadN[0] - RAMP && z <= ZONES.roadN[0]) return LAND_Y - 0.12 * kerbDrop(x) * (1 - (ZONES.roadN[0] - z) / RAMP);
     if (z >= ZONES.roadS[1] && z < ZONES.roadS[1] + RAMP) return LAND_Y - 0.12 * kerbDrop(x) * (1 - (z - ZONES.roadS[1]) / RAMP);

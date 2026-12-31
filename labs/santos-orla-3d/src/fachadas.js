@@ -2,8 +2,7 @@
  * O que se sabe de cada fachada da 1ª fila, no ponto [s, n] do prédio em orla-real.js.
  *
  * NAMES: nome do edifício no OpenStreetMap; vira o letreiro sobre a portaria.
- * NUMBERS: número na avenida (Overture Maps), por índice do prédio; entre dois conhecidos o valor é
- *   interpolado (ESTIMATIVA).
+ * NUMBERS: número na avenida (Overture Maps), por índice do prédio.
  * LOOKS: cor e desenho dos prédios que não têm retrato em retratos.js. `src` diz de onde veio:
  *   'mapa' — cor ou material registrados no OpenStreetMap;
  *   'foto' — prédio identificado sem dúvida numa foto (vizinho de um marco);
@@ -46,18 +45,9 @@ export const NUMBERS = [
     132], [5416, 3886, 133], [5428, 3909, 134], [5490, 3980, 137], [5514, 3994, 144], [5604, 4070, 151], [5624, 4091, 152], [5870, 4299, 167], [5914, 4322, 174], [6023, 4347, 178], [6072, 4349,
     187], [6939, 4634, 114], [6966, 4651, 115], [7053, 4705, 126], [7086, 4718, 132], [7328, 4839, 163], [7391, 4885, 175], [7417, 4890, 182], [7439, 4920, 186], [7466, 4940, 196]
 ];
-/** Início de cada avenida da orla, em metros. */
-const AVENUES = [0, 2400, 3390, 6200, 1e9];
-
-/** Número do prédio `i` em `s`: o registrado ou a interpolação entre os vizinhos da mesma avenida. */
-export function streetNumber(i, s) {
-    const known = NUMBERS.find((it) => it[1] === i);
-    if (known) return known[2];
-    const k = AVENUES.findIndex((a) => s < a) - 1;
-    const list = NUMBERS.filter((it) => it[0] >= AVENUES[k] && it[0] < AVENUES[k + 1]);
-    const b = Math.max(1, list.findIndex((it) => it[0] > s) + 1 || list.length) - 1;
-    const [p, q] = [list[Math.max(0, b - 1)], list[b]];
-    return p === q ? p[2] : Math.max(1, Math.round(p[2] + ((q[2] - p[2]) * Math.min(1, (s - p[0]) / (q[0] - p[0] || 1)))));
+/** Número registrado para esta pegada. Sem endereço, a portaria fica sem placa. */
+export function streetNumber(i) {
+    return NUMBERS.find((it) => it[1] === i)?.[2];
 }
 
 export const LOOKS = [

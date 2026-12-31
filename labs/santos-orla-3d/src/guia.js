@@ -12,7 +12,7 @@
  * Endereço com #id do ponto abre a ficha dele (é o que o botão Compartilhar copia).
  */
 import { SPOTS, CATEGORIES, spotById } from './catalogo.js';
-import { LANDMARKS, S0, N0 } from './config.js';
+import { LANDMARKS, S0, N0, onIsland } from './config.js';
 import { paintChart, chartAt } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
@@ -206,8 +206,14 @@ export class CityGuide {
         if (this.app.paused) this.app.setPaused(false);
     }
 
+    get busy() {
+        const { missions, driver, race } = this.app;
+        return !!(missions.id || driver.fare || race.active);
+    }
+
     showGuide() {
         const { player } = this.app;
+        $('tourButton').hidden = $('raceButton').hidden = this.busy;
         this._show(this.sheet);
         paintChart($('coastChart'), player);
         this._apply();
@@ -241,6 +247,15 @@ export class CityGuide {
         $('spotFactBox').hidden = !spot.fact;
         // Ilha Porchat, Urubuqueçaba e o forte ficam do outro lado da água: o visitante vai ao ponto de onde se vê
         setLabel($('spotGo'), Math.hypot(spot.lx - spot.x, spot.lz - spot.z) > 200 ? 'Ir ao mirante' : 'Ir até lá');
+        const { missions, driver, player } = this.app;
+        const busy = this.busy;
+        // Consultar uma ficha durante a missão não deve perder o passageiro ou o objetivo.
+        $('spotFollow').hidden = $('spotGo').hidden = $('spotView').hidden = busy;
+        $('spotDrive').hidden = busy || !!driver.car || onIsland(player.z);
+        text('spotRouteHint', !busy ? '' : missions.id === 'baia' && missions.baia.free
+            ? 'Marque o destino no mar pelo mapa. Para voltar à areia, use o rádio.'
+            : 'Para viajar a outro ponto, conclua a atividade ou use Encerrar missão na pausa.');
+        setLabel($('spotFollow'), this.app.driver.car ? 'Traçar rota' : 'Seguir a seta');
         $('spotSources').replaceChildren(...spot.sources.map(([title, url]) => {
             const a = document.createElement('a');
             a.href = url;
@@ -294,6 +309,7 @@ export class CityGuide {
 
     startTour(list, auto = true) {
         this._leave();
+        if (this.app.patrol.locked) return;
         this.tour = { list: [...list], i: 0, auto, left: Infinity };
         this._stop();
     }
@@ -401,7 +417,7 @@ export class CityGuide {
     _bind() {
         const { app } = this;
         const on = (id, type, fn) => $(id).addEventListener(type, fn);
-        for (const id of ['routeButton', 'pauseRoutes', 'guide', 'cityButton']) on(id, 'click', () => this.showGuide());
+        for (const id of ['pauseRoutes', 'guide', 'cityButton']) on(id, 'click', () => this.showGuide());
         on('placeInfo', 'click', () => app.nearSpot && this.showSpot(app.nearSpot.id));
         on('spotFilters', 'click', (e) => {
             const chip = e.target.closest('[data-filter]');
@@ -445,6 +461,7 @@ export class CityGuide {
             go(id);
         };
         on('spotGo', 'click', travel((id) => app.goToSpot(id)));
+        on('spotDrive', 'click', travel((id) => app.driver.start(id)));
         on('spotFollow', 'click', travel((id) => app.follow(id)));
         on('spotView', 'click', () => this.startTour([this.spot], false));
         on('spotListen', 'click', () => {

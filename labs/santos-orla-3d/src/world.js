@@ -17,6 +17,7 @@ import { updateWater } from './water.js';
 import { createSky } from '../../shared/gfx/sky.js';
 import { createOcean } from '../../shared/gfx/ocean.js';
 import { createSunRig } from '../../shared/gfx/rig.js';
+import { Clima, WeatherScene } from './clima.js';
 import { updateWind } from '../../shared/gfx/flora.js';
 import { lerp } from '../../shared/gfx/core.js';
 import { DAY_STOPS, SEA_DEPTH_GLSL, SUN_DECLINATION, WALK, PLACES, warpZ, sectorOf } from './config.js';
@@ -60,6 +61,7 @@ export class World {
         this.renderer = renderer;
         this.quality = quality;
         this.parts = {};
+        this.climate = new Clima();
         this.dayIndex = 1;
         this.hour = DAY_STOPS[1].hour;
         this.fromHour = this.hour;
@@ -101,6 +103,7 @@ export class World {
             });
             this.sky.setHour(this.hour);
             addClouds(this.sky);
+            this.weatherScene = new WeatherScene(this.scene, q, this.sky);
             this.rig = createSunRig(this.scene, this.sky, {
                 shadows: q.shadows, mapSize: q.shadowMap, radius: q.shadowRadius, depth: 970
             });
@@ -341,6 +344,8 @@ export class World {
             this.applyTime(this.blend);
             if (this.blend >= 1) this.hour %= 24;
         }
+        this.climate.advance(dt, player?.vehicle?.squall || 0);
+        this.weatherScene.update(this.climate, camera, this.sky.night);
         this.sky.update(t, dt);
         this.rig.update(focus, shadowRadius);
         this.focus.copy(focus);
@@ -351,7 +356,7 @@ export class World {
         const sun = this.rig.sun;
         sun.color.g *= 1 - this.warmth * 0.21;
         sun.color.b *= 1 - this.warmth * 0.45;
-        sun.intensity *= 1 + this.warmth * 0.24;
+        sun.intensity *= (1 + this.warmth * 0.24) * (1 - this.climate.rain * .88);
         // Bias adaptativo conforme a inclinação da luz e o raio da cascata ortográfica:
         // elimina as listras horizontais (shadow acne) em lajes e pavimentos no pôr do sol e à noite.
         const elev = Math.max(0.06, Math.abs(this.sky.lightDir.y));
@@ -359,13 +364,13 @@ export class World {
         const texel = (2 * shadowRadius) / this.quality.shadowMap;
         sun.shadow.bias = -0.00022 * slopeK - texel * 0.00045;
         sun.shadow.normalBias = 0.032 + texel * (0.42 + 0.18 * slopeK);
-        updateWind(t, 0.8 + Math.sin(t * 0.13) * 0.35);
+        updateWind(t, 0.8 + Math.sin(t * 0.13) * 0.35 + this.climate.rain * .75);
         this.ocean.update(t, camera, this.sky.daylight);
         // no modo Mapa a câmera vê além da malha do mar: ela cresce com a altitude
         const reach = Math.min(4, Math.max(1, camera.position.y / 900));
         this.ocean.mesh.scale.set(reach, 1, reach);
         this.surfSteps(t, player);
-        const ctx = { t, dt, camera, player, focus: this.focus, shadow: shadowRadius, world: this, ocean: this.ocean, sky: this.sky, night: this.sky.night };
+        const ctx = { t, dt, camera, player, rain: this.climate.rain, wet: this.climate.wet, focus: this.focus, shadow: shadowRadius, world: this, ocean: this.ocean, sky: this.sky, night: this.sky.night };
         updateTerrain(t);
         updateWater(t, { camera, sky: this.sky, height: this.renderer.domElement.height });
         this.sectors.tick(t, dt, ctx);

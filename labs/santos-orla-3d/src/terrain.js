@@ -26,7 +26,7 @@ import { GroundBatch, S, groundMaterial } from './ground.js';
 import {
     ZONES, CANALS, LAND_Y, SAND_Y0, sandY, shoreline, canalEnd, FOOTBRIDGE_Z, PLATFORMS, GARDEN_KEEPOUT, X_WEST, X_EAST,
     SECTOR_SEED, WORLD_EAST, PROFILE_X0, GARDEN_EDGE, warpZ, unwarpZ, gardenKind, gardenWidth, hasSand, canalsHere, MOUTHS,
-    CROSSINGS, CROSSOVERS, CROSS_HALF, RAMP, TURN, mapX, kerbDrop
+    CROSSINGS, CROSSOVERS, CROSS_HALF, RAMP, TURN, mapX, kerbDrop, streetY
 } from './config.js';
 import { canalWaterMesh } from './water.js';
 import { kioskSpots, postoSpots, KIOSK_Z, BUS_STOPS } from './props.js';
@@ -316,6 +316,47 @@ export function updateTerrain(t) {
 
 /** Trecho pintado antes de cada faixa: retenção, linha contínua entre pistas e setas (m). */
 const APPROACH = 24;
+
+/**
+ * Baia de embarque na faixa junto à guia (comprimento estimado). O ponto é do mapa,
+ * e a pintura cabe entre a linha de retenção, a próxima esquina e o fim da guia amarela.
+ * A mesma conta vale dos dois lados da divisa entre setores.
+ */
+function busBay({ x, side }) {
+    let a = x - 9;
+    let b = x + 9;
+    const avoid = (at, half) => {
+        if (at < x) a = Math.max(a, at + half);
+        else b = Math.min(b, at - half);
+    };
+    for (const c of CROSSINGS) avoid(c, 4.2);
+    if (side < 0) for (const m of MOUTHS) avoid(m.x, m.half + 0.35);
+    return { a, b, side };
+}
+
+/** A UV da pista leva dois valores em vez de repetir a textura: x = metros até a
+ * travessia, y = progresso 0..1 na baia no sentido do trânsito (−1 fora dela). */
+function roadSpan(into, a, b, z0, z1, edge, bays) {
+    const piece = (lo, hi, bay) => {
+        if (hi <= lo) return;
+        const g = rect(lo, hi, z0, z1, ROAD_Y, 5);
+        const { position, uv } = g.attributes;
+        for (let i = 0; i < position.count; i++) {
+            const x = position.getX(i);
+            const u = bay ? Math.max(0, Math.min(1, (x - bay.a) / (bay.b - bay.a))) : -1;
+            uv.setXY(i, edge === undefined ? 0 : Math.abs(x - edge), bay && bay.side < 0 ? 1 - u : u);
+        }
+        into.push(g);
+    };
+    for (const bay of bays) {
+        if (bay.b <= a || bay.a >= b) continue;
+        piece(a, bay.a);
+        piece(Math.max(a, bay.a), Math.min(b, bay.b), bay);
+        a = bay.b;
+    }
+    piece(a, b);
+}
+
 /** Tom da ciclovia de asfalto; branco puro marca o trecho vermelho das travessias (ground.js). */
 export const BIKE_GREY = 0xc8c6c0;
 
@@ -505,7 +546,13 @@ export function createTerrain(quality) {
             if (to > from + 0.05) stretch(from, to);
             const a = Math.max(X_WEST, m.x - m.half);
             const b = Math.min(X_EAST, m.x + m.half);
-            if (b > a && !m.canal) G.asphalt.push(rect(a, b, ZONES.cityWalk[0], ZONES.roadN[0], ROAD_Y, 5));
+            if (b > a && !m.canal) {
+                // A aba fica por baixo do asfalto de far.js e cobre a junta
+                // mesmo quando o eixo da rua chega enviesado à avenida.
+                const edge = ZONES.cityWalk[0];
+                const y = (x, z) => streetY(z) - (z < edge ? 0.015 : 0);
+                G.asphalt.push(rect(a, b, edge - 0.8, z1, y, 5, [edge - 0.8, edge, edge + RAMP, z1]));
+            }
             from = Math.max(from, m.x + m.half);
         }
         for (const c of crossings) {
@@ -568,6 +615,8 @@ export function createTerrain(quality) {
         const list = CROSSINGS.filter((x) => x > X_WEST - APPROACH - 4 && x < X_EAST + APPROACH + 4);
         const clip = (a, b) => [Math.max(X_WEST, a), Math.min(X_EAST, b)];
         for (const [[z0, z1], side] of [[ZONES.roadN, 1], [ZONES.roadS, -1]]) {
+            const bays = BUS_STOPS.filter((q) => q.side === -side && q.x < X_EAST + 9 && q.x > X_WEST - 9)
+                .map(busBay).filter(({ a, b }) => b - a >= 11).sort((a, b) => a.a - b.a);
             const spans = [];
             list.forEach((x, i) => {
                 spans.push([x - 2, x + 2, G.crosswalk]);
@@ -580,9 +629,9 @@ export function createTerrain(quality) {
             let from = X_WEST;
             for (const [p, q, into, edge] of [...spans, [X_EAST + 1e3, X_EAST + 1e3, null]]) {
                 const [, end] = clip(0, p);
-                if (end > from + 0.01) G.asphalt.push(rect(from, end, z0, z1, ROAD_Y, 5));
+                if (end > from + 0.01) roadSpan(G.asphalt, from, end, z0, z1, undefined, bays);
                 const [a, b] = clip(p, q);
-                if (into && b > a) into.push(edge === undefined ? rect(a, b, z0, z1, ROAD_Y, 5) : tagged(rect(a, b, z0, z1, ROAD_Y, 5), (x) => Math.abs(x - edge)));
+                if (into && b > a) roadSpan(into, a, b, z0, z1, edge, bays);
                 from = Math.max(from, Math.min(X_EAST, q));
             }
         }

@@ -919,7 +919,8 @@ export const RETRATOS = [
     { i: 1288, style: 'peitoril', tint: 0xefe6d2, accent: 0x7d5a45, src: 'ordem' },
     { i: 1323, style: 'ondas', tint: 0xf5f3ec, accent: 0xb99a55, nome: 'Edifício Veneza', numero: 52, src: 'ordem' },
     // lotes sem pegada no mapa, com nome e número conhecidos; o desenho é estimado
-    { lote: [1966, 1974], recuo: 5, fundo: 26, fl: 12, h: 36, nome: 'Edifício Portovelho', numero: 45, style: 'moldura', src: 'texto' },
+    // Preserva os 8 m de frente e o passeio da Rua Quintino Bocaiúva (eixo em s=1973,9).
+    { lote: [1959, 1967], recuo: 5, fundo: 26, fl: 12, h: 36, nome: 'Edifício Portovelho', numero: 45, style: 'moldura', src: 'texto' },
     { lote: [2002, 2016], recuo: 5, fundo: 24, fl: 11, h: 33, nome: 'Palma de Mallorca', numero: 41, style: 'chanfrado', src: 'texto' },
     { lote: [2024, 2042], recuo: 6, fundo: 26, fl: 24, h: 74, nome: 'Marajá Mandarim', numero: 40, style: 'contemporaneo', src: 'texto' },
     { lote: [2049, 2063], recuo: 5, fundo: 24, fl: 13, h: 39, nome: 'Edifício Bruxelas', numero: 39, style: 'corrida', src: 'texto' },

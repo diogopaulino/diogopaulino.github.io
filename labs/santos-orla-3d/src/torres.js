@@ -861,6 +861,59 @@ function tank(shell, x, z, y, rad, h, color) {
     }
 }
 
+/** Acabamento estimado do térreo voltado à transversal, sem letreiros
+ * nem numeração. Só os primeiros 2,7 m entram no lote da rua. O resto
+ * continua na fachada detalhada ou no conjunto instanciado da cidade. */
+export function streetFloor(shell, b) {
+    const side = b.sideStreet;
+    const seed = Math.floor(b.seed * 251);
+    const F = new Face(shell, side * b.w / 2, side * b.d / 2, 0, -side, b.d, seed);
+    const n = Math.max(1, Math.floor(b.d / 5.4));
+    const bay = b.d / n;
+    const trim = shade(b.tint, 0.9);
+    const metal = [0x3f4a53, 0x5e6564, 0x53524d, 0x405957][seed % 4];
+    const stone = [0x9c9285, 0x76706a, 0x887965, 0x757e83][seed % 4];
+    const fabric = [0x8d4035, 0x2e625a, 0x305477, 0xbf753e][seed % 4];
+    const door = seed % Math.min(n, 5);
+    const garage = n > 2 ? (door + 2) % n : -1;
+    F.box(0, b.d, 2.58, 2.69, 0, 0.18, trim, MAT.paint, { drip: 0.65 });
+    for (let i = 0; i < n; i++) {
+        const p = i * bay, q = p + bay, c = (p + q) / 2;
+        const gate = i === garage;
+        const entry = !gate && (i === door || (i > door && (i - door) % 6 === 0));
+        const span = gate ? 1.73 : entry ? 1.13 : Math.min(1.52, bay * 0.25);
+        const u = c - span, v = c + span;
+        const foot = gate || entry ? 0.06 : 1;
+        const head = gate ? 2.38 : 2.27;
+        // Painéis entre os vãos, soco de pedra e ombreiras. O plano do
+        // vidro fica 12 cm atrás da moldura mesmo na qualidade baixa.
+        F.wall(p, q, -0.12, 2.58, 0.046, b.tint, MAT.paint, 0.5);
+        F.box(p, p + 0.15, 0, 2.58, 0.045, 0.21, trim, MAT.paint, { bottom: false });
+        F.wall(p + 0.15, u, -0.12, 0.59, 0.067, stone, MAT.granite);
+        F.wall(v, q, -0.12, 0.59, 0.067, stone, MAT.granite);
+        if (foot > 0.5) F.wall(u, v, -0.12, 0.59, 0.067, stone, MAT.granite);
+        F.wall(u - 0.085, u, foot, head, 0.188, trim);
+        F.wall(v, v + 0.085, foot, head, 0.188, trim);
+        F.wall(u - 0.085, v + 0.085, head, head + 0.085, 0.188, trim, MAT.paint, 0.8);
+        F.reveal(u, v, foot, head, 0.075, 0.19, stone, MAT.granite);
+        F.box(u - 0.13, v + 0.13, foot - 0.1, foot, 0.05, entry ? 0.51 : 0.26, stone, MAT.granite);
+        if (gate) {
+            F.wall(u, v, foot, head, 0.077, metal, MAT.grille);
+            F.box(u - 0.15, v + 0.15, head, head + 0.18, 0.05, 0.27, metal, MAT.metal);
+            F.box(c - 0.04, c + 0.04, foot, head, 0.08, 0.135, metal, MAT.metal);
+        } else {
+            F.glass(u, v, foot, head, 0.077, 0xffffff, (seed + i * 73) % 251, entry ? 2 : 4,
+                FRAME.black, entry ? PANE.lobby | PANE.transom : PANE.curtain | PANE.shutter);
+            if (entry) {
+                F.box(u - 0.35, v + 0.35, head + 0.11, head + 0.28, 0.05, 0.96, fabric, MAT.paint, { under: 0xdecbb4 });
+                F.flat(c - 0.24, c + 0.24, 0.4, 0.56, head + 0.105, -1, 0xfff0bf, MAT.lamp);
+                F.box(v + 0.31, v + 0.53, 1.24, 1.61, 0.05, 0.12, metal, MAT.metal);
+                F.box(c + 0.09, c + 0.124, 0.76, 1.35, 0.09, 0.16, 0xd4c7b1, MAT.metal);
+            }
+        }
+    }
+}
+
 /** Lateral do térreo entre `from` e `to`: embasamento de 90 cm, pano liso e basculantes altos da garagem. */
 function skirt(F, from, to, st, ctx, base, stone) {
     const { G } = ctx;

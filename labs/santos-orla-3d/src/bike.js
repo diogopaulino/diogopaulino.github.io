@@ -16,8 +16,8 @@ import * as THREE from 'three';
 import { P } from './props.js';
 
 export const WHEEL_R = 0.358;
-const AXLE_Y = 0.36;
-const HUB = 0.53;
+export const AXLE_Y = 0.36;
+export const HUB = 0.53;
 const CRANK = 0.16;
 const BB = [0, 0.34, -0.06];
 const HEAD = new THREE.Vector3(0, 0.66, 0.425);
@@ -185,11 +185,37 @@ export class SharedBike {
             m.castShadow = m.receiveShadow = true;
             return m;
         };
-        this.object = mesh(P.merge(frameParts(color, accent, true)), paint);
+        // Guarda só os intervalos pintados do lote. A transferência preserva as
+        // cores do quadro sem recriar rodas, freios, pedal e guidão articulados.
+        const coats = [];
+        const painted = (parts, basket) => {
+            const ranges = [];
+            let start = 0;
+            for (const g of parts) {
+                const attr = g.attributes.color;
+                const hex = new THREE.Color().fromBufferAttribute(attr, 0).getHex();
+                if (hex === color || hex === accent) ranges.push({ start, end: start + attr.count, hex });
+                start += attr.count;
+            }
+            const geometry = P.merge(parts);
+            coats.push({ attr: geometry.attributes.color, ranges, basket });
+            return mesh(geometry, paint);
+        };
+        this.repaint = (tint = null) => {
+            const c = new THREE.Color();
+            for (const { attr, ranges, basket } of coats) {
+                for (const { start, end, hex } of ranges) {
+                    c.set(tint == null ? hex : basket && hex === accent ? 0x2a2d30 : tint);
+                    for (let i = start; i < end; i++) attr.setXYZ(i, c.r, c.g, c.b);
+                }
+                attr.needsUpdate = true;
+            }
+        };
+        this.object = painted(frameParts(color, accent, true), false);
         this.object.name = 'bike';
         this.front = new THREE.Group();
         this.front.position.copy(HEAD);
-        const front = mesh(P.merge(frontParts(color, accent, true)), paint);
+        const front = painted(frontParts(color, accent, true), true);
         front.position.copy(HEAD).negate();
         const tire = wheelGeometry(true);
         this.wheelF = mesh(tire, rubber);

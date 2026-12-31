@@ -6,6 +6,7 @@
  * Toque: a metade esquerda anda e o resto da tela olha, ao mesmo tempo.
  *   Stick: nasce onde o polegar encosta e tem raio R = 52 px; a força é a distância / R. Para
  *   cima além de 1,35 R dispara; passou de 1,6 R, a base vem atrás do dedo.
+ *   No carro só o eixo horizontal esterça. Os pedais usam os outros dedos.
  *   Olhar: 0,0062 rad/px × sensibilidade × ganho; o ganho vai de 1 a 1,9 com a rapidez do
  *   gesto, para dar meia-volta num deslize só e ainda mirar fino devagar.
  *   Encostar sem arrastar é clique na cena.
@@ -103,6 +104,12 @@ export class Aim {
         }
         let sx = h.x - h.ox;
         let sy = h.y - h.oy;
+        if (this.app.player.vehicle) {
+            const steer = clamp(sx / 41, -1, 1);
+            this.app.input.setTouchMove(steer, 0);
+            this.knob.style.transform = `translateX(${steer * 32}px)`;
+            return;
+        }
         const d = Math.hypot(sx, sy);
         if (d > R * 1.6) {
             const pull = 1 - (R * 1.6) / d;
@@ -124,7 +131,11 @@ export class Aim {
         if (!h) return;
         this.hands.delete(event.pointerId);
         this.grab();
-        if (h.kind === 'move') this.rest();
+        if (h.kind === 'move') {
+            this.rest();
+            // Soltar o direcional sem arrastar não é um disparo ou ação na cena.
+            if (this.app.actionKit?.armed || this.app.player.vehicle) return;
+        }
         if (event.type !== 'pointerup' || h.moved > SLOP) return;
         if (this.app.coachT >= 0) this.app.dismissCoach();
         else this.app.tapScene(event.clientX, event.clientY);

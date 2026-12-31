@@ -12,7 +12,13 @@ Lugares: Meta, Foursquare e Microsoft (CDLA-Permissive-2.0 / Apache-2.0)
 Relevo: Mapzen Terrain Tiles (Terrarium) via AWS Open Data
 (fontes: SRTM/NASA, GMTED, ETOPO1)
 
-Os dados derivados (labs/santos-orla-3d/src/orla-real.js) seguem a ODbL 1.0.
+Os dados derivados em src/orla-real.js, src/edificios-osm.js e src/horizonte.js
+seguem a ODbL 1.0. A base de edifícios usa também os dados abaixo.
+
+OpenStreetMap via Overpass API, 31/12/2026, recorte de Santos.
+Os IDs em edificios-osm.js correspondem a https://www.openstreetmap.org/way/{id}.
+Microsoft Global ML Building Footprints, Brasil, quadkey 210311132, 03/02/2026.
+https://github.com/microsoft/GlobalMLBuildingFootprints
 
 Texturas (CC0 1.0, domínio público), em assets/piso/
 ambientCG (ambientcg.com): Asphalt031, Concrete047A, Rock050, Grass005,
@@ -27,15 +33,43 @@ monumentos da orla do jornal Novo Milênio (novomilenio.inf.br, 2007).
 
 O que é do mapa
 - comprimento da orla (7,5 km), largura do jardim e da areia a cada 25 m
-- posição dos 7 canais, das ruas e dos 5.145 prédios até 500 m da avenida
+- posição dos 7 canais, das ruas e de 5.145 pegadas até 500 m da avenida
 - os 7 postos de salvamento e 15 dos 30 módulos de quiosque
+
+Cobertura dos edifícios
+- 5.080 pegadas mantidas e 23 lotes compostos com referências da orla. Marcos
+  e comércios com modelo próprio ficam à parte. Alguns volumes do mapa são
+  partes do mesmo edifício. Em 39 lotes há ajuste de recuo para liberar a calçada.
+- 707 vínculos por posição, medidas e orientação com polígonos do OpenStreetMap.
+  692 no conjunto renderizado, dos quais 227 usam o contorno simplificado ou
+  a cobertura aberta na vista distante. Nos setores próximos, as fachadas da
+  frente usam modelos com volume que podem simplificar esses contornos.
+- 499 pegadas têm altura ou pavimentos na base original. Dos 5.103 lotes, 470
+  seguem a altura da base, incluindo 425 com altura explícita no OpenStreetMap.
+  Fotos de prédios identificados podem corrigir medidas ou separar volumes.
+- 77 referências de fachada (retratos.js). Em 28 casos a posição foi inferida
+  pela ordem na foto e em 7 a referência é textual. As inclinações aparecem
+  apenas nos dois modelos com indicação individual.
+- No horizonte, uma seleção de até 2.306 pegadas entre 530 m e 1,3 km, segundo
+  a qualidade gráfica. São 308 do OpenStreetMap e 1.998 da Microsoft. Os centros
+  e ângulos são aproximados pela projeção no eixo retificado da avenida.
+
+Limites dos trajetos
+- 28 entradas de rua usam os eixos do mapa. O trecho acessível termina no
+  primeiro obstáculo, descontinuidade ou a 100 m da avenida. Os cavaletes,
+  as vagas laterais e o sentido de circulação são escolhas da simulação.
+- Para abrir essas passagens, 29 plantas retangulares aproximadas receberam
+  ajustes laterais. O lote estimado do Edifício Portovelho foi deslocado 7 m
+  para liberar a Rua Quintino Bocaiúva. Os 227 contornos foram preservados.
+- Janelas, acessos e toldos nas laterais dos edifícios são ilustrativos.
+- A área de treino do bote, as boias da missão e as condições do mar são
+  fictícias. O traçado no jogo não serve de carta náutica.
 
 O que é estimativa do modelo
 - a enseada está desenrolada: o eixo da avenida virou uma reta (as distâncias ao
   longo da orla e na perpendicular são as reais, a curva da baía não)
-- altura dos prédios sem registro (9 em cada 10): sorteada a partir das alturas
-  medidas na primeira fila
-- quais são os 65 prédios inclinados (a Prefeitura dá a contagem, não a lista)
+- altura dos prédios sem registro ou referência específica (cerca de 9 em
+  cada 10), estimada por tipo, área, distância da praia e alturas da primeira fila
 - largura das ruas (o mapa traz só o eixo) e dos canais 1 a 4 e 7
 - canais desenhados retos a partir do cruzamento com a avenida
 - posição dos 15 módulos de quiosque que o mapa não mostra
@@ -45,7 +79,7 @@ O que é estimativa do modelo
   barracas da areia (os cadastros divergem alguns metros)
 - bustos sem foto livre, o ponto do D'Boa Açaí, as construções da Ilha das
   Palmas, a quantidade e a posição de caiaques, pranchas e banhistas
-- a cidade além de 500 m da avenida é enchimento genérico
+- o mosaico de telhados de fundo e as alturas sem registro no horizonte
 
 Contagens conferidas com dados públicos da Prefeitura de Santos: 60 quiosques,
 7 postos, 658 bancos, 400 lixeiras, cerca de 1.800 árvores (1.090 palmeiras),
@@ -57,8 +91,9 @@ Textura de espuma (assets/agua/espuma.webp): calculada para o projeto, sem fonte
 
 Textura de parede (assets/predios/parede.webp): composta com painted_plaster_wall,
 concrete_wall_008, concrete_wall_006 e dirty_concrete, da Poly Haven (CC0).
-Tipos de fachada: tirados de fotos da orla (2007 a 2018); fora dos prédios com foto, qual
-prédio leva qual tipo, a posição da portaria e o número são estimativa.
+Tipos de fachada: tirados de fotos da orla (2007 a 2018). Fora dos prédios com
+referência, o tipo e a posição da portaria são estimativas. As placas de número
+usam registros da avenida ou dos retratos, sem interpolar entre vizinhos.
 
 Folhas (assets/piso/folhas.webp): recortadas de periwinkle_plant e searsia_lucida; veio da madeira
 (assets/predios/madeira.webp): oak_veneer_01 com rachaduras calculadas. Poly Haven (CC0).
