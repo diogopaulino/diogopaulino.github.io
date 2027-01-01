@@ -127,12 +127,17 @@ function createBeacon() {
     });
     const ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 2.75, 48).rotateX(-Math.PI / 2), ringMat);
     ring.position.y = 0.06;
+    const UP = new THREE.Vector3(0, 1, 0), slope = new THREE.Vector3();
     group.add(beam, ring);
     group.visible = false;
     return {
         group,
         /** `d`: metros do visitante. A coluna some entre 60 e 25 m, para não lavar a vista do lugar. */
-        update(t, d, taxi) {
+        update(t, d, taxi, water) {
+            const { x, z } = group.position;
+            // O anel deita no caimento do chão. Plano, ele afundava na areia, que desce para o mar.
+            const fall = (dx, dz) => water ? 0 : THREE.MathUtils.clamp((worldGroundY(x - dx, z - dz) - worldGroundY(x + dx, z + dz)) / 6, -0.12, 0.12);
+            ring.quaternion.setFromUnitVectors(UP, slope.set(fall(3, 0), 1, fall(0, 3)).normalize());
             uniforms.uTime.value = t;
             uniforms.uFade.value = smoothstep(25, 60, d);
             beam.visible = uniforms.uFade.value > 0.01;
@@ -1418,7 +1423,7 @@ class App {
         if (beaconOn) {
             const y = this.player.vehicle?.boat ? this.world.ocean.surfaceAt(t.x, t.z, this.time, 10) : Math.max(0, worldGroundY(t.x, t.z));
             this.beacon.group.position.set(t.x, y, t.z);
-            this.beacon.update(this.time, Math.hypot(t.x - this.camera.position.x, t.z - this.camera.position.z), drivingTask);
+            this.beacon.update(this.time, Math.hypot(t.x - this.camera.position.x, t.z - this.camera.position.z), drivingTask, t.water);
         }
 
         if (!frozen && this.state === 'playing') {

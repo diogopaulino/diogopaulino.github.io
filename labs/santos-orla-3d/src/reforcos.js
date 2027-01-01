@@ -574,7 +574,7 @@ export class Reforcos {
                 const z = home ? o.homeZ : o.returning ? warpZ(o.x, 0) : state.z;
                 const d = Math.hypot(x - o.x, z - o.z);
                 if (d > (o.returning ? 0.18 : 0.95)) {
-                    const speed = o.returning ? (home ? 3.3 : 1.65) : state.seen ? 4.4 + state.level * 0.24 : 2.1;
+                    const speed = o.returning ? (home ? 3.3 : 1.65) : state.seen ? 4.2 + state.level * 0.18 : 2.1;
                     moved = advance(this.app, o, x, z, speed, dt);
                 }
                 if (!moved && d > 0.1) o.yaw = turn(o.yaw, Math.atan2(x - o.x, z - o.z), dt, 9);

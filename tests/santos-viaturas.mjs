@@ -20,7 +20,7 @@ test('rondas nos dois sentidos e reforços espaçados por estrela fora do raio d
     assert.deepEqual(cars.map(p => p.dir), [1, -1]);
     for (let level = 1; level <= 5; level++) {
         state.level = level;
-        tick(1.2);
+        tick(6.5);
         assert.equal(fleet.patrols.length, level + 2);
         for (const p of fleet.patrols) {
             assert.ok(p.police && cars.includes(p));
@@ -41,6 +41,21 @@ test('rondas nos dois sentidos e reforços espaçados por estrela fora do raio d
     state.level = 0;
     tick();
     assert.ok(fleet.patrols.every(p => !p.responding));
+});
+
+test('nenhum reforço parte enquanto a central ainda está respondendo', () => {
+    const { fleet, state, tick } = scene();
+    state.level = 3;
+    state.reply = 5;
+    tick(8);
+    assert.equal(fleet.patrols.filter(p => p.unit >= 2).length, 0);
+    state.reply = 0;
+    tick();
+    assert.equal(fleet.patrols.filter(p => p.unit >= 2).length, 1);
+    tick(1.5);
+    assert.equal(fleet.patrols.filter(p => p.unit >= 2).length, 1, 'o segundo reforço não chega colado no primeiro');
+    tick(4);
+    assert.equal(fleet.patrols.filter(p => p.unit >= 2).length, 2);
 });
 
 test('a equipe desembarcada mantém o carro parado e viatura tomada deixa a busca', () => {

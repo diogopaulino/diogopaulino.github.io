@@ -83,6 +83,15 @@ test('batida entre carros passa o embalo adiante e não deixa um dentro do outro
     assert.ok(o.x > 21 && c.damage > 0 && o.damage > 0);
 });
 
+test('acelerar contra um carro largado não sobe o velocímetro de nenhum dos dois', () => {
+    const o = car({ x: 4.6, loose: null, wreck: true });
+    const c = car();
+    run(c, 8, { forward: 1 }, [o]);
+    assert.ok(Math.abs(c.v) < 0.5, 'v ' + c.v);
+    assert.equal(o.v, 0);
+    assert.ok(c.x < 1);
+});
+
 test('atropela quem está no caminho, mas freia antes de uma criança', () => {
     const z = warpZ(0, -7);
     const hits = [];

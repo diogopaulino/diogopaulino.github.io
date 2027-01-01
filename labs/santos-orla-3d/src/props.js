@@ -815,7 +815,7 @@ function templates(batch) {
 
     // ---------- tendas de clube, carrinhos e mesas de plástico: montados sob demanda ----------
     const kept = new Map();
-    const once = (key, make) => kept.get(key) || kept.set(key, make()).get(key);
+    const once = (key, make) => kept.get(key) || kept.set(key, batch.pin(make)).get(key);
     T.tent = (k, len) => once(`tenda:${k}:${len}`, () => clubTent(P, quads, twoSided, k, len));
     T.tentSign = (name, k, len) => once(`faixa:${name}`, () => {
         const face = clubBanner(batch, name, k);
@@ -1037,7 +1037,7 @@ export function createProps(quality, terrain, batch) {
     const openingsNear = terrain?.openingsNear || openings;
     const nearOpening = (x, m = 3) => openingsNear.some((o) => Math.abs(o - x) < m);
     const low = quality.id === 'low';
-    const T = templates(batch);
+    const T = batch.pin(() => templates(batch));
     const kiosks = kioskSpots(0).map((k) => ({ x: k.x, y: LAND_Y, z: k.z, ry: k.ry, names: k.names }));
     const kiosksNear = kioskSpots(30);
     const postos = postoSpots(0).map((p) => ({ ...p, y: LAND_Y }));

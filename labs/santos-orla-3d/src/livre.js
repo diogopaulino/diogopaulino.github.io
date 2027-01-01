@@ -496,6 +496,8 @@ function step(c, input, cars, people, dt, space) {
         // O trânsito pode trocar o carro atingido por um corpo solto, que desliza e gira.
         if (!o.loose) o = cars[i] = o.onStrike?.(o, c, hit) ?? o;
         const closing = strike(c, o, hit);
+        // Um carro largado não guarda o empurrão: sem isto os dois velocímetros subiam sem sair do lugar.
+        if (o.wreck && !o.loose && !o.hunt) o.v = o.side = o.spin = 0;
         if (closing > 0) {
             c.contact = true;
             c.hitX = hit.x;

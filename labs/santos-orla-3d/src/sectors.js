@@ -152,6 +152,7 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
             if (o.geometry && !o.userData.sharedGeometry) o.geometry.dispose();
         });
         for (const part of s.parts) part.dispose?.();
+        s.fixed.release();
         onChange?.();
     }
 

@@ -3,10 +3,19 @@
  * despachar mais uma viatura. A central conhece o último avistamento, nunca a
  * posição secreta do jogador. A posição atual só serve para não criar um carro
  * junto a ele. As viaturas usam as mesmas pistas, colisões e freios do trânsito.
+ *
+ * RITMO (m/s, L = estrelas)
+ *   ronda até a saída    a equipe só responde quando `state.reply` zera (ocorrencia.js)
+ *   busca                12 + 0,5·L, ou 14 + 0,5·L com o suspeito à vista e a pé
+ *   perseguição          ritmo do suspeito + 2,5 + 0,4·L, entre 13 + L e 18 + 1,9·L
+ *   Um reforço entra por vez, a cada 7 − L segundos.
  */
 import { WORLD_EAST, WORLD_WEST, unwarpZ, warpSlope, warpZ } from './config.js';
 
 export const FLEET = 7;
+const GAP = 90;
+/** A central já despachou as equipes? */
+export const dispatched = (state) => state.level > 0 && !(state.reply > 0);
 const parkOutside = (p) => {
     const r = p.rect;
     r.x0 = r.x1 = r.z0 = r.z1 = 1e9;
@@ -26,7 +35,7 @@ export function laneClear(x, lane, cars, span) {
 
 /** Posição inicial relativa à chamada. Interceptores entram à frente, em
  * pontos diferentes, para deixar uma rota livre pela faixa vizinha. */
-const offsets = [72, 112, -68, 136, -132, 212, -205];
+const offsets = [150, 185, -120, 165, -170, 215, -225];
 function dispatch(p, state, cars, lanes, fx, radius, playerX, junctions) {
     const i = p.unit;
     const response = i >= 2;
@@ -41,10 +50,10 @@ function dispatch(p, state, cars, lanes, fx, radius, playerX, junctions) {
         const k = j % 16;
         const x = at + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 8;
         if (x < WORLD_WEST + 18 || x > WORLD_EAST - 18 || Math.abs(fx - x) > radius - 12) continue;
-        if (Math.abs(x - playerX) < 55 || Math.abs(x - center) < 55 || junctions.some(q => Math.abs(q.x - x) < 8)) continue;
+        if (Math.abs(x - playerX) < GAP || Math.abs(x - center) < GAP || junctions.some(q => Math.abs(q.x - x) < 8)) continue;
         if (!laneClear(x, lane, cars, 2 * radius)) continue;
         Object.assign(p, {
-            lane, dir, x, cz: lane.z, z: warpZ(x, lane.z), yaw: Math.atan2(dir, dir * warpSlope(x, lane.z)), v: response && i % 2 === 0 ? 14 : 9,
+            lane, dir, x, cz: lane.z, z: warpZ(x, lane.z), yaw: Math.atan2(dir, dir * warpSlope(x, lane.z)), v: 9,
             gen: p.gen + 1, active: true, from: null, sideSpeed: 0, wait: 0, brake: 0,
             deployed: false, held: null, returnRight: false, retry: 0, pass: false, off: false,
             damage: 0, frontDent: 0, rearDent: 0, impact: 0, blockAt: null, giveWay: 0,
@@ -68,10 +77,10 @@ function strategy(p, state, driving, junctions) {
     const d = (state.x - p.x) * p.dir;
     const follows = p.dir === state.dir;
     const intercept = p.unit === 3 || p.unit === 5;
-    const task = !!state.level && p.unit < 2 + state.level &&
+    const task = dispatched(state) && p.unit < 2 + state.level &&
         (driving ? follows && (d > -20 || (intercept && state.seen)) : d > -18);
     p.responding = task || !!(state.level && p.deployed);
-    p.amax = task ? 3.8 + state.level * 0.44 : 1.8;
+    p.amax = task ? 2.7 + state.level * 0.35 : 1.8;
     p.headway = task ? 0.78 : 1.32;
     p.stopGap = Infinity;
     p.aimLane = null;
@@ -92,7 +101,7 @@ function strategy(p, state, driving, junctions) {
     p.aimLane = lane;
     if (!state.seen || !driving) {
         p.role = 'search';
-        p.limit = state.seen ? 19 : 15;
+        p.limit = (state.seen ? 14 : 12) + state.level * 0.5;
         p.stopGap = Math.max(0, d - 2);
         p.blockAt = null;
     } else if (intercept && (d < -10 || (p.blockAt != null && d < 4))) {
@@ -109,7 +118,7 @@ function strategy(p, state, driving, junctions) {
     } else {
         p.role = 'chase';
         p.blockAt = null;
-        p.limit = 19.5 + state.level * 1.9;
+        p.limit = Math.min(18 + state.level * 1.9, Math.max(13 + state.level, (state.pace || 0) + 2.5 + state.level * 0.4));
         // Não ultrapassar o suspeito parado ou na faixa de estacionamento.
         if (d < 30 && Math.abs(z - p.cz) > 2) p.stopGap = Math.max(0, d - 2);
     }
@@ -138,7 +147,7 @@ export function createDispatch(cars, lanes, radius, make) {
                     p.replaceIn -= dt;
                     continue;
                 }
-                const wanted = p.unit < 2 + state.level;
+                const wanted = p.unit < 2 || dispatched(state) && p.unit < 2 + state.level;
                 if (p.active) {
                     p.release = p.deployed && !state.level ? (p.release || 0) + dt : 0;
                     if (p.release > 10) p.deployed = false;
@@ -147,7 +156,7 @@ export function createDispatch(cars, lanes, radius, make) {
                     if (p.off || (!p.deployed && (!wanted && far > 105 || displaced))) standDown(p, cars);
                 }
                 if (!p.active && wanted && (p.unit < 2 || !cooldown)) {
-                    if (dispatch(p, state, cars, lanes, fx, radius, playerX, junctions) && p.unit >= 2) cooldown = 1.1;
+                    if (dispatch(p, state, cars, lanes, fx, radius, playerX, junctions) && p.unit >= 2) cooldown = 7 - state.level;
                 }
                 if (!p.active) continue;
                 patrols.push(p);

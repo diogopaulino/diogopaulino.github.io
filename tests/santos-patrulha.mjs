@@ -1,7 +1,10 @@
+import './santos-three.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Ocorrencia } from '../labs/santos-orla-3d/src/ocorrencia.js';
 import { BULLETINS, repairCost, transact } from '../labs/santos-orla-3d/src/caderno.js';
+
+const { Patrulha } = await import('../labs/santos-orla-3d/src/patrulha.js');
 
 const player = () => ({ x: 0, z: 0, speed: 0, vehicle: { v: 0, dir: 1 } });
 const street = () => ({ cars: [], walkers: [], night: 0 });
@@ -16,7 +19,9 @@ test('o radar congela a última posição conhecida, cancela a busca ao avistar 
     const s = new Ocorrencia(), p = player();
     s.report(p, 'Alarme', 1, 'Central');
     p.x = 170;
-    until(s, p, 8);
+    until(s, p, 7.8);
+    assert.equal(s.progress, 0, 'a busca só conta depois que o chamado sai');
+    until(s, p, 5.5);
     assert.equal(s.x, 0);
     assert.ok(s.progress > .4 && s.progress < .5);
     s.patrols = [{ x: 120, z: 0, dir: 1, v: 14 }];
@@ -24,7 +29,9 @@ test('o radar congela a última posição conhecida, cancela a busca ao avistar 
     assert.equal(s.x, p.x);
     assert.equal(s.progress, 0);
     p.x = 760;
-    assert.equal(until(s, p, 8.8), undefined);
+    until(s, p, .1);
+    p.x = 790;
+    assert.equal(until(s, p, 11.7), undefined);
     assert.equal(until(s, p, .5), 'escaped');
     s.clear();
     assert.equal(s.level, 0);
@@ -62,7 +69,8 @@ test('no chão o agente precisa estar de pé, perto e sem uma barreira no caminh
     s.officers[0].ready = false;
     assert.equal(until(s, p, 2), undefined);
     s.officers[0].ready = true;
-    assert.equal(until(s, p, 1.7), 'caught');
+    assert.equal(until(s, p, 1.7), undefined);
+    assert.equal(until(s, p, .6), 'caught');
 });
 
 test('aeronave em trânsito não enxerga e aeronave sozinha não detém', () => {
@@ -82,10 +90,23 @@ test('o semáforo, a testemunha de batida e o radar de velocidade têm tolerânc
     const s = new Ocorrencia(), p = player(), w = street();
     p.vehicle.v = 7;
     s.driving(.05, p, w, true);
+    assert.equal(s.level, 0, 'sem ronda à vista, a câmera só multa');
+    assert.equal(s.ticket.value, 8);
+    s.ticket = null;
+    s.driving(.05, p, w, true);
+    assert.equal(s.ticket, null);
+    s.patrols = [{ x: -30, z: 2, dir: 1 }];
+    until(s, p, 3);
+    s.driving(.05, p, w, true);
     s.driving(.05, p, w, true);
     assert.equal(s.level, 1);
+    assert.equal(s.source, 'Patrulha');
+    s.patrols = [];
     s.clear();
     p.vehicle.faultImpact = 6;
+    s.driving(.05, p, w);
+    assert.equal(s.level, 0);
+    p.vehicle.faultImpact = 8;
     s.driving(.05, p, w);
     assert.equal(s.level, 0);
     w.cars.push({ x: 25, z: 0 });
@@ -101,9 +122,64 @@ test('o semáforo, a testemunha de batida e o radar de velocidade têm tolerânc
     s.driving(.05, p, w);
     assert.equal(s.reason, 'Excesso de velocidade');
     p.speed = 24;
-    until(s, p, 23);
+    until(s, p, 33);
     assert.equal(s.reason, 'Fuga prolongada');
     assert.equal(s.level, 2);
+});
+
+test('despistar exige sair do lugar: parado onde foi visto, a busca quase não esfria', () => {
+    const escape = x => {
+        const s = new Ocorrencia(), p = player();
+        s.report(p, 'Denúncia', 2, 'Central');
+        p.x = x;
+        for (let t = 0; t < 200; t += .05) if (s.update(.05, p) === 'escaped') return t;
+    };
+    assert.ok(escape(60) < 23);
+    assert.ok(escape(0) > 60 && escape(0) < 70);
+});
+
+test('a central leva segundos para responder, e a ronda que flagra a cena encurta a espera', () => {
+    const wait = level => {
+        const s = new Ocorrencia(), p = player();
+        s.report(p, 'Alarme', level, 'Central');
+        let t = 0;
+        while (s.reply > 0) { s.update(.05, p); t += .05; }
+        return t;
+    };
+    const times = [1, 2, 3, 4, 5].map(wait);
+    assert.ok(times[0] > 7.5 && times[4] > 3.5, times.join());
+    for (let i = 1; i < 5; i++) assert.ok(times[i] < times[i - 1]);
+    const s = new Ocorrencia(), p = player();
+    s.report(p, 'Alarme', 1, 'Central');
+    s.patrols = [{ x: 40, z: 0, dir: -1, v: 5 }];
+    until(s, p, .2);
+    assert.ok(s.reply <= 1.5);
+});
+
+test('infração leve em série para em três estrelas e as graves continuam subindo', () => {
+    const s = new Ocorrencia(), p = player();
+    for (let i = 0; i < 8; i++) {
+        s.report(p, 'Leve ' + i, 1, 'Motorista');
+        const before = s.level;
+        s.report(p, 'Outra leve ' + i, 1, 'Motorista');
+        assert.equal(s.level, before, 'duas leves seguidas contam uma vez');
+        s.duration += 10;
+    }
+    assert.equal(s.level, 3);
+    s.report(p, 'Atropelamento', 2, 'Denúncia');
+    assert.equal(s.level, 5);
+});
+
+test('a multa da câmera sai da carteira sem deixar saldo negativo', () => {
+    const charge = Patrulha.prototype.charge;
+    for (const [cash, left] of [[50, 42], [3, 0], [0, 0]]) {
+        const app = { settings: {}, driver: { cash }, saveSettings() {}, ui: { toast(t) { this.text = t; } } };
+        const state = { ticket: { reason: 'Sinal vermelho', value: 8 } };
+        charge.call({ app, state }, state.ticket);
+        assert.equal(app.driver.cash, left);
+        assert.equal(state.ticket, null);
+        assert.match(app.ui.text, /Sinal vermelho/);
+    }
 });
 
 test('a vítima tem prioridade sobre uma batida no mesmo quadro e as estrelas têm limite', () => {

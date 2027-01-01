@@ -80,6 +80,7 @@ export class Patrulha {
         const a = this.app;
         const s = this.state;
         const result = s.update(dt, a.player, a.world.sky.night);
+        if (s.ticket) this.charge(s.ticket);
         if (result === 'caught') this.settle(false);
         else if (result === 'escaped') {
             a.settings.escapes = (a.settings.escapes || 0) + 1;
@@ -97,6 +98,15 @@ export class Patrulha {
         this.units.update(dt, s);
         s.officers = this.units.officers;
         s.heli = this.units.heli;
+    }
+
+    /** Multa de câmera: desconta na hora, até o que houver na carteira, sem busca. */
+    charge({ reason, value }) {
+        const a = this.app;
+        this.state.ticket = null;
+        const paid = Math.min(a.driver.cash, value);
+        if (paid) transact(a, 'Multa · ' + reason, -paid);
+        a.ui.toast(reason + ' · a câmera registrou' + (paid ? ' · − R$ ' + paid : ''), 2400);
     }
 
     clear() {

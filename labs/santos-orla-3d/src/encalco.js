@@ -10,6 +10,8 @@
  * caminho livre; a viatura mira o ponto mais adiante que enxerga dele.
  * Volante: a cada 0,12 s compara sete arcos de até 16 m e fica com o de menor custo
  *   custo = distância do fim do arco ao destino + 26·(parte do arco bloqueada) + 0,8·|volante|
+ * Velocidade: de carro, a do suspeito + 3 + 0,3·L, entre 11 + L e 18 + 1,6·L m/s. Atrás de
+ *   quem está a pé, 9 + 0,7·L, para chegar sem atropelar o calçadão.
  * Preso por 0,9 s com o pé no acelerador, dá ré com o volante invertido.
  */
 import { WALK_EAST, WALK_WEST, ZONES, unwarpZ, warpZ } from './config.js';
@@ -191,7 +193,8 @@ export function pursue(w, dt, state, target, space, obstacles) {
         h.strafe = choose(w, to, space, obstacles);
     }
     const bearing = wrap(Math.atan2(to.x - w.x, to.z - w.z) - w.yaw);
-    let top = (18 + state.level * 1.6) * (w.surface?.mu < 0.7 ? 0.82 : 1);
+    const cap = car ? Math.min(18 + state.level * 1.6, Math.max(11 + state.level, pace + 3 + state.level * 0.3)) : 9 + state.level * 0.7;
+    let top = cap * (w.surface?.mu < 0.7 ? 0.82 : 1);
     if (!to.final) top = Math.min(top, 5 + d * 0.55);
     if (Math.abs(bearing) > 0.6) top = Math.min(top, 7.5);
     // A pé, para ao alcance de um desembarque. De carro parado, encosta e bloqueia.
