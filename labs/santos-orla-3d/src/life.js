@@ -175,6 +175,9 @@ const STORY = new Map([
     ['Nina', { who: 31003, roster: ['m1'] }],
     ['Nair', { who: 31004, roster: ['m2'] }],
     ['Cris', { who: 31005, roster: ['m1'] }],
+    ['Dani', { who: 31009, roster: ['m5'] }],
+    ['Jô', { who: 31011, roster: ['m2'] }],
+    ['Tonho', { who: 31010, roster: ['h3'] }],
     ['Brandão', { who: 31006, roster: ['h3'] }],
     ['Capanga', { who: 31007, roster: ['h1'] }],
     ['Ladrão', { who: 31008, roster: ['h5'] }]
@@ -190,6 +193,7 @@ const P_STAND = 0.34;
 const P_BATH = 0.3;
 const TALK_CELL = 46;        // m: uma chance de roda de conversa
 const P_TALK = 0.55;
+const GANG = 6;              // capangas que uma missão pode pôr em cena
 const SETTLE = 30;           // m andados pelo foco entre duas revisões de quem está parado
 
 export function createLife(quality) {
@@ -208,7 +212,7 @@ export function createLife(quality) {
     const nFallen = low ? 6 : 12;
     const nCross = low ? 4 : quality.id === 'medium' ? 9 : 14;
     const nSkate = low ? 2 : SKATE_LINES.length;
-    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate + 5 + nFallen, low);
+    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate + 5 + GANG + nFallen, low);
     const passenger = { h: crowd.add() };
     const reactions = new Reacoes();
     reactions.onLeave = (p) => fallen.keep(p);
@@ -464,6 +468,49 @@ export function createLife(quality) {
                 continue;
             }
             loose(p, t, dt);
+        }
+    }
+
+    // ---------- capangas ----------
+    // Elenco das missões. Parados, esperam; depois de `engage`, seguem a briga como qualquer pessoa.
+    const gang = Array.from({ length: GANG }, () => ({ h: crowd.add(), active: false, kind: '', who: 0, ready: false, scale: 1, thug: true }));
+    const THUGS = low ? ['h1', 'h3'] : ['h1', 'h2', 'h3', 'h4', 'h7'];
+    function rally(who, x, z, yaw, hp = 100) {
+        const p = gang.find((o) => !o.active);
+        if (!p) return null;
+        identify(p, 52000 + who * 29, THUGS);
+        p.hp = hp;
+        p.active = true;
+        p.h.object.position.set(x, groundY(x, unwarpZ(x, z)), z);
+        p.h.object.rotation.y = yaw;
+        flee(p, x, z);
+        p.flee.t = -1e6;
+        return p;
+    }
+    /** Fim da missão: quem caiu fica no chão, quem está em pé vai embora. */
+    function disband() {
+        for (const p of gang) {
+            if (!p.active) continue;
+            if (p.fall) continue;
+            if (p.flee.foe) brawl.drop(p, 'foge');
+            p.flee.t = Math.max(p.flee.t, 0.2);
+        }
+        for (const p of gang) p.leaving = p.active;
+    }
+    function runGang(t, dt, player) {
+        for (const p of gang) {
+            if (!p.active || (!p.ready && !dress(p))) continue;
+            if (p.leaving && (p.fall?.dead || slipped(p, player, 40))) {
+                fallen.keep(p);
+                p.active = p.leaving = false;
+                p.fall = null;
+                continue;
+            }
+            loose(p, t, dt, () => {
+                if (p.flee.foe || p.flee.t > 0 || p.fall) return false;
+                pose(p.h, 'idle', t + p.who, p.sex, p.who >>> 0);
+                return true;
+            });
         }
     }
 
@@ -1826,7 +1873,7 @@ export function createLife(quality) {
                 pickup.body = passenger;
                 passenger.take = null;
                 passenger.phase = 0;
-                passenger.run = true;
+                passenger.run = !(pickup.speed < 3);
                 const actor = STORY.get(pickup.who);
                 if (actor) identify(passenger, actor.who, actor.roster);
                 else identify(passenger, Math.round(pickup.x * 10), pickup.water ? ROSTER.beach : ROSTER.street);
@@ -1944,7 +1991,6 @@ export function createLife(quality) {
 
         // ---------- ciclistas ----------
         let nb = 0;
-        const riding = !player?.onCourse;
         for (const mesh of evs.values()) mesh.count = 0;
         for (let i = 0; i < cyclists.length; i++) {
             const c = cyclists[i];
@@ -1977,7 +2023,7 @@ export function createLife(quality) {
                 mounted(c, i);
             }
             c.phase += c.cur * dt * 1.197;
-            if ((!riding && !c.taken) || Math.abs(c.x - cam.x) > maxDist || (!c.ready && !dress(c))
+            if (Math.abs(c.x - cam.x) > maxDist || (!c.ready && !dress(c))
                 || c.x < WALK_WEST + 30 || c.x > WALK_EAST - 30 || bandGone(c.x, c.zc)) continue;
             const o = c.h.object;
             const off = detour(c.lane, c.x);
@@ -2025,6 +2071,7 @@ export function createLife(quality) {
         crossStreet(t, dt, ctx, maxDist);
         rideBoards(t, dt);
         runOusted(t, dt, player);
+        runGang(t, dt, player);
         fallen.update(dt, player?.x ?? fx, player?.z ?? 0, maxDist, (p) => loose(p, t, dt));
         shade.needsUpdate = feet.instanceMatrix.needsUpdate = feet.count > 0;
         feet.visible = feet.count > 0;
@@ -2078,7 +2125,7 @@ export function createLife(quality) {
         hasTarget: p => p.targetFrame === reactions.frame,
         hit: reactions.hit.bind(reactions),
         startle: reactions.startle.bind(reactions),
-        gunfire, panic, eject, engage, scare,
+        gunfire, panic, eject, engage, scare, rally, disband,
         setBrawl(b) { brawl = b; },
         forEachBody: reactions.forEachBody.bind(reactions),
         forEachDown: reactions.forEachDown.bind(reactions),

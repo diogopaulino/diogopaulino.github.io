@@ -81,6 +81,7 @@ export class Pedal {
             if (this.next === gates.length) {
                 this.stop(p);
                 const result = this.elapsed + 3 * this.faults;
+                this.won = true;
                 const pb = !app.settings.pedalBest || result < app.settings.pedalBest;
                 if (pb) {
                     app.settings.pedalBest = result;

@@ -713,6 +713,31 @@ export function createTraffic(quality) {
 
     // Não persistir referências ao motorista, à missão nem à geometria. Na volta
     // a velocidade é zero e o relevo e o rumo são os da pista naquele ponto.
+    /**
+     * Um carro da avenida vira o fugitivo da missão: fura o sinal, pede passagem e corre a `speed`.
+     * Batido, ele se solta e vira carcaça por uns instantes: `body` devolve quem está em cena.
+     */
+    function runaway(x, dir, speed) {
+        const lane = lanes.filter((l) => l.dir === dir).sort((a, b) => b.v0 - a.v0)[0];
+        const c = cars.filter((o) => o.kind < 3 && o.kind !== 1 && !o.police && !o.off && !twoWheels(o))
+            .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+        if (!c) return null;
+        for (let at = x; Math.abs(at - x) < 90; at += dir * 6) {
+            if (!laneClear(at, lane, cars.filter((o) => o !== c), span)) continue;
+            Object.assign(c, { x: at, dir, lane, from: null, cz: lane.z, v: speed * 0.6, limit: speed, responding: true, wait: 0, fright: 0, held: null, frontDent: 0, rearDent: 0, damage: 0 });
+            c.tint.set(0x15181c);
+            let last = null;
+            return {
+                car: c,
+                get body() { return (last = wrecks.find((w) => w.active && w.ai === c) ?? last) && (last.ai === c || !cars.includes(c)) ? last : c; },
+                get wrecked() { return !cars.includes(c) && !wrecks.some((w) => w.active && w.ai === c); },
+                pace(v) { c.limit = v; },
+                release() { c.responding = false; c.limit = 0; }
+            };
+        }
+        return null;
+    }
+
     function saveVehicle() {
         if (!vehicle) return null;
         const { x, z, yaw, dir, kind, tint, frontDent, rearDent, plateId, police } = vehicle;
@@ -1469,7 +1494,7 @@ export function createTraffic(quality) {
                 c.fear = 8;
             }
         },
-        nearbyCar, enterCar, adopt, startCar, leaveCar, exitCar, saveVehicle, restoreVehicle,
+        nearbyCar, enterCar, adopt, runaway, startCar, leaveCar, exitCar, saveVehicle, restoreVehicle,
         drive, honk, hit, setCrowd,
         forEachParked(fn) {
             for (let i = 0; i < parkedCount; i++) if (!parked[i].gone) fn(parked[i]);

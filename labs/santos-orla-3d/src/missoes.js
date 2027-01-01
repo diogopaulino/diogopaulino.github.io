@@ -9,6 +9,9 @@ import { Placa, PLATE } from './placa.js';
 import { Tape, TAPE } from './fita.js';
 import { FOTO, Foto } from './foto.js';
 import { RETRETA, Retreta } from './retreta.js';
+import { CHAPTERS, JOBS, RENT, isOpen, nextChapter, rankOf } from './campanha.js';
+import { Cartao } from './cartao.js';
+import { Enredo, SCENES } from './enredo.js';
 
 const point = (name, x, cz) => ({ name, x, z: warpZ(x, cz) });
 const post = 2240 - S0; // Posto 3, Gonzaga
@@ -19,15 +22,20 @@ const DROPS = [
     point('Ponte dos Práticos', PLACES.perdigao.x, -7.75),
     point('Terminal de balsas', PLACES.balsa.x, -7.75)
 ];
+const order = (id) => [...CHAPTERS, ...JOBS].indexOf(id);
 const TASKS = [
-    RETRETA, TAPE, PLATE, MARE,
+    ...SCENES, RETRETA, TAPE, PLATE, MARE,
     { ...START, id: 'resgate', description: 'Dani avistou alguém pedindo ajuda em frente ao Posto 3. Lance a boia e traga o banhista à areia. R$ 120.' },
     { ...RELEASE, id: 'expresso', description: 'A equipe de Dani vai filmar a travessia. Busque câmera e lentes e chegue à balsa em 3 min. Batidas custam tempo. R$ 180.' },
     { ...FOTO, description: 'Jô quer montar uma exposição sobre o surfe. ' + FOTO.description + ' R$ 90.' },
     { ...point('Táxi do Gonzaga', PLACES.bandeiras.x, -4.15), id: 'taxi', description: 'Busque um passageiro e leve-o ao destino. Dirija sem bater nem passar no vermelho para ganhar o bônus.' },
     { ...point('Pedal dos canais', startX, 5.78), id: 'pedal', description: 'Cruze os cinco arcos na ciclovia até o Canal 6. Cada acerto rende R$ 15 na chegada.' },
     BAIA
-];
+].sort((a, b) => order(a.id) - order(b.id));
+/** Resgate: fôlego de cada banhista e distância do segundo ao longo da praia. */
+const BREATH = 75, SECOND = 46;
+/** Última balsa: segundos de jogo para os três pontos. */
+const FERRY = 200;
 
 function buoy() {
     const ring = new THREE.TorusGeometry(0.41, 0.098, 10, 48);
@@ -55,20 +63,87 @@ export class Missions {
         this.step = document.getElementById('taskStep');
         this.text = document.getElementById('taskGoal');
         this.clock = document.getElementById('taskTime');
+        this.arrow = document.getElementById('taskArrow');
         this.tape = new Tape(this);
         this.placa = new Placa(this);
         this.mare = new Mare(this);
         this.baia = new Baia(this);
         this.retreta = new Retreta(this);
         this.foto = new Foto(app, () => this.finish(90));
+        this.enredo = new Enredo(this);
+        this.card = new Cartao(this);
+        this.rent = 0;
         this.refresh();
     }
 
     refresh() {
         const { app } = this;
         this.tape.endings = new Set(['pinacoteca', 'farois'].filter(id => app.settings.tape?.[id]));
-        this.list = TASKS.map((m) => ({ ...m, done: m.id === 'pedal' ? !!app.settings.pedalBest
-            : m.id === 'taxi' ? !!app.settings.rides : !!app.settings.completed?.[m.id] }));
+        const { completed = {} } = app.settings;
+        const next = nextChapter(completed);
+        this.list = TASKS.map((m) => ({
+            ...m, job: JOBS.includes(m.id), next: m.id === next, locked: !JOBS.includes(m.id) && !isOpen(m.id, completed),
+            done: m.id === 'pedal' ? !!app.settings.pedalBest : m.id === 'taxi' ? !!app.settings.rides : !!completed[m.id]
+        }));
+        if (app.brawl) app.brawl.rank = rankOf(completed);
+    }
+
+    /** Próximo capítulo no formato de destino: um ponto de chão firme junto ao começo dele. */
+    get next() {
+        const m = this.list.find((o) => o.next);
+        if (!m) return null;
+        if (this.door?.mission !== m.id) {
+            const z = warpZ(m.x, Math.min(44, Math.max(26, unwarpZ(m.x, m.z))));
+            this.door = { x: m.x, z, name: m.name, mission: m.id };
+        }
+        return this.door;
+    }
+
+    /** O jogador está no começo do próximo capítulo? */
+    here() {
+        const p = this.app.player, t = !this.id && this.next;
+        return !!t && dist(p, t) < 9 && !this.app.patrol.active && !p.vehicle;
+    }
+
+    /** Seta do painel: para onde fica o objetivo em relação à câmera. */
+    point(camera) {
+        const t = this.id && !this.panel.hidden && this.target;
+        this.arrow.hidden = !t;
+        if (!t) return;
+        const e = camera.matrixWorld.elements, dx = t.x - camera.position.x, dz = t.z - camera.position.z;
+        const turn = Math.atan2(dx * e[0] + dz * e[2], -dx * e[8] - dz * e[10]);
+        this.arrow.style.transform = 'rotate(' + turn.toFixed(2) + 'rad)';
+    }
+
+    get busy() { return this.card.open || !!this.tape.el.open; }
+    get scripted() { return SCENES.some((s) => s.id === this.id); }
+
+    /** Mostra o que fazer; a missão só começa no botão. */
+    brief(id) {
+        if (this.list.find((m) => m.id === id)?.locked) return;
+        this.card.brief(id, () => this.start(id));
+    }
+
+    /** Briga ou batida que a própria missão pede: ninguém chama a polícia por ela. */
+    get truce() { return this.scripted && ['briga', 'caca'].includes(this.enredo.step?.kind); }
+
+    /** O alvo é alguém no meio de gente: o farol no chão só atrapalharia. */
+    get crowded() { return this.scripted && ['briga', 'seguir', 'flagra'].includes(this.enredo.step?.kind); }
+
+    /** De onde tentar de novo. Null fora de uma missão. */
+    checkpoint() { return this.id && { id: this.id, step: this.scripted ? this.stage : 0 }; }
+
+    failed(from, reason) {
+        const mission = this.list.find((m) => m.id === from.id);
+        this.stop();
+        this.card.fail(mission, reason, () => this.start(from.id, null, from.step));
+    }
+
+    /** Pisca o painel da etapa quando é preciso reagir já. */
+    alert(on) {
+        if (this.warned === on) return;
+        this.warned = on;
+        this.panel.classList.toggle('is-alert', on);
     }
 
     display(step, goal, clock) {
@@ -78,10 +153,11 @@ export class Missions {
     }
 
     get allowDriving() {
-        return !this.id || this.id === 'fita' || this.id === 'placa' || this.id === 'retreta';
+        return !this.id || this.scripted || this.id === 'fita' || this.id === 'placa' || this.id === 'retreta';
     }
 
     get target() {
+        if (this.scripted) return this.enredo.target;
         if (this.id === 'baia') return this.baia.target;
         if (this.id === 'mare') return this.mare.target;
         if (this.id === 'retreta') return this.retreta.target;
@@ -93,7 +169,7 @@ export class Missions {
         return null;
     }
 
-    start(id, save = null) {
+    start(id, save = null, step = 0) {
         const a = this.app;
         if (a.patrol?.locked) return;
         a.robbery?.reset();
@@ -105,7 +181,6 @@ export class Missions {
         if (id === 'pedal') return a.startRace();
         a.city.dropTour();
         if (a.state === 'menu') a.start({ skipIntro: true });
-        a.dismissCoach();
         a.race.stop(a.player);
         a.driver.exit(true);
         if (a.player.riding) a.player.toggleBike();
@@ -123,6 +198,7 @@ export class Missions {
         }
         if (id === 'placa' && !this.placa.start()) return;
         if (id === 'mare') this.mare.start();
+        if (SCENES.some((s) => s.id === id)) this.enredo.start(id, step);
         if (id === 'retreta') this.retreta.arrive();
         if (id === 'fita') this.tape.start();
         if (id === 'foto') this.foto.start();
@@ -137,6 +213,8 @@ export class Missions {
             this.shore = point('Areia seca', x, shoreline(x) - 9);
             this.swimmer = point('Banhista', x, shoreline(x) + 48);
             this.swimmer.water = true;
+            this.saved = 0;
+            this.breath = BREATH;
             a.player.pickup = this.swimmer;
             if (!this.ring) {
                 this.ring = buoy();
@@ -151,6 +229,7 @@ export class Missions {
         this.panel.hidden = id === 'foto';
         if (id === 'baia') this.baia.start(save);
         if (id === 'retreta') this.retreta.start();
+        if (this.scripted) this.enredo.go(step);
         a.ui.setHint('');
         a.ui.els.toast.hidden = true;
         a.actionT = 0;
@@ -160,6 +239,7 @@ export class Missions {
         if (this.id === 'baia') this.baia.stop();
         if (this.id === 'mare') this.mare.stop();
         if (this.id === 'retreta') this.retreta.stop();
+        if (this.scripted) this.enredo.stop();
         if (this.id === 'placa') this.placa.stop();
         if (!this.id) return;
         if (this.id === 'fita') this.tape.stop();
@@ -178,15 +258,18 @@ export class Missions {
     finish(reward) {
         const a = this.app;
         const mission = this.list.find((m) => m.id === this.id);
+        const before = rankOf(a.settings.completed);
         this.stop();
-        mission.done = true;
         a.settings.completed = { ...a.settings.completed, [mission.id]: true };
-        transact(a, mission.name, reward);
+        if (!transact(a, mission.name, reward)) a.saveSettings();
+        this.refresh();
+        if (a.brawl && rankOf(a.settings.completed) > before) a.brawl.heal(200);
         a.audio.chime(true);
-        a.ui.toast(`Missão cumprida · ${mission.name} · + R$ ${reward}`, 4300);
+        this.card.done(mission, reward, before);
     }
 
     get action() {
+        if (this.scripted) return this.enredo.action;
         if (this.id === 'mare') return this.mare.action;
         if (this.id === 'retreta') return this.retreta.action;
         if (this.id === 'placa') return this.placa.action;
@@ -210,6 +293,7 @@ export class Missions {
         if (this.id === 'placa') return this.placa.act();
         if (this.id === 'fita') return this.tape.act();
         if (this.id === 'foto') return this.foto.act();
+        if (this.scripted) return this.enredo.act();
         if (this.id !== 'resgate' || this.stage || !this.aimed()) return;
         this.from = this.ring.position.clone();
         this.stage = 1;
@@ -222,11 +306,20 @@ export class Missions {
         if (this.id === 'mare') return this.mare.update(dt);
         if (this.id === 'retreta') return this.retreta.update(dt);
         if (this.id === 'placa') return this.placa.update();
-        if (!this.id) return;
+        if (!this.id) return this.collect(dt);
+        if (this.scripted) return this.enredo.update(dt);
         if (this.id === 'fita') return this.tape.update();
         if (this.id === 'foto') return this.foto.update(dt);
         if (this.id === 'expresso') this.express(dt);
         else this.rescue(dt);
+    }
+
+    /** Aluguel do quiosque recuperado, só com o jogo livre. */
+    collect(dt) {
+        if (!this.app.settings.completed?.acerto || (this.rent += dt) < RENT.every) return;
+        this.rent = 0;
+        transact(this.app, 'Quiosque do Vô', RENT.value);
+        this.app.ui.toast('Quiosque do Vô · + R$ ' + RENT.value, 2200);
     }
 
     express(dt) {
@@ -241,11 +334,9 @@ export class Missions {
             this.penalty = this.elapsed + 1;
             a.ui.toast('Equipamento frágil · −8 s', 1600);
         }
-        const left = Math.ceil(180 - this.elapsed);
+        const left = Math.ceil(FERRY - this.elapsed);
         if (left <= 0) {
-            this.stop();
-            a.ui.toast('A balsa partiu · tente de novo no mapa', 4500);
-            return;
+            return this.failed(this.checkpoint(), 'A balsa partiu sem o equipamento. Freie antes do círculo e evite batidas: cada uma custa 8 s.');
         }
         const dx = this.target.x - c.x;
         const near = c.dir > 0 && Math.abs(dx) <= 12;
@@ -254,7 +345,8 @@ export class Missions {
             this.wait = 0;
             if (++this.stage === DROPS.length) return this.finish(180);
             a.audio.chime();
-            a.ui.toast(this.stage === 1 ? 'Dani · Pegou a câmera? O museu guarda um esqueleto de baleia de 23 m!' : 'Dani · Lentes a bordo! Te encontro na balsa.', 4200);
+            if (this.stage === 2) a.patrol?.state.report(c, 'Denúncia de Brandão', 2, 'Central');
+            a.ui.toast(this.stage === 1 ? 'Dani · Pegou a câmera? O museu guarda um esqueleto de baleia de 23 m!' : 'Dani · O Brandão ligou pra polícia dizendo que o equipamento é roubado. Não para!', 4200);
         }
         this.display(`Última balsa · ${this.stage + 1}/3`, ['Buscar a câmera', 'Buscar as lentes', 'Entregar na balsa'][this.stage],
             Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'));
@@ -272,8 +364,8 @@ export class Missions {
             const k = Math.min(3 * dt, Math.max(0, d - 1.2)) / Math.max(0.01, d);
             s.x += (p.x - s.x) * k;
             s.z += (p.z - s.z) * k;
-            if (unwarpZ(s.x, s.z) < shoreline(s.x) - 2) return this.finish(120);
-        }
+            if (unwarpZ(s.x, s.z) < shoreline(s.x) - 2) return this.landed();
+        } else if ((this.breath -= dt) <= 0) return this.failed(this.checkpoint(), 'O fôlego acabou antes de a boia chegar. Corra direto até o banhista e lance assim que o botão aparecer.');
         const depth = seaDepth(unwarpZ(s.x, s.z), s.x);
         s.y = worldGroundY(s.x, s.z);
         s.ry = Math.atan2(p.x - s.x, p.z - s.z);
@@ -299,6 +391,24 @@ export class Missions {
             if (u === 1) this.stage = 2;
             goal = this.stage === 2 ? 'Puxe até a areia seca' : 'Boia a caminho';
         }
-        this.display('Resgate · Posto 3', goal, Math.ceil(this.stage === 2 ? dist(s, this.shore) : d) + ' m');
+        const left = Math.ceil(this.breath);
+        this.display('Resgate · ' + (this.saved + 1) + '/2 · ' + Math.ceil(this.stage === 2 ? dist(s, this.shore) : d) + ' m', goal,
+            this.stage === 2 ? 'Salvo' : 'Fôlego ' + left + ' s');
+        this.alert(this.stage === 0 && left < 20);
+    }
+
+    /** O primeiro está na areia: o outro banhista continua no mar, mais longe. */
+    landed() {
+        const a = this.app;
+        if (++this.saved === 2) return this.finish(120);
+        const x = this.shore.x + SECOND;
+        this.shore = point('Areia seca', x, shoreline(x) - 9);
+        this.swimmer = point('Outro banhista', x, shoreline(x) + 55);
+        this.swimmer.water = true;
+        a.player.pickup = this.swimmer;
+        this.stage = this.wait = 0;
+        this.breath = BREATH;
+        a.audio.chime();
+        a.ui.toast('Um a salvo! O outro está à esquerda, mais para o fundo.', 3600);
     }
 }

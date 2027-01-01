@@ -1,0 +1,135 @@
+/* Ficha da missão: uma tela só, sem rolagem no celular em pé. O botão principal fica sempre à vista. */
+.mission-card {
+    --tone: #79f8d3;
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(540px, calc(100vw - 20px - var(--safe-left) - var(--safe-right)));
+    max-height: calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom));
+    padding: 0;
+    border: 0;
+    border-top: 4px solid var(--tone);
+    border-radius: 14px;
+    background: #0c161d;
+    color: #fff;
+    overflow: hidden;
+    box-shadow: 0 24px 70px #000a;
+    overscroll-behavior: contain;
+}
+.mission-card[open] { display: flex; flex-direction: column; animation: card-in .28s var(--ease); }
+.mission-card::backdrop { background: #03090cb8; }
+.mission-card[data-tone=done] { --tone: #ffd58c; }
+.mission-card[data-tone=fail] { --tone: #ff8f83; }
+@keyframes card-in { from { opacity: 0; transform: translateY(18px) scale(.98); } }
+.mission-card header { display: flex; flex-flow: row nowrap; flex: none; min-height: 0; margin: 0; align-items: center; gap: 14px; padding: 16px 18px 10px; }
+.mission-card header svg {
+    flex: none;
+    width: 46px;
+    height: 46px;
+    padding: 10px;
+    border-radius: 50%;
+    background: var(--tone);
+    fill: none;
+    stroke: #0a1b20;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.mission-card header small { display: block; color: var(--tone); font-size: .8rem; font-weight: 600; }
+.mission-card h2 { margin: 1px 0 0; font-size: clamp(1.35rem, 5.4vw, 1.75rem); font-weight: 800; line-height: 1.08; letter-spacing: -.02em; }
+.mission-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 18px 12px; display: grid; gap: 12px; align-content: start; }
+.mission-body p { margin: 0; }
+.mission-why { color: #cfdde2; font-size: .98rem; line-height: 1.42; }
+.mission-body ol { margin: 0; padding: 0; list-style: none; counter-reset: passo; display: grid; gap: 8px; }
+.mission-body ol li { counter-increment: passo; display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: center; font-size: 1rem; line-height: 1.28; font-weight: 600; }
+.mission-body ol li::before {
+    content: counter(passo);
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #ffffff14;
+    color: var(--tone);
+    font-weight: 800;
+    font-size: .9rem;
+}
+.mission-tip { padding: 9px 12px; border-radius: 8px; background: #ffffff0d; color: #b9cbd2; font-size: .9rem; line-height: 1.35; }
+.mission-prize { display: flex; align-items: baseline; gap: 10px; font-size: .9rem; color: #b9cbd2; }
+.mission-prize b { color: #ffd58c; font-size: 1.15rem; }
+.mission-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.mission-sum b { font-size: clamp(1.7rem, 8vw, 2.3rem); line-height: 1; color: #a4f7cf; letter-spacing: -.02em; }
+.mission-sum b.debit { color: #ffb3a6; }
+.mission-sum span { color: #b9cbd2; font-weight: 600; white-space: nowrap; }
+.mission-up { display: grid; gap: 2px; padding: 11px 14px; border-radius: 10px; background: #ffd58c1f; }
+.mission-up small { color: #ffd58c; font-weight: 600; }
+.mission-up b { font-size: 1.2rem; }
+.mission-up span { color: #dfe8ea; font-size: .92rem; }
+.mission-goal { font-size: .92rem; color: #cfdde2; }
+:is(.mission-goal, .map-goal) i { display: block; height: 6px; margin-top: 7px; border-radius: 6px; background: linear-gradient(90deg, #79f8d3, #ffd58c) left / calc(100% * var(--k, 0)) 100% no-repeat #ffffff1c; }
+.mission-kit { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mission-kit li { display: grid; gap: 1px; justify-items: center; text-align: center; padding: 10px 6px; border-radius: 10px; background: #ffffff0d; }
+.mission-kit svg { width: 30px; height: 30px; fill: none; stroke: #ffd58c; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.mission-kit b { font-size: 1.05rem; }
+.mission-kit span { font-size: .8rem; color: #b9cbd2; }
+.mission-keys { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: .93rem; color: #dfe8ea; }
+.mission-keys li { padding-left: 16px; position: relative; }
+.mission-keys li::before { content: ''; position: absolute; left: 2px; top: .52em; width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
+.mission-card footer { display: flex; flex-flow: row nowrap; flex: none; align-items: stretch; margin: 0; width: auto; gap: 8px; padding: 12px 18px max(14px, var(--safe-bottom)); background: #0c161d; border-top: 1px solid #ffffff14; }
+.mission-card footer button { min-height: 50px; flex: 1 1 auto; justify-content: center; border-radius: 10px; font-size: 1rem; padding-inline: 14px; }
+.mission-card footer .primary-button { flex: 2 1 0; background: var(--tone); color: #08191d; font-weight: 800; }
+.mission-card footer .ghost-button { flex: 1 1 0; }
+@media (max-width: 480px) {
+    .mission-card { margin-bottom: calc(10px + var(--safe-bottom)); }
+    .mission-card footer button { padding-inline: 8px; font-size: .96rem; }
+}
+/* Deitado, o porquê fica ao lado do que fazer. */
+@media (max-height: 520px) and (orientation: landscape) {
+    .mission-card { width: min(720px, calc(100vw - 20px - var(--safe-left) - var(--safe-right))); }
+    .mission-card header { padding: 8px 16px 6px; gap: 10px; }
+    .mission-card header svg { width: 38px; height: 38px; padding: 8px; }
+    .mission-card h2 { font-size: 1.25rem; }
+    .mission-body { grid-template-columns: 1fr 1fr; gap: 8px 18px; padding-bottom: 8px; }
+    .mission-body ol { grid-row: span 3; }
+    .mission-body ol li { font-size: .93rem; }
+    .mission-why, .mission-tip, .mission-keys { font-size: .88rem; }
+    .mission-kit { grid-row: span 2; }
+    .mission-card footer { padding-block: 8px; }
+    .mission-card footer button { min-height: 44px; }
+}
+
+/* Painel da etapa: seta para o objetivo e alerta de reação. */
+#taskArrow { flex: none; width: 26px; height: 26px; display: grid; place-items: center; }
+#taskArrow[hidden] { display: none; }
+#taskArrow::before { content: ''; width: 16px; height: 21px; background: var(--sun); clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); }
+.hud.driving #taskArrow { display: none; }
+.task-panel > div { flex: 1 1 auto; min-width: 0; }
+.task-panel strong { display: block; line-height: 1.2; }
+.hud .task-panel.is-alert { background: #5c1712f2; border-left-color: #ff8f83; }
+.hud .task-panel.is-alert :is(small, b) { color: #ffc9c1; }
+
+/* O painel já diz para onde ir e a que distância: o cartão do radar só volta ao volante. */
+.hud:not(.driving):has(.task-panel:not([hidden])) .radar-nav[data-kind="goal"] { display: none; }
+
+/* Cartão da seta: capítulo da história ou ponto do roteiro. */
+.guide .guide-chapter, .guide.is-story .guide-tour { display: none; }
+.guide.is-story .guide-chapter { display: inline; }
+.purse small { display: block; font-size: .74rem; font-weight: 600; color: #ffe3ad; text-shadow: var(--ink-line); }
+.purse small:empty { display: none; }
+
+/* Lista de capítulos no mapa. */
+.map-goal { margin: 0 8px 10px; font-size: .86rem; line-height: 1.35; color: #cfdde2; }
+#mapTasks h4 { margin: 14px 8px 4px; font-size: .84rem; font-weight: 700; color: #ffd58c; }
+#mapTasks h4:first-child { margin-top: 2px; }
+#mapTasks [data-list] button > span { flex: 1 1 auto; min-width: 0; }
+#mapTasks [data-list] button b { line-height: 1.15; }
+#mapTasks [data-list] button em { font-style: normal; font-weight: 800; color: #79f8d3; }
+#mapTasks [data-list] button.is-next { background: #ffd58c1c; }
+#mapTasks [data-list] button.is-next svg { background: #ffd58c; }
+#mapTasks [data-list] button.is-next em { padding: 6px 11px; border-radius: 7px; background: #ffd58c; color: #1b1608; font-size: .82rem; }
+#mapTasks [data-list] button.is-done svg { background: #2b4a48; color: #a4f7cf; }
+#mapTasks [data-list] button:disabled { opacity: .55; cursor: default; }
+#mapTasks [data-list] button:disabled svg { background: #33424a; color: #cbd6da; }
+@media (max-width: 560px) {
+    #mapTasks { width: 100%; border-right: 0; }
+}

@@ -91,7 +91,8 @@ export class Luta {
         app.scene.add(this.tracer);
         this.line = new THREE.Vector3();
         app.player.onHurt = (v) => this.hurt((v - 9.8) * 14, 0, 0);
-        this.hp = 100;
+        this.rank = 0;
+        this.hp = this.max;
         this.calm = 9;
         this.combo = this.comboT = this.call = this.quiet = this.pain = this.flash = 0;
         this.freeze = this.busy = this.facing = this.stance = 0;
@@ -99,6 +100,9 @@ export class Luta {
         this.out = null;
         this.show();
     }
+
+    /** A fama na orla aumenta a vida: 100, 120, 140 e 160 (campanha.js). */
+    get max() { return 100 + 20 * Math.min(3, this.rank); }
 
     reset() {
         for (const p of this.foes) if (p.flee) p.flee.foe = null;
@@ -109,7 +113,7 @@ export class Luta {
     }
 
     show() {
-        const n = Math.round(this.hp);
+        const n = Math.round(100 * this.hp / this.max);
         if (n === this.shown) return;
         this.shown = n;
         this.hud.style.setProperty('--hp', n / 100);
@@ -118,7 +122,7 @@ export class Luta {
     }
 
     heal(n) {
-        this.hp = Math.min(100, this.hp + n);
+        this.hp = Math.min(this.max, this.hp + n);
         this.show();
     }
 
@@ -169,14 +173,16 @@ export class Luta {
         const { player, driver } = app;
         const x = player.x;
         const posto = postoSpots().reduce((a, b) => (Math.abs(a.x - x) < Math.abs(b.x - x) ? a : b));
+        const failed = app.missions.checkpoint();
         const lost = Math.min(60, Math.floor(driver.cash * 0.1));
         app.cancelTask();
         app.patrol.clear();
         app.patrol.units.reset();
         this.reset();
         app.goTo(posto.x + 14, warpZ(posto.x + 14, (ZONES.promenade[0] + ZONES.promenade[1]) / 2), -Math.PI / 2);
-        this.hp = 100;
+        this.hp = this.max;
         this.show();
+        if (failed) app.missions.failed(failed, 'Você apagou na briga. Recue para defender e coma algo antes de voltar.');
         if (lost) transact(app, 'Sumiu da carteira enquanto você estava apagado', -lost);
         app.ui.toast(`Você acordou no Posto ${posto.id}. O atendimento é do SUS, de graça${lost ? ', mas sumiram R$ ' + lost : ''}.`, 5200);
     }
@@ -277,7 +283,7 @@ export class Luta {
         const first = !foe && !p.fall;
         const counter = !!foe?.swing && !foe.swing.done;
         const block = !p.fall && !counter && foe?.role === 'briga' && foe.t > 0 && g.zone === 'head' && Math.random() < 0.14 + 0.24 * courage(p);
-        const dmg = damage(w.kind, p, { power: player.power || 0, counter, perfect: w.perfect, block });
+        const dmg = damage(w.kind, p, { power: (player.power || 0) + 0.15 * Math.min(3, this.rank), counter, perfect: w.perfect, block });
         const was = p.fall?.out ? 'out' : p.fall?.dead ? 'dead' : '';
         const end = was === 'dead' ? 'dead' : outcome(p, w.kind, dmg, { block });
         const pos = bodyAt(p), y = p.h.object.position.y + (p.fall ? 0.18 : height(w.kind)) * (p.scale || 1);
@@ -315,17 +321,17 @@ export class Luta {
             this.foes.delete(p);
             if (p.flee) p.flee.foe = null;
             if (was !== 'out') {
-                this.tell(pos, 2);
+                if (!p.thug) this.tell(pos, 2);
                 life.panic(pos.x, pos.z, 12);
             }
         } else if (!was && life.engage(p)) {
-            const brave = courage(p);
-            if (brave > 0.45 && p.hp > 30 && !actionKit.armed) this.enlist(p, 'briga', 0.25);
+            const brave = p.thug ? 1 : courage(p);
+            if (p.thug || brave > 0.45 && p.hp > 30 && !actionKit.armed) this.enlist(p, 'briga', 0.25);
             else if (!foe || p.hp <= 30 && brave < 0.85) this.drop(p, 'foge');
             if (first && p.flee?.foe) this.say('revida', p);
         }
         // Cada golpe novo pode trazer mais alguém, no máximo a cada 2,5 s.
-        if (first || this.app.time > (this.nextAlert || 0)) {
+        if (!p.thug && (first || this.app.time > (this.nextAlert || 0))) {
             this.nextAlert = this.app.time + 2.5;
             this.alert(p, pos.x, pos.z);
         }
@@ -339,7 +345,8 @@ export class Luta {
 
     /** Alguém viu e liga: `stars` estrelas quando a ligação termina. */
     tell(at, stars) {
-        const { patrol, player } = this.app;
+        const { patrol, player, missions } = this.app;
+        if (missions?.truce && !patrol.active) return;
         if (!this.seen(at) && !patrol.state.seen) return;
         this.stars = Math.max(stars, this.call ? this.stars || 0 : 0);
         this.reason = stars > 1 ? 'Pessoa desacordada' : 'Agressão';
@@ -489,10 +496,10 @@ export class Luta {
         if (a.t < 0) return this.settle(f, a, 0, 0, dt, open);
         const holding = this.held?.by.has(p);
         const fighter = a.role !== 'filma';
-        if (this.app.actionKit.armed || player.vehicle && fighter && Math.abs(player.vehicle.v) > 3) return this.drop(p, this.app.actionKit.armed ? 'foge' : 'anda');
+        if (!p.thug && this.app.actionKit.armed || player.vehicle && fighter && !p.thug && Math.abs(player.vehicle.v) > 3) return this.drop(p, this.app.actionKit.armed ? 'foge' : 'anda');
         a.far = d > 25 ? a.far + dt : 0;
-        if (a.far > 2 || this.out && this.out.t > 1.2 || (!fighter && a.t > 16)) return this.drop(p, 'anda');
-        if (fighter && !holding && p.hp < 30 && courage(p) < 0.85) return this.drop(p, 'foge');
+        if (a.far > 2 && !p.thug || this.out && this.out.t > 1.2 || (!fighter && a.t > 16)) return this.drop(p, 'anda');
+        if (fighter && !holding && !p.thug && p.hp < 30 && courage(p) < 0.85) return this.drop(p, 'foge');
         if (holding) {
             // Cola nas costas e acompanha os puxões.
             const back = player.yaw + player.mesh.rotation.y, side = [...this.held.by].indexOf(p) ? 0.3 : 0;
@@ -680,7 +687,7 @@ export class Luta {
             if (!h.by.size || player.down || player.vehicle) this.letGo(false);
         }
         this.calm += dt;
-        if (this.calm > 6 && this.hp < 50) this.heal(Math.min(5 * dt, 50 - this.hp));
+        if (this.calm > 6 && this.hp < this.max / 2) this.heal(Math.min(5 * dt, this.max / 2 - this.hp));
         // Recuar sem bater é defender: o golpe pega nos braços.
         this.guarding = this.stance > 0.5 && !this.blow && !this.held && player.vx * Math.sin(this.facing) + player.vz * Math.cos(this.facing) < -0.4;
         // Os dois mais próximos batem; a vez passa quando alguém cai ou se afasta.

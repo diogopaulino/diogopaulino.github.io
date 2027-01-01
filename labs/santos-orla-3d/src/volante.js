@@ -25,7 +25,7 @@ export class Driver {
         this.clock = 0;
         this.lastHonk = -1;
         this.rides = Math.max(0, app.settings.rides | 0);
-        this.cash = Math.max(0, app.settings.cash | 0);
+        this.cash = Number.isSafeInteger(app.settings.cash) ? Math.max(0, app.settings.cash) : 100;
         $('driveButton').addEventListener('click', () => this.start());
         $('exitCar').addEventListener('click', () => this.exit());
         $('taxiButton').addEventListener('click', () => this.taxi());
@@ -69,7 +69,6 @@ export class Driver {
             return;
         }
         this.app.actionKit.reset();
-        this.app.dismissCoach();
         $('taxiButton').hidden = car.kind === 3 || !!car.police || twoWheels(car);
         input.clear();
         aim.clear();
@@ -192,11 +191,13 @@ export class Driver {
         const car = this.traffic.drive(dt, input);
         player.drive(car, dt);
         if (car.impact > 1.5) audio.bump(car.impact);
-        if (car.impact > 9) this.app.brawl.hurt((car.impact - 9) * 3.2, 0, 0);
+        const { truce } = this.app.missions;
+        if (truce) car.faultImpact = 0;
+        if (car.impact > 9 && !truce) this.app.brawl.hurt((car.impact - 9) * 3.2, 0, 0);
         // Batida forte de moto joga o piloto por cima do guidão.
         if (twoWheels(car) && car.impact > 5.5 && this.app.boarding.bail(vx, vz)) return this.left();
         // Mesma leitura para o taxímetro e a câmera de trânsito, sem contar o retorno.
-        const red = road && car.onRoad && !car.street && LIGHTS.some((j) => (j.x - before) * car.dir > 0 && (car.x - j.x) * car.dir >= 0 && carLight(j, time) === 2);
+        const red = !truce && road && car.onRoad && !car.street && LIGHTS.some((j) => (j.x - before) * car.dir > 0 && (car.x - j.x) * car.dir >= 0 && carLight(j, time) === 2);
         this.app.patrol.driving(dt, red);
         if (this.fare) {
             // Uma transversal pode passar pela mesma coordenada x da corrida.

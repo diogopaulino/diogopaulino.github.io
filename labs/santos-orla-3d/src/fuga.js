@@ -69,6 +69,13 @@ export class Fuga {
         if (this.down) return;
         this.age += dt;
         o.speed = Math.max(5.2, 7.6 - 0.11 * this.age);
+        this.advance(dt);
+    }
+
+    /** Um passo desviando de gente e de obstáculos, na velocidade atual. */
+    advance(dt) {
+        const { world } = this.app;
+        const o = this.actor;
         if ((this.turn -= dt) <= 0) {
             this.turn = 2 + 2 * Math.random();
             this.lane = LANES[Math.floor(Math.random() * LANES.length)];

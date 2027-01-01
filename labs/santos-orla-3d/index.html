@@ -39,14 +39,15 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=28">
+    <link rel="stylesheet" href="style.css?v=29">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="radar.css?v=10">
-    <link rel="stylesheet" href="mapa.css?v=7">
+    <link rel="stylesheet" href="mapa.css?v=8">
     <link rel="stylesheet" href="foto.css">
     <link rel="stylesheet" href="acao.css?v=3">
+    <link rel="stylesheet" href="missoes.css?v=1">
     <link rel="stylesheet" href="salvos.css">
-    <link rel="stylesheet" href="toque.css?v=13">
+    <link rel="stylesheet" href="toque.css?v=14">
 
     <script type="importmap">
     {
@@ -135,6 +136,7 @@
         <div id="hud" class="hud" hidden>
             <button id="bulletin" type="button" aria-live="polite" title="Conhecer o lugar" hidden><strong></strong><span></span></button>
             <div id="taskPanel" class="task-panel" hidden>
+                <i id="taskArrow" aria-hidden="true" hidden></i>
                 <div><small id="taskStep"></small><strong id="taskGoal"></strong></div>
                 <b class="mono" id="taskTime"></b>
             </div>
@@ -151,10 +153,10 @@
                 </div>
             </div>
 
-            <button type="button" id="guide" class="guide" aria-haspopup="dialog" title="Abrir o guia da cidade" hidden>
+            <button type="button" id="guide" class="guide" aria-haspopup="dialog" title="Ver o próximo objetivo" hidden>
                 <i data-guide-arrow aria-hidden="true"></i>
                 <span>
-                    <small class="guide-eyebrow">Próximo ponto · <b id="tourCount">0/8</b></small>
+                    <small class="guide-eyebrow"><span class="guide-tour">Próximo ponto · <b id="tourCount">0/8</b></span><span class="guide-chapter">Próximo capítulo</span></small>
                     <b data-guide-name></b>
                     <small data-guide-dist class="mono">0 m</small>
                 </span>
@@ -183,23 +185,6 @@
                     <button id="visitVoice" class="icon-button" type="button" title="Narração" aria-label="Narração" aria-pressed="true" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg></button>
                     <button id="visitWalk" class="ghost-button" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg><span>Descer aqui</span></button>
                 </div>
-            </section>
-
-            <section id="coach" class="coach" hidden aria-labelledby="coachTitle">
-                <p class="eyebrow"><i></i> Roteiro da orla</p>
-                <h2 id="coachTitle">A orla é sua</h2>
-                <ul class="coach-list coach-list--keys">
-                    <li><b>Andar</b> · <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> ou <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></li>
-                    <li><b>Olhar em volta</b> · clique e arraste a tela</li>
-                    <li><b>Dirigir</b> · chegue perto de qualquer carro</li>
-                </ul>
-                <ul class="coach-list coach-list--touch">
-                    <li><b>Andar</b> · empurre o círculo à esquerda</li>
-                    <li><b>Olhar em volta</b> · arraste o lado direito da tela</li>
-                    <li><b>Dirigir</b> · chegue perto de qualquer carro</li>
-                </ul>
-                <p class="coach-goal">Abra o radar para escolher uma missão ou siga a seta até o próximo ponto.</p>
-                <button id="coachButton" class="primary-button" type="button"><span>Bora</span><i aria-hidden="true">→</i></button>
             </section>
 
             <div class="hud-modes" id="hudModeOptions" role="toolbar" aria-label="Modo de visão">
@@ -250,7 +235,7 @@
                 <p id="trainNote" aria-live="polite"></p>
             </section>
             <output id="combo" class="combo" hidden><b></b><span></span></output>
-            <output id="purse" class="purse" aria-label="Dinheiro"><b></b><i aria-hidden="true"></i></output>
+            <output id="purse" class="purse" aria-label="Dinheiro"><b></b><i aria-hidden="true"></i><small></small></output>
             <button type="button" class="radar" id="radar" title="Mapa e missões (N)" aria-label="Minimapa · Abrir mapa e missões" aria-haspopup="dialog" hidden><canvas aria-hidden="true"></canvas></button>
             <section class="drive-nav" aria-label="Navegação">
                 <span id="driveTask"></span>
@@ -306,11 +291,11 @@
             <div class="welcome">
                 <p class="location">São Paulo &nbsp;·&nbsp; Brasil</p>
                 <h1>Santos<span>Orla 3D</span></h1>
-                <p class="welcome-copy">Dez missões entre o José Menino e a Ponta da Praia.</p>
+                <p class="welcome-copy">Cem contos no bolso, a pistola do vô e um quiosque para recuperar. Uma história em 12 capítulos.</p>
                 <div class="welcome-actions">
                     <button id="startButton" class="primary-button" type="button">
                         <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M5 3.8Q5 2 6.7 3L17 9Q18.5 10 17 11L6.7 17Q5 18 5 16.2Z"/></svg>
-                        <span id="startLabel">Explorar a orla</span>
+                        <span id="startLabel">Começar a história</span>
                     </button>
                     <button id="driveButton" class="ghost-button" type="button">
                         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 2.6-6h12.8l2.6 6M3 11h18v7H3zM6 14h2m8 0h2M5 18v2m14-2v2"/></svg>

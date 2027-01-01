@@ -138,7 +138,6 @@ export class Aim {
             if (this.app.actionKit?.armed || this.app.player.vehicle) return;
         }
         if (event.type !== 'pointerup' || h.moved > SLOP) return;
-        if (this.app.coachT >= 0) this.app.dismissCoach();
         else this.app.tapScene(event.clientX, event.clientY);
     };
 

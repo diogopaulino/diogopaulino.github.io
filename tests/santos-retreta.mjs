@@ -1,4 +1,5 @@
 import './santos-three.mjs';
+import { fakeDom } from './santos-dom.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -12,8 +13,7 @@ const { CANALS, unwarpZ, warpZ } = await import(S + 'config.js');
 
 const noop = () => {};
 function game() {
-    const stub = () => ({ querySelector: stub, addEventListener: noop, close: noop });
-    globalThis.document = { getElementById: stub };
+    fakeDom();
     const app = {
         mode: 'tourist', coachT: -1, camera: { position: new Vector3() }, scene: new Scene(),
         ui: { els: { hud: { dataset: {} }, toast: {} }, setAction: noop, toast: noop, setHint: noop },
