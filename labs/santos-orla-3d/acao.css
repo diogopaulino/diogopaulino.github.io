@@ -75,3 +75,39 @@
     .hud.aiming #cityButton { display: none; }
 }
 .reticle.locked { color: #ff5d4d; }
+
+/* Briga: o chute ocupa a casa do pulo enquanto ela dura. */
+.hud .kick { display: none; }
+.is-touch .hud.fighting:not(.driving) .touch-actions .kick { display: grid; right: calc(1.4 * var(--pad)); bottom: calc(1.12 * var(--pad)); width: calc(1.12 * var(--pad)); height: calc(1.12 * var(--pad)); }
+.is-touch .hud.fighting:not(.driving) .touch-actions #jumpButton { display: none; }
+.kick svg { width: 54%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.grip {
+    position: absolute;
+    left: 50%;
+    bottom: calc(24% + env(safe-area-inset-bottom));
+    translate: -50% 0;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    min-width: 190px;
+    min-height: 72px;
+    padding: 10px 26px 16px;
+    overflow: hidden;
+    border: 2px solid #ffd36b;
+    border-radius: 22px;
+    background: #0a1825f0;
+    color: #fff;
+    font: inherit;
+    pointer-events: auto;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    z-index: 6;
+}
+.grip[hidden] { display: none; }
+.grip b { font-size: 1.15rem; line-height: 1.1; }
+.grip small { font-size: .82rem; opacity: .86; }
+.grip i { position: absolute; inset: auto 0 0; height: 8px; background: #ffd36b; transform-origin: left; transform: scaleX(var(--effort, 0)); }
+.grip:active { background: #ffd36b; color: #14202a; }
+@media (max-height: 520px) and (orientation: landscape) { .grip { bottom: 16%; min-height: 60px; } }

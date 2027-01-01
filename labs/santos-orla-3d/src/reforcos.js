@@ -402,7 +402,7 @@ export class Reforcos {
     }
 
     hit(o, type = 'officer', dx = 1, dz = 0, speed = 8, how) {
-        if (!o?.ready || type !== 'officer' || !knockDown(o, type, dx, dz, speed, this.app.player.space, how)) return false;
+        if (!(o?.ready || o?.stagger) || type !== 'officer' || !knockDown(o, type, dx, dz, speed, this.app.player.space, how)) return false;
         o.ready = false;
         this.app.world.parts?.life?.startle(o.x, o.z);
         return true;
@@ -423,7 +423,8 @@ export class Reforcos {
         o.yaw = Math.atan2(-dx, -dz);
         o.active = o.ready = o.h.object.visible = true;
         o.returning = false;
-        o.fall = null;
+        o.fall = o.stagger = null;
+        o.hp = 120;
         o.age = 1;
         o.phase = o.pace = o.nextPlan = o.withdraw = o.board = 0;
         o.route.length = 0;
@@ -478,6 +479,8 @@ export class Reforcos {
         o.yaw = Math.atan2(cs * o.side, -sn * o.side);
         o.active = car.deployed = o.h.object.visible = true;
         o.returning = o.ready = false;
+        o.stagger = null;
+        o.hp = 120;
         o.age = o.phase = o.pace = o.nextPlan = o.withdraw = o.board = 0;
         o.route.length = 0;
         return true;
@@ -557,7 +560,7 @@ export class Reforcos {
             }
             const home = o.returning && sameCar;
             tickFall(o, dt);
-            o.ready = !o.fall && !o.returning && o.age >= 0.76;
+            o.ready = !o.fall && !o.stagger && !o.returning && o.age >= 0.76;
             if (!o.returning) this.officers.push(o);
             let seated = sameCar ? Math.max(0, 1 - o.age / 0.76) : 0;
             let moved = 0;
@@ -581,13 +584,15 @@ export class Reforcos {
                 const x = home ? o.homeX : o.returning ? o.x + exitDir * 12 : state.x;
                 const z = home ? o.homeZ : o.returning ? warpZ(o.x, 0) : state.z;
                 const d = Math.hypot(x - o.x, z - o.z);
-                if (d > (o.returning ? 0.18 : 0.95)) {
+                if (o.stagger) moved = 0;
+                else if (d > (o.returning ? 0.18 : 0.95)) {
                     const speed = o.returning ? (home ? 3.3 : 1.65) : state.seen ? 4.2 + state.level * 0.18 : 2.1;
                     moved = advance(this.app, o, x, z, speed, dt);
                 }
                 if (!moved && d > 0.1) o.yaw = turn(o.yaw, Math.atan2(x - o.x, z - o.z), dt, 9);
             }
             pose(o, moved, dt, this.t, seated);
+            if (o.stagger) this.app.brawl.flinch(o, dt);
         }
     }
 }

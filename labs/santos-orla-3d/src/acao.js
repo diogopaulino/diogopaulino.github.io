@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { damp } from '../../shared/gfx/core.js';
+import { GOLPES, swing } from './golpes.js';
 import { CITY_NORTH, ZONES, onIsland, unwarpZ, worldGroundY } from './config.js';
 
 const MAG = 12;
@@ -27,6 +27,7 @@ const vec = () => new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
 const scope = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M2 12H7M17 12H22M12 2V7M12 17V22"/><circle cx="12" cy="12" r="1"/></svg>';
 const fist = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12V7.8a2 2 0 0 1 4 0V6.6a2 2 0 0 1 4 0v.2a2 2 0 0 1 4 0v1a1.7 1.7 0 0 1 3.4 0V14a6.5 6.5 0 0 1-6.5 6.5H11A6.5 6.5 0 0 1 4.5 14v-1.6a1.9 1.9 0 0 1 1.9-1.9h5.2a1.8 1.8 0 0 1 0 3.6H9.4M8.5 7.8v2.6M12.5 6.8v3.7M16.5 7.8v3.6"/></svg>';
+const boot = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h6v9.5c1.5 1.6 3.6 1.9 5.6 2.5 1.6.5 2.4 1.7 2.4 3.5H7zM7 18.5V21h14v-2.5M7 7h3M7 10h3M2 8l2.5.8M2 12.5h2.5M2.5 17l2-.7"/></svg>';
 const pistol = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v5h-7v2a3 3 0 0 1-3 3H9l-1 5H3l2-10H3ZM5 10h9m-4 0-1 5M6 5V3M19 5V3"/></svg>';
 
 function button(host, name, label, content, action) {
@@ -165,7 +166,7 @@ export class Impact {
 
     people(check = this.agent) {
         this.app.world.parts.life.forEachTarget(check);
-        for (const o of this.app.patrol.state.officers) if (o.ready && !o.fall) check(o, 'officer');
+        for (const o of this.app.patrol.state.officers) if ((o.ready || o.stagger) && !o.fall) check(o, 'officer');
     }
 
     obstacle(b) {
@@ -221,16 +222,22 @@ export class Impact {
         return this.type ? { type: this.type, entity: this.target, point: this.point.clone() } : null;
     }
 
-    // Alvo mais próximo no arco à frente, com alcance curto e sem paredes entre os dois.
-    close() {
+    /**
+     * Alvo mais próximo no arco à frente, com alcance curto e sem paredes entre os dois. Quem está
+     * no chão só entra se ninguém em pé estiver ao alcance. Quem está na briga e `mark`, o alvo do
+     * golpe em curso, valem em qualquer direção.
+     */
+    close(life = null, reach = 1.9, mark = null) {
         const p = this.app.player;
-        let nearest = 1.75, entity = null, kind;
+        let nearest = reach, entity = null, kind;
+        const { foes, last } = this.app.brawl ?? {};
         this.ray.origin.set(p.x, p.y + 1.1, p.z);
         const check = (o, type) => {
             const pos = o.h.object.position;
             const x = pos.x - p.x, z = pos.z - p.z;
             const d = Math.hypot(x, z);
-            if (d >= nearest || Math.abs(pos.y - p.y) > .9 || x * Math.sin(p.look) + z * Math.cos(p.look) < .52 * d) return;
+            if (d >= nearest || Math.abs(pos.y - p.y) > .9 || (o !== mark && o !== last && !foes?.has(o) && x * Math.sin(p.look) + z * Math.cos(p.look) < (d < .9 ? .1 : .45) * d)) return;
+            if (mark && o !== mark && entity === mark) return;
             this.ray.direction.set(x, pos.y - p.y, z);
             this.distance = this.ray.direction.length();
             this.ray.direction.normalize();
@@ -244,8 +251,13 @@ export class Impact {
             kind = type;
         };
         this.people(check);
+        if (!entity && life) {
+            nearest = Math.min(reach, 1.75);
+            life.forEachDown?.(check);
+            for (const o of this.app.patrol.state.officers) if (o.fall) check(o, 'officer');
+        }
         if (!entity) return null;
-        this.point.copy(entity.h.object.position).y += 1.1;
+        this.point.copy(entity.h.object.position).y += entity.fall ? .2 : 1.1;
         return { type: kind, entity, point: this.point.clone() };
     }
 }
@@ -273,10 +285,13 @@ export class Acao {
         app.scene.add(this.item.model, this.item.jabHand, this.tracer, this.spark);
         const hud = app.ui.els.hud;
         const keys = hud.querySelector('.hud-actions');
-        this.toggleButton = button(keys, 'icon-button equip', 'Sacar ou guardar (Q)', coarse() ? fist : pistol, () => this.toggle());
+        this.toggleButton = button(keys, 'icon-button equip', 'Sacar ou guardar (Q)', pistol, () => this.toggle());
         this.ammo = button(keys, 'icon-button ammo', 'Recarregar (K)', '<b></b><small></small>', () => this.reload());
         keys.querySelector('.speed-pill').before(this.toggleButton, this.ammo);
         this.touch = button(hud.querySelector('.touch-actions'), 'round-button trigger', 'Atirar (J)', scope, () => {});
+        this.kick = button(hud.querySelector('.touch-actions'), 'round-button kick', 'Chutar (K)', boot, () => {});
+        this.kick.addEventListener('pointerdown', (e) => { if (e.button === 0 && this.available && !this.armed) this.app.brawl.attack('chute'); });
+        this.kick.hidden = false; // o CSS mostra durante a briga
         this.reticle = document.createElement('div');
         this.reticle.className = 'reticle';
         this.reticle.setAttribute('aria-hidden', 'true');
@@ -301,7 +316,10 @@ export class Acao {
                 this.held.add('key');
                 this.fire();
             }
-            if (e.code === 'KeyK') this.reload();
+            if (e.code === 'KeyK') {
+                if (this.armed) this.reload();
+                else if (this.available) this.app.brawl.attack('chute');
+            }
         });
     }
 
@@ -316,7 +334,7 @@ export class Acao {
     reset() {
         this.armed = false;
         this.rounds = MAG;
-        this.cool = this.loading = this.recoil = this.jab = this.check = 0;
+        this.cool = this.loading = this.recoil = this.check = 0;
         this.triggered = false;
         this.held.clear();
         this.spread = this.climb = this.turnBack = 0;
@@ -325,12 +343,11 @@ export class Acao {
         this.reticle.classList.remove('impact');
         this.toggleButton.hidden = this.ammo.hidden = this.reticle.hidden = this.touch.hidden = true;
         this.toggleButton.setAttribute('aria-pressed', 'false');
-        if (coarse()) this.toggleButton.innerHTML = fist;
         this.app.ui.els.hud.classList.remove('aiming');
     }
 
     toggle() {
-        if (!this.available || this.jab > 0) return;
+        if (!this.available || this.app.brawl.blow || this.app.brawl.held) return;
         this.armed = !this.armed;
         this.triggered = false;
         this.loading = this.recoil = this.cool = 0;
@@ -339,7 +356,6 @@ export class Acao {
         this.reticle.classList.remove('impact');
         this.ammo.hidden = this.reticle.hidden = !this.armed;
         this.toggleButton.setAttribute('aria-pressed', String(this.armed));
-        if (coarse()) this.toggleButton.innerHTML = this.armed ? pistol : fist;
         this.app.ui.els.hud.classList.toggle('aiming', this.armed);
         this.triggerLabel();
         this.check = 0;
@@ -369,10 +385,11 @@ export class Acao {
     fire() {
         if (!this.available || this.cool > 0 || this.loading) return;
         if (this.armed && !this.rounds) return this.reload();
-        this.triggered = true;
+        this.triggered = this.fresh = true;
     }
 
-    react(hit, punch) {
+    /** `blow`: o golpe em curso (luta.js); sem ele, foi tiro. */
+    react(hit, blow) {
         if (!hit) return;
         const { type, entity, point } = hit;
         const { player, patrol, world } = this.app;
@@ -380,10 +397,13 @@ export class Acao {
         const k = 1 / Math.max(.01, Math.hypot(dx, dz));
         if (type === 'person' || type === 'bike') {
             // Crianças e personagens da história não são atingidos.
-            if (punch) this.app.brawl.strike(entity, type, dx * k, dz * k);
+            if (blow) this.app.brawl.strike(entity, type, dx * k, dz * k, blow);
             else if (!world.parts.life.spared(entity)) world.parts.life.hit(entity, type, dx * k, dz * k, 8, 'shot');
         }
-        else if (type === 'officer') patrol.hitOfficer(entity, dx * k, dz * k, punch ? 3 * (1 + (player.power || 0)) : 8, punch ? 'punch' : 'shot');
+        else if (type === 'officer') {
+            if (blow) this.app.brawl.strike(entity, type, dx * k, dz * k, blow);
+            else patrol.hitOfficer(entity, dx * k, dz * k, 8, 'shot');
+        }
         else if (type === 'police' || type === 'car') world.parts.traffic.hit(entity, dx * k, dz * k, point);
     }
 
@@ -404,7 +424,7 @@ export class Acao {
         direction.subVectors(this.aim, start);
         const reach = direction.length();
         const hit = this.cast.trace(start, direction.normalize(), reach + .12);
-        this.react(hit, false);
+        this.react(hit, null);
         const { near, yell } = this.app.world.parts.life.gunfire(player.x, player.z);
         this.app.audio.screams(near);
         this.app.talk?.scare(yell);
@@ -479,6 +499,7 @@ export class Acao {
         const ground = worldGroundY(aim.x, aim.z);
         if (cloth) {
             effects.puffAt(aim.x, aim.y, aim.z, { vx: course.x * .5, vz: course.z * .5, vy: .1, life: .4, size: .08, grow: .5, tone: [.5, .47, .44], alpha: .3 });
+            if (!world.parts.life.spared(hit.entity)) effects.blood(aim.x, aim.y, aim.z, course.x, course.z, 1.3);
             return;
         }
         const flat = aim.y < ground + .12;
@@ -574,6 +595,20 @@ export class Acao {
         this.muzzle.set(0, .079, .214).applyQuaternion(model.quaternion).add(model.position);
     }
 
+    /** Em primeira pessoa o corpo não aparece: a luva acompanha o soco. */
+    fistInView() {
+        const { brawl, rig, camera } = this.app;
+        const hand = this.item.jabHand, w = brawl.blow, g = w && GOLPES[w.kind];
+        hand.visible = rig.inside && !!g && !g.foot;
+        if (!hand.visible) return;
+        const { hit } = swing(w.kind, w.t / g.dur);
+        hand.position.set(-g.hand * (.18 - .15 * hit), -.32 + .27 * hit, -.4 - .32 * hit);
+        hand.position.applyMatrix4(camera.matrixWorld);
+        hand.quaternion.copy(camera.quaternion);
+        hand.rotateY(Math.PI);
+        hand.rotateZ(-g.hand * .55 * hit);
+    }
+
     update(dt) {
         if (this.app.paused) return;
         if (!this.available) {
@@ -593,60 +628,14 @@ export class Acao {
             this.climb *= 1 - k;
             this.turnBack = Math.abs(this.turnBack) < 1e-4 ? 0 : this.turnBack * (1 - k);
         }
-        if (this.held.size && !this.cool && !this.triggered) this.fire();
+        if (this.held.size && !this.cool && !this.triggered) {
+            this.fire();
+            this.fresh = false;
+        }
         if (!this.armed) {
             this.touch.hidden = false;
-            if (this.triggered) {
-                this.jab = .36;
-                this.cool = .42;
-                this.left = !this.left;
-                // Vira para quem está ao alcance e dá meio passo.
-                const near = this.cast.close();
-                const { player } = this.app;
-                if (near) {
-                    const p = near.entity.h.object.position;
-                    player.mesh.rotation.y = 0;
-                    const d = Math.hypot(p.x - player.x, p.z - player.z) || 1;
-                    const step = Math.min(1.6, Math.max(0, (d - .8) * 4));
-                    player.vx += (p.x - player.x) / d * step;
-                    player.vz += (p.z - player.z) / d * step;
-                }
-            }
-            if (this.jab > 0) {
-                const last = this.jab;
-                this.jab = Math.max(0, last - dt);
-                const reach = Math.sin(Math.PI * this.jab / .36);
-                const p = this.app.player;
-                p.mesh.rotation.y *= 1 - reach;
-                const b = p.human.bones;
-                // Direto alternado: quadril e ombro giram com o braço, a outra mão protege o rosto.
-                const w = this.left ? 1 : -1;
-                const guard = Math.min(1, reach * 2.2);
-                const [arm, fore, hold, bent] = this.left ? [b.armL, b.foreL, b.armR, b.foreR] : [b.armR, b.foreR, b.armL, b.foreL];
-                b.spine.rotation.y -= .24 * w * reach;
-                b.chest.rotation.y -= .42 * w * reach;
-                b.spine.rotation.x += .14 * reach;
-                arm.rotation.x = damp(arm.rotation.x, -1.52, reach, 3);
-                arm.rotation.z += (-w * .1 - arm.rotation.z) * reach;
-                fore.rotation.x = -.1 - 1.7 * (1 - reach);
-                hold.rotation.x += (-.95 - hold.rotation.x) * guard;
-                bent.rotation.x += (-2.05 - bent.rotation.x) * guard;
-                (this.left ? b.thighL : b.thighR).rotation.x -= .32 * reach;
-                const hand = this.item.jabHand;
-                hand.visible = this.app.rig.inside && this.jab > 0;
-                if (hand.visible) {
-                    hand.position.set(.18 - .15 * reach, -.32 + .27 * reach, -.4 - .32 * reach);
-                    hand.position.applyMatrix4(this.app.camera.matrixWorld);
-                    hand.quaternion.copy(this.app.camera.quaternion);
-                    hand.rotateY(Math.PI);
-                    hand.rotateZ(.55 * reach);
-                }
-                if (last > .2 && this.jab <= .2) {
-                    const hit = this.cast.close();
-                    this.react(hit, true);
-                    this.app.patrol.punch(hit);
-                }
-            }
+            if (this.triggered) this.app.brawl.attack('soco', this.fresh);
+            this.fistInView();
         } else {
             if (this.loading) {
                 this.loading = Math.max(0, this.loading - dt);

@@ -292,6 +292,21 @@ export class OrlaAudio {
         this._step(980, 0.15, 0.42 * amp, 0, 0.015);
     }
 
+    /** Golpe que pegou: estalo seco, massa grave e pano. No braço de quem defende, só o grave. */
+    blow(hard, foot = false, guard = false) {
+        if (!this.live) return;
+        this._step(foot ? 95 : 130, 0.13 + 0.06 * hard, (guard ? 0.5 : 1.15) * (0.5 + hard * 0.7), 0);
+        if (guard) return this._step(620, 0.06, 0.22, 0);
+        this._step(foot ? 520 : 900, 0.05, 0.55 * (0.4 + hard), 0, 0.004);
+        this._step(2300, 0.028, 0.3 * hard, 0, 0.002);
+    }
+
+    /** Golpe no vazio. */
+    whiff(foot = false) {
+        if (!this.live) return;
+        this._step(foot ? 420 : 640, 0.15, 0.12, 0);
+    }
+
     /** Buzina de carro a d metros do visitante. */
     honk(d = 10) {
         if (!this.started || !this.enabled || this.ctx.state !== 'running') return;

@@ -2081,6 +2081,7 @@ export function createLife(quality) {
         gunfire, panic, eject, engage, scare,
         setBrawl(b) { brawl = b; },
         forEachBody: reactions.forEachBody.bind(reactions),
+        forEachDown: reactions.forEachDown.bind(reactions),
         /** Crianças e personagens de missão nunca são feridos. */
         spared: (p) => !!p.child || p === passenger || KIDS.includes(p.kind),
         nearBike: reactions.nearBike.bind(reactions),

@@ -5,6 +5,8 @@
  *   cacos      vidro, cápsulas, reboco e lascas: caem a 9,81 m/s² e quicam uma vez
  *   furos      marca de bala em parede e chão, as 40 mais recentes
  *   faíscas    metal contra metal
+ *   sangue     gotas que mancham onde caem e poça que se abre em 25 s sob quem não levanta; as 70
+ *              manchas mais recentes ficam, escurecem em 40 s e a chuva lava em 20 s
  */
 import * as THREE from 'three';
 import { groundY, unwarpZ, worldGroundY } from './config.js';
@@ -27,6 +29,21 @@ function texture(smoke) {
             : Math.min(1, 6 * (1 - Math.abs(u))) * (x % 8 === 7 ? .4 : noise);
         data[k] = data[k + 1] = data[k + 2] = 255;
         data[k + 3] = Math.min(255, 255 * density);
+    }
+    const map = new THREE.DataTexture(data, size, size);
+    map.magFilter = map.minFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
+    return map;
+}
+
+/** Mancha de borda irregular, com braços curtos. */
+function splat() {
+    const size = 64, data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const k = (y * size + x) * 4, u = (x + .5) / 32 - 1, v = (y + .5) / 32 - 1, a = Math.atan2(v, u);
+        const edge = .7 + .1 * Math.sin(3 * a + 1) + .07 * Math.sin(7 * a + 4) + .05 * Math.sin(13 * a);
+        data[k] = data[k + 1] = data[k + 2] = 255;
+        data[k + 3] = 255 * Math.max(0, Math.min(1, (edge - Math.hypot(u, v)) * 9));
     }
     const map = new THREE.DataTexture(data, size, size);
     map.magFilter = map.minFilter = THREE.LinearFilter;
@@ -61,6 +78,10 @@ export class Efeitos {
         this.holes = batch(app.scene, 'furos', 40, new THREE.CircleGeometry(1, 10), {
             color: 0x14110f, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
         });
+        this.stains = batch(app.scene, 'manchas', 70, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), {
+            map: splat(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+        });
+        this.spots = [];
         this.shards = Array.from({ length: 90 }, () => ({ life: 0 }));
         this.shard = this.hole = this.leak = 0;
         this.ages = new Float32Array(this.rubber.instanceMatrix.count);
@@ -78,7 +99,8 @@ export class Efeitos {
         for (const p of this.cloud) p.life = 0;
         for (const p of this.shards) p.life = 0;
         this.shard = this.hole = 0;
-        for (const mesh of [this.rubber, this.smoke, this.sparks, this.chips, this.holes]) {
+        this.spots.length = 0;
+        for (const mesh of [this.rubber, this.smoke, this.sparks, this.chips, this.holes, this.stains]) {
             mesh.count = 0;
             mesh.visible = false;
         }
@@ -92,7 +114,7 @@ export class Efeitos {
 
     chip(x, y, z, vx, vy, vz, size, tone, alpha = 1, life = 1.6, long = 1) {
         const p = this.shards[this.shard++ % this.shards.length];
-        Object.assign(p, { x, y, z, vx, vy, vz, size, tone, alpha, life, long, spin: Math.random() * 6, floor: worldGroundY(x, z) + size * 0.5, hops: 0 });
+        Object.assign(p, { x, y, z, vx, vy, vz, size, tone, alpha, life, long, wet: false, spin: Math.random() * 6, floor: worldGroundY(x, z) + size * 0.5, hops: 0 });
     }
 
     /** Vidro lateral ou para-brisa estourado. */
@@ -102,6 +124,46 @@ export class Efeitos {
             this.chip(x, y + (Math.random() - 0.5) * 0.35, z, Math.cos(a) * v, 0.4 + Math.random() * 1.4, Math.sin(a) * v,
                 0.014 + Math.random() * 0.022, [0.62, 0.78, 0.76], 0.85, 2.4 + Math.random());
         }
+    }
+
+    /** Respingo na direção do golpe. `amount` de 0,3 (soco) a 1,3 (tiro). */
+    blood(x, y, z, dx, dz, amount) {
+        const n = Math.round(4 + 9 * amount);
+        for (let i = 0; i < n; i++) {
+            const go = (0.6 + Math.random() * 2.2) * (0.6 + 0.5 * amount), side = (Math.random() - 0.5) * 1.5;
+            this.chip(x, y, z, dx * go - dz * side, 0.5 + Math.random() * 1.6, dz * go + dx * side, 0.006 + Math.random() * 0.011, [0.17, 0.008, 0.009], 1, 1.4, 1.3);
+            this.shards[(this.shard - 1) % this.shards.length].wet = i % 2 === 0;
+        }
+        this.puffAt(x, y, z, { vx: dx * 0.7, vy: 0.1, vz: dz * 0.7, life: 0.22 + 0.1 * amount, size: 0.05, grow: 0.7, tone: [0.34, 0.03, 0.03], alpha: 0.34 * Math.min(1, amount) });
+    }
+
+    stain(x, z, size, from = size, time = 0.01) {
+        this.spots.push({ x, z, size, from, time, age: 0, turn: Math.random() * 6.28, long: 0.75 + Math.random() * 0.5 });
+        if (this.spots.length > this.stains.instanceMatrix.count) this.spots.shift();
+    }
+
+    pool(x, z, size) { this.stain(x, z, size * (1.6 + Math.random() * 0.5), 0.08, 25); }
+
+    updateStains(dt) {
+        const mesh = this.stains, rain = this.app.world?.climate?.rain || 0;
+        let n = 0;
+        for (const p of this.spots) {
+            p.age += dt;
+            p.wash = (p.wash || 0) + rain * dt / 20;
+            if (p.wash >= 1) continue;
+            const s = p.from + (p.size - p.from) * (1 - (1 - Math.min(1, p.age / p.time)) ** 2);
+            this.bit.position.set(p.x, groundY(p.x, unwarpZ(p.x, p.z)) + 0.014 + (n % 8) * 0.0006, p.z);
+            this.bit.rotation.set(0, p.turn, 0);
+            this.bit.scale.set(s, 1, s * p.long);
+            this.bit.updateMatrix();
+            mesh.setMatrixAt(n, this.bit.matrix);
+            const dry = Math.min(1, p.age / 40);
+            mesh.geometry.attributes.color.setXYZW(n++, 0.12 - 0.07 * dry, 0.005 + 0.01 * dry, 0.006 + 0.005 * dry, 0.9 * (1 - p.wash));
+        }
+        this.spots = this.spots.filter((p) => !(p.wash >= 1));
+        mesh.count = n;
+        mesh.visible = n > 0;
+        if (n) mesh.geometry.attributes.color.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
     }
 
     /** Cápsula ejetada pela direita da arma. */
@@ -252,6 +314,7 @@ export class Efeitos {
         }
         this.engines(dt);
         if (this.shard) this.updateChips(dt);
+        if (this.spots.length || this.stains.visible) this.updateStains(dt);
         if (this.puff) this.updateSmoke(dt);
         if (this.sparks.visible) this.updateSparks();
     }
@@ -287,6 +350,11 @@ export class Efeitos {
             p.z += p.vz * dt;
             if (p.y < p.floor) {
                 p.y = p.floor;
+                if (p.wet) {
+                    this.stain(p.x, p.z, 0.05 + Math.random() * 0.09);
+                    p.life = 0;
+                    continue;
+                }
                 const go = p.hops++ < 2 ? .35 : 0;
                 p.vy = -p.vy * go;
                 p.vx *= go;

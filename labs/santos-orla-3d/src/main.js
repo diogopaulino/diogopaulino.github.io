@@ -1073,7 +1073,7 @@ class App {
 
     /** Toque curto na cena: senta no lugar tocado ou abre a história do que está sob o dedo. */
     tapScene(px, py) {
-        if (this.actionKit.armed) return this.actionKit.fire();
+        if (this.actionKit.armed || this.brawl.busy || this.brawl.foes.size) return this.actionKit.fire();
         if (this.state !== 'playing' || this.paused || this.race.active) return;
         if (this.mode === 'map') {
             const id = this.ui.labelAt(px, py, 34);
@@ -1115,7 +1115,7 @@ class App {
     /** Ação do momento: sentar, levantar ou conhecer o lugar. */
     act() {
         if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.race.active) return;
-        if (this.boarding.active || this.player.down || this.player.climb) return;
+        if (this.boarding.active || this.player.down || this.player.climb || this.brawl.held) return;
         if (this.driver.car) return this.driver.exit();
         if (this.training.active) return this.training.stop();
         if (this.swing.active) return this.swing.stop();
@@ -1172,7 +1172,7 @@ class App {
         if (this.actionT > 0) return;
         this.actionT = this.missions.id ? 0.07 : 0.2;
         const { player } = this;
-        const ready = this.rig.phase === 'walk' && !this.race.active && !player.vehicle && !this.boarding.active && !player.down;
+        const ready = this.rig.phase === 'walk' && !this.race.active && !player.vehicle && !this.boarding.active && !player.down && !this.brawl.held;
         const drivingAllowed = this.missions.allowDriving;
         this.nearCar = ready && drivingAllowed ? this.findCar() : null;
         this.offer = ready && !this.missions.id && !this.brawl?.foes.size ? this.findSeat() : null;
@@ -1359,7 +1359,7 @@ class App {
                 if (!locked) this.driver.update(step, this.brawl.out ? { ...input, forward: 0, strafe: 0, jump: true } : input);
             } else {
                 if (!locked) this.bumps.before(step);
-                this.player.update(step, input, locked);
+                this.player.update(step, this.brawl.drive(input), locked);
                 if (!locked) this.bumps.after();
             }
             this.tricks.update(step);

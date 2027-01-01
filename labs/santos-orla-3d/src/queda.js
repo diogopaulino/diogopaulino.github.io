@@ -7,8 +7,9 @@
  *   'shot'  tiro: os joelhos cedem e o corpo desaba quase no lugar. Não levanta mais.
  *   'car'   veículo a v m/s: arremesso de 0,045·v² m, com voo e giro acima de 8 m/s.
  *           A partir de 9 m/s (32 km/h) não levanta mais.
- *   demais  soco, empurrão ou esbarrão: cai, espera e levanta.
- * O corpo sem vida fica no chão e só dá lugar a outra pessoa longe do jogador.
+ *   demais  soco, chute, empurrão ou esbarrão: cai, espera e levanta, a menos que `luta.js` decida que
+ *           apagou (`dead` e `out`: não levanta, mas respira) ou morreu (`dead`).
+ * O corpo que não levanta fica no chão e só dá lugar a outra pessoa longe do jogador.
  */
 import { canReach } from './space.js';
 import { groundY, unwarpZ } from './config.js';
@@ -47,8 +48,17 @@ export function knockDown(p, type, dx, dz, speed = 8, space, how) {
 }
 
 /** Quanto do arremesso já foi percorrido, de 0 a 1. Quem levanta volta ao seu trajeto. */
-function travel({ age, duration, fly }) {
-    return (1 - Math.exp(-age * (4.5 - 2.3 * fly))) * (1 - smoothstep(duration - 1.35, duration - 0.18, age));
+function travel(f) {
+    return (1 - Math.exp(-f.age * (4.5 - 2.3 * f.fly))) * (1 - rising(f));
+}
+
+/** 0 deitado, 1 de pé. Um chute na subida devolve o corpo ao chão sem salto. */
+function rising(f) {
+    const goal = smoothstep(f.duration - 1.35, f.duration - 0.18, f.age);
+    if (f.up === undefined || goal >= f.up) f.up = goal;
+    else f.up = Math.max(goal, f.up - 4 * Math.max(0, f.age - f.seen));
+    f.seen = f.age;
+    return f.up;
 }
 
 /** Leva o corpo para onde ele foi arremessado, sobre o piso daquele ponto. */
@@ -81,12 +91,12 @@ export function tickFall(p, dt) {
 
 /** Mistura com o passo, a postura no selim ou a pose em repouso antes de gravar os ossos. */
 export function fallPose(p) {
-    const { age, duration, strength, dx, dz, side, fly = 0, shot, dead, turn = 0 } = p.fall;
+    const { age, duration, strength, dx, dz, side, fly = 0, shot, dead, out, jolt, turn = 0 } = p.fall;
     const b = p.h.bones;
     const { rotation } = p.h.object;
     const spin = Math.sin(rotation.y), c = Math.cos(rotation.y);
     const u = dx * c - dz * spin, v = dx * spin + dz * c;
-    const rise = smoothstep(duration - 1.35, duration - 0.18, age);
+    const rise = rising(p.fall);
     const brace = Math.sin(Math.PI * rise);
     // No tiro os joelhos dobram antes de o tronco tombar.
     const air = 0.49 + 0.42 * fly;
@@ -123,6 +133,19 @@ export function fallPose(p) {
         const elbow = s === side ? 1.01 : 0.53;
         rotate(left ? b.armL : b.armR, -0.4 - 0.85 * kick + 0.7 * relax, 0, s * (0.58 + 0.64 * kick + 0.16 * relax));
         rotate(left ? b.foreL : b.foreR, -elbow + (elbow - 0.14) * relax - 0.4 * brace, 0, -s * 0.1);
+    }
+    // Apagado, mas vivo: o peito sobe e desce.
+    if (out) b.chest.rotation.x -= 0.035 * (1 + Math.sin(age * 1.9)) * settle;
+    // Chute em quem está no chão: o tronco dobra sobre o golpe e volta.
+    const hurt = jolt ? age - jolt.at : 1;
+    if (hurt < 0.6) {
+        const k = Math.sin(Math.PI * (hurt / 0.6) ** 0.5) * (dead && !out ? 0.45 : 1);
+        b.spine.rotation.x += 0.5 * k;
+        b.chest.rotation.x += 0.22 * k;
+        b.hips.position.x += (jolt.dx * c - jolt.dz * spin) * 0.07 * k;
+        b.hips.position.z += (jolt.dx * spin + jolt.dz * c) * 0.07 * k;
+        for (const leg of [b.thighL, b.thighR]) leg.rotation.x -= 0.5 * k;
+        for (const shin of [b.shinL, b.shinR]) shin.rotation.x += 0.7 * k;
     }
 }
 
@@ -206,6 +229,11 @@ export class Reacoes {
 
     forEachTarget(fn) {
         for (const p of this.targets) if (!p.fall) fn(p, p.targetType);
+    }
+
+    /** Quem está caído, levante ou não. */
+    forEachDown(fn) {
+        for (const p of this.targets) if (p.fall) fn(p, p.targetType);
     }
 
     /** Corpos no chão, para o trânsito desviar. */
