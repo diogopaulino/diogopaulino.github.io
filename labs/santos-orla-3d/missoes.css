@@ -21,7 +21,7 @@
 .mission-card[data-tone=done] { --tone: #ffd58c; }
 .mission-card[data-tone=fail] { --tone: #ff8f83; }
 @keyframes card-in { from { opacity: 0; transform: translateY(18px) scale(.98); } }
-.mission-card header { display: flex; flex-flow: row nowrap; flex: none; min-height: 0; margin: 0; align-items: center; gap: 14px; padding: 16px 18px 10px; }
+.game-shell dialog.mission-card header { display: flex; flex-flow: row nowrap; flex: none; min-height: 0; margin: 0; align-items: center; gap: 14px; padding: 16px 18px 12px; }
 .mission-card header svg {
     flex: none;
     width: 46px;
@@ -75,7 +75,7 @@
 .mission-keys { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: .93rem; color: #dfe8ea; }
 .mission-keys li { padding-left: 16px; position: relative; }
 .mission-keys li::before { content: ''; position: absolute; left: 2px; top: .52em; width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
-.mission-card footer { display: flex; flex-flow: row nowrap; flex: none; align-items: stretch; margin: 0; width: auto; gap: 8px; padding: 12px 18px max(14px, var(--safe-bottom)); background: #0c161d; border-top: 1px solid #ffffff14; }
+.game-shell dialog.mission-card footer { display: flex; flex-flow: row nowrap; flex: none; align-items: stretch; margin: 0; width: auto; gap: 8px; padding: 12px 18px max(14px, var(--safe-bottom)); background: #0c161d; border-top: 1px solid #ffffff14; }
 .mission-card footer button { min-height: 50px; flex: 1 1 auto; justify-content: center; border-radius: 10px; font-size: 1rem; padding-inline: 14px; }
 .mission-card footer .primary-button { flex: 2 1 0; background: var(--tone); color: #08191d; font-weight: 800; }
 .mission-card footer .ghost-button { flex: 1 1 0; }
@@ -86,7 +86,7 @@
 /* Deitado, o porquê fica ao lado do que fazer. */
 @media (max-height: 520px) and (orientation: landscape) {
     .mission-card { width: min(720px, calc(100vw - 20px - var(--safe-left) - var(--safe-right))); }
-    .mission-card header { padding: 8px 16px 6px; gap: 10px; }
+    .game-shell dialog.mission-card header { padding: 8px 16px 6px; gap: 10px; }
     .mission-card header svg { width: 38px; height: 38px; padding: 8px; }
     .mission-card h2 { font-size: 1.25rem; }
     .mission-body { grid-template-columns: 1fr 1fr; gap: 8px 18px; padding-bottom: 8px; }
@@ -94,7 +94,7 @@
     .mission-body ol li { font-size: .93rem; }
     .mission-why, .mission-tip, .mission-keys { font-size: .88rem; }
     .mission-kit { grid-row: span 2; }
-    .mission-card footer { padding-block: 8px; }
+    .game-shell dialog.mission-card footer { padding-block: 8px; }
     .mission-card footer button { min-height: 44px; }
 }
 

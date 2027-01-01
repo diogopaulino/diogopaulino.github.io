@@ -56,7 +56,7 @@ function pedal(app, host, id, label, glyph, key) {
         button.classList.add('down');
     });
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(name, release);
-    window.addEventListener('blur', release);
+    for (const type of ['blur', 'soltar']) window.addEventListener(type, release);
     document.addEventListener('visibilitychange', release);
 }
 
@@ -122,7 +122,7 @@ export class Controles {
             apply();
         };
         for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(type, release);
-        window.addEventListener('blur', release);
+        for (const type of ['blur', 'soltar']) window.addEventListener(type, release);
 
         const show = () => { hud.dataset.steer = select.value = app.settings.steer === 'analogico' ? 'analogico' : 'setas'; };
         field.hidden = false;

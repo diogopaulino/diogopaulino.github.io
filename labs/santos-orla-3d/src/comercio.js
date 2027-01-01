@@ -147,11 +147,13 @@ export class Comercio {
         const host = this.el.querySelector('[data-items]');
         host.className = 'menu-items';
         host.replaceChildren(...MENUS[this.shop.menu].items.map((item) => {
-            const b = document.createElement('button'), pic = this.picture(item), name = document.createElement('b'), price = document.createElement('span');
+            const b = document.createElement('button'), pic = this.picture(item), name = document.createElement('b'), price = document.createElement('span'), gain = document.createElement('small');
+            const lack = item.price - this.app.driver.cash;
             b.type = 'button';
             name.textContent = item.name;
             price.textContent = real(item.price);
-            b.append(pic, name, price);
+            gain.textContent = lack > 0 ? 'faltam ' + real(lack) : item.drunk ? 'deixa tonto' : '+ ' + Math.round(item.energy * 70) + ' de vida';
+            b.append(pic, name, price, gain);
             b.classList.toggle('is-short', this.app.driver.cash < item.price);
             b.onclick = () => this.choose(item);
             return b;
@@ -160,7 +162,7 @@ export class Comercio {
 
     choose(item) {
         if (this.app.driver.cash < item.price) {
-            this.speak(`Ih, faltou ${real(item.price - this.app.driver.cash)}. Faz uma corrida de táxi e volta, que eu guardo.`);
+            this.speak(`Ih, faltou ${real(item.price - this.app.driver.cash)}. Abre o mapa, faz um bico e volta, que eu guardo.`);
             return;
         }
         const how = HOW.find(([r]) => r.test(item.name));

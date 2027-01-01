@@ -4,7 +4,8 @@
  * Teclado: WASD ou setas andam para onde apontam na tela (na bike: pedal, freio e guidão)
  *          Em primeira pessoa A/D dão passo lateral e ←/→ viram.
  *          R/F inclinar a câmera · Espaço pula · Shift dispara (na bike: sprint) · C caminha.
- * Sem teclas presas: `blur`, aba oculta e perda de foco limpam tudo (clear()).
+ * Sem teclas presas: `blur`, aba oculta, menu de contexto e perda de foco limpam tudo (clear()).
+ * Sem botões de toque presos: sem nenhum dedo na tela, release() solta pedais, setas e gatilho.
  */
 
 const BLOCK_DEFAULT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
@@ -43,6 +44,7 @@ export class Input {
         window.addEventListener('keydown', this.onKeyDown);
         window.addEventListener('keyup', this.onKeyUp);
         window.addEventListener('blur', this.clear);
+        window.addEventListener('contextmenu', this.clear);
         document.addEventListener('visibilitychange', this.onVisibility);
     }
 
@@ -50,20 +52,28 @@ export class Input {
         window.removeEventListener('keydown', this.onKeyDown);
         window.removeEventListener('keyup', this.onKeyUp);
         window.removeEventListener('blur', this.clear);
+        window.removeEventListener('contextmenu', this.clear);
         document.removeEventListener('visibilitychange', this.onVisibility);
         this._bound = false;
     }
 
     /** Solta tudo (troca de aba, perda de foco, pausa). */
     clear = () => {
-        this.braking = this.accelerating = this.reversing = this.sprinting = this.tricking = false;
-        this.steering = 0;
+        this.release();
         this.keys.clear();
+        this.onClear?.();
         this.setTouchMove(0, 0);
         this.touch.jumpAt = -JUMP_BUFFER;
         this.forward = this.strafe = this.turn = this.lookY = 0;
         this.run = this.walk = this.jump = false;
     };
+
+    /** Nenhum dedo na tela: nada que se segura com o dedo continua valendo. */
+    release() {
+        this.braking = this.accelerating = this.reversing = this.sprinting = this.tricking = false;
+        this.steering = 0;
+        globalThis.dispatchEvent?.(new Event('soltar'));
+    }
 
     onVisibility = () => {
         if (document.hidden) this.clear();

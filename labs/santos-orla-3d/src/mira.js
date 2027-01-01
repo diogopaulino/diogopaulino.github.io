@@ -10,6 +10,9 @@
  *   Olhar: 0,0062 rad/px × sensibilidade × ganho; o ganho vai de 1 a 1,9 com a rapidez do
  *   gesto, para dar meia-volta num deslize só e ainda mirar fino devagar.
  *   Encostar sem arrastar é clique na cena.
+ * Nunca preso: o navegador pode engolir o fim de um toque (gesto do sistema, janela que abre, tela
+ *   que gira). Por isso todo touchstart, touchend e touchcancel confere os dedos que estão na tela e
+ *   solta os que sumiram; um dedo novo na área do direcional sempre assume o comando.
  * Vertical: vale 0,4 da horizontal e desconta metade dela, |dy| − 0,5·|dx|, para um arrasto de
  *   lado não subir nem descer a vista.
  * Suavização: o giro pedido é entregue aos poucos, 1 − e^(−16·dt) do que falta por quadro.
@@ -29,7 +32,8 @@ export class Aim {
         this.canvas = app.canvas;
         this.stick = document.getElementById('moveStick');
         this.knob = document.getElementById('moveKnob');
-        this.hands = new Map(); // pointerId → { kind, x, y, ox, oy, moved, t }
+        this.hands = new Map(); // pointerId → { kind, x, y, ox, oy, moved, t, touch }
+        this.paused = new Map(); // dedos que estavam na tela quando o jogo soltou tudo
         this.yaw = this.pitch = 0; // giro pedido e ainda não entregue (rad)
         const c = this.canvas;
         c.addEventListener('pointerdown', this.down);
@@ -37,6 +41,10 @@ export class Aim {
         for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(type, this.up);
         // o clique que o navegador manda depois do toque cairia na ficha recém-aberta e a fecharia
         c.addEventListener('touchend', (event) => { if (event.cancelable) event.preventDefault(); }, { passive: false });
+        for (const type of ['touchstart', 'touchend', 'touchcancel']) window.addEventListener(type, this.check, { capture: true, passive: true });
+        for (const type of ['blur', 'pagehide', 'orientationchange']) window.addEventListener(type, () => this.clear());
+        document.addEventListener('visibilitychange', () => this.clear());
+        app.input.onClear = () => this.clear();
     }
 
     get walking() {
@@ -74,22 +82,32 @@ export class Aim {
         }
         const mouse = event.pointerType === 'mouse';
         if (mouse && event.button !== 0) return;
-        const kinds = [...this.hands.values()].map((h) => h.kind);
         const arrows = app.player.vehicle && app.settings.steer !== 'analogico';
-        const thumb = !mouse && this.walking && !arrows && !kinds.includes('move')
+        const thumb = !mouse && this.walking && !arrows
             && event.clientX < window.innerWidth * 0.45 && event.clientY > window.innerHeight * 0.3;
+        if (thumb) for (const [id, h] of this.hands) if (h.kind === 'move') this.hands.delete(id);
+        const kinds = [...this.hands.values()].map((h) => h.kind);
         if (!thumb && kinds.includes('look')) return;
         const x = event.clientX;
         const y = event.clientY;
-        this.hands.set(event.pointerId, { kind: thumb ? 'move' : 'look', x, y, ox: x, oy: y, moved: 0, t: event.timeStamp });
-        this.canvas.setPointerCapture?.(event.pointerId);
+        this.hands.set(event.pointerId, { kind: thumb ? 'move' : 'look', x, y, ox: x, oy: y, moved: 0, t: event.timeStamp, touch: !mouse });
+        // O dedo pode já ter saído quando o evento chega.
+        try { this.canvas.setPointerCapture?.(event.pointerId); } catch { /* segue sem captura */ }
         this.grab();
         if (thumb) this.place(x, y);
     };
 
     move = (event) => {
-        const h = this.hands.get(event.pointerId);
-        if (!h) return;
+        let h = this.hands.get(event.pointerId);
+        if (!h) {
+            // Dedo que continuou na tela depois de uma janela ou pausa volta a valer, mas não conta como clique.
+            if (event.pointerType !== 'touch' || !this.walking) return;
+            this.resume(event);
+            h = this.hands.get(event.pointerId);
+            if (!h) return;
+            h.moved = SLOP + 1;
+        }
+        if (!h.touch && event.buttons === 0) return this.up(event);
         const dx = event.clientX - h.x;
         const dy = event.clientY - h.y;
         const ms = Math.max(4, event.timeStamp - h.t);
@@ -127,7 +145,19 @@ export class Aim {
         this.knob.style.transform = `translate(${sx * k * 34}px, ${sy * k * 34}px)`;
     };
 
+    resume(event) {
+        const old = this.paused.get(event.pointerId);
+        this.paused.delete(event.pointerId);
+        const arrows = this.app.player.vehicle && this.app.settings.steer !== 'analogico';
+        const taken = [...this.hands.values()].some((h) => h.kind === old?.kind);
+        if (!old || taken || (old.kind === 'move' && arrows)) return this.down(event);
+        this.hands.set(event.pointerId, old);
+        if (old.kind === 'move') this.place(old.ox, old.oy);
+        this.grab();
+    }
+
     up = (event) => {
+        this.paused.delete(event.pointerId);
         const h = this.hands.get(event.pointerId);
         if (!h) return;
         this.hands.delete(event.pointerId);
@@ -141,8 +171,35 @@ export class Aim {
         else this.app.tapScene(event.clientX, event.clientY);
     };
 
+    /** Compara os dedos registrados com os que estão mesmo na tela. */
+    check = (event) => {
+        const real = [...event.touches];
+        if (!real.length) {
+            this.app.input.release();
+            this.paused.clear();
+        }
+        const mine = real.filter((t) => t.target === this.canvas);
+        const held = [...this.hands].filter(([, h]) => h.touch);
+        if (held.length <= mine.length) return;
+        // Sobrou registro: fica com o par mais próximo de cada dedo real e solta o resto.
+        for (const t of mine) {
+            let best = 0;
+            held.forEach(([, h], i) => {
+                const b = held[best][1];
+                if (Math.hypot(h.x - t.clientX, h.y - t.clientY) < Math.hypot(b.x - t.clientX, b.y - t.clientY)) best = i;
+            });
+            held.splice(best, 1);
+        }
+        for (const [id, h] of held) {
+            this.hands.delete(id);
+            if (h.kind === 'move') this.rest();
+        }
+        this.grab();
+    };
+
     /** Solta os dedos (pausa, troca de modo). */
     clear() {
+        for (const [id, h] of this.hands) if (h.touch) this.paused.set(id, h);
         this.hands.clear();
         this.yaw = this.pitch = 0;
         this.grab();
@@ -156,7 +213,7 @@ export class Aim {
     }
 
     rest() {
-        this.app.input.setTouchMove(0, 0);
+        this.app.input.setTouchMove?.(0, 0);
         this.stick.classList.remove('is-held', 'is-sprint');
         this.stick.style.left = this.stick.style.top = '';
         this.knob.style.transform = '';

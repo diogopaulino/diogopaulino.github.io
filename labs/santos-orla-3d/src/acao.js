@@ -308,6 +308,7 @@ export class Acao {
         this.touch.addEventListener('click', (e) => { if (e.detail === 0 && !e.pointerType && this.held.size === 0 && !coarse()) this.fire(); });
         window.addEventListener('keyup', (e) => { if (e.code === 'KeyJ') this.held.delete('key'); });
         window.addEventListener('blur', () => this.held.clear());
+        window.addEventListener('soltar', () => this.held.delete('touch'));
         this.reset();
         window.addEventListener('keydown', e => {
             if (e.repeat || e.altKey || e.metaKey || e.ctrlKey || e.target.closest?.('input,textarea,select,dialog,[contenteditable]')) return;

@@ -645,6 +645,15 @@ class App {
             this.brawl.body(dt);
         };
         this.saves = new Partidas(this);
+        $('pauseGoal').addEventListener('click', () => {
+            const chapter = this.missions.next;
+            this.setPaused(false);
+            if (!this.missions.id && !this.patrol.active && chapter) this.missions.brief(chapter.mission);
+        });
+        $('walletJobs').addEventListener('click', () => {
+            $('wallet').close();
+            this.openMap(true);
+        });
         for (const id of ['radar', 'mapButton', 'pauseMap']) $(id).addEventListener('click', () => this.openMap());
         $('missionsButton').addEventListener('click', () => this.openMap(true));
         $('cancelTask').addEventListener('click', () => {
@@ -939,6 +948,7 @@ class App {
         if (p) {
             this.ui.setTour(this.visited);
             this.patrol.pauseOptions();
+            this.pauseGoal();
             const retry = document.getElementById('raceRetry');
             retry.hidden = !this.race.active;
             document.getElementById('moreOptions').open = false;
@@ -952,6 +962,17 @@ class App {
         else if (!this.settings.muted) this.audio.init();
         const btn = document.getElementById('pauseButton');
         btn?.setAttribute('aria-label', p ? 'Continuar' : 'Pausar');
+    }
+
+    /** Na pausa: a etapa atual, ou o próximo capítulo e quanto falta para o quiosque. */
+    pauseGoal() {
+        const { missions } = this, chapter = missions.next, goal = goalLine(this);
+        const [small, name, text, bar] = document.getElementById('pauseGoal').children;
+        const active = missions.list.find((m) => m.id === missions.id);
+        small.textContent = active ? active.name : chapter ? 'Próximo capítulo' : 'História completa';
+        name.textContent = active ? missions.text.textContent || active.name : chapter ? chapter.name : 'A orla é sua';
+        text.textContent = goal.text;
+        bar.style.setProperty('--k', goal.k);
     }
 
     updateMuteUi() {

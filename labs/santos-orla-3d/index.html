@@ -39,15 +39,15 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=29">
+    <link rel="stylesheet" href="style.css?v=30">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="radar.css?v=10">
     <link rel="stylesheet" href="mapa.css?v=8">
     <link rel="stylesheet" href="foto.css">
-    <link rel="stylesheet" href="acao.css?v=3">
-    <link rel="stylesheet" href="missoes.css?v=1">
+    <link rel="stylesheet" href="acao.css?v=4">
+    <link rel="stylesheet" href="missoes.css?v=2">
     <link rel="stylesheet" href="salvos.css">
-    <link rel="stylesheet" href="toque.css?v=14">
+    <link rel="stylesheet" href="toque.css?v=15">
 
     <script type="importmap">
     {
@@ -341,7 +341,8 @@
                 <button id="walletClose" type="button" aria-label="Fechar carteira">×</button>
             </div>
             <h3>Como ganhar dinheiro</h3>
-            <p>Abra o mapa e escolha um trabalho. Corra no Pedal dos canais para ganhar R$ 15 por arco certo na chegada. Num carro comum, aceite corridas de táxi. Uma viagem sem batidas e sem furar o sinal vale mais R$ 4.</p>
+            <ul class="wallet-ways"><li><b>História</b> cada capítulo paga de R$ 80 a R$ 500</li><li><b>Táxi</b> entre num carro comum e toque em Táxi</li><li><b>Pedal dos canais</b> R$ 15 por arco certo</li><li><b>Olhar do surfe</b> três fotos, R$ 90</li></ul>
+            <button id="walletJobs" type="button">Escolher trabalho no mapa</button>
             <h3>Últimas movimentações</h3>
             <ul id="walletList"></ul>
             <button id="repair" type="button"></button>
@@ -566,19 +567,20 @@
             <div class="overlay-card compact-card">
                 <p class="eyebrow"><i></i> Pausa</p>
                 <h2>A maré espera.</h2>
+                <button id="pauseGoal" type="button"><small></small><b></b><span></span><i></i></button>
                 <p class="lede" id="pauseProgress">Guia da cidade</p>
                 <button id="walletButton" type="button" aria-haspopup="dialog"><b>Carteira</b><span id="policeHistory"></span><span aria-hidden="true">›</span></button>
                 <div class="card-actions">
                     <button id="resumeButton" class="primary-button" type="button">
                         <span>Continuar</span><i aria-hidden="true">→</i>
                     </button>
-                    <button id="pauseMap" class="ghost-button" type="button" aria-haspopup="dialog">Mapa e missões</button>
-                    <button id="pauseRadio" class="ghost-button" type="button" aria-label="Trocar a música">♪ <span></span></button>
-                    <button id="pauseSettings" class="ghost-button" type="button" aria-haspopup="dialog">Ajustes</button>
-                    <button id="pauseMenuButton" class="ghost-button" type="button">Menu</button>
-                    <button id="savePause" class="ghost-button" type="button" aria-haspopup="dialog">Jogos salvos</button>
+                    <button id="pauseMap" class="ghost-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5V20L9 17.5L15 20L21 17.5V4L15 6.5ZM9 4V17.5M15 6.5V20"/></svg>Mapa e missões</button>
+                    <button id="pauseRadio" class="ghost-button" type="button" aria-label="Trocar a música"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6L19 4V16M9 18A2.5 2.5 0 1 1 4 18A2.5 2.5 0 0 1 9 18M19 16A2.5 2.5 0 1 1 14 16A2.5 2.5 0 0 1 19 16"/></svg><span></span></button>
+                    <button id="pauseSettings" class="ghost-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7H13M19 7H20M4 17H5M11 17H20M19 7A3 3 0 1 1 13 7A3 3 0 0 1 19 7M11 17A3 3 0 1 1 5 17A3 3 0 0 1 11 17"/></svg>Ajustes</button>
+                    <button id="pauseMenuButton" class="ghost-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11L12 4L20 11V20H14V14H10V20H4Z"/></svg>Menu inicial</button>
+                    <button id="savePause" class="ghost-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H18V21L12 16.5L6 21Z"/></svg>Jogos salvos</button>
                     <button id="cancelTask" class="ghost-button" type="button" hidden>Encerrar missão</button>
-                    <button id="pauseBike" class="ghost-button" type="button" hidden>Bike compartilhada</button>
+                    <button id="pauseBike" class="ghost-button" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16A3.5 3.5 0 1 1 2 16A3.5 3.5 0 0 1 9 16M22 16A3.5 3.5 0 1 1 15 16A3.5 3.5 0 0 1 22 16M5.5 16L9.5 9H15.5L18.5 16M9.5 9L12 16H5.5M14 6H17"/></svg><span>Bike compartilhada</span></button>
                     <button id="raceRetry" class="ghost-button" type="button">Pedal dos canais</button>
                     <span id="surrenderSlot"></span>
                 </div>
