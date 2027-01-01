@@ -419,7 +419,9 @@ export class OrlaAudio {
         if (!this.started || !this.enabled || this.ctx.state !== 'running') return;
         const t = this.ctx.currentTime;
         // as faixas (areia, jardim, pista) são as do corte canônico; a posição real só entra na distância
-        const { x, cz: z, speed, riding } = player;
+        const { x, cz: z, riding } = player;
+        // Um teleporte mede milhares de m/s num quadro: sem teto, vento e pneu estouram o alto-falante.
+        const speed = Math.min(60, player.speed);
         const beach = shoreline(x);
         const foot = Math.floor(player.phase / Math.PI + 0.5);
         if (walking && !player.vehicle && !riding && speed > 0.3 && foot !== this.lastStep) {

@@ -50,7 +50,7 @@ import {
 } from './direcao.js';
 import { hunt, inReach, pursue, strayed } from './encalco.js';
 import { besideCar, driveFree, overlap, release, runOver, settle, slide, strike, touches, velocity } from './livre.js';
-import { createDispatch, FLEET, laneClear } from './viaturas.js';
+import { createDispatch, dispatched, FLEET, laneClear } from './viaturas.js';
 import { lightBars } from './giroflex.js';
 import { Porta } from './porta.js';
 import { shadowSubset } from './flora.js';
@@ -449,7 +449,7 @@ export function createTraffic(quality) {
     const around = [];
     function breakAway() {
         const target = vehicle ? { vehicle } : player;
-        if (!target || !pursuit.level) return;
+        if (!target || !dispatched(pursuit)) return;
         for (let i = dispatch.patrols.length - 1; i >= 0; i--) {
             const p = dispatch.patrols[i];
             if (p.wreck || p.deployed || p.unit >= 2 + pursuit.level || !inReach(p, pursuit) || !strayed(pursuit, target, p.dir)) continue;

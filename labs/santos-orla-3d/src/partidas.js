@@ -19,6 +19,8 @@ const finite = Number.isFinite;
 const point = p => !!p && finite(p.x) && finite(p.z) && Math.abs(p.x) < 10000 && Math.abs(p.z) < 15000;
 const campaign = ['cash', 'ledger', 'completed', 'tape', 'mare', 'retreta', 'baia', 'rides', 'stops', 'escapes', 'pedalBest', 'skateBest', 'strength'];
 const record = (o, fields) => Object.fromEntries(fields.map(f => [f, o[f]]));
+// O passageiro em cena pendura o próprio corpo na parada: só o endereço vai para o arquivo.
+const stop = p => record(p, ['x', 'dir', 'name', 'z', 'sidewalk']);
 
 export function snapshot(a) {
     const p = a.player, m = a.missions, f = a.driver.fare, s = a.patrol.state;
@@ -26,7 +28,7 @@ export function snapshot(a) {
     const id = a.race.active ? 'pedal' : f ? 'taxi' : m.id || null;
     const task = { id, stage: m.stage || 0 };
     if (id === 'pedal') Object.assign(task, record(a.race, ['elapsed', 'next', 'faults']));
-    if (id === 'taxi') Object.assign(task, { pickup: f.pickup, drop: f.drop, passenger: !!a.driver.car.passenger, bonus: f.bonus });
+    if (id === 'taxi') Object.assign(task, { pickup: stop(f.pickup), drop: stop(f.drop), passenger: !!a.driver.car.passenger, bonus: f.bonus });
     if (id === 'expresso') Object.assign(task, record(m, ['elapsed', 'wait', 'penalty']));
     if (id === 'resgate') task.swimmer = record(m.swimmer, ['x', 'z']);
     if (id === 'fita') Object.assign(task, { place: m.tape.target.id, part: m.tape.part });

@@ -295,6 +295,11 @@ export class StaticBatch {
         // contorno do que já está pintado no atlas: trechos { x, y, w } da esquerda para a direita
         this.skyline = [{ x: 0, y: 18, w: 18 }, { x: 18, y: 2, w: ATLAS_W - 18 }];
         this.signs = new Map();
+        // Placas pedidas pelo trecho em montagem e retângulos devolvidos por trechos desmontados.
+        // As placas do kit (props.js) ficam em peças guardadas e nunca são devolvidas.
+        this.using = new Set();
+        this.vacant = [];
+        this.keep = false;
         this.halos = [];
         this.map = new THREE.CanvasTexture(this.canvas);
         this.map.colorSpace = THREE.SRGBColorSpace;
@@ -376,6 +381,38 @@ export class StaticBatch {
         return { x: best.x, y: best.y, w, h };
     }
 
+    /** Retângulo já devolvido em que w × h cabe com a menor sobra; o resto volta para a lista. */
+    recycle(w, h) {
+        let best = -1, waste = Infinity;
+        this.vacant.forEach((r, i) => {
+            const left = r.w * r.h - w * h;
+            if (r.w >= w && r.h >= h && left < waste) { waste = left; best = i; }
+        });
+        if (best < 0) return null;
+        const [r] = this.vacant.splice(best, 1);
+        if (r.w - w > 24) this.vacant.push({ x: r.x + w + 2, y: r.y, w: r.w - w - 2, h });
+        if (r.h - h > 18) this.vacant.push({ x: r.x, y: r.y + h + 2, w: r.w, h: r.h - h - 2 });
+        return { x: r.x, y: r.y, w, h };
+    }
+
+    /** Com o atlas cheio, as placas que nenhum trecho montado usa dão lugar às novas. */
+    evict() {
+        for (const [name, { refs, pinned, x, y, w, h }] of this.signs) {
+            if (refs > 0 || pinned) continue;
+            this.signs.delete(name);
+            this.vacant.push({ x, y, w, h });
+        }
+    }
+
+    /** Roda `make` com as placas marcadas como permanentes. */
+    pin(make) {
+        const before = this.keep;
+        this.keep = true;
+        const result = make();
+        this.keep = before;
+        return result;
+    }
+
     /** Desenha uma placa no atlas e devolve o plano texturizado, pronto para `add`. */
     sign(w, h, width, height, draw, { glow = 0, rough = 0.5, key = null } = {}) {
         // `key` identifica o desenho: a mesma placa pedida por outro setor reaproveita o
@@ -384,7 +421,12 @@ export class StaticBatch {
         if (!spot) {
             // sem vaga no tamanho pedido, a placa entra menor em vez de derrubar o setor
             for (const k of [1, 0.5, 0.25]) {
-                spot = this.claim(Math.ceil(w * k), Math.ceil(h * k));
+                const W = Math.ceil(w * k), H = Math.ceil(h * k);
+                spot = this.claim(W, H) || this.recycle(W, H);
+                if (!spot) {
+                    this.evict();
+                    spot = this.recycle(W, H);
+                }
                 if (spot) break;
             }
             if (!spot) {
@@ -398,6 +440,7 @@ export class StaticBatch {
             this.g.beginPath();
             this.g.rect(spot.x, spot.y, spot.w, spot.h);
             this.g.clip();
+            this.g.clearRect(spot.x, spot.y, spot.w, spot.h);
             this.g.translate(spot.x, spot.y);
             this.g.scale(spot.w / w, spot.h / h);
             this.g.textAlign = 'center';
@@ -406,6 +449,12 @@ export class StaticBatch {
             this.g.restore();
             this.dirty = true;
             if (key) this.signs.set(key, spot);
+        }
+        spot.refs ??= 0;
+        if (this.keep || !key) spot.pinned = true;
+        else if (!this.using.has(spot)) {
+            this.using.add(spot);
+            spot.refs++;
         }
         const { x, y } = spot;
         const p = new THREE.PlaneGeometry(width, height);
@@ -434,6 +483,8 @@ export class StaticBatch {
         // o atlas só sobe de novo para a GPU quando um setor desenhou placa nova
         if (this.dirty !== false) this.map.needsUpdate = true;
         this.dirty = false;
+        const used = this.using;
+        this.using = new Set();
         const meshes = [];
         for (const kind of ['1:0', '0:0', '1:1', '0:1']) {
             const big = this.slices.get(`0:${kind}`);
@@ -461,6 +512,11 @@ export class StaticBatch {
         let dark = false;
         return {
             root,
+            /** O trecho foi desmontado: as placas dele podem dar lugar a outras. */
+            release() {
+                for (const spot of used) spot.refs--;
+                used.clear();
+            },
             setNight(k) {
                 night.value = k;
                 dark = k > DUSK;

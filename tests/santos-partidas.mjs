@@ -45,8 +45,12 @@ test('continuação preserva passageiro e bônus perdido e recusa uma corrida se
     app.driver.car = { passenger: true };
     app.driver.traffic.saveVehicle = () => ({ kind: 1, dir: 1, x: 5, z: -6, tint: 0x7777ff, police: false, plateId: 27, frontDent: 0, rearDent: .7 });
     app.driver.fare = { pickup: { x: 3, z: -8 }, drop: { x: 450, z: -8 }, bonus: 0 };
+    // Em cena, o passageiro aponta para a própria parada: a partida precisa caber em JSON mesmo assim.
+    const { pickup } = app.driver.fare;
+    pickup.body = { stop: pickup };
     const d = snapshot(app);
     assert.equal(d.task.id, 'taxi');
+    assert.equal(JSON.parse(JSON.stringify(d)).task.pickup.x, 3);
     assert.ok(d.task.passenger);
     assert.equal(d.task.bonus, 0);
     assert.ok(validSave(d, list));

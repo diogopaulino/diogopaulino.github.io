@@ -6,7 +6,16 @@
 import { canReach } from './space.js';
 
 const FINE = [0, 20, 45, 85, 140, 210];
-const SEARCH = [0, 9, 13, 17, 21, 25];
+const SEARCH = [0, 12, 15, 18, 22, 26];
+// Segundos entre a denúncia e a saída das viaturas. Uma ronda que flagra a cena responde em 1,5 s.
+const REPLY = [0, 8, 7, 6, 5, 4];
+const SPOTTED = 1.5;
+// Quem fica a menos de 20 m da última posição conhecida ainda está à vista de quem ligou: a busca esfria a 1/4 do ritmo.
+const NEARBY = 20;
+const LINGER = 0.25;
+const MINOR = 3;             // teto de estrelas de quem só cometeu infração leve
+const CUFF = 2;              // s de contato a pé até a detenção
+const TICKET = 8;            // R$ do sinal vermelho flagrado só pela câmera
 const APPROACH = [0, 3.6, 3.3, 3, 2.7, 2.5];
 const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
@@ -40,27 +49,34 @@ export class Ocorrencia {
         this.seen = false;
         this.reason = this.status = this.source = '';
         this.speeding = this.run = this.crashLock = this.lightLock = this.speedLock = 0;
-        this.scan = this.last = 0;
+        this.scan = this.last = this.reply = this.pace = 0;
         this.reports = 0;
+        this.ticket = null;
     }
 
     locate(p) {
         this.x = p.x;
         this.z = p.z;
         this.dir = p.vehicle?.dir ?? (p.vx < 0 ? -1 : 1);
+        this.pace = Math.abs(p.vehicle ? p.vehicle.v : p.speed || 0);
     }
 
     // O mesmo tipo de chamado em menos de 6 s confirma a ocorrência em vez de somar de novo.
     // Uma sequência de atropelamentos ou de tiros sobe uma estrela por vez.
     report(p, reason, stars, source) {
         this.locate(p);
-        const same = reason === this.reason && this.level && this.duration - this.last < 6;
+        // Infração leve (uma estrela) também não soma logo depois de outra nem passa de três: quatro e
+        // cinco estrelas ficam para atropelamento, tiro em gente e ataque à patrulha.
+        const recent = this.level && this.duration - this.last < (stars > 1 ? 6 : 9);
+        const same = recent && (reason === this.reason || stars < 2) || stars < 2 && this.level >= MINOR;
         if (!same) this.last = this.duration;
+        const quiet = !this.level;
         this.level = Math.min(5, this.level + (same ? 0 : this.level > 1 && stars > 1 && reason === this.reason ? 1 : stars));
         this.reason = reason;
         this.source = source;
         this.search = this.progress = this.scan = 0;
-        this.radio = 4;
+        this.reply = quiet ? REPLY[this.level] : Math.min(this.reply, REPLY[this.level]);
+        this.radio = Math.max(4, this.reply);
         this.radius = 45 + 15 * this.level;
         this.status = this.seen ? 'Perseguição' : 'Rádio';
         this.reports++;
@@ -108,17 +124,20 @@ export class Ocorrencia {
             this.crashLock = 2;
             this.report(p, police ? 'Agente atingido' : c.victimImpact === 'bike' ? 'Colisão com bicicleta' : 'Atropelamento',
                 police ? 3 : 2, police ? 'Patrulha' : this.witness(p, world) || 'Denúncia');
-        } else if (c.policeImpact > 2 && this.crashLock <= 0) {
-            this.crashLock = 2;
-            this.report(p, 'Colisão com viatura', 2, 'Patrulha');
-        } else if (c.faultImpact > 4.5 && this.crashLock <= 0) {
+        } else if (c.policeImpact > 4 && this.crashLock <= 0) {
+            this.crashLock = 4;
+            // Em fuga, o contato com as viaturas é inevitável: pesa menos que bater numa ronda.
+            this.report(p, 'Colisão com viatura', this.level ? 1 : 2, 'Patrulha');
+        } else if (c.faultImpact > 7 && this.crashLock <= 0) {
             this.crashLock = 2;
             // Quebrar guarda-sol ou lixeira chama a patrulha, mas não sobe uma busca já séria.
-            const source = (c.onRoad || c.faultImpact > 6 || this.level < 2) && this.witness(p, world);
+            const source = (c.onRoad || this.level < 2) && this.witness(p, world);
             if (source) this.report(p, c.onRoad ? 'Colisão na avenida' : 'Dano ao patrimônio', c.faultImpact >= 14 ? 2 : 1, source);
         } else if (red && this.lightLock <= 0 && c.v > 1) {
             this.lightLock = 2.5;
-            this.report(p, 'Sinal vermelho', 1, 'Câmera');
+            // A câmera só multa. Perseguição é para quem fura na frente da ronda.
+            if (this.seen || this.sight(p, world.night)) this.report(p, 'Sinal vermelho', 1, 'Patrulha');
+            else if (!this.level) this.ticket = { reason: 'Sinal vermelho', value: TICKET };
         } else if (this.speeding >= 2.5 && this.speedLock <= 0) {
             this.speedLock = 2;
             if (this.seen || this.sight(p, world.night)) {
@@ -154,8 +173,10 @@ export class Ocorrencia {
             this.scan = 0.1;
         }
         this.radio = Math.max(0, this.radio - dt);
+        this.reply = Math.max(0, this.reply - dt);
         if (this.seen) {
             this.locate(p);
+            this.reply = Math.min(this.reply, SPOTTED);
             this.radio = this.search = 0;
             this.radius = 45 + 15 * this.level;
             this.status = 'Perseguição';
@@ -164,12 +185,12 @@ export class Ocorrencia {
             if (contact) {
                 this.hold += dt;
                 this.status = 'Abordagem';
-                this.progress = Math.min(1, this.hold / (p.vehicle ? APPROACH[this.level] : 1.3));
+                this.progress = Math.min(1, this.hold / (p.vehicle ? APPROACH[this.level] : CUFF));
                 if (this.progress >= 1) return 'caught';
             } else {
                 this.hold = 0;
                 if (p.speed > 6) this.run += dt;
-                if (this.run >= 22 && this.level < 5) {
+                if (this.run >= 32 && this.level < 4) {
                     this.run = 0;
                     this.report(p, 'Fuga prolongada', 1, 'Patrulha');
                 }
@@ -177,7 +198,7 @@ export class Ocorrencia {
         } else {
             this.hold = 0;
             this.status = this.radio > 0 ? 'Rádio' : 'Buscas';
-            if (!this.radio) this.search += dt;
+            if (!this.radio) this.search += d2(p, this) < NEARBY * NEARBY ? dt * LINGER : dt;
             this.radius = 45 + 15 * this.level + Math.min(70, this.search * 4);
             this.progress = Math.min(1, this.search / SEARCH[this.level]);
             if (this.progress >= 1) return 'escaped';
