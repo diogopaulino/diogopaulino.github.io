@@ -42,15 +42,16 @@ import { damp, seeded } from '../../shared/gfx/core.js';
 import { ZONES, CANALS, LAND_Y, WORLD_WEST, WORLD_EAST, WALK_WEST, WALK_EAST, WALK, PLACES, warpZ, warpSlope, unwarpZ } from './config.js';
 import { BUS_STOPS as STOPS, signTexture } from './props.js';
 import { CROSSINGS, MOUTHS } from './terrain.js';
-import { FROTA, pickKind, twoWheels } from './frota.js';
+import { FROTA, PATROL_BIKE, PATROL_CAR, pickKind, twoWheels } from './frota.js';
 import { Motociclistas } from './piloto.js';
+import { Batedores } from './batedores.js';
 import { CAR_KINDS, carBody, carMaterial, lamps, vehicleSky } from './cars.js';
 import {
     atCurb, collide, driver, mergeSafe, validVehicle, placeInStreet, streetObstacle, trafficConditions
 } from './direcao.js';
 import { hunt, inReach, pursue, strayed } from './encalco.js';
 import { besideCar, driveFree, overlap, release, runOver, settle, slide, strike, touches, velocity } from './livre.js';
-import { createDispatch, dispatched, FLEET, laneClear } from './viaturas.js';
+import { createDispatch, FLEET, isBike, laneClear } from './viaturas.js';
 import { lightBars } from './giroflex.js';
 import { Porta } from './porta.js';
 import { shadowSubset } from './flora.js';
@@ -175,11 +176,14 @@ export function createTraffic(quality) {
     // Vagas da avenida usam 2000 + endereço e as transversais começam em
     // 4000. A frota em circulação leva o código junto ao trocar de dono.
     let nextPlate = 10000;
-    const dispatch = createDispatch(cars, lanes, R, () => ({
-        tint: new THREE.Color(0x102641), kind: 2, len: kinds[2].L, wid: kinds[2].W, plateId: nextPlate++,
-        pace: 1, reaction: 0.32,
-        rect: { x0: 1e9, x1: 1e9, z0: 1e9, z1: 1e9 }
-    }));
+    const dispatch = createDispatch(cars, lanes, R, (unit) => {
+        const kind = isBike(unit) ? PATROL_BIKE : PATROL_CAR;
+        return {
+            tint: new THREE.Color(0x102641), kind, len: kinds[kind].L, wid: kinds[kind].W, plateId: nextPlate++,
+            pace: 1, reaction: 0.32,
+            rect: { x0: 1e9, x1: 1e9, z0: 1e9, z1: 1e9 }
+        };
+    });
     const perLane = Math.max(2, Math.round(span / ((OLD_LENGTH * lanes.length) / quality.cars)));
     lanes.forEach((lane, li) => {
         lane.other = lanes[li ^ 2];
@@ -412,6 +416,10 @@ export function createTraffic(quality) {
         if (o.wreck) {
             // Dois carros parados e encostados não podem se acordar um ao outro para sempre.
             if (!o.loose && Math.abs(closing) < 0.3) return o;
+            if (o.hunt && twoWheels(o)) {
+                if (closing < 2.4) return o;
+                unseat(o, bt, hit, closing);
+            }
             o.loose ??= { vx: 0, vz: 0, w: 0, age: 0 };
             if (twoWheels(o)) o.lying = true;
             return o;
@@ -424,6 +432,7 @@ export function createTraffic(quality) {
             w.ai = o;
             w.crew = o.crew;
             if (o.police) {
+                w.deployed = o.deployed;
                 dispatch.take(o);
                 o.replaceIn = Infinity;
             } else cars.splice(cars.indexOf(o), 1);
@@ -431,28 +440,35 @@ export function createTraffic(quality) {
         } else vacate(o);
         if (twoWheels(w)) {
             w.lying = true;
-            w.crew = 0;
-            // O piloto voa por cima do guidão e a moto não volta para a faixa.
-            if (w.ai) {
-                const v = Math.hypot(bt.x, bt.z) || 1;
-                life?.eject?.(w.plateId, w.x, w.z, w.yaw, bt.x / v - 0.5 * hit.nx, bt.z / v - 0.5 * hit.nz, Math.max(5, closing + 0.4 * v));
-                w.ai.replaceIn = 6;
-                reserve.push(w.ai);
-                w.ai = null;
-            }
+            unseat(w, bt, hit, closing);
         }
         if (closing > 3) onHonk?.(w.x, w.z);
         return w;
+    }
+    /** O piloto voa por cima do guidão e a moto não volta para a faixa. */
+    function unseat(w, { x, z }, hit, closing) {
+        const c = w.ai;
+        if (c) {
+            const v = Math.hypot(x, z) || 1;
+            const dx = x / v - 0.5 * hit.nx, dz = z / v - 0.5 * hit.nz, speed = Math.max(5, closing + 0.4 * v);
+            if (!w.police) life?.eject?.(w.plateId, w.x, w.z, w.yaw, dx, dz, speed);
+            else if (!w.deployed) units?.eject?.(w, w.x, w.z, dx, dz, speed);
+            c.replaceIn = w.police ? 12 : 6;
+            if (!w.police) reserve.push(c);
+        }
+        w.ai = w.hunt = null;
+        w.crew = 0;
+        w.responding = w.deployed = false;
     }
     // ---------- viaturas fora da faixa (encalco.js) ----------
     let pursuit = { level: 0 };
     const around = [];
     function breakAway() {
         const target = vehicle ? { vehicle } : player;
-        if (!target || !dispatched(pursuit)) return;
+        if (!target) return;
         for (let i = dispatch.patrols.length - 1; i >= 0; i--) {
             const p = dispatch.patrols[i];
-            if (p.wreck || p.deployed || p.unit >= 2 + pursuit.level || !inReach(p, pursuit) || !strayed(pursuit, target, p.dir)) continue;
+            if (p.wreck || p.deployed || !dispatch.called(p) || !inReach(p, pursuit) || !strayed(pursuit, target, p.dir)) continue;
             const w = abandon(p);
             w.v = p.v;
             for (const k of ['unit', 'crew', 'gen']) w[k] = p[k];
@@ -1314,13 +1330,14 @@ export function createTraffic(quality) {
     const ball = new THREE.Sphere();
     const counts = meshes.map(() => 0);
     const riders = new Motociclistas(root, Math.min(24, cars.length));
+    const batedores = new Batedores(root);
     const marked = [];
     const tilt = new THREE.Euler();
     /** Rumo, caimento do terreno e suspensão do carro. */
     function attitude(v) {
         if (twoWheels(v)) {
             // Em curva deita com o embalo; parada pende para o descanso; largada, cai de lado.
-            const lean = v === vehicle ? v.lean + (v.crewless ? 0.14 : 0.06 * v.foot) : v.lying ? v.fallen * 1.36 : v.crew ? 0 : 0.16;
+            const lean = v === vehicle ? v.lean + (v.crewless ? 0.14 : 0.06 * v.foot) : v.lying ? v.fallen * 1.36 : !v.crew || v.deployed ? 0.16 : v.hunt ? v.lean || 0 : 0;
             return q.setFromEuler(tilt.set(v.tiltX || 0, v.yaw, (v.lying ? 0 : v.tiltZ || 0) - lean, 'YXZ'));
         }
         if (!v.tiltX && !v.tiltZ) return q.setFromAxisAngle(up, v.yaw);
@@ -1334,7 +1351,10 @@ export function createTraffic(quality) {
         attitude(v);
         mesh.setMatrixAt(i, mtx.compose(pos.set(v.x, v.y ?? ROAD_Y, v.z), q, one));
         mesh.setColorAt(i, v.tint);
-        if (v.lane && v !== vehicle && twoWheels(v)) riders.put(v.kind, v.plateId, v.v < 0.4, mtx);
+        if (v.police && twoWheels(v)) {
+            (v.attitude ??= new THREE.Quaternion()).copy(q);
+            if (v !== vehicle && v.crew && !v.deployed) batedores.put(v, pos, q);
+        } else if (v.lane && v !== vehicle && twoWheels(v)) riders.put(v.kind, v.plateId, v.v < 0.4, mtx);
         let crew = v === vehicle ? (v.crewless ? 0 : v.passenger ? 3 : 2) : v.crew || 0;
         if (v.police) {
             marked.push(v);
@@ -1384,6 +1404,7 @@ export function createTraffic(quality) {
         marked.length = 0;
         counts.fill(0);
         riders.begin();
+        batedores.begin();
         contactShadows.count = beams.count = brakes.count = 0;
         // dois passes: primeiro quem projeta sombra (prefixo do lote), depois o resto visível
         for (let pass = 0; pass < 2; pass++) {
@@ -1406,6 +1427,7 @@ export function createTraffic(quality) {
             if (pass === 0) meshes.forEach((m, i) => { if (m) m.userData.casters = counts[i]; });
         }
         riders.end();
+        batedores.end();
         drawPatrols(marked, camera, now, frustum);
         meshes.forEach((m, i) => {
             if (!m) return;
@@ -1433,6 +1455,7 @@ export function createTraffic(quality) {
         get vehicle() { return vehicle; },
         door,
         riders,
+        batedores,
         /** O motorista escolhido pelo jogador segura o carro até ele chegar à porta. */
         hold(c) { c.fright = Math.max(c.fright || 0, 0.4); },
         /** Tiro em (x, z): quem dirige a até 70 m acelera para sair dali, e parte deles buzina. */

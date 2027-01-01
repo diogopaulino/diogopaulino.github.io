@@ -12,6 +12,8 @@ import { P, propMaterial } from './props.js';
 import { litByLamps } from './lights.js';
 import { covers, outline } from './space.js';
 import { isOpening } from './terrain.js';
+import { HELI } from './ocorrencia.js';
+import { twoWheels } from './frota.js';
 import {
     CANALS, CITY_NORTH, FOOTBRIDGE_Z, WALK_EAST, WALK_WEST, ZONES, beachBridgeAt, canalEnd, hasSand,
     platformAt, seaDepth, unwarpZ, warpZ, worldGroundY
@@ -20,6 +22,7 @@ import {
 const BLUE = 0x203451, INK = 0x111c29, WHITE = 0xe8eaeb, RED = 0xc52638, GOLD = 0xffb744;
 const TAU = Math.PI * 2;
 const radius = 0.29;
+const BIKE_SIDE = 0.95;      // m do eixo da moto até quem acabou de descer
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (a, b, dt, k) => a + (b - a) * (1 - Math.exp(-dt * k));
 const turn = (a, b, dt, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * (1 - Math.exp(-dt * k));
@@ -46,7 +49,7 @@ function uniformMaterial(source) {
 // Corpos cujas roupas frias viram farda (farda.js); o quarto repete a agente.
 const BODIES = ['h1', 'm1', 'h3', 'm1'], TALL = [1.78, 1.7, 1.81, 1.74];
 
-function uniform(index, cast) {
+export function uniform(index, cast) {
     const avatar = cast?.get(BODIES[index]);
     const h = avatar ? fardado(avatar, { height: TALL[index] }) : kitOfficer(index);
     h.object.name = 'agente';
@@ -175,13 +178,13 @@ function aircraft(root) {
 
 function fly(h, state, t, dt, night, player) {
     const { body, rotor, tail, lights, beam, spot } = h;
-    const active = state.level >= 4;
+    const active = state.level >= HELI;
     // A aproximação e a saída são pelo lado do mar, livres da muralha de prédios.
     const tx = active ? state.x + 35 * state.dir + 13 * Math.sin(t * 0.6) : h.x + 38;
     const tz = active ? Math.max(warpZ(h.x, 5), state.z + 13 + 8 * Math.cos(t * 0.6)) : h.z + 95;
     const ty = active ? 29 + 2 * Math.cos(t * 0.77) : 85;
     const d = Math.hypot(tx - h.x, tz - h.z);
-    const k = Math.min(1.6, (state.level >= 5 ? 42 : 36) / Math.max(1, d));
+    const k = Math.min(1.6, 42 / Math.max(1, d));
     h.vx = damp(h.vx, (tx - h.x) * k, dt, 1.8);
     h.vz = damp(h.vz, (tz - h.z) * k, dt, 1.8);
     h.x += dt * h.vx;
@@ -346,18 +349,22 @@ function pose(o, moved, dt, t, seated) {
     const bend = clamp(seated * 1.42, 0, 1);
     // `side`: 1 na porta esquerda da viatura, −1 na direita, em qualquer rumo.
     const sn = Math.sin(car.yaw), cs = Math.cos(car.yaw);
-    o.door.visible = seated > 0 && seated < 1;
+    const bike = twoWheels(car);
+    const shift = bike ? BIKE_SIDE : 0.91;
+    o.door.visible = !bike && seated > 0 && seated < 1;
     if (o.door.visible) {
         o.door.position.set(car.x + sn * 0.84 + cs * side * 0.92, worldGroundY(car.x, car.z), car.z + cs * 0.84 - sn * side * 0.92);
         const swing = Math.min(1, Math.sin(seated * Math.PI) * 1.7);
         o.door.rotation.y = car.yaw - Math.PI / 2 - side * swing;
+    }
+    if (bend > 0) {
         h.bones.spine.rotation.x += 0.36 * bend;
         for (const leg of ['L', 'R']) {
             h.bones['thigh' + leg].rotation.x -= 1.1 * bend;
             h.bones['shin' + leg].rotation.x += 1.2 * bend;
         }
     }
-    mesh.position.set(o.x - cs * side * 0.91 * bend, worldGroundY(o.x, o.z) - 0.35 * bend, o.z + sn * side * 0.91 * bend);
+    mesh.position.set(o.x - cs * side * shift * bend, worldGroundY(o.x, o.z) - (bike ? 0.05 : 0.35) * bend, o.z + sn * side * shift * bend);
     mesh.rotation.y = o.yaw;
     // Arma apontada com as duas mãos (luta.js decide quando).
     const aim = (o.aim || 0) * (1 - bend);
@@ -401,8 +408,8 @@ export class Reforcos {
         return true;
     }
 
-    /** O agente ao volante foi puxado para fora da viatura. */
-    eject(car, x, z, dx, dz) {
+    /** O agente foi puxado para fora da viatura ou caiu da moto. */
+    eject(car, x, z, dx, dz, speed = 3) {
         let o = this.pool.find((a) => !a.active);
         if (!o) {
             if (this.pool.length >= 8) return;
@@ -422,7 +429,7 @@ export class Reforcos {
         o.route.length = 0;
         o.h.object.position.set(x, worldGroundY(x, z), z);
         o.h.object.rotation.y = o.yaw;
-        this.hit(o, 'officer', dx, dz, 3);
+        this.hit(o, 'officer', dx, dz, speed);
     }
 
     recruit() {
@@ -454,10 +461,11 @@ export class Reforcos {
         o.car = car;
         o.gen = car.gen;
         const sn = Math.sin(car.yaw), cs = Math.cos(car.yaw);
+        const along = twoWheels(car) ? -0.2 : 0.21, out = twoWheels(car) ? BIKE_SIDE : 1.53;
         const at = (side) => {
             o.side = side;
-            o.x = car.x + sn * 0.21 + cs * side * 1.53;
-            o.z = car.z + cs * 0.21 - sn * side * 1.53;
+            o.x = car.x + sn * along + cs * side * out;
+            o.z = car.z + cs * along - sn * side * out;
         };
         at((state.x - car.x) * cs - (state.z - car.z) * sn >= 0 ? 1 : -1);
         nearby(this.app, o, this.pool);
@@ -480,7 +488,7 @@ export class Reforcos {
         this.t += dt;
         const { player, driver, world } = this.app;
         const patrols = driver.traffic.patrols;
-        if (state.level >= 4) {
+        if (state.level >= HELI) {
             if (!this.flight) {
                 const root = new THREE.Group();
                 this.root.add(root);

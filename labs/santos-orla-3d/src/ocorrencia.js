@@ -13,6 +13,16 @@ const SPOTTED = 1.5;
 // Quem fica a menos de 20 m da última posição conhecida ainda está à vista de quem ligou: a busca esfria a 1/4 do ritmo.
 const NEARBY = 20;
 const LINGER = 0.25;
+/**
+ * Gravidade somada na mesma busca. A primeira infração vale as estrelas dela; depois, cada uma
+ * soma HEAT[estrelas] e a busca sobe no máximo uma estrela por vez, ao passar de HEAT[nível]:
+ *   nível 2 com 2 pontos · 3 com 4 · 4 com 8 · 5 com 14 e SIEGE segundos resistindo no nível 4
+ * Atropelar vale 2 pontos e atacar a patrulha, 4.
+ */
+const HEAT = [0, 1, 2, 4, 8, 14];
+const SIEGE = 30;
+/** O helicóptero só decola na última estrela. */
+export const HELI = 5;
 const MINOR = 3;             // teto de estrelas de quem só cometeu infração leve
 const CUFF = 2;              // s de contato a pé até a detenção
 const TICKET = 8;            // R$ do sinal vermelho flagrado só pela câmera
@@ -50,7 +60,7 @@ export class Ocorrencia {
         this.reason = this.status = this.source = '';
         this.speeding = this.run = this.crashLock = this.lightLock = this.speedLock = 0;
         this.scan = this.last = this.reply = this.pace = 0;
-        this.reports = 0;
+        this.reports = this.heat = this.siege = 0;
         this.ticket = null;
     }
 
@@ -71,7 +81,7 @@ export class Ocorrencia {
         const same = recent && (reason === this.reason || stars < 2) || stars < 2 && this.level >= MINOR;
         if (!same) this.last = this.duration;
         const quiet = !this.level;
-        this.level = Math.min(5, this.level + (same ? 0 : this.level > 1 && stars > 1 && reason === this.reason ? 1 : stars));
+        if (!same) this.escalate(stars);
         this.reason = reason;
         this.source = source;
         this.search = this.progress = this.scan = 0;
@@ -80,6 +90,14 @@ export class Ocorrencia {
         this.radius = 45 + 15 * this.level;
         this.status = this.seen ? 'Perseguição' : 'Rádio';
         this.reports++;
+    }
+
+    escalate(stars) {
+        this.heat += HEAT[stars];
+        let next = Math.max(stars, this.level);
+        if (this.level && next === this.level && next < 5 && this.heat >= HEAT[next + 1] && (next < 4 || this.siege >= SIEGE)) next++;
+        this.level = next;
+        this.heat = Math.max(this.heat, HEAT[next]);
     }
 
     // Só vale o que uma patrulha alcança com os olhos. À noite o alcance
@@ -98,7 +116,7 @@ export class Ocorrencia {
             if (u.ready && d < 28 * 28 && openSight(u, p, p.space, Math.sqrt(d))) return true;
         }
         const h = this.heli;
-        return !!h?.ready && this.level >= 4 && this.duration % 24 < 15 && d2(h, p) < (car ? 54 : 31) ** 2;
+        return !!h?.ready && this.level >= HELI && this.duration % 24 < 15 && d2(h, p) < (car ? 54 : 31) ** 2;
     }
 
     // Uma colisão presenciada por outro motorista ou por alguém na calçada
@@ -167,6 +185,7 @@ export class Ocorrencia {
         this.lightLock -= dt;
         if (!this.level) return;
         this.duration += dt;
+        if (this.level === 4) this.siege += dt;
         this.scan -= dt;
         if (this.scan <= 0) {
             this.seen = this.sight(p, night);

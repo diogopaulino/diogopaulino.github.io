@@ -77,11 +77,11 @@ export function helmet(shell = 0xffffff, dark = 0x101214) {
 }
 const gloss = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.1 });
 
-/** Capacete do jogador: preso à cabeça enquanto ele pilota. */
-export function wearHelmet(human, on) {
+/** Capacete preso à cabeça de quem pilota. */
+export function wearHelmet(human, on, shell = 0x1c2024) {
     let cap = human?.helmet;
     if (on && !cap) {
-        cap = human.helmet = new THREE.Mesh(helmet(0x1c2024, 0x0a0b0c), gloss());
+        cap = human.helmet = new THREE.Mesh(helmet(shell, 0x0a0b0c), gloss());
         cap.castShadow = true;
         human.bones.head.add(cap);
     }

@@ -814,6 +814,11 @@ vec3 patrolPaint(vec3 paint) {
     vec3 white = vec3(0.806, 0.823, 0.831);
     vec3 gold = vec3(0.98, 0.54, 0.038);
     vec3 p = vBody;
+    if (vCar.z < 0.36) {
+        // moto: tanque e carenagem brancos sobre azul, com o friso dourado entre eles
+        float line = p.y - 0.84 - 0.12 * p.z;
+        return line > 0.02 ? white : line > -0.01 ? gold : paint;
+    }
     if (p.y > 1.64 && abs(p.x) < 0.53 && abs(p.z + 0.65) < 0.32) {
         float id = vCrew > 3.0 || vCrew < 0.0 ? 7.0 : floor(vCrew * 10.0 + 0.5) - 11.0;
         vec2 uv = vec2(-p.x / 1.06, (p.z + 0.65) / 0.64) + 0.5;
@@ -915,6 +920,7 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                 #endif
                 // 12 a 19 são as peças 2 a 9 que viram com o guidão da moto.
                 float piece = vCar.w > 10.5 ? vCar.w - 10.0 : vCar.w;
+                bool patrol = (vCrew > 1.0 && vCrew < 2.0) || vCrew > 3.0 || vCrew < 0.0;
                 if (abs(piece - 1.0) < 0.5) {
                     // redoma do conversível: só existe onde o raio encontra banco ou gente
                     vPix = length(fwidth(normalize(vBody - vEye))) * 0.7;
@@ -928,7 +934,7 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                     if (arch < 0.0) discard;
                     // faixa azul da frota municipal
                     if (vCar.z > 0.5) paint = mix(paint, vec3(0.012, 0.13, 0.34), step(0.72, vBody.y) * step(vBody.y, 1.28));
-                    if ((vCrew > 1.0 && vCrew < 2.0) || vCrew > 3.0 || vCrew < 0.0) paint = patrolPaint(paint);
+                    if (patrol) paint = patrolPaint(paint);
                     // O motorista fica à esquerda. As portas do ônibus são só à direita.
                     if (vCar.z > 0.5 && vBody.x > 1.15 && vBody.y > 1.59 && vBody.y < 2.52 && vBody.z > 4.37 && vBody.z < 5.75)
                         carMask = vec4(0.0,1.0,0.0,0.12);
@@ -960,6 +966,7 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                     diffuseColor.rgb = vec3(0.006);
                     carMask = vec4(0.0);
                 } else if (piece < 3.5) {
+                    if (patrol && vCar.z < 0.36) paint = patrolPaint(paint);
                     diffuseColor.rgb = paint;
                     carGloss = 1.0;
                     carMask = vec4(1.0, 0.0, 0.0, 1.0);

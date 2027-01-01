@@ -409,7 +409,7 @@ export class OrlaAudio {
             patrol.balance.pan.setTargetAtTime(pan(dx, dz), t, 0.10);
         }
         patrol.gain.gain.setTargetAtTime(0.105 * (1 - distance / 160) ** 2, t, 0.12);
-        const h = state?.level >= 4 && state.heli;
+        const h = state?.level && state.heli;
         const power = h ? unit(1 - Math.hypot(h.x - eye.x, h.z - eye.z) / 180) : 0;
         rotor.gain.gain.setTargetAtTime(power * 0.75, t, 0.25);
         if (h) rotor.balance.pan.setTargetAtTime(pan(h.x - eye.x, h.z - eye.z), t, 0.18);

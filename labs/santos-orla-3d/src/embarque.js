@@ -127,7 +127,8 @@ export class Embarque {
     /** O jogador pediu para entrar em `car`. `alarm` é o tipo de furto, para a patrulha. */
     enter(car, alarm) {
         const { player } = this.app;
-        const driven = !!car.movingTarget && car.kind !== 3;
+        // A moto da patrulha em perseguição fora da faixa também tem alguém em cima.
+        const driven = (!!car.movingTarget || twoWheels(car) && !!car.hunt && !car.deployed) && car.kind !== 3;
         const bus = car.kind === 3;
         const door = bus ? 4.95 : DOOR;
         const reach = car.wid / 2 + (twoWheels(car) ? 0.3 : 0.44);
@@ -187,7 +188,7 @@ export class Embarque {
         const s = this.stage;
         const { player, patrol, world, audio } = this.app;
         const source = s.car;
-        const officer = source.police && source.movingTarget;
+        const officer = source.police && s.driven;
         const car = this.traffic.enterCar(source);
         if (!car) {
             this.stage = null;
@@ -209,7 +210,7 @@ export class Embarque {
     }
 
     /** Moto: empurra quem está em cima, se houver, e passa a perna. */
-    straddle(s, car) {
+    straddle(s, car, officer) {
         const { player, patrol, world, audio } = this.app;
         car.crewless = true;
         car.v = 0;
@@ -219,8 +220,9 @@ export class Embarque {
             shove: s.driven ? (owner) => {
                 const p = this.at(car, 0, -s.side * 0.55);
                 if (owner) world.parts.life.hit(owner, 'person', (car.x - player.x) || out.x, (car.z - player.z) || out.z, 4);
+                else if (officer) patrol.units.eject(car, p.x, p.z, out.x, out.z, 4);
                 else world.parts.life.eject(car.plateId, p.x, p.z, car.yaw, out.x, out.z, 4);
-                patrol.theft(owner ? 'bike' : 'driver');
+                patrol.theft(owner ? 'bike' : officer ? 'police' : 'driver');
                 audio.bump(4);
             } : null
         };

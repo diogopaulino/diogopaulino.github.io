@@ -6,6 +6,7 @@ import { TRAVESSAS } from './travessas.js';
 import { route, metric } from './rotas.js';
 import { WEST, EAST, GATES } from './navegacao.js';
 import { REAL } from './orla-real.js';
+import { twoWheels } from './frota.js';
 import { CATEGORIES, SPOTS } from './catalogo.js';
 import { canalRings } from './canais.js';
 import {
@@ -356,6 +357,7 @@ export function policeUnits(g, police, k, player, rotation) {
         g.scale(scale, scale);
         if (kind === 'car') {
             if (unit.dir < 0) g.rotate(Math.PI);
+            if (twoWheels(unit)) g.scale(0.74, 0.74);
             polygon(g, [[11, 0], [-7, -9], [-5, 0], [-7, 9]], INK);
             polygon(g, [[7, 0], [-4, -5.5], [-3, 0], [-4, 5.5]], unit.responding === false ? '#92d4ff' : color);
         } else if (kind === 'heli') {

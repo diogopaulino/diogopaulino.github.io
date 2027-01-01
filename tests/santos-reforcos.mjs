@@ -67,12 +67,12 @@ test('o agente continua visível sob os postes mesmo com o avatar oculto em prim
     }
 });
 
-test('o helicóptero vem do mar no nível quatro e busca no último ponto conhecido à noite', () => {
+test('o helicóptero vem do mar só na quinta estrela e busca no último ponto conhecido à noite', () => {
     const { team, app, state, tick } = setup();
-    state.level = 3;
+    state.level = 4;
     tick(30);
     assert.equal(team.heli, null);
-    state.level = 4;
+    state.level = 5;
     tick();
     const h = team.heli;
     const { x, z } = h;

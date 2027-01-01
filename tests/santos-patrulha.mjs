@@ -167,7 +167,27 @@ test('infração leve em série para em três estrelas e as graves continuam sub
     }
     assert.equal(s.level, 3);
     s.report(p, 'Atropelamento', 2, 'Denúncia');
+    assert.equal(s.level, 3, 'um atropelamento só já não leva de três a cinco');
+});
+
+test('a quinta estrela exige insistir: crimes graves em série e meio minuto de cerco no nível quatro', () => {
+    const s = new Ocorrencia(), p = player();
+    const seen = [];
+    for (let i = 0; i < 6; i++) {
+        s.report(p, 'Grave ' + i, 2, 'Denúncia');
+        seen.push(s.level);
+        s.duration += 10;
+    }
+    assert.deepEqual(seen, [2, 3, 3, 4, 4, 4]);
+    for (let i = 0; i < 4; i++) s.report(p, 'Ataque ' + i, 3, 'Patrulha');
+    assert.equal(s.level, 4, 'nem um massacre relâmpago pula o cerco');
+    s.siege = 30;
+    s.report(p, 'Mais um', 2, 'Denúncia');
     assert.equal(s.level, 5);
+    const t = new Ocorrencia();
+    t.report(p, 'Veículo tomado', 2, 'Motorista');
+    t.report(p, 'Viatura tomada', 3, 'Patrulha');
+    assert.equal(t.level, 3, 'uma infração nunca vale menos que as estrelas dela');
 });
 
 test('a multa da câmera sai da carteira sem deixar saldo negativo', () => {
@@ -185,7 +205,7 @@ test('a multa da câmera sai da carteira sem deixar saldo negativo', () => {
 test('a vítima tem prioridade sobre uma batida no mesmo quadro e as estrelas têm limite', () => {
     const s = new Ocorrencia(), p = player(), w = street();
     p.vehicle.faultImpact = 16;
-    for (const [type, reason, stars] of [['bike', 'Colisão com bicicleta', 2], ['person', 'Atropelamento', 4], ['officer', 'Agente atingido', 5]]) {
+    for (const [type, reason, stars] of [['bike', 'Colisão com bicicleta', 2], ['person', 'Atropelamento', 3], ['officer', 'Agente atingido', 4]]) {
         p.vehicle.victimImpact = type;
         s.driving(.05, p, w, true);
         assert.equal(s.reason, reason);

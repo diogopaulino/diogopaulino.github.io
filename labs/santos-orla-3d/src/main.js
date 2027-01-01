@@ -277,7 +277,11 @@ class App {
         // Os carros mostram um vulto ao volante até a foto da tripulação ficar pronta.
         this.world.parts.life?.ready.then(() => photographCrew(this.renderer, this.world.parts.life.cast, this.outfit, { high: 144, medium: 112 }[tier] ?? 80))
             .catch((error) => console.warn('Tripulação: sem fotos, os carros seguem com vultos.', error));
-        this.world.parts.life?.ready.then(() => this.world.parts.traffic.riders.load(this.world.parts.life.cast, tier === 'low' ? 2 : 1));
+        this.world.parts.life?.ready.then(() => {
+            const { traffic, life } = this.world.parts;
+            traffic.riders.load(life.cast, tier === 'low' ? 2 : 1);
+            traffic.batedores.load(life.cast);
+        });
         this.player.blockers = this.world.playerSolids();
         this.player.space = this.world.sectors.space;
         this.player.people = this.world.parts.life?.bodies ?? [];
@@ -1184,7 +1188,7 @@ class App {
             if (!action && this.nearCar) {
                 const c = this.nearCar;
                 const type = FROTA[c.kind] ?? FROTA[1];
-                action = c.police ? 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' : c.movingTarget ? `Tomar ${article(type)}` :
+                action = c.police ? type.two ? 'Pegar moto da patrulha' : 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' : c.movingTarget ? `Tomar ${article(type)}` :
                     c.private ? `Pegar ${type.name} com alarme` : `${type.two ? 'Subir' : 'Entrar'} n${article(type)}`;
             }
             if (!this.missions.id && !action) action = this.training.active ? 'Parar treino' : this.swing.active ? 'Descer' : this.training.find()?.spot.verb || (this.swing.find() ? 'Balançar' : '');

@@ -71,7 +71,7 @@ test('a patrulha entra na transversal atrás do carro', () => {
 
 test('encerrada a busca, a viatura larga a perseguição', () => {
     const s = scene(200, warpZ(200, -24), true);
-    chase(s, 6);
+    chase(s, 12);
     assert.ok(s.hunters().length > 0);
     s.state.clear();
     s.traffic.setPursuit(s.state);
