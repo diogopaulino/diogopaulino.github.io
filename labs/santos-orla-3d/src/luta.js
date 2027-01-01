@@ -3,11 +3,10 @@
  * cada golpe estão em `golpes.js`.
  *
  * O JOGADOR
- *   Soco encadeia jab, direto, cruzado e gancho; chute encadeia baixo, frontal e rodado. O toque
- *   dado durante um golpe fica guardado. Entre 0,05 s antes e 0,16 s depois do contato ele sai no
+ *   Um botão só. Ele encadeia uma das três sequências de `SERIES`, com socos e um chute; quem chega
+ *   correndo entra com o chute frontal, e quem está no chão leva chute e pisão. O toque dado durante um golpe fica guardado. Entre 0,05 s antes e 0,16 s depois do contato ele sai no
  *   ritmo e vale ×1,25. Acertar quem está armando o soco é contragolpe, ×1,4.
- *   Cada golpe anda até a distância certa do alvo, no máximo a 4,5 m/s. Em quem está no chão,
- *   qualquer um dos dois botões vira chute ou pisão.
+ *   Cada golpe anda até a distância certa do alvo, no máximo a 4,5 m/s.
  *   Recuar sem bater é defender: o dano cai para 30%.
  *
  * VIDA DO JOGADOR (0 a 100)
@@ -28,7 +27,7 @@
  *   Arma na mão do jogador ou 25 m de distância encerram a briga.
  *   Crianças e personagens da história nunca brigam nem apanham.
  *
- * SEGURADO: sem andar nem bater. Cada toque em Soltar, E, espaço, soco ou chute soma
+ * SEGURADO: sem andar nem bater. Cada toque em Soltar, E, espaço ou no ataque soma
  *   0,15·(1 + 0,5·força) e o esforço escapa 0,28 por segundo; em 1 o jogador se livra. Quem segura
  *   chama a polícia na hora, e o agente que chega prende sem perseguição.
  *
@@ -43,7 +42,7 @@ import { clipOf, locomotion, motionReady, strideLength } from './motion.js';
 import { ZONES, warpZ, worldGroundY } from './config.js';
 import { postoSpots } from './props.js';
 import { transact } from './caderno.js';
-import { CHUTES, GOLPES, SOCOS, caught, damage, fight, film, grab, height, outcome, recoil, unclench } from './golpes.js';
+import { GOLPES, caught, damage, fight, film, grab, height, outcome, pick, recoil, unclench } from './golpes.js';
 
 const FIGHTERS = 5;
 const SLOW = 1.3;             // quem não é o jogador bate mais devagar: dá tempo de defender
@@ -188,8 +187,8 @@ export class Luta {
     }
 
     // ---------- o jogador bate ----------
-    /** Botão de soco ou de chute. Guarda o toque se um golpe ainda está no ar. `fresh`: foi um toque, não o botão preso. */
-    attack(kind, fresh = true) {
+    /** Botão de ataque. Guarda o toque se um golpe ainda está no ar. `fresh`: foi um toque, não o botão preso. */
+    attack(fresh = true) {
         if (this.held) return fresh && this.struggle();
         if (this.out || this.app.player.down) return;
         const now = this.blow;
@@ -197,20 +196,20 @@ export class Luta {
             const g = GOLPES[now.kind];
             if (now.t < g.dur * 0.25) return;
             const late = now.t - g.at * g.dur;
-            this.next = { kind, perfect: fresh && now.hit && late > -0.05 && late < 0.16 };
+            this.next = { perfect: fresh && now.hit && late > -0.05 && late < 0.16 };
             return;
         }
-        this.launch(kind, false);
+        this.launch(false);
     }
 
-    launch(kind, perfect) {
+    launch(perfect) {
         const { player } = this.app;
         const near = this.app.actionKit.cast.close(this.life);
         const low = near?.entity.fall;
-        this.combo = this.comboT > 0 && this.chain === kind ? this.combo + 1 : 0;
-        this.chain = kind;
-        const list = kind === 'chute' ? CHUTES : SOCOS;
-        const name = low ? (this.combo % 2 ? 'pisao' : 'chao') : list[this.combo % list.length];
+        const going = this.comboT > 0;
+        this.combo = going ? this.combo + 1 : 0;
+        if (this.combo % 4 === 0) this.serie = Math.floor(Math.random() * 3);
+        const name = pick(this.combo, this.serie, { low, rush: Math.hypot(player.vx, player.vz) > 4 });
         this.blow = { kind: name, t: 0, mark: near?.entity ?? null, type: near?.type, perfect, hit: false, done: false, reach: 0.8 };
         this.comboT = GOLPES[name].dur + LINK;
         this.busy = 6;
@@ -218,7 +217,7 @@ export class Luta {
         else this.facing = player.look;
         if (!this.taught) {
             this.taught = true;
-            if (!matchMedia('(pointer: coarse)').matches) this.app.ui.setHint('J soca · K chuta · S recua e defende', 6000);
+            if (!matchMedia('(pointer: coarse)').matches) this.app.ui.setHint('J ataca: socos e chutes saem em sequência · S recua e defende', 6000);
         }
     }
 
@@ -261,9 +260,9 @@ export class Luta {
             } else audio.whiff?.(!!g.foot);
         }
         if (w.t > hitAt + 0.5 * (g.dur - hitAt) && this.next) {
-            const { kind, perfect } = this.next;
+            const { perfect } = this.next;
             this.blow = this.next = null;
-            this.launch(kind, perfect);
+            this.launch(perfect);
         } else if (w.t >= g.dur) this.blow = null;
     }
 

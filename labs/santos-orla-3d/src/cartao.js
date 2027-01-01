@@ -91,7 +91,7 @@ export class Cartao {
         }
         const keys = coarse() ?
             ['Círculo à esquerda anda', 'Arraste a tela para olhar', 'Perto de gente, carro ou balcão aparece um botão', 'Toque no radar para ver mapa e missões'] :
-            ['W A S D andam, Shift corre', 'Arraste para olhar', 'E fala, entra no carro e compra', 'J soca, K chuta, Q saca a pistola', 'N abre mapa e missões'];
+            ['W A S D andam, Shift corre', 'Arraste para olhar', 'E fala, entra no carro e compra', 'J ataca, Q saca a pistola', 'N abre mapa e missões'];
         const list = el('ul', 'mission-keys');
         list.append(...keys.map((t) => el('li', '', t)));
         this.show({

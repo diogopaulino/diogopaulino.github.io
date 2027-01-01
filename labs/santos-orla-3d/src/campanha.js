@@ -35,7 +35,7 @@ export const BRIEF = {
     chegada: {
         why: 'Seu avô deixou R$ 100, a pistola dele e um quiosque penhorado. Brandão quer R$ 2.500 até o fim da temporada. Dani, da rádio, sabe quem pode ajudar.',
         todo: ['Encontre Dani no calçadão do Gonzaga', 'Corra atrás de quem levar o gravador', 'Ganhe a briga e devolva o gravador'],
-        tip: { keys: 'Shift dispara · J soca · K chuta · recuar defende', touch: 'Segure Correr para disparar. Punho soca, bota chuta, recuar defende.' }, prize: 'R$ 80'
+        tip: { keys: 'Shift dispara · J ataca · recuar defende', touch: 'Segure Correr para disparar. O punho ataca: socos e chutes saem em sequência. Recuar defende.' }, prize: 'R$ 80'
     },
     resgate: {
         why: 'O mar puxou dois banhistas em frente ao Posto 3 e o salva-vidas está longe. Quem salva gente fica conhecido na praia.',

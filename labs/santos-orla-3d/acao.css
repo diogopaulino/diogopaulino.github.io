@@ -38,13 +38,8 @@
     touch-action: none;
 }
 .trigger svg {
-    width: 27px;
-    height: 27px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linejoin: round;
-    stroke-linecap: round;
+    width: 29px;
+    height: 29px;
 }
 .aiming .trigger { background: #feb870; color: #091724; }
 .reticle {
@@ -76,11 +71,6 @@
 }
 .reticle.locked { color: #ff5d4d; }
 
-/* Briga: o chute ocupa a casa do pulo enquanto ela dura. */
-.hud .kick, .is-touch .hud:not(.fighting) .touch-actions .kick, .hud.driving .touch-actions .kick { display: none; }
-.is-touch .hud.fighting:not(.driving) .touch-actions .kick { display: grid; right: calc(1.4 * var(--pad)); bottom: calc(1.12 * var(--pad)); width: calc(1.12 * var(--pad)); height: calc(1.12 * var(--pad)); }
-.is-touch .hud.fighting:not(.driving) .touch-actions #jumpButton { display: none; }
-.kick svg { width: 54%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
 .grip {
     position: absolute;
     left: 50%;
@@ -111,3 +101,4 @@
 .grip i { position: absolute; inset: auto 0 0; height: 8px; background: #ffd36b; transform-origin: left; transform: scaleX(var(--effort, 0)); }
 .grip:active { background: #ffd36b; color: #14202a; }
 @media (max-height: 520px) and (orientation: landscape) { .grip { bottom: 16%; min-height: 60px; } }
+.equip svg { fill: none; stroke: none; }

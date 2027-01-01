@@ -36,6 +36,18 @@ const HIGH = { head: 1.6, gut: 1.08, leg: 0.5, body: 0.28 };
 export const height = (kind) => GOLPES[kind]?.high ?? HIGH[GOLPES[kind]?.zone] ?? HIGH.head;
 export const SOCOS = ['jab', 'direto', 'cruzado', 'gancho'];
 export const CHUTES = ['baixo', 'frontal', 'rodado'];
+/** Sequências do botão único: os socos abrem a guarda e o chute entra no meio ou fecha. */
+export const SERIES = [
+    ['jab', 'direto', 'cruzado', 'frontal'],
+    ['jab', 'direto', 'baixo', 'gancho'],
+    ['direto', 'cruzado', 'jab', 'rodado']
+];
+/** Golpe da vez. Alvo no chão leva chute e pisão; quem chega correndo entra com o chute frontal. */
+export function pick(combo, serie, { low, rush } = {}) {
+    if (low) return combo % 2 ? 'pisao' : 'chao';
+    if (rush && !combo) return 'frontal';
+    return SERIES[serie % SERIES.length][combo % 4];
+}
 
 const build = (p) => 1 + 0.3 * (p.body?.muscle ?? 0) - (p.body?.old ? 0.35 : 0);
 

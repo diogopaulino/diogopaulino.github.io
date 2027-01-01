@@ -2,7 +2,7 @@ import './santos-three.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { CHUTES, GOLPES, SOCOS, damage, fight, height, outcome, recoil, unclench } = await import('../labs/santos-orla-3d/src/golpes.js');
+const { CHUTES, GOLPES, SERIES, SOCOS, damage, fight, height, outcome, pick, recoil, unclench } = await import('../labs/santos-orla-3d/src/golpes.js');
 const { Reacoes, fallPose } = await import('../labs/santos-orla-3d/src/queda.js');
 const { createHuman } = await import('../labs/shared/gfx/human.js');
 const { Vector3 } = await import('three');
@@ -105,4 +105,15 @@ test('chute na hora de levantar devolve a pessoa ao chão sem salto', () => {
     let down = 0;
     r.forEachDown(() => down++);
     assert.equal(down, 1);
+});
+
+test('um botão só: a sequência mistura socos e chute, e quem caiu leva chute', () => {
+    for (let serie = 0; serie < SERIES.length; serie++) {
+        const blows = [0, 1, 2, 3].map((combo) => pick(combo, serie));
+        assert.equal(blows.filter((b) => CHUTES.includes(b)).length, 1);
+        assert.equal(blows.filter((b) => SOCOS.includes(b)).length, 3);
+        assert.ok(SOCOS.includes(blows[0]));
+    }
+    assert.equal(pick(0, 0, { rush: true }), 'frontal');
+    for (const combo of [0, 1, 2]) assert.ok(['chao', 'pisao'].includes(pick(combo, 1, { low: true, rush: true })));
 });

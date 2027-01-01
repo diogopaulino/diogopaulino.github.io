@@ -11,8 +11,8 @@
     --r: max(12px, var(--safe-right));
     --t: calc(max(8px, var(--safe-top)));
     --b: calc(max(14px, var(--safe-bottom)));
-    --glass: #0a141b6b;
-    --rim: 1.5px solid #ffffff8c;
+    --glass: radial-gradient(circle at 50% 34%, #26343e9e, #0a131ab8);
+    --rim: 2px solid #ffffff73;
     --ink-line: 0 0 2px #000c, 0 1px 3px #000c, 0 0 6px #0006;
 }
 .is-touch .game-shell.is-playing:has(.hud:not([inert], [hidden])) > header { visibility: hidden; }
@@ -20,9 +20,10 @@
 .is-touch .pad-icon::before {
     content: '';
     display: block;
-    width: calc(.54 * var(--pad));
-    height: calc(.54 * var(--pad));
+    width: calc(.6 * var(--pad));
+    height: calc(.6 * var(--pad));
     flex: none;
+    filter: drop-shadow(0 1px 2px #0008);
     background: currentColor;
     mask: var(--pad-icon) center / contain no-repeat;
     -webkit-mask: var(--pad-icon) center / contain no-repeat;
@@ -79,9 +80,7 @@
     font-size: .92rem;
     line-height: 1.1;
     font-weight: 700;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-wrap: balance;
 }
 .is-touch .hud .drive-nav small { font-size: .72rem; margin: 0; }
 .is-touch .hud #drivePlace { display: none; }
@@ -240,7 +239,7 @@
 .is-touch .hud.driving #brakeButton:active, .is-touch .hud :is(.touch-actions .round-button, .drive-keys button, #actionButton, .steer-pad button):is(:active, .down) { background: #ffffffa6; color: #0c1a22; scale: .95; }
 .is-touch .hud .touch-actions .round-button[aria-pressed=true] { background: #ffd36bd9; color: #14202a; }
 .is-touch .hud .touch-actions .trigger { right: 0; bottom: 0; width: calc(1.32 * var(--pad)); height: calc(1.32 * var(--pad)); }
-.is-touch .hud .touch-actions .trigger svg { width: calc(.66 * var(--pad)); height: calc(.66 * var(--pad)); }
+.is-touch .hud .touch-actions .trigger svg { width: calc(.8 * var(--pad)); height: calc(.8 * var(--pad)); filter: drop-shadow(0 1px 2px #0008); }
 .is-touch .hud.aiming .touch-actions .trigger { background: #c23b2e94; color: #fff; }
 .is-touch .hud .touch-actions #runButton { right: calc(1.5 * var(--pad)); bottom: 0; }
 .is-touch .hud .touch-actions #jumpButton { right: calc(1.4 * var(--pad)); bottom: calc(1.12 * var(--pad)); }

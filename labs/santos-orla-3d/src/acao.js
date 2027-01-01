@@ -8,6 +8,7 @@
  * No toque, a mira se prende a quem estiver a menos de 5° do centro e a até 38 m, sem parede
  * no meio. O traço percorre a trajetória a 260 m/s.
  */
+import { glyph } from './icones.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -25,10 +26,6 @@ const coarse = () => matchMedia('(pointer: coarse)').matches;
 const HEIGHTS = [1.47, 1.45, 1.66, 3.08, 1.68, 1.25, 1.3, 1.84, 1.1, 1.1, 1.1, 1.1, 1.3, 1.1, 1.1];
 const vec = () => new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
-const scope = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M2 12H7M17 12H22M12 2V7M12 17V22"/><circle cx="12" cy="12" r="1"/></svg>';
-const fist = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12V7.8a2 2 0 0 1 4 0V6.6a2 2 0 0 1 4 0v.2a2 2 0 0 1 4 0v1a1.7 1.7 0 0 1 3.4 0V14a6.5 6.5 0 0 1-6.5 6.5H11A6.5 6.5 0 0 1 4.5 14v-1.6a1.9 1.9 0 0 1 1.9-1.9h5.2a1.8 1.8 0 0 1 0 3.6H9.4M8.5 7.8v2.6M12.5 6.8v3.7M16.5 7.8v3.6"/></svg>';
-const boot = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h6v9.5c1.5 1.6 3.6 1.9 5.6 2.5 1.6.5 2.4 1.7 2.4 3.5H7zM7 18.5V21h14v-2.5M7 7h3M7 10h3M2 8l2.5.8M2 12.5h2.5M2.5 17l2-.7"/></svg>';
-const pistol = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v5h-7v2a3 3 0 0 1-3 3H9l-1 5H3l2-10H3ZM5 10h9m-4 0-1 5M6 5V3M19 5V3"/></svg>';
 
 function button(host, name, label, content, action) {
     const b = document.createElement('button');
@@ -285,13 +282,10 @@ export class Acao {
         app.scene.add(this.item.model, this.item.jabHand, this.tracer, this.spark);
         const hud = app.ui.els.hud;
         const keys = hud.querySelector('.hud-actions');
-        this.toggleButton = button(keys, 'icon-button equip', 'Sacar ou guardar (Q)', pistol, () => this.toggle());
+        this.toggleButton = button(keys, 'icon-button equip', 'Sacar ou guardar (Q)', glyph('pistol'), () => this.toggle());
         this.ammo = button(keys, 'icon-button ammo', 'Recarregar (K)', '<b></b><small></small>', () => this.reload());
         keys.querySelector('.speed-pill').before(this.toggleButton, this.ammo);
-        this.touch = button(hud.querySelector('.touch-actions'), 'round-button trigger', 'Atirar (J)', scope, () => {});
-        this.kick = button(hud.querySelector('.touch-actions'), 'round-button kick', 'Chutar (K)', boot, () => {});
-        this.kick.addEventListener('pointerdown', (e) => { if (e.button === 0 && this.available && !this.armed) this.app.brawl.attack('chute'); });
-        this.kick.hidden = false; // o CSS mostra durante a briga
+        this.touch = button(hud.querySelector('.touch-actions'), 'round-button trigger', 'Atirar (J)', glyph('aim'), () => {});
         this.reticle = document.createElement('div');
         this.reticle.className = 'reticle';
         this.reticle.setAttribute('aria-hidden', 'true');
@@ -317,10 +311,7 @@ export class Acao {
                 this.held.add('key');
                 this.fire();
             }
-            if (e.code === 'KeyK') {
-                if (this.armed) this.reload();
-                else if (this.available) this.app.brawl.attack('chute');
-            }
+            if (e.code === 'KeyK' && this.armed) this.reload();
         });
     }
 
@@ -365,7 +356,7 @@ export class Acao {
     }
 
     triggerLabel() {
-        this.touch.innerHTML = this.armed ? scope : fist;
+        this.touch.innerHTML = glyph(this.armed ? 'aim' : 'fist');
         this.touch.title = this.armed ? 'Atirar (J)' : 'Socar (J)';
         this.touch.setAttribute('aria-label', this.touch.title);
     }
@@ -635,7 +626,7 @@ export class Acao {
         }
         if (!this.armed) {
             this.touch.hidden = false;
-            if (this.triggered) this.app.brawl.attack('soco', this.fresh);
+            if (this.triggered) this.app.brawl.attack(this.fresh);
             this.fistInView();
         } else {
             if (this.loading) {

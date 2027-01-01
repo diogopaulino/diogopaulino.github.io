@@ -39,7 +39,7 @@ const PLOT = {
             'Você é a cara do seu avô! Ele ajudou meio mundo nesta praia. O Brandão comprou a dívida do quiosque e quer R$ 2.500. Com cem contos no bolso não dá, mas trabalho aqui não falta. Deixa eu gravar seu nome pra apresentar na rád… Ei! Meu gravador!',
             'Correr atrás do ladrão'),
         { kind: 'pegar', who: 'Ladrão', name: 'Ladrão do gravador', dir: 1, ahead: 11, goal: 'Alcance o ladrão', lost: 'O ladrão sumiu com o gravador.' },
-        { kind: 'briga', waves: [{ n: 2, hp: 62 }], goal: 'Derrube os comparsas', call: 'Os comparsas dele chegaram. J ou punho soca, K ou bota chuta.' },
+        { kind: 'briga', waves: [{ n: 2, hp: 62 }], goal: 'Derrube os comparsas', call: 'Os comparsas dele chegaram. Ataque com J ou com o botão do punho.' },
         talk(DANI, 'fonte9', 'Dani · rádio do Gonzaga',
             'Você tá inteiro? Aqueles dois trabalham pro Brandão. Toma, é pouco, mas é seu. Vou falar de você no ar. Quem te ajudar a juntar os R$ 2.500 vai aparecer no mapa.',
             'Receber R$ 80')

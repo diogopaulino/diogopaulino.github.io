@@ -152,7 +152,7 @@ export class Comercio {
             b.type = 'button';
             name.textContent = item.name;
             price.textContent = real(item.price);
-            gain.textContent = lack > 0 ? 'faltam ' + real(lack) : item.drunk ? 'dá tontura' : '+ ' + Math.round(item.energy * 70) + ' ♥';
+            gain.textContent = lack > 0 ? 'faltam ' + real(lack) : item.drunk ? 'deixa tonto' : '+' + Math.round(item.energy * 70) + ' de vida';
             b.append(pic, name, price, gain);
             b.classList.toggle('is-short', this.app.driver.cash < item.price);
             b.onclick = () => this.choose(item);
