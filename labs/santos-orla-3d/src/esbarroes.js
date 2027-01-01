@@ -96,7 +96,7 @@ export class Esbarroes {
         this.traffic();
         const speed = player.riding ? player.bv : Math.hypot(player.vx, player.vz);
         this.last = speed;
-        if (this.wait <= 0 && !player.air && speed > (player.riding ? 2.2 : 6.8)) this.people(speed);
+        if (this.wait <= 0 && !player.air && speed > (player.riding ? 2.2 : 5)) this.people(speed);
     }
 
     /** Depois do passo: a bike parou de repente? */

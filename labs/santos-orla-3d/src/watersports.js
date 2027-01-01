@@ -8,8 +8,8 @@
  *   velocidade  stand up 1,0–1,5 m/s · caiaque 1,5–2,3 · canoa 3,2–3,9;
  *   remada      ângulo(t) = A · sin(ω · t + fase), aplicada no vertex shader só ao tronco, aos
  *               braços e ao remo (`aStroke`: peso no eixo z, peso no eixo x, altura do pivô);
- *   onda        o surfista fica deitado até a onda, desce 32 m em ~8 s em pé, na diagonal, e
- *               volta remando: ciclo de 30 s com a fase de cada um.
+ *   onda        o surfista espera deitado atrás da arrebentação, sobe numa crista de surf.js, corre
+ *               com ela até o raso, na diagonal da parede, e volta remando em 16 a 30 s.
  * No José Menino (canal 1 para oeste), onde fica o pico do Quebra-Mar, todos surfam; no resto
  * da orla só um em cada três entra na água.
  */
@@ -18,6 +18,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded, lerp, smoothstep } from '../../shared/gfx/core.js';
 import { CANALS, PLATFORMS, WALK_WEST, hasSand, seaDepth, shoreline, warpZ, warpSlope } from './config.js';
 import { P } from './props.js';
+import { crestDepth, nextCrest, offAt, peakAt, waveAt } from './surf.js';
 
 const RING = 480;
 const SKIN = [0x9a6a48, 0xc08a62, 0x6b4530];
@@ -38,7 +39,7 @@ function rig(list) {
 }
 
 /** Casco fino de seção oval, bicudo nas duas pontas, ao longo de z. */
-function hull(length, beam, depth, y, color, rocker = 0.12, seg = 12) {
+export function hull(length, beam, depth, y, color, rocker = 0.12, seg = 12) {
     const g = new THREE.SphereGeometry(1, seg, 14);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -234,7 +235,7 @@ export function createWatersports(quality) {
     const e = new THREE.Euler(0, 0, 0, 'YXZ');
     const v = new THREE.Vector3();
     const one = new THREE.Vector3(1, 1, 1);
-    const float = {};
+    const float = {}, face = {};
     const west = CANALS[0].x;
     let night = 0;
 
@@ -261,13 +262,26 @@ export function createWatersports(quality) {
             let along = 0;
             let yaw;
             if (surf) {
-                const u = mod(t + c.phase, 30) / 30;
-                const down = Math.min(1, u / 0.27);
-                const back = smoothstep(0.32, 0.9, u);
-                id = u < 0.27 ? 'ride' : 'prone';
-                off = 46 - 32 * down + 32 * back;
-                along = c.dir * 16 * (down - back);
-                yaw = u < 0.3 ? Math.PI + c.dir * -0.75 : c.dir * 0.4;
+                const out = 1.5 + 2 * peakAt(x);
+                if (c.wave === undefined) { c.wave = null; c.rest = c.phase * 0.4; c.deep = out; c.side = 0; }
+                const crest = c.wave === null ? null : crestDepth(x + c.side, c.wave, t);
+                if (c.wave !== null && (crest === null || crest < 0.7)) { c.wave = null; c.deep = Math.max(0.7, crest ?? 0.7); c.rest = 16 + c.phase * 0.5; }
+                if (c.wave === null) {
+                    c.rest -= dt;
+                    c.deep += Math.min(out - c.deep, dt * 0.13);
+                    c.side -= Math.sign(c.side) * Math.min(Math.abs(c.side), dt * 1.2);
+                    if (c.rest <= 0 && out - c.deep < 0.05) {
+                        const id = nextCrest(x, c.deep, t), gap = crestDepth(x, id, t);
+                        if (gap !== null && gap - c.deep < 0.03) { c.wave = id; c.dir = waveAt(x, c.deep, t, face).open; }
+                    }
+                } else {
+                    c.deep = crest - 0.07;
+                    c.side += c.dir * 4.6 * dt;
+                }
+                id = c.wave === null ? 'prone' : 'ride';
+                off = offAt(c.deep);
+                along = c.side;
+                yaw = c.wave !== null ? Math.PI + c.dir * -0.9 : c.rest > 3 ? c.dir * 0.3 : Math.PI;
             } else {
                 off += Math.sin(t * 0.05 + c.phase) * 5;
                 yaw = c.dir * (Math.PI / 2) + Math.sin(t * 0.09 + c.phase) * 0.12;
@@ -283,7 +297,7 @@ export function createWatersports(quality) {
             if (!surf) yaw -= Math.atan(warpSlope(px, zc));
             const depth = seaDepth(zc, px);
             ocean.floatAt(px, pz, t, yaw, type.half, 0.35, float, Math.min(1, depth * 0.3));
-            if (surf) float.y = ocean.surfaceAt(px, pz, t, depth);
+            if (surf) float.y = ocean.faceAt(px, pz, t);
             e.set(float.pitch, yaw, float.roll * 0.6 + (id === 'ride' ? c.dir * 0.12 : 0));
             m.compose(v.set(px, float.y + type.lift, pz), q.setFromEuler(e), one);
             if (used[id] < counts[id]) meshes[id].setMatrixAt(used[id]++, m);
