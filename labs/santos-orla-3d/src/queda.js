@@ -182,7 +182,9 @@ export class Reacoes {
             if (p.fall?.dead && player) {
                 const { x, z } = p.h.object.position;
                 const d = Math.hypot(x - player.x, z - player.z);
-                if (d > 130 || (d > 75 && p.fall.age > 20) || (d > 32 && p.fall.age > 150)) {
+                // a vaga volta ao fluxo, mas o corpo continua no lugar (`corpos.js`)
+                if (d > 130 || (d > 32 && p.fall.age > 20)) {
+                    this.onLeave?.(p);
                     p.fall = p.alarm = null;
                     p.gone = true;
                 }
@@ -249,12 +251,14 @@ export class Reacoes {
 
     takeBike(p) {
         const me = this.player;
-        if (!p || !me || me.vehicle || me.riding || me.air || me.vault || p !== this.nearBike(me.x, me.z)) return false;
+        if (!p || !me || me.vehicle || me.riding || me.air || p !== this.nearBike(me.x, me.z)) return false;
         p.taken = true;
         p.targetType = 'person';
         p.cur = p.walkTime = 0;
-        this.borrowed = me.bike;
-        this.borrowed?.repaint(p.color);
+        if (!p.ev) {
+            this.borrowed = me.bike;
+            this.borrowed?.repaint(p.color);
+        }
         this.startle(me.x, me.z);
         return true;
     }

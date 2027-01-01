@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { poseHuman } from '../../shared/gfx/human.js';
 import { P, signTexture } from './props.js';
 import { person } from './people.js';
+import { createAvatarHuman } from './avatars.js';
 import { GATES } from './navegacao.js';
 
 const ORANGE = 0xf26021, INK = 0x182736, WHITE = 0xf5f0de, STEEL = 0x95a6af;
@@ -64,7 +65,7 @@ function jacket(color) {
 }
 
 export class Bote {
-    constructor(scene) {
+    constructor(scene, cast) {
         this.root = new THREE.Group();
         this.root.name = 'Operação na baía';
         scene.add(this.root);
@@ -79,7 +80,8 @@ export class Bote {
         boat.add(label);
         this.vest = jacket(ORANGE);
         this.crew = [0xffcc27, 0xfc4914].map((color, i) => {
-            const h = person({ detail: 2, skin: i ? 0x905a40 : 0xc38962, female: !i, hair: i ? 0x777676 : 0x251814,
+            const avatar = cast?.get(i ? 'h6' : 'm1');
+            const h = avatar ? createAvatarHuman(avatar) : person({ detail: 2, skin: i ? 0x905a40 : 0xc38962, female: !i, hair: i ? 0x777676 : 0x251814,
                 top: 'tee', topColor: i ? 0x225b87 : 0x196657, bottom: 'shorts', bottomColor: INK, hat: i ? 'cap' : 'none' });
             h.object.frustumCulled = false;
             const vest = jacket(color);

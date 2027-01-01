@@ -22,7 +22,7 @@ export class Assalto {
         const a = this.app, p = a.player, kit = a.actionKit;
         return a.mode === 'tourist' && kit.armed && kit.available && !kit.loading && !kit.recoil &&
             !a.missions.id && !a.driver.fare && !a.driver.car && !a.race.active &&
-            !p.vehicle && !p.riding && !p.air && !p.vault && !p.seat;
+            !p.vehicle && !p.riding && !p.air && !p.seat;
     }
 
     candidate() {
@@ -79,6 +79,7 @@ export class Assalto {
             amount: flees || o.caution < 0.12 ? 0 : 9 + Math.floor(31 * ((o.caution * 17) % 1))
         };
         o.alarm = null;
+        a.talk?.react('assalto', o);
         a.patrol.state.report(p, 'Assalto', source === 'Vítima' ? 2 : 3, source);
         a.actionT = 0;
         return true;

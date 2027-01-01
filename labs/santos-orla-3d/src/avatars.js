@@ -25,6 +25,9 @@
  * (visitante), ou `addCrowdKind` para entrar na multidão instanciada do crowd.js.
  */
 import * as THREE from 'three';
+import { BODY_FRAGMENT, BODY_TEXEL, BODY_VERTEX } from './corpo.js';
+import { bareOf } from './pernas.js';
+import { tattooAtlas } from './visual.js';
 
 // ossos: [nome, pai, x, y, z] em repouso, iguais aos de gfx/human
 export const BONES = [
@@ -178,7 +181,7 @@ export function setAvatarLod(human, lod) {
  * Geometria para a multidão instanciada (crowd.js): mesmos atributos que o shader de lá lê —
  * aBody = (peça, osso a, osso b, luz·200) e aMix = peso do osso a — mais normal e uv do atlas.
  */
-export function crowdGeometry(geometry) {
+export function crowdGeometry(geometry, info) {
     const { position, normal, uv, skinIndex, skinWeight } = geometry.attributes;
     const body = new Uint8Array(position.count * 4);
     const mix = new Uint8Array(position.count);
@@ -194,6 +197,7 @@ export function crowdGeometry(geometry) {
     out.setAttribute('uv', uv);
     out.setAttribute('aBody', new THREE.BufferAttribute(body, 4));
     out.setAttribute('aMix', new THREE.BufferAttribute(mix, 1, true));
+    if (info?.sexo) for (const [name, attribute] of Object.entries(bareOf(geometry, info.sexo, info.faixa === 'criança'))) out.setAttribute(name, attribute);
     out.setIndex(geometry.index);
     return out;
 }
@@ -214,8 +218,9 @@ void crowdBone(out vec4 r0, out vec4 r1, out vec4 r2) {
 }`;
 const CROWD_BONES = 'vec4 crowd0, crowd1, crowd2;\ncrowdBone(crowd0, crowd1, crowd2);';
 const CROWD_NORMAL = `${CROWD_BONES}
-vec3 objectNormal = normalize(vec3(dot(crowd0.xyz, normal), dot(crowd1.xyz, normal), dot(crowd2.xyz, normal)));`;
-const CROWD_POSITION = `vec4 crowdRest = vec4(position, 1.0);
+vec3 bodyN = crowdNormal(position, normal);
+vec3 objectNormal = normalize(vec3(dot(crowd0.xyz, bodyN), dot(crowd1.xyz, bodyN), dot(crowd2.xyz, bodyN)));`;
+const CROWD_POSITION = `vec4 crowdRest = vec4(crowdBody(position, normal), 1.0);
 vec3 transformed = vec3(dot(crowd0, crowdRest), dot(crowd1, crowdRest), dot(crowd2, crowdRest));`;
 
 /**
@@ -227,7 +232,7 @@ vec3 transformed = vec3(dot(crowd0, crowdRest), dot(crowd1, crowdRest), dot(crow
  *   cor' = brilho · mix(cor, girarMatiz(cor, θ), frio)      giro no plano IQ do espaço YIQ
  * (cos θ, sen θ, brilho) vêm do texel 51 da linha da pessoa na textura de ossos.
  */
-const CROWD_TINT_TEXEL = BONES.length * 3;
+const CROWD_TINT_TEXEL = BODY_TEXEL - 1;
 const CROWD_TINT = /* glsl */ `
 varying vec3 vAvatarTint;
 vec3 avatarHue(vec3 c, vec2 cs) {
@@ -242,24 +247,26 @@ vec3 avatarHue(vec3 c, vec2 cs) {
  * Materiais do avatar para a multidão instanciada: cor do atlas no lugar da paleta, e o de
  * profundidade recortando o cabelo. `uniform` é { value: textura de ossos } (crowd.texture).
  */
+let ink = null;
 export function crowdAvatarMaterials(avatar, uniform) {
     const alphaTest = avatar.meta.alfa ? 0.42 : 0;
     const material = new THREE.MeshStandardMaterial({ map: avatar.map, roughness: 0.82, envMapIntensity: 0.85, alphaTest });
     material.name = `avatarCrowd:${avatar.meta.id}`;
     material.onBeforeCompile = (sh) => {
         sh.uniforms.uCrowd = uniform;
+        sh.uniforms.uInk = { value: ink ||= tattooAtlas() };
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', `#include <common>\n${CROWD_PARS}\nvarying vec3 vAvatarTint;`)
+            .replace('#include <common>', `#include <common>\n${CROWD_PARS}\n${BODY_VERTEX}\nvarying vec3 vAvatarTint;`)
             .replace('#include <beginnormal_vertex>', CROWD_NORMAL)
             .replace('#include <begin_vertex>', `${CROWD_POSITION}
                 vAvatarTint = texelFetch(uCrowd, ivec2(${CROWD_TINT_TEXEL}, int(aRow + 0.5)), 0).xyz;`);
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', `#include <common>\n${CROWD_TINT}`)
+            .replace('#include <common>', `#include <common>\n${CROWD_TINT}\n${BODY_FRAGMENT}`)
             .replace('#include <map_fragment>', `#include <map_fragment>
                 {
-                    vec3 c = diffuseColor.rgb;
+                    vec3 c = dressBody(diffuseColor.rgb);
                     float cool = smoothstep(0.08, 0.3, max(c.b - c.g, c.g - c.r) / (max(c.r, max(c.g, c.b)) + 0.02));
-                    diffuseColor.rgb = mix(c, avatarHue(c, vAvatarTint.xy), cool) * vAvatarTint.z;
+                    diffuseColor.rgb = mix(c, avatarHue(c, vAvatarTint.xy), cool * step(texelFetch(uCrowd, ivec2(${BODY_TEXEL + 1}, int(vRow + 0.5)), 0).a, 0.01)) * vAvatarTint.z;
                 }`);
     };
     material.customProgramCacheKey = () => 'avatarCrowd';
@@ -267,7 +274,7 @@ export function crowdAvatarMaterials(avatar, uniform) {
     depth.onBeforeCompile = (sh) => {
         sh.uniforms.uCrowd = uniform;
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', `#include <common>\n${CROWD_PARS}`)
+            .replace('#include <common>', `#include <common>\n${CROWD_PARS}\n${BODY_VERTEX}`)
             .replace('#include <begin_vertex>', `${CROWD_BONES}\n${CROWD_POSITION}`);
     };
     depth.customProgramCacheKey = () => 'avatarCrowdDepth';
@@ -283,7 +290,7 @@ export function crowdAvatarMaterials(avatar, uniform) {
 export function addCrowdKind(crowd, name, avatar, lods = [1, 2]) {
     const { material, depth } = crowdAvatarMaterials(avatar, { value: crowd.texture });
     const bins = lods.map((lod, i) => {
-        const src = crowdGeometry(avatar.lods[lod]);
+        const src = crowdGeometry(avatar.lods[lod], avatar.info);
         const g = new THREE.InstancedBufferGeometry();
         g.index = src.index;
         for (const key of Object.keys(src.attributes)) g.setAttribute(key, src.attributes[key]);

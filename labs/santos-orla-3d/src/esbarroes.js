@@ -48,8 +48,9 @@ export class Esbarroes {
         if (!down) return false;
         this.wait = 0.5;
         this.app.audio.bump(player.riding ? speed : 3.5);
+        if (type === 'person') this.app.talk?.react('esbarrao', hit);
         if (player.riding) {
-            patrol.state.report(player, type === 'officer' ? 'Agente atingido' : type === 'bike' ? 'Colisão com bicicleta' : 'Atropelamento de bike',
+            patrol.state.report(player, type === 'officer' ? 'Agente atingido' : type === 'bike' ? 'Colisão com bicicleta' : player.skate.on ? 'Pedestre atingido de skate' : 'Atropelamento de bike',
                 type === 'officer' ? 2 : 1, 'Pedestre');
             player.bv *= 0.45;
             player.steer += (Math.random() < 0.5 ? -1 : 1) * 0.35;
@@ -80,6 +81,7 @@ export class Esbarroes {
             // Só derruba quem está no rumo do carro, não quem encosta na lateral.
             if (speed < 3 || (player.x - o.x) * v.x + (player.z - o.z) * v.z < 0) continue;
             player.tumble(v.x * 0.75, v.z * 0.75);
+            this.app.brawl.hurt((speed - 3) * 6, v.x / speed, v.z / speed);
             audio.bump(speed);
             this.app.syncBikeUi();
             return;
@@ -100,9 +102,10 @@ export class Esbarroes {
     /** Depois do passo: a bike parou de repente? */
     after() {
         const { player, audio } = this.app;
-        if (!player.riding || player.onCourse || this.last < 6.5 || player.bv > this.last * 0.3 || this.wait > 0) return;
+        if (!player.riding || player.skate.on || player.onCourse || this.last < 6.5 || player.bv > this.last * 0.3 || this.wait > 0) return;
         this.wait = 0.5;
         audio.bump(this.last);
+        this.app.brawl.hurt((this.last - 5) * 4, 0, 0);
         this.crash(0.32);
     }
 }

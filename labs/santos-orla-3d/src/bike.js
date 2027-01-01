@@ -264,8 +264,8 @@ const pole = new THREE.Vector3();
 const e = new THREE.Euler();
 const X = new THREE.Vector3(1, 0, 0);
 
-/** Dois ossos até `target` (espaço do corpo); deixa em qUpper a rotação do segundo osso. */
-function limb(parent, upper, lower, end, target, towards, twist = 0) {
+/** Dois ossos até `target` (espaço do corpo); deixa em qUpper, e em `out`, a rotação do segundo osso. */
+export function limb(parent, upper, lower, end, target, towards, twist = 0, out = null) {
     qParent.setFromRotationMatrix(parent);
     start.copy(upper.position).applyMatrix4(parent);
     const l1 = lower.position.length();
@@ -282,12 +282,13 @@ function limb(parent, upper, lower, end, target, towards, twist = 0) {
     lower.quaternion.setFromUnitVectors(rest.copy(end.position).normalize(), goal.applyQuaternion(qInv.copy(qUpper).invert()));
     if (twist) lower.quaternion.multiply(qTwist.setFromAxisAngle(rest, twist));
     qUpper.multiply(lower.quaternion);
+    out?.copy(qUpper);
 }
 
 // mão no punho: dedos para a frente e para baixo, palma no guidão, polegar para dentro
 const FINGER = new THREE.Vector3(0, -0.6, 0.8);
 const PALM = new THREE.Vector3(0, -0.8, -0.6);
-const HOLD = [-1, 1].map((s) => {
+export const HOLD = [-1, 1].map((s) => {
     const rested = new THREE.Matrix4().makeBasis(new THREE.Vector3(-s, 0, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, s));
     const held = new THREE.Matrix4().makeBasis(PALM, FINGER, new THREE.Vector3().crossVectors(PALM, FINGER));
     return new THREE.Quaternion().setFromRotationMatrix(held.multiply(rested.invert()));

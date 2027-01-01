@@ -117,7 +117,7 @@ function farGround() {
     band(G.lawn, ZONES.median[0], ZONES.median[1], 4);
     band(G.asphalt, ZONES.roadS[0], ZONES.roadS[1], 5);
     band(G.mosaic, ZONES.walk[0], ZONES.walk[1], 5.4);
-    band(G.concrete, ZONES.walk[1], ZONES.bike[0], 3);
+    band(G.lawn, ZONES.walk[1], ZONES.bike[0], 4);
     band(G.bike, ZONES.bike[0], ZONES.bike[1], 3);
     band(G.concrete, ZONES.bike[1], ZONES.garden[0], 3);
     band(G.mosaic, ZONES.promenade[0], ZONES.wall, 5.4);

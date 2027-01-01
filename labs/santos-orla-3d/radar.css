@@ -24,10 +24,36 @@
 }
 .radar:focus-visible { outline-color: var(--sun); }
 @media (hover: hover) { .radar:hover { border-color: var(--sun); } }
+/* Saúde: um traço curto sob o radar. Verde, âmbar e vermelho piscando no fim. */
+.vital {
+    --dial: clamp(132px, min(16vw, 23dvh), 184px);
+    position: absolute;
+    left: max(1rem, var(--safe-left));
+    bottom: calc(1rem + var(--safe-bottom) - 11px);
+    width: var(--dial);
+    height: 6px;
+    border-radius: 3px;
+    background: #061520c9;
+    box-shadow: 0 0 0 1px #0b141acc;
+    overflow: hidden;
+    pointer-events: none;
+}
+.vital i { display: block; width: 100%; height: 100%; border-radius: 3px; background: #6fd08a; transform-origin: left; transform: scaleX(var(--hp, 1)); transition: transform .18s linear, background .3s linear; }
+.vital[data-state="mid"] i { background: #f0c25a; }
+.vital[data-state="low"] i { background: #f0604d; animation: vital .7s ease-in-out infinite alternate; }
+@keyframes vital { to { opacity: .45; } }
+.hud:is([hidden], [data-mode="cinematic"], [data-mode="map"], .flying) .vital, .hud:has(.radar[hidden]) .vital { display: none; }
+@media (prefers-reduced-motion: reduce) { .vital i { animation: none !important; } }
+.hurt-veil { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity .5s ease-out; background: radial-gradient(ellipse at center, transparent 52%, #7d0f12c4 118%); }
+.hurt-veil.on { opacity: var(--hurt, .6); transition-duration: .06s; }
+.game-shell canvas { transition: filter .9s ease-out; }
+.game-shell.is-out > canvas, .game-shell.is-out .stage canvas { filter: grayscale(1) brightness(.5) blur(2px); }
 @media (max-width: 720px) {
+    .vital { --dial: 100px; left: max(.75rem, var(--safe-left)); bottom: calc(9rem + var(--safe-bottom) - 11px); }
     .radar { --dial: 100px; left: max(.75rem, var(--safe-left)); bottom: calc(9rem + var(--safe-bottom)); }
 }
 @media (max-height: 520px) and (orientation: landscape) {
+    .vital { --dial: clamp(72px, 100dvh - 252px, 116px); bottom: calc(4.75rem + var(--safe-bottom) - 11px); }
     .radar { --dial: clamp(72px, 100dvh - 252px, 116px); bottom: calc(4.75rem + var(--safe-bottom)); }
 }
 /* Em telas largas, a ocorrência divide a primeira linha com o título. A barra

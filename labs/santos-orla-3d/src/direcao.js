@@ -4,6 +4,7 @@
  * O motorista controla a posição lateral dentro da pista e o carro segue a curva da
  * via quando o volante volta ao centro. A marcha a ré inverte também o esterço.
  */
+import { FROTA } from './frota.js';
 import { LAND_Y, WALK_WEST, WALK_EAST, ZONES, groundY, streetY, warpSlope, warpZ, unwarpZ } from './config.js';
 import { TURN_LANE, TURN_SPEED, corner, nextStreet, streetPoint, streetPose } from './travessas.js';
 
@@ -33,7 +34,7 @@ export function validVehicle(info) {
     if (!info) return false;
     const { x, z, dir, kind, tint, frontDent, rearDent, plateId, police } = info;
     return Number.isFinite(x) && x >= WALK_WEST && x <= WALK_EAST && Number.isFinite(z) && (dir === 1 || dir === -1)
-        && Number.isInteger(kind) && kind >= 0 && kind <= 3 && typeof police === 'boolean' && (!police || kind === 2)
+        && Number.isInteger(kind) && kind >= 0 && kind < FROTA.length && typeof police === 'boolean' && (!police || kind === 2)
         && Number.isInteger(plateId) && plateId >= 0 && plateId <= 5000000
         && Number.isInteger(tint) && tint >= 0 && tint <= 0xffffff
         && [frontDent, rearDent].every(d => Number.isFinite(d) && d >= 0 && d <= 1);
@@ -112,7 +113,7 @@ function streetFurniture(c, x, cz, space, side = false) {
 
 // Massas aproximadas em toneladas. Ao encostar em fila sem velocidade relativa
 // não há dano. A deformação plástica cresce com a energia dissipada (Δv²).
-export const MASS = [1.1, 1.35, 1.68, 11.7];
+export const MASS = FROTA.map((k) => k.mass);
 export function dent(c, front, delta) {
     if (delta < 1.5) return;
     const key = front ? 'frontDent' : 'rearDent';

@@ -33,6 +33,7 @@ import { WASH_GLSL } from './batch.js';
 import { wetGround } from './clima.js';
 import { night } from './lights.js';
 import { SWASH_GLSL } from './surf.js';
+import { GROUND_WEAR, STONE_WEAR, wearTexture } from './desgaste.js';
 
 /** Códigos de superfície. Os que passam de 5 reaproveitam uma camada de textura. */
 export const S = {
@@ -44,8 +45,8 @@ const LAYERS = 9;
 const TILE = 6;
 const PLANKS = 7;
 const ROCK = 8;
-/** Pedras do calçadão no lado do módulo de 5,4 m: peças de ~6 cm. */
-const STONES = 88;
+/** Pedras do calçadão no lado do módulo de 5,4 m: peças de ~9 cm, medidas em foto do piso. */
+const STONES = 60;
 
 /** Camada de cada célula das fotos, da esquerda para a direita e de cima para baixo. */
 const PHOTO_CELLS = [S.asphalt, S.concrete, ROCK, S.grass, S.sand, S.plaster, TILE, PLANKS];
@@ -190,7 +191,8 @@ function groundTextures(size) {
         });
     }
 
-    // ---- pedra portuguesa: cubos lascados à mão, cada um com contorno, tom e caimento próprios ----
+    // ---- pedra portuguesa: lascas de 4 a 6 lados encaixadas à mão, junta de cimento de poucos
+    // milímetros, cada uma com contorno, tom e caimento próprios ----
     {
         const cells = STONES;
         const count = cells * cells;
@@ -201,8 +203,8 @@ function groundTextures(size) {
         const tipY = new Float32Array(count);
         for (let i = 0; i < count; i++) {
             const row = Math.floor(i / cells);
-            cx[i] = 0.5 + (row & 1) * 0.46 + (rnd() - 0.5) * 0.5;
-            cy[i] = 0.5 + (rnd() - 0.5) * 0.38;
+            cx[i] = 0.5 + (row & 1) * 0.5 + (rnd() - 0.5) * 0.66;
+            cy[i] = 0.5 + (rnd() - 0.5) * 0.52;
             tone[i] = rnd();
             tipX[i] = (rnd() - 0.5) * 0.3;
             tipY[i] = (rnd() - 0.5) * 0.3;
@@ -219,8 +221,8 @@ function groundTextures(size) {
             for (let x = 0; x < size; x++) {
                 const i = y * size + x;
                 // borda lascada: o contorno treme alguns milímetros
-                const u = (x / size) * cells + (fine[i] - 0.5) * 0.16;
-                const w = v + (mid[i] - 0.5) * 0.1;
+                const u = (x / size) * cells + (fine[i] - 0.5) * 0.07;
+                const w = v + (mid[i] - 0.5) * 0.08;
                 const cu = Math.floor(u);
                 let d1 = 9, d2 = 9, id = 0, ox = 0, oy = 0;
                 for (let b = -1; b <= 1; b++) {
@@ -229,23 +231,22 @@ function groundTextures(size) {
                         const c = row + wrap(cu + a);
                         const ex = cu + a + cx[c] - u;
                         const ey = rv + b + cy[c] - w;
-                        // métrica entre o losango e o quadrado: peças de 4 a 6 lados
-                        const ax = Math.abs(ex);
-                        const ay = Math.abs(ey);
-                        const d = Math.max(ax, ay) * 0.72 + Math.sqrt(ax * ax + ay * ay) * 0.28;
+                        // distância reta com a pedra um pouco mais comprida que alta: lado quase sempre reto
+                        const d = Math.sqrt(ex * ex * 0.74 + ey * ey * 1.28);
                         if (d < d1) { d2 = d1; d1 = d; id = c; ox = ex; oy = ey; } else if (d < d2) d2 = d;
                     }
                 }
-                const face = smoothstep(0.05, 0.2, d2 - d1);
+                const face = smoothstep(0.02, 0.1, d2 - d1);
                 own[i] = id;
                 dx[i] = ox;
                 dy[i] = oy;
-                h[i] = face * (0.72 + 0.16 * smoothstep(0.1, 0.5, d2 - d1) + ox * tipX[id] + oy * tipY[id] + (tone[id] - 0.5) * 0.12 + (fine[i] - 0.5) * 0.1);
+                h[i] = face * (0.72 + 0.05 * smoothstep(0.05, 0.3, d2 - d1) + ox * tipX[id] + oy * tipY[id] + (tone[id] - 0.5) * 0.12 + (fine[i] - 0.5) * 0.1);
             }
         }
-        bake(S.mosaic, h, 3, (i) => {
+        bake(S.mosaic, h, 1.5, (i) => {
+            // abaixo de 0,4 é junta; o recorte da cor lê esse limite
             const joint = 1 - smoothstep(0.25, 0.6, h[i]);
-            const v = (0.62 + tone[own[i]] * 0.26 + (grain[i] - 0.5) * 0.1 + (fine[i] - 0.5) * 0.1) * (1 - joint * 0.62);
+            const v = lerp(0.58 + tone[own[i]] * 0.3 + (grain[i] - 0.5) * 0.08 + (fine[i] - 0.5) * 0.1, 0.24, joint);
             set(encode(v), encode(0.5 + clamp(dx[i], -1, 1) * 0.5), encode(0.5 + clamp(dy[i], -1, 1) * 0.5), lerp(0.44 + tone[own[i]] * 0.24, 0.95, joint));
         });
     }
@@ -505,6 +506,7 @@ export function groundMaterial(size, uTime) {
         sh.uniforms.uAsphalt = { value: masks };
         sh.uniforms.uRelief = { value: tex.relief };
         sh.uniforms.uSandTime = uTime;
+        sh.uniforms.uWear = { value: wearTexture() };
         sh.uniforms.uNight = night;
         sh.uniforms.uWetRoad = wetGround;
         sh.vertexShader = sh.vertexShader
@@ -533,6 +535,8 @@ export function groundMaterial(size, uTime) {
                 int groundCode;
                 vec4 relief;
                 float groundBump, groundWet, groundGloss;
+                ${GROUND_WEAR}
+                ${STONE_WEAR}
                 ${PAINT}
                 ${WASH_GLSL}`)
             .replace('#include <map_fragment>', `
@@ -549,6 +553,8 @@ export function groundMaterial(size, uTime) {
                 groundBump = 0.55;
                 groundWet = 0.0;
                 groundGloss = 0.0;
+                wearH = 0.0;
+                vec4 worn4 = ruin(vWp.xz);
                 // superfícies largas: segunda leitura girada e ampliada apaga a repetição
                 float macro = 1.0;
                 if (layer == 0 || layer == 3 || layer == 4) {
@@ -560,6 +566,12 @@ export function groundMaterial(size, uTime) {
                 base *= vGround.rgb;`)
             .replace('#include <color_fragment>', `
                 if (layer == 0) {
+                    vec3 cut = utilityCut(vWp.xz);
+                    vec3 bed = vec3(0.2, 0.185, 0.165) * (0.45 + 1.3 * texture(uWear, vWp.xz / 0.9).r);
+                    base *= 1.0 + (worn4.w - 0.5) * 0.24;
+                    base = mix(base, base * mix(0.6, 1.3, cut.z), cut.x * 0.85) * (1.0 - 0.55 * cut.y);
+                    base = mix(base * (1.0 - 0.62 * worn4.y), bed, worn4.z);
+                    wearH -= worn4.z * 0.035 + worn4.y * 0.006 - cut.x * 0.004;
                     float wear = relief.a * 1.2 - 0.3 + base.r * 2.0;
                     float paint = roadPaint(vCp, groundCode, wear, vGuv.x);
                     float yellow = 0.0;
@@ -585,6 +597,7 @@ export function groundMaterial(size, uTime) {
                         // A tinta perde cobertura primeiro sob as rodas.
                         paint *= 1.0 - track * 0.23 - tar * 0.42;
                     }
+                    paint *= (1.0 - worn4.z) * (1.0 - cut.x * 0.9) * (1.0 - worn4.y * 0.8) * (1.0 - 0.4 * worn4.x * smoothstep(0.45, 0.7, worn4.w));
                     base = mix(base, vec3(0.72, 0.715, 0.68), paint * 0.9);
                     base = mix(base, vec3(0.94, 0.56, 0.045), yellow * smoothstep(0.02, 0.5, wear) * 0.9);
                     groundGloss = max(groundGloss, max(paint, yellow) * 0.4);
@@ -608,6 +621,11 @@ export function groundMaterial(size, uTime) {
                         float piece = fract(sin(dot(floor(t), vec2(12.9898, 78.233))) * 43758.5453);
                         vec2 lot = texture(uRelief, vec3(vWp.xz * 0.13, 1.0)).ab;
                         base = vec3(0.4, 0.375, 0.335) * (0.9 + 0.14 * piece * sharp) * (0.72 + 0.34 * lot.x) * (1.0 - 0.45 * joint);
+                        // peça trincada e peça que saiu e virou cimento
+                        float gone = step(0.965, wearHash(floor(t) + 0.5)) * worn4.x * sharp;
+                        base *= (1.0 - 0.5 * worn4.y) * (0.9 + 0.2 * worn4.w);
+                        base = mix(base, vec3(0.3, 0.29, 0.27) * (0.7 + 0.5 * lot.y), max(gone, worn4.z));
+                        wearH -= gone * 0.012 + worn4.z * 0.012 + worn4.y * 0.003;
                         groundBump = 0.25;
                     } else {
                         vec2 toStone = (base.gb / max(vGround.gb, vec2(0.01)) * 2.0 - 1.0) * (${n2(5.4 / STONES)});
@@ -628,38 +646,74 @@ export function groundMaterial(size, uTime) {
                         }
                         ink = mix(ink, look == 0 ? 0.5 : 0.24, smoothstep(0.35, 0.9, aa));
                         float tone = base.r / 0.72;
-                        base = mix(vec3(0.6, 0.582, 0.54), vec3(0.062, 0.064, 0.068), ink) * mix(1.0, tone, 0.85) * vGround.r;
-                        groundBump = 0.9;
+                        float seam = (1.0 - smoothstep(0.3, 0.46, base.r / max(vGround.r, 0.01))) * (1.0 - smoothstep(0.01, 0.04, aa));
+                        base = mix(vec3(0.6, 0.582, 0.54), vec3(0.062, 0.064, 0.068), ink) * mix(1.0, tone, 0.8);
+                        base = mix(base, vec3(0.27, 0.25, 0.215), seam * 0.8) * vGround.r;
+                        base = looseStones(base, vWp.xz + toStone, worn4, aa);
+                        groundBump = 0.55;
                     }
                 } else if (layer == 2) {
-                    // calçadão de Santos: quadros brancos de canto redondo com miolo vermelho, campo
-                    // de pedra vermelha, filete branco entre os módulos e círculos nas laterais
-                    // o desenho é avaliado no centro de cada pedra: nenhuma sai meio branca, meio vermelha
+                    // calçadão de Santos, conferido em foto: faixas ao comprido, uma vermelha de círculos
+                    // brancos e uma branca de círculos vermelhos, em quadros de canto redondo, defasadas
+                    // meio quadro. Quem separa os quadros é um filete da cor da faixa vizinha.
+                    // O desenho é avaliado no centro de cada pedra: nenhuma sai meio branca, meio vermelha.
                     vec2 toStone = (base.gb / max(vGround.gb, vec2(0.01)) * 2.0 - 1.0) * (${n2(5.4 / STONES)});
-                    vec2 q = vCp.z < -1000.0 ? vWp.xz : vec2(vWp.x, vCp.z - (vCp.z < 20.0 ? ${n2((ZONES.walk[0] + ZONES.walk[1]) / 2)} : ${n2((ZONES.promenade[0] + ZONES.wall) / 2)}));
-                    if (vCp.z < -1000.0) q.y = mod(q.y + 2.9, 5.8) - 2.9;
                     float aa = max(fwidth(vWp.x), fwidth(vWp.z)) * 0.8 + 0.004;
-                    q += toStone * (1.0 - smoothstep(0.012, 0.05, aa));
-                    vec2 m = vec2(mod(q.x, 3.1) - 1.55, q.y);
-                    vec2 e = abs(m) - vec2(0.93, 0.78);
-                    float frame = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - 0.46;
-                    float core = (length(m / vec2(0.62, 0.5)) - 1.0) * 0.55;
-                    vec2 s = vec2(mod(q.x + 1.55, 3.1) - 1.55, abs(q.y) - 2.2);
-                    float dot_ = (length(s / vec2(0.62, 0.5)) - 1.0) * 0.55;
-                    float line = abs(s.x) - 0.07;
-                    float tone = base.r / 0.72;
-                    float white = max(smoothstep(aa, -aa, frame) * smoothstep(-aa, aa, core),
-                        max(smoothstep(aa, -aa, dot_), smoothstep(aa, -aa, line)));
+                    bool beach = vCp.z > 20.0;
+                    // y a partir da beira: da areia para o jardim no passeio, da ciclovia para a rua na calçada
+                    vec2 q = vCp.z < -1000.0 ? vWp.xz : vec2(vWp.x, beach ? ${n2(ZONES.wall)} - vCp.z : ${n2(ZONES.walk[1])} - vCp.z);
+                    q += toStone * vec2(1.0, vCp.z < -1000.0 ? 1.0 : -1.0) * (1.0 - smoothstep(0.012, 0.05, aa));
+                    vec2 size = beach ? vec2(3.1, 2.1) : vec2(2.7, 1.5);
+                    float row = (q.y - (beach ? 0.3 : -0.75)) / size.y;
+                    float band = floor(row);
+                    float whiteBand = mod(band, 2.0);
+                    vec2 m = vec2(mod(q.x + whiteBand * size.x * 0.5, size.x) - size.x * 0.5, (row - band - 0.5) * size.y);
+                    vec2 e = abs(m) - (size * 0.5 - vec2(0.3, 0.24));
+                    float panel = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - 0.24;
+                    vec2 r = beach ? vec2(0.56, 0.6) : vec2(0.45, 0.42);
+                    float disc = (length(m / r) - 1.0) * r.y;
+                    float own = smoothstep(aa, -aa, panel) * smoothstep(-aa, aa, disc);
+                    float white = mix(1.0 - own, own, whiteBand);
+                    float cement = 0.0;
+                    if (beach) {
+                        white = max(white, smoothstep(aa, -aa, q.y - 0.3));
+                        // tira de cimento entre o mosaico e a guia do jardim
+                        cement = smoothstep(-aa, aa, ${n2(ZONES.wall)} - vCp.z - 4.5);
+                    }
                     // muito longe o desenho vira a cor média
-                    white = mix(white, 0.42, smoothstep(0.5, 1.4, aa));
-                    float red = fract(relief.b * 37.0) * 0.1;
-                    vec3 stoneRed = vec3(0.235 + red, 0.075 + red * 0.45, 0.052 + red * 0.3);
-                    base = mix(stoneRed, vec3(0.66, 0.635, 0.585), white) * mix(1.0, tone, 0.85) * vGround.r;
-                    groundBump = 0.9;
+                    white = mix(white, beach ? 0.54 : 0.5, smoothstep(0.5, 1.4, aa));
+                    float tone = base.r / 0.72;
+                    float seam = (1.0 - smoothstep(0.3, 0.46, base.r / max(vGround.r, 0.01))) * (1.0 - smoothstep(0.01, 0.04, aa));
+                    float chip = fract(relief.b * 37.0);
+                    vec3 stoneRed = mix(vec3(0.245, 0.118, 0.086), vec3(0.37, 0.212, 0.158), chip);
+                    vec3 stoneWhite = mix(vec3(0.56, 0.545, 0.505), vec3(0.68, 0.65, 0.58), chip);
+                    base = mix(stoneRed, stoneWhite, white) * mix(1.0, tone, 0.8);
+                    base = mix(base, vec3(0.31, 0.277, 0.228) * (0.75 + 0.4 * texture(uWear, vWp.xz / 0.9).r), seam * 0.85) * vGround.r;
+                    base = looseStones(base, vWp.xz + toStone, worn4, aa);
+                    groundBump = 0.55;
+                    if (cement > 0.0) {
+                        vec3 slab = vec3(0.46, 0.42, 0.35) * (0.72 + 0.36 * texture(uWear, vWp.xz / 2.3).r) * (0.86 + 0.2 * texture(uWear, vWp.xz / 0.37).r);
+                        slab *= 1.0 - 0.4 * worn4.y;
+                        float kerb = smoothstep(-0.01, 0.01, ${n2(ZONES.wall)} - vCp.z - 5.62);
+                        slab = mix(slab, vec3(0.36, 0.17, 0.14) * (0.7 + 0.5 * worn4.x), kerb);
+                        base = mix(base, slab, cement);
+                        groundBump = mix(0.55, 0.0, cement);
+                        relief.a = mix(relief.a, 0.92, cement);
+                        wearH = mix(wearH, -0.004 * worn4.y, cement);
+                    }
                 } else if (layer == 3) {
                     // gramado aparado: verde-oliva, com manchas secas largas
                     float dry = smoothstep(0.35, 0.8, texture(uRelief, vec3(vWp.xz * 0.021 + 0.4, 3.0)).a);
                     base = mix(vec3(dot(base, vec3(0.3, 0.6, 0.1))), base, 0.82) * mix(vec3(0.94, 0.96, 0.9), vec3(1.26, 1.1, 0.92), dry * 0.55);
+                    // terra à mostra onde se pisa, tufos de mato e pontas queimadas
+                    vec4 near = texture(uWear, vWp.xz / 5.3), sod = texture(uWear, vWp.zx / 17.9 + 0.2);
+                    float bald = smoothstep(0.8, 0.96, sod.r + (near.r - 0.5) * 0.5 + (relief.a - 0.75) * 0.3);
+                    float tuft = texture(uWear, vWp.xz / 3.1 + 0.5).b * (1.0 - bald);
+                    vec3 earth = vec3(0.27, 0.19, 0.115) * (0.6 + 0.75 * near.r);
+                    base = mix(base, vec3(0.115, 0.2, 0.03) * (0.6 + 0.9 * relief.a), tuft * 0.6);
+                    base = mix(base, base * vec3(1.5, 1.22, 0.8), smoothstep(0.55, 0.85, near.r) * 0.4);
+                    base = mix(base, earth, bald * 0.82);
+                    wearH += tuft * 0.03 - bald * 0.018;
                     groundBump = 0.85;
                 }
                 else if (layer == 4) {
@@ -671,6 +725,8 @@ export function groundMaterial(size, uTime) {
                     float mirror = 1.0 - smoothstep(0.02, 0.24, h);
                     // linha de detrito da maré alta: conchinhas e folhas
                     float wrack = exp(-pow((h - 0.62) * 16.0, 2.0)) * (0.35 + 0.65 * step(0.62, relief.b * 0.2 + fract(sin(dot(floor(vWp.xz * 7.0), vec2(12.9, 78.2))) * 43758.5)));
+                    // bege medido em fotos da praia ao sol: sRGB 187 172 145 na areia fofa
+                    base *= vec3(0.93, 0.825, 0.7);
                     base = mix(base, vec3(0.19, 0.15, 0.1), wrack * 0.34);
                     // junto à mureta a areia fica solta e mais clara
                     base *= 1.0 + 0.1 * (1.0 - smoothstep(${n2(ZONES.sandTop)}, ${n2(ZONES.sandTop + 23)}, vCp.z));
@@ -682,17 +738,23 @@ export function groundMaterial(size, uTime) {
                     float aa = fwidth(vCp.z) + 0.004;
                     float mid = abs(vCp.z - ${n2((ZONES.bike[0] + ZONES.bike[1]) / 2)});
                     float tyre = exp(-pow((mid - 0.72) * 3.6, 2.0));
-                    // asfalto; nas travessias, tinta vermelha gasta onde a roda passa e a zebra do pedestre
+                    // piso rosado desbotado de sol, cinza onde a roda gastou; nas travessias, tinta
+                    // mais nova e a zebra do pedestre
                     float red = step(0.95, vGround.r);
                     float bare = tyre * 0.3 + smoothstep(0.45, 0.95, relief.a) * 0.22;
-                    vec3 road = vec3(0.115, 0.114, 0.111) * (0.62 + 1.1 * base.r) * (1.0 + tyre * 0.12);
+                    float fade = clamp(bare * 0.9 + (worn4.w - 0.4) * 0.5 + (texture(uWear, vWp.xz / 13.7).r - 0.5) * 0.7, 0.0, 1.0);
+                    vec3 road = mix(vec3(0.42, 0.205, 0.165), vec3(0.37, 0.31, 0.265), fade) * (0.7 + 0.75 * base.r);
                     base = mix(road, mix(vec3(0.33, 0.082, 0.078) * (0.6 + 0.9 * base.r), road * 1.6, bare * 0.65), red);
                     float worn = smoothstep(0.3, 0.75, relief.a);
-                    base = mix(base, vec3(0.74, 0.72, 0.66), bandAt(edge - 0.115, 0.058, aa) * 0.92 * worn);
+                    // guia de concreto rente ao piso
+                    base = mix(base, vec3(0.42, 0.385, 0.33) * (0.6 + 0.9 * base.r / 0.4 * 0.4), 1.0 - smoothstep(0.11 - aa, 0.11 + aa, edge));
                     float dash = bandAt(fract(vWp.x / 4.0) - 0.275, 0.275, (fwidth(vWp.x) + 0.004) / 4.0);
                     base = mix(base, vec3(0.78, 0.55, 0.06), bandAt(mid, 0.05, aa) * dash * 0.95 * worn * (1.0 - red * step(abs(vGuv.x), 2.2)));
                     float zebra = red * bandAt(vGuv.x, 1.5, fwidth(vGuv.x) + 0.004) * bandAt(fract((vCp.z - ${n2(ZONES.bike[0])}) / 0.75) - 0.5, 0.27, aa / 0.75);
                     base = mix(base, vec3(0.74, 0.72, 0.66), zebra * 0.92 * worn);
+                    base *= (1.0 - 0.6 * worn4.y) * (0.88 + 0.24 * worn4.w);
+                    base = mix(base, vec3(0.2, 0.18, 0.16) * (0.6 + 0.8 * worn4.w), worn4.z);
+                    wearH -= worn4.z * 0.016 + worn4.y * 0.005;
                     groundBump = 0.3;
                     groundGloss = tyre * 0.2;
                 } else if (groundCode == 11) {
@@ -720,6 +782,12 @@ export function groundMaterial(size, uTime) {
                     float d = min(e.x / aa.x, e.y / aa.y);
                     float near = 1.0 - smoothstep(0.004, 0.03, max(aa.x, aa.y));
                     base *= 1.0 - (1.0 - smoothstep(0.6, 1.8, d)) * 0.5 * near - exp(-min(e.x, e.y) * 60.0) * 0.1;
+                    // trinca com mato, mancha e canto quebrado
+                    float weed = worn4.y * smoothstep(0.5, 0.75, texture(uWear, vWp.xz / 2.3).r);
+                    base *= (1.0 - 0.6 * worn4.y) * (0.84 + 0.3 * worn4.w);
+                    base = mix(base, vec3(0.1, 0.16, 0.035), weed * 0.7);
+                    base = mix(base, vec3(0.25, 0.21, 0.165) * (0.6 + 0.8 * worn4.w), worn4.z * 0.85);
+                    wearH -= worn4.y * 0.006 + worn4.z * 0.014;
                 } else if (groundCode == 15) groundBump = 1.0;
                 else if (groundCode == 16) groundBump = 0.7;
                 else if (groundCode == 13) {
@@ -753,6 +821,15 @@ export function groundMaterial(size, uTime) {
                 float roughnessFactor = groundCode == 8 ? 0.36 : mix(relief.b, 0.05, groundGloss);`)
             .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = groundCode == 8 ? 0.8 : 0.0;')
             .replace('#include <normal_fragment_maps>', `
+                {
+                    // relevo do desgaste (altura em metros) direto das derivadas na tela
+                    vec3 px = dFdx(vWp), py = dFdy(vWp), wn = (vec4(normal, 0.0) * viewMatrix).xyz;
+                    vec3 r1 = cross(py, wn), r2 = cross(wn, px);
+                    float det = dot(px, r1);
+                    vec3 grad = sign(det) * (dFdx(wearH) * r1 + dFdy(wearH) * r2);
+                    float seen = 1.0 - smoothstep(0.01, 0.06, length(px));
+                    normal = normalize((viewMatrix * vec4(abs(det) * wn - grad * seen, 0.0)).xyz);
+                }
                 if (groundCode != 8) {
                     vec2 tilt = (relief.xy * 2.0 - 1.0) * groundBump;
                     vec3 wn = (vec4(normal, 0.0) * viewMatrix).xyz;

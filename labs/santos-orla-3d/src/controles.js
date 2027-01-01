@@ -10,6 +10,8 @@ const GLYPHS = {
     run: 'M21 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM5 13l6-4 7 1 3.5 6H28M17 11l-5 8 7 3 2 7M12 19l-3 6-7 1M4 18h3',
     jump: 'M18 6a2.6 2.6 0 1 1-5.2 0A2.6 2.6 0 1 1 18 6ZM4 7l5 6 7-2 6-3 4-6M16 11l2 8-8 3 1 6M18 19l6 2 3 5M3 29h4M20 29h8',
     bike: 'M11 21a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM31 21a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM6 21l6-10h9l-6 10H6ZM9 7l6 14M6 7h6M18 5h4l4 16',
+    skate: 'M3 12c3 0 3 4 6 4h14c3 0 3-4 6-4M13 21a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM24 21a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
+    trick: 'M5 22L25 8M9 25l-3-6M27 11l-3-6M8 9a9 9 0 0 1 8-5M16 4l-3-2M16 4l-3 3M25 22a9 9 0 0 1-8 6M17 28l3 2M17 28l3-3',
     gas: 'M10 4h12l2 3v18l-2 3H10l-2-3V7ZM12 9h8M12 14h8M12 19h8M12 24h8',
     brake: 'M5 10l2-2h18l2 2v12l-2 2H7l-2-2ZM10 12v8M16 12v8M22 12v8',
     reverse: 'M5 11h15a8 8 0 0 1 0 16h-3M12 4l-7 7 7 7',
@@ -66,7 +68,7 @@ export class Controles {
         pedal(app, host, 'accelerateButton', 'Acelerar', 'gas', 'accelerating');
         pedal(app, host, 'reverseButton', 'Freio', 'brake', 'reversing');
         for (const [id, glyph] of Object.entries({
-            runButton: 'run', jumpButton: 'jump', bikeTouchButton: 'exit', brakeButton: 'hand',
+            runButton: 'run', skateTouchButton: 'skate', trickButton: 'trick', jumpButton: 'jump', bikeTouchButton: 'exit', brakeButton: 'hand',
             taxiButton: 'taxi', hornButton: 'horn', exitCar: 'exit'
         })) icon($(id), glyph);
 

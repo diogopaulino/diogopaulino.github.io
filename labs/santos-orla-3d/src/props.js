@@ -21,22 +21,28 @@
  * cada ~100 m (48 conjuntos) e os 96 totens azuis da ciclovia (um a cada ~51 m).
  *
  * Também têm endereço no mapa, na faixa entre a avenida e a areia: 9 estações do Bike Santos,
- * 7 sanitários, 13 bebedouros e 10 paraciclos. A posição ao longo da orla é a do mapa; a
+ * 7 sanitários e 10 paraciclos. A posição ao longo da orla é a do mapa; a
  * estação e o paraciclo encostam na ciclovia. O desenho de cada um é do modelo (bicicleta
  * branca de saia e cesto laranja e paraciclo amarelo em "U" seguem as fotos).
  */
 import * as THREE from 'three';
 import { installLifebuoys } from '../../shared/gfx/lifebuoy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { paint, seeded } from '../../shared/gfx/core.js';
+import { clamp, paint, seeded } from '../../shared/gfx/core.js';
 import { surf, timber, steel, glass, lit, cloth } from './batch.js';
 import { LAMPS, beachRowAt, floodAt } from './lights.js';
 import {
-    ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
-    warpZ, unwarpZ, bandScale, gardenKind, hasSand, crossingAt, MOUTHS
+    WALK_EAST, WALK_WEST, ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
+    warpZ, unwarpZ, bandScale, bandGone, gardenKind, hasSand, sandWidth, onSand, crossingAt, MOUTHS, mapX, mapZ
 } from './config.js';
+import { GYM, GYMS, gymParts } from './ginastica.js';
+import { FITNESS, PLAYGROUNDS, SHOWERS } from './pontos.js';
+import { YARD, yardParts } from './parquinho.js';
+import { CANVAS, HUES, clubBanner, clubTables, clubTent, drinkCart, foodCart, menuBoard, plasticSet } from './areia.js';
+import { MENUS } from './cardapio.js';
 import { REAL } from './orla-real.js';
-import { gardenPathA, openingsIn, CROSSINGS } from './terrain.js';
+import { gardenPathA, openingsIn, crossPathsIn, CROSSINGS } from './terrain.js';
+import { CANGA_HUES, groupParts, makeGroup } from './turma.js';
 import { KIOSK_GROUPS, KIOSK_TABLES, KIOSK_BAY, kioskNames, kioskParts, kioskSign, kioskTint } from './kiosks.js';
 
 const strip = (g) => {
@@ -98,7 +104,7 @@ export function instances(geometry, material, list, { cast = true, receive = fal
     const c = new THREE.Color();
     let n = 0;
     list.forEach((it) => {
-        if (!real && bandScale(it.x, it.z) < 0.3) return;
+        if (!real && bandGone(it.x, it.z)) return;
         _e.set(it.rx || 0, it.ry || 0, it.rz || 0);
         _q.setFromEuler(_e);
         const sc = it.s ?? 1;
@@ -224,6 +230,11 @@ const KIOSKS = (() => {
         own.sort((a, b) => a.x - b.x);
         const names = kioskNames(group);
         own.forEach((k, i) => { k.names = [names[i * 2], names[i * 2 + 1]]; });
+        // o D’boa tem endereço no mapa: o letreiro vai para o módulo desse ponto
+        if (group.pin) {
+            const at = fromMap(...group.mapped[0]).x, home = own.reduce((a, b) => (Math.abs(a.x - at) < Math.abs(b.x - at) ? a : b)), now = own.find((k) => k.names.includes(group.pin));
+            [home.names, now.names] = [now.names, home.names];
+        }
         list.push(...own);
     });
     return list;
@@ -245,16 +256,84 @@ const BEACH_TENTS = [
     [4094, 82, 'MOINHO PACÍFICO'], [4304, 98, 'MAR E SOL DRINKS'], [4930, 78, 'CREPE DA BIA'], [5128, 72, 'C. I. DE REGATAS'], [5197, 90, 'CLUBE DO ALEMÃO'],
     [5217, 72, 'VASCO DA GAMA'], [5249, 92, 'CARRINHO DO MÁRIO'], [5262, 76, 'BARRACA MÁRIO'], [5276, 74, 'ZELITOS LA PLAYA'], [5313, 73, 'PASTEL DA CIDA']
 ];
-/** Barracas fixas na areia (associações, aluguel de cadeiras): construções do mapa sobre a areia + as que têm nome. */
-const TENTS = (() => {
-    const list = SEASIDE.filter((r) => r[10] && Math.min(r[2], r[3]) >= 4.5 && Math.max(r[2], r[3]) <= 16).map((r) => ({ ...fromMap(r[0], r[1]), ry: -r[4] }));
+const SELLS = /BATIDAS|DRINKS|PAST|CREPE|CARRINHO|SUCOS|FRUTAS|MARGARIDO|PIRATA|TOA A TOA|PÉ NA AREIA|DILMA|INÁCIO|MAZINHA|NOVO MILÊNIO|SANTA AREIA/;
+const FRIES = /PAST|CREPE/;
+/**
+ * Tendas de clube e associação (construções do mapa sobre a areia + as que têm nome) e carrinhos
+ * com nome. A tenda usa o comprimento do mapa quando ele existe.
+ */
+const toWater = (x, z) => warpZ(x, ZONES.waterline) - warpZ(x, z);
+const [TENTS, STALLS] = (() => {
+    const list = SEASIDE.filter((r) => r[10] && Math.min(r[2], r[3]) >= 4.5 && Math.max(r[2], r[3]) <= 16)
+        .map((r) => ({ ...fromMap(r[0], r[1]), len: clamp(Math.max(r[2], r[3]), 7, 12) }));
+    const stalls = [];
     for (const [s, n, name] of BEACH_TENTS) {
         const at = fromMap(s, n);
+        if (SELLS.test(name)) {
+            stalls.push({ ...at, name, food: FRIES.test(name) ? 'pastel' : null });
+            continue;
+        }
         const near = list.find((t) => !t.name && Math.abs(t.x - at.x) < 9 && Math.abs(warpZ(t.x, t.z) - warpZ(at.x, at.z)) < 22);
         if (near) near.name = name;
-        else list.push({ ...at, ry: 0, name });
+        else list.push({ ...at, len: 10, name });
     }
-    return list.filter((t) => t.z > ZONES.sandTop + 2 && t.z < ZONES.waterline - 20);
+    const dry = (t) => t.z > ZONES.sandTop + 1 && toWater(t.x, t.z) > 14;
+    const tents = [];
+    // a lona é larga: quem cairia por cima da vizinha anda para o lado
+    for (const t of list.filter(dry).sort((a, b) => a.x - b.x)) {
+        const last = tents[tents.length - 1];
+        if (last && t.x - last.x < 6.6 && Math.abs(warpZ(t.x, t.z) - warpZ(last.x, last.z)) < 13) t.x = last.x + 6.6;
+        t.z = Math.max(t.z, unwarpZ(t.x, warpZ(t.x, ZONES.sandTop) + t.len / 2 + 1.5));
+        tents.push(t);
+    }
+    return [tents, stalls.filter(dry)];
+})();
+const clearOf = (x, z, dx, dz) => TENTS.every((t) => Math.abs(t.x - x) > dx + 2.8 || Math.abs(warpZ(t.x, t.z) - warpZ(x, z)) > dz + t.len / 2)
+    && STALLS.every((t) => Math.abs(t.x - x) > dx + 1.4 || Math.abs(warpZ(t.x, t.z) - warpZ(x, z)) > dz + 1.4);
+/** Lugar livre mais perto do pedido, andando de 4 em 4 m ao longo da areia. */
+const settleAt = (g, m, dx, dz, busy = []) => {
+    for (let k = 0; k < 16; k++) {
+        const x = g.x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 4;
+        const z = onSand(x, m);
+        if (hasSand(x) && sandWidth(x) > 34 && !CANALS.some((c) => Math.abs(c.x - x) < c.width / 2 + dx + 2) && clearOf(x, z, dx, dz)
+            && busy.every((b) => Math.abs(b.x - x) > dx + b.w / 2 + 1)) return { ...g, x, z };
+    }
+    return null;
+};
+/** Ponto do mapa na areia, com o conjunto inteiro para fora da guia. */
+const mappedSpot = ([s, n], d) => {
+    const x = mapX(s);
+    const z = mapZ(n);
+    return { x, z: unwarpZ(x, unwarpZ(x, z) < 40 ? z : Math.max(z, warpZ(x, ZONES.sandTop) + d / 2 + 0.8)), ry: 0 };
+};
+/** Academia de inox e parquinho de troncos: os mapeados no lugar exato, os outros perto de cada canal. */
+export const GYM_SPOTS = FITNESS.map((p) => mappedSpot(p, GYM.d));
+export const YARD_SPOTS = PLAYGROUNDS.map((p) => mappedSpot(p, YARD.d));
+for (const g of GYMS) {
+    const busy = () => [...GYM_SPOTS.map((q) => ({ x: q.x, w: GYM.w })), ...YARD_SPOTS.map((q) => ({ x: q.x, w: YARD.w }))];
+    let at = GYM_SPOTS.find((q) => Math.abs(q.x - g.x) < 90);
+    if (!at) {
+        at = settleAt(g, 4.2, GYM.w / 2, GYM.d / 2, busy());
+        if (!at) continue;
+        GYM_SPOTS.push(at);
+    }
+    if (YARD_SPOTS.some((q) => Math.abs(q.x - at.x) < 90)) continue;
+    const yard = settleAt({ x: at.x + GYM.w / 2 + 3 + YARD.w / 2, ry: 0 }, 5.5, YARD.w / 2, YARD.d / 2, busy());
+    if (yard) YARD_SPOTS.push(yard);
+}
+/**
+ * Conjuntos de ducha: os 16 com posição no OpenStreetMap e, nos vãos, um a cada ~112 m no começo da
+ * areia (ESTIMADO), até perto dos 47 que a prefeitura informa.
+ */
+export const SHOWER_SPOTS = (() => {
+    const list = SHOWERS.map(([s, n]) => ({ x: mapX(s), z: unwarpZ(mapX(s), mapZ(n)) }));
+    for (let x = WALK_WEST + 60; x < WALK_EAST - 60; x += 112) {
+        const near = (q, w) => Math.abs(q.x - x) < w / 2 + 5;
+        if (!hasSand(x) || sandWidth(x) < 22 || CANALS.some((c) => Math.abs(x - c.x) < c.width / 2 + 7) || GYM_SPOTS.some((q) => near(q, GYM.w)) || YARD_SPOTS.some((q) => near(q, YARD.w)) || list.some((q) => Math.abs(q.x - x) < 78)) continue;
+        const z = ZONES.sandTop + 1.4 / Math.max(0.3, bandScale(x, ZONES.sandTop + 2));
+        if (clearOf(x, z, 4, 2)) list.push({ x, z });
+    }
+    return list;
 })();
 /** Pontos de ônibus da avenida: [x, lado] com lado −1 = calçada dos prédios, +1 = calçadão. */
 // o abrigo de 4,5 m não cai na faixa, na boca de rua nem no retorno: anda até 14 m para o lado livre
@@ -483,7 +562,9 @@ const GALV = 0x7b838a;
 const UMB = [0xc9342f, 0xe3b02c, 0x226fb6, 0x268a5c, 0xdb6b22, 0xb63f7e, 0x1b5494, 0x2aa0a4];
 // lona listrada com branco: verde é a cadeira de aluguel mais comum nas fotos
 const CHAIR = [0x1d6b45, 0x1d6b45, 0x1d6b45, 0x24589e, 0x24589e, 0xc23a2e];
-const TENT = [0x1f62ab, 0x2d8a57, 0xd9a92c, 0xc93a31];
+/** Sorteio fixo por endereço, 0–1. */
+const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+const WHITE_BOX = 0xeceae2;
 
 /** Peças-modelo do mobiliário: montadas uma vez por lote e reaproveitadas em todo setor. */
 function templates(batch) {
@@ -549,37 +630,83 @@ function templates(batch) {
     ];
 
     // ---------- bancos e lixeiras ----------
-    // o banco da orla: dois berços de concreto, com o encosto na haste alta, e pranchas de madeira escura
-    const cradle = new THREE.Shape();
-    cradle.moveTo(-0.36, 0);
-    cradle.lineTo(-0.31, 0.6);
-    cradle.quadraticCurveTo(-0.3, 0.66, -0.245, 0.66);
-    cradle.quadraticCurveTo(-0.2, 0.66, -0.19, 0.6);
-    cradle.quadraticCurveTo(-0.13, 0.31, 0.03, 0.29);
-    cradle.quadraticCurveTo(0.12, 0.29, 0.15, 0.405);
-    cradle.lineTo(0.3, 0.405);
-    cradle.lineTo(0.335, 0);
+    // Banco e lixeira medidos em foto da Prefeitura (troca do mobiliário do jardim, 2020): banco de
+    // duas laterais de concreto com um furo redondo e dois rasgos, tampo e encosto de uma prancha só;
+    // lixeira quadrada de concreto, borda arredondada e painéis verdes com "lixo" à mão.
+    // Medidas estimadas pela proporção com o assento.
+    const flank = new THREE.Shape();
+    flank.moveTo(-0.34, 0);
+    flank.lineTo(-0.36, 0.8);
+    flank.quadraticCurveTo(-0.355, 0.82, -0.33, 0.82);
+    flank.lineTo(-0.272, 0.82);
+    flank.lineTo(-0.16, 0.38);
+    flank.lineTo(0.3, 0.38);
+    flank.lineTo(0.2, 0.02);
+    flank.quadraticCurveTo(0.193, 0, 0.17, 0);
+    const slot = (z) => {
+        const hole = new THREE.Path();
+        hole.moveTo(z - 0.011, 0.1); hole.lineTo(z + 0.011, 0.1); hole.lineTo(z + 0.011, 0.27); hole.lineTo(z - 0.011, 0.27);
+        return hole;
+    };
+    flank.holes.push(new THREE.Path().absarc(-0.05, 0.185, 0.088, 0, Math.PI * 2, true), slot(-0.215), slot(0.105));
     T.bench = [];
-    for (const x of [-0.56, 0.56]) {
-        const g = new THREE.ExtrudeGeometry(cradle, { depth: 0.13, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1, curveSegments: 7 });
-        g.translate(0, 0, -0.065);
+    for (const x of [-0.8, 0.8]) {
+        const g = new THREE.ExtrudeGeometry(flank, { depth: 0.115, bevelEnabled: true, bevelSize: 0.007, bevelThickness: 0.007, bevelSegments: 1, curveSegments: 9 });
+        g.translate(0, 0, -0.0575);
         g.rotateY(-Math.PI / 2);
         g.translate(x, 0, 0);
-        T.bench.push(surf(P.geo(g, 0x8d877b), 0.88));
+        T.bench.push(surf(P.geo(g, 0xb3b0a7), 0.88));
     }
-    for (let k = 0; k < 4; k++) T.bench.push(timber(P.box(1.86, 0.042, 0.112, 0, 0.428 + (k === 0 ? 0.004 : 0), 0.265 - k * 0.124, 0x5b4636)));
-    for (let k = 0; k < 3; k++) T.bench.push(timber(P.box(1.86, 0.1, 0.04, 0, 0.56 + k * 0.122, -0.168 - k * 0.022, 0x59432f, 0, -0.18)));
-    for (const x of [-0.56, 0.56]) {
-        T.bench.push(timber(P.box(0.09, 0.4, 0.035, x, 0.68, -0.222, 0x4d3a2c, 0, -0.18)));
-        for (let k = 0; k < 4; k++) T.bench.push(steel(P.cyl(0.011, 0.011, 0.012, x, 0.452, 0.265 - k * 0.124, 0x75706a, 6), 0.55));
-    }
+    /** Prancha com as quinas de cima arredondadas; perfil em (z, y). */
+    const plank = (depth, thick, r) => {
+        const p = new THREE.Shape();
+        p.moveTo(-depth / 2, 0); p.lineTo(depth / 2, 0); p.lineTo(depth / 2, thick - r);
+        p.quadraticCurveTo(depth / 2, thick, depth / 2 - r, thick); p.lineTo(-depth / 2 + r, thick);
+        p.quadraticCurveTo(-depth / 2, thick, -depth / 2, thick - r);
+        const g = new THREE.ExtrudeGeometry(p, { depth: 1.78, bevelEnabled: false, curveSegments: 3 });
+        g.translate(0, 0, -0.89);
+        return g.rotateY(-Math.PI / 2);
+    };
+    const board = 0x6b3a2c;
+    T.bench.push(timber(P.geo(plank(0.47, 0.065, 0.022).translate(0, 0.381, 0.075), board)));
+    // encosto deitado na face inclinada das laterais: 14,3° e 5 cm de espessura
+    T.bench.push(timber(P.geo(plank(0.29, 0.05, 0.016).rotateX(Math.PI / 2 - 0.25).translate(0, 0.665, -0.2335), board)));
+    for (const x of [-0.8, 0.8]) for (const [y, z] of [[0.585, -0.162], [0.665, -0.182], [0.745, -0.202]]) T.bench.push(P.cyl(0.011, 0.011, 0.006, x, y, z, 0x2a1712, 7, Math.PI / 2 - 0.25));
+
+    const lid = new THREE.Shape(), mouth = new THREE.Path();
+    const rounded = (p, a, r) => {
+        p.moveTo(-a + r, -a); p.lineTo(a - r, -a); p.quadraticCurveTo(a, -a, a, -a + r); p.lineTo(a, a - r); p.quadraticCurveTo(a, a, a - r, a);
+        p.lineTo(-a + r, a); p.quadraticCurveTo(-a, a, -a, a - r); p.lineTo(-a, -a + r); p.quadraticCurveTo(-a, -a, -a + r, -a);
+    };
+    rounded(lid, 0.262, 0.05);
+    rounded(mouth, 0.2, 0.03);
+    lid.holes.push(mouth);
+    const lip = new THREE.ExtrudeGeometry(lid, { depth: 0.07, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 3, curveSegments: 4 }).rotateX(-Math.PI / 2).translate(0, 0.72, 0);
+    const CONCRETE = 0xaeaba1;
     T.bin = [
-        P.cyl(0.24, 0.2, 0.66, 0, 0.56, 0, 0x2b6a48, 12),
-        P.cyl(0.255, 0.255, 0.05, 0, 0.9, 0, 0x1f4d35, 12),
-        surf(P.cyl(0.19, 0.19, 0.02, 0, 0.925, 0, 0x0c0e0f, 12), 0.95),
-        steel(P.cyl(0.035, 0.035, 0.5, 0, 0.25, 0, DARK, 6)),
-        P.box(0.2, 0.16, 0.01, 0, 0.6, 0.232, 0xe8ece8)
+        surf(P.geo(lip, CONCRETE), 0.9),
+        ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => surf(P.box(0.07, 0.72, 0.07, a * 0.248, 0.36, b * 0.248, CONCRETE), 0.9)),
+        surf(P.box(0.55, 0.12, 0.55, 0, 0.06, 0, CONCRETE), 0.9),
+        surf(P.box(0.4, 0.02, 0.4, 0, 0.6, 0, 0x14161a), 0.95), P.box(0.2, 0.07, 0.16, 0.05, 0.63, -0.04, 0xdfe3e2, 0.4), P.box(0.12, 0.05, 0.1, -0.09, 0.63, 0.08, 0xb98d55, 0.9)
     ];
+    for (let k = 0; k < 4; k++) {
+        const face = batch.sign(256, 320, 0.43, 0.6, (g, w, h) => {
+            g.fillStyle = '#2c6b49';
+            g.fillRect(0, 0, w, h);
+            g.strokeStyle = g.fillStyle = '#f3f5ef';
+            g.lineCap = g.lineJoin = 'round';
+            g.lineWidth = 9;
+            g.beginPath();
+            g.moveTo(52, 168); g.bezierCurveTo(92, 146, 104, 92, 84, 92); g.bezierCurveTo(66, 92, 62, 178, 84, 180);
+            g.bezierCurveTo(98, 180, 106, 156, 112, 138); g.bezierCurveTo(104, 166, 108, 182, 122, 180); g.bezierCurveTo(134, 178, 140, 160, 146, 142);
+            g.moveTo(144, 142); g.bezierCurveTo(162, 136, 158, 184, 178, 178); g.moveTo(182, 140); g.bezierCurveTo(164, 146, 160, 178, 142, 182);
+            g.moveTo(206, 142); g.bezierCurveTo(182, 142, 182, 182, 202, 182); g.bezierCurveTo(222, 180, 222, 142, 204, 142); g.quadraticCurveTo(214, 154, 230, 146);
+            g.stroke();
+            g.beginPath(); g.arc(118, 114, 6, 0, 7); g.fill();
+        }, { key: 'lixeira', rough: 0.8 });
+        face.translate(0, 0.42, 0.252).rotateY((k * Math.PI) / 2);
+        T.bin.push(face);
+    }
 
     // ---------- quiosques ----------
     T.kiosk = kioskParts(P);
@@ -625,6 +752,12 @@ function templates(batch) {
             steel(P.cyl(0.09, 0.05, 0.06, x, 2.36, 0.47, 0xc8cdd0, 8), 0.25)
         );
     }
+
+    // lava-pés na ponta do conjunto: mureta baixa com três bicas a 48 cm e piso com ralo.
+    // A prefeitura anunciou um por conjunto; o desenho é estimado, sem foto de referência.
+    T.shower.push(surf(P.box(1.9, 0.06, 1.3, 2.65, 0.03, 0.2, 0x9a9c98), 0.3), surf(P.box(1.7, 0.62, 0.16, 2.65, 0.31, -0.02, 0xd9d6cc), 0.6), surf(P.box(1.76, 0.05, 0.24, 2.65, 0.64, -0.02, 0xb9b6ac), 0.5),
+        P.box(1.5, 0.006, 0.12, 2.65, 0.063, 0.42, 0x4a4d50));
+    for (const x of [2.1, 2.65, 3.2]) T.shower.push(steel(P.tube([[x, 0.5, 0.06], [x, 0.51, 0.17], [x, 0.46, 0.21]], 0.014, 0xc8cdd0), 0.25), steel(P.cyl(0.024, 0.024, 0.02, x, 0.56, 0.08, 0xc8cdd0, 10), 0.25));
 
     // ---------- equipamentos com endereço no mapa ----------
     // Estação do Bike Santos: 8 vagas em linha (bicicleta atravessada, roda dianteira na trava),
@@ -679,48 +812,19 @@ function templates(batch) {
         g.font = 'bold 26px Arial, sans-serif';
         g.fillText('SANITÁRIOS', w / 2, h / 2 + 1);
     }, { key: 'sanitarios' }).translate(0, 2.5, 1.63);
-    // bebedouro: pedestal de concreto com cuba de inox e bica
-    T.fountain = [
-        P.box(0.46, 0.9, 0.46, 0, 0.45, 0, 0xc4c1b6),
-        steel(P.cyl(0.2, 0.14, 0.08, 0, 0.94, 0, 0xc8cdd0, 10), 0.25),
-        steel(P.tube([[0.12, 0.94, 0], [0.12, 1.1, 0], [0.02, 1.12, 0]], 0.014, 0xc8cdd0), 0.25),
-        surf(P.box(0.9, 0.04, 0.9, 0, 0.02, 0, 0x9a9c98), 0.85)
-    ];
 
-    // ---------- barracas de lona na areia (associações e aluguel de cadeiras) ----------
-    const stripes = (a) => {
-        const list = [];
-        const n = 8;
-        for (let k = 0; k < n; k++) {
-            const x0 = -2.5 + (k * 5) / n;
-            const x1 = x0 + 5 / n;
-            const c = k % 2 ? 0xf3efe5 : a;
-            for (const s of [1, -1]) {
-                list.push([s > 0 ? [[x0, 2.18, 1.9], [x1, 2.18, 1.9], [x1, 2.95, 0], [x0, 2.95, 0]] : [[x1, 2.18, -1.9], [x0, 2.18, -1.9], [x0, 2.95, 0], [x1, 2.95, 0]], c]);
-                list.push([s > 0 ? [[x0, 1.92, 1.93], [x1, 1.92, 1.93], [x1, 2.18, 1.9], [x0, 2.18, 1.9]] : [[x1, 1.92, -1.93], [x0, 1.92, -1.93], [x0, 2.18, -1.9], [x1, 2.18, -1.9]], c]);
-            }
-        }
-        for (const s of [1, -1]) list.push([s > 0 ? [[2.5, 2.18, 1.9], [2.5, 2.18, -1.9], [2.5, 2.95, 0]] : [[-2.5, 2.18, -1.9], [-2.5, 2.18, 1.9], [-2.5, 2.95, 0]], a]);
-        return cloth(quads(list));
-    };
-    const tentFrame = [];
-    for (const x of [-2.4, 2.4]) for (const z of [-1.8, 1.8]) tentFrame.push(steel(P.cyl(0.025, 0.025, 2.2, x, 1.1, z, 0xc6ccd0, 6)));
-    tentFrame.push(P.box(1.9, 0.05, 0.7, -0.9, 0.76, -1.0, 0xeae6dc), P.box(0.06, 0.74, 0.6, -1.75, 0.37, -1.0, 0xc9c4b8), P.box(0.06, 0.74, 0.6, -0.05, 0.37, -1.0, 0xc9c4b8),
-        P.box(0.9, 0.5, 0.55, 1.4, 0.25, -1.1, 0xd9dde0), P.box(0.92, 0.09, 0.57, 1.4, 0.54, -1.1, 0x2a72b5));
-    // cadeiras empilhadas para alugar
-    for (let k = 0; k < 5; k++) tentFrame.push(P.box(0.52, 0.05, 0.6, 1.5, 0.12 + k * 0.1, 0.9, [0x2b7ab2, 0xe8c648][k % 2]), P.box(0.52, 0.5, 0.05, 1.5, 0.42 + k * 0.1, 0.58, [0x2b7ab2, 0xe8c648][k % 2], 0, -0.3));
-    T.tent = TENT.map((color) => [...twoSided(stripes(color), 0.7), ...tentFrame]);
-    // faixa com o nome na testeira da barraca, para o mar e para o jardim
-    T.tentSign = (name) => {
-        const face = batch.sign(256, 28, 4.4, 0.48, (g, w, h) => {
-            g.fillStyle = '#f7f4ec';
-            g.fillRect(0, 0, w, h);
-            g.fillStyle = '#17324a';
-            g.font = 'bold 21px Arial, sans-serif';
-            g.fillText(name, w / 2, h / 2 + 1, w - 12);
-        }, { key: `barraca:${name}` });
-        return [face.clone().translate(0, 2.06, 1.95), face.rotateY(Math.PI).translate(0, 2.06, -1.95)];
-    };
+    // ---------- tendas de clube, carrinhos e mesas de plástico: montados sob demanda ----------
+    const kept = new Map();
+    const once = (key, make) => kept.get(key) || kept.set(key, make()).get(key);
+    T.tent = (k, len) => once(`tenda:${k}:${len}`, () => clubTent(P, quads, twoSided, k, len));
+    T.tentSign = (name, k, len) => once(`faixa:${name}`, () => {
+        const face = clubBanner(batch, name, k);
+        return [face.clone().translate(0, 1.92, len / 2 + 0.03), face.rotateY(Math.PI).translate(0, 1.92, -len / 2 - 0.03)];
+    });
+    T.drink = (name, hue) => once(`bebida:${name}:${hue}`, () => drinkCart(P, batch, quads, twoSided, name, HUES[hue]));
+    T.food = (kind) => once(`comida:${kind}`, () => foodCart(P, batch, quads, twoSided, kind));
+    T.board = (kind) => once(`cardapio:${kind}`, () => menuBoard(P, batch, MENUS[kind].name.toUpperCase(), MENUS[kind].items.map((q) => [q.name, q.price]), kind));
+    T.plastic = plasticSet(P);
     // placa vermelha "PERIGO" em haste amarela e bandeira de balneabilidade, na beira da água
     {
         const face = batch.sign(96, 40, 0.84, 0.35, (g, w, h) => {
@@ -736,31 +840,6 @@ function templates(batch) {
             face.clone().translate(0.08, 2.72, 0.022), face.rotateY(Math.PI).translate(0.08, 2.72, -0.022)
         ];
     }
-
-    // ---------- carrinhos (milho, sorvete, coco) no passeio ----------
-    const cartFor = (color, label) => {
-        const face = batch.sign(192, 48, 1.16, 0.29, (g, w, h) => {
-            g.fillStyle = '#fffaf0';
-            g.fillRect(0, 0, w, h);
-            g.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
-            g.font = 'bold 27px Arial, sans-serif';
-            g.fillText(label, w / 2, h / 2 + 1);
-        }, { key: `carrinho:${label}` });
-        const parts = [
-            P.box(1.3, 0.62, 0.72, 0, 0.72, 0, color), surf(P.box(1.38, 0.05, 0.8, 0, 1.05, 0, 0xdfe2e4), 0.25, 0.7),
-            surf(P.cyl(0.2, 0.2, 0.26, -0.3, 1.2, 0, 0xc8ccd0, 12), 0.25, 0.8), surf(P.cyl(0.16, 0.16, 0.2, 0.2, 1.17, 0.05, 0xc8ccd0, 12), 0.25, 0.8),
-            steel(P.cyl(0.018, 0.018, 1.5, 0.52, 1.75, 0, 0xd0d4d6, 6)), cloth(P.cyl(0.05, 1.05, 0.36, 0.52, 2.45, 0, color, 8)), cloth(P.cyl(1.05, 1.06, 0.1, 0.52, 2.24, 0, WHITE, 8)),
-            face.clone().translate(0, 0.74, 0.366), face.rotateY(Math.PI).translate(0, 0.74, -0.366),
-            steel(P.box(0.03, 0.03, 0.72, -0.78, 1.0, 0, 0x9aa1a6)), P.box(0.05, 0.42, 0.05, -0.5, 0.21, 0, DARK)
-        ];
-        for (const s of [-1, 1]) {
-            const wheel = new THREE.TorusGeometry(0.27, 0.035, 5, 16);
-            parts.push(P.geo(wheel.translate(0.32, 0.3, s * 0.4), 0x1c1e21));
-            for (let k = 0; k < 3; k++) parts.push(steel(P.box(0.5, 0.012, 0.012, 0.32, 0.3, s * 0.4, 0xb8bcc0, 0, 0, (k * Math.PI) / 3)));
-        }
-        return parts;
-    };
-    T.cart = [[0xd8a51f, 'MILHO'], [0xc93a4a, 'SORVETE'], [0x2f8a4d, 'COCO GELADO']].map(([color, label]) => cartFor(color, label));
 
     // ---------- bancas de jornal na calçada dos prédios ----------
     {
@@ -808,6 +887,9 @@ function templates(batch) {
         rainbow.push([[rim(k, 1.3, 1.82), rim(k, 1.31, 1.68), rim(k + 1, 1.31, 1.68), rim(k + 1, 1.3, 1.82)], b]);
     }
     const goreParts = twoSided(cloth(quads(gores)), 0.66);
+    // guarda-sol de uma cor só, o das fileiras dos carrinhos: a lona recebe a cor, a haste não
+    const plainParts = twoSided(cloth(quads([...gores, ...whites])), 0.72);
+    const poleParts = [steel(P.cyl(0.019, 0.019, 2.34, 0, 1.15, 0, 0xe4e6e8, 5)), P.cyl(0.02, 0.03, 0.09, 0, 2.33, 0, WHITE, 5)];
     const rainbowParts = [...twoSided(cloth(quads(rainbow)), 0.66), steel(P.cyl(0.019, 0.019, 2.34, 0, 1.15, 0, 0xe4e6e8, 5)), P.cyl(0.02, 0.03, 0.09, 0, 2.33, 0, WHITE, 5)];
     const whiteParts = [...twoSided(cloth(quads(whites)), 0.66), steel(P.cyl(0.019, 0.019, 2.34, 0, 1.15, 0, 0xe4e6e8, 5)), P.cyl(0.02, 0.03, 0.09, 0, 2.33, 0, WHITE, 5)];
     // cadeira de alumínio com lona listrada
@@ -829,7 +911,8 @@ function templates(batch) {
     const cooler = [P.box(0.5, 0.32, 0.34, 0, 0.16, 0, 0xffffff), P.box(0.53, 0.07, 0.37, 0, 0.35, 0, 0xf4f4f0), P.box(0.4, 0.025, 0.03, 0, 0.42, 0, 0xf4f4f0)];
     const bucket = [P.cyl(0.11, 0.08, 0.16, 0, 0.08, 0, 0xffffff, 8), P.box(0.03, 0.015, 0.26, 0.22, 0.02, 0.05, 0xf2c230, 0.5)];
 
-    Object.assign(T, { goreParts, whiteParts, rainbowParts, chairCloth, chairFrame, towelGeo, cooler, bucket });
+    Object.assign(T, { plainParts, poleParts, goreParts, whiteParts, rainbowParts, chairCloth, chairFrame, towelGeo, cooler, bucket });
+    T.group = groupParts();
 
     // ---------- traves e redes de vôlei/futevôlei (redes numa malha só) ----------
     T.goal = [
@@ -983,8 +1066,8 @@ export function createProps(quality, terrain, batch) {
             halos.push({ x, y: LAND_Y + row.h, z: row.z, s: 1.5 });
         }
     }
-    batch.add(T.avenuePole, avenue);
-    batch.add(T.walkPole, walk);
+    batch.add(T.avenuePole, avenue, { unique: 0 });
+    batch.add(T.walkPole, walk, { unique: 0.006 });
 
     const towers = [];
     for (const [x] of lattice(LAMPS.flood.step, LAMPS.flood.x0)) {
@@ -1008,23 +1091,40 @@ export function createProps(quality, terrain, batch) {
     // ---------- bancos e lixeiras ----------
     const benches = [];
     const bins = [];
+    const travessas = crossPathsIn(-1e4, 1e4);
+    /** Meia largura do caminho do jardim, e recuo do banco do passeio no canteiro (m). */
+    const PATH_HALF = 1.2, NICHE = 0.12;
+    /** Longe da travessa do jardim em x: banco nenhum fica no meio do caminho. */
+    const clear = (x, half) => !travessas.some((c) => Math.abs(c - x) < 1.3 + half * 0.5 + 0.4);
     // malha de 17 m: soma 658 bancos e 400 lixeiras na orla inteira, a conta da Prefeitura
     for (const [x, k] of lattice(17, 9)) {
         if (inCanal(x, 3)) continue;
-        if (!CROSSINGS.some((c) => Math.abs(c - x) < 3.6)) benches.push({ x, y: LAND_Y, z: ZONES.walk[0] + 0.7, ry: 0 });
-        if (mod(k, 2) === 0 && !nearOpening(x + 8.5, 3) && gardenKind(x + 8.5) !== 2 && !taken(x + 8.5, ZONES.promenade[0] + 0.8, 0)) {
-            benches.push({ x: x + 8.5, y: LAND_Y, z: ZONES.promenade[0] + 0.8, ry: 0 });
+        // o calçadão da avenida não tem banco: eles ficam na grama, dos dois lados do caminho
+        const far = unwarpZ(x, warpZ(x, gardenPathA(x)) + PATH_HALF + 0.36);
+        if (gardenKind(x) === 0 && clear(x, 3) && !taken(x, far, 1) && !reserved(x, far, 1)) benches.push({ x, y: LAND_Y, z: far, ry: Math.PI });
+        // passeio da praia: recuado num nicho do canteiro, de frente para o mar
+        const px = x + 8.5;
+        if (mod(k, 2) === 0 && clear(px, 3) && !nearOpening(px, 3) && gardenKind(px) === 0 && !taken(px, ZONES.promenade[0], 0) && !reserved(px, ZONES.promenade[0] - 0.5, 1)) {
+            benches.push({ x: px, y: LAND_Y, z: unwarpZ(px, warpZ(px, ZONES.promenade[0]) - NICHE), ry: 0, niche: true });
         }
-        if (mod(k, 3) === 0 && gardenKind(x + 3.5) === 0) {
-            const bx = x + 3.5;
-            const bz = gardenPathA(bx) - 1.9 / Math.max(0.5, bandScale(bx, gardenPathA(bx) - 1));
-            if (!taken(bx, bz, 1) && !reserved(bx, bz, 1)) benches.push({ x: bx, y: LAND_Y, z: bz, ry: 0 });
+        if (mod(k, 3) === 0 && gardenKind(x + 5.5) === 0) {
+            const bx = x + 5.5;
+            // caminho do jardim: na grama, com a frente do tampo na beira do piso
+            const bz = unwarpZ(bx, warpZ(bx, gardenPathA(bx)) - PATH_HALF - 0.36);
+            if (clear(bx, 3) && !taken(bx, bz, 1) && !reserved(bx, bz, 1)) benches.push({ x: bx, y: LAND_Y, z: bz, ry: 0 });
         }
-        if (mod(k, 2) === 0) bins.push({ x: x + 1.6, y: LAND_Y, z: ZONES.walk[0] + 0.6 });
-        else if (gardenKind(x + 4.2) !== 2) bins.push({ x: x + 4.2, y: LAND_Y, z: ZONES.promenade[0] + 0.7 });
+        if (mod(k, 2) === 0) {
+            if (clear(x + 1.7, 1.8) && !CROSSINGS.some((c) => Math.abs(c - x - 1.7) < 3.4)) bins.push({ x: x + 1.7, y: LAND_Y, z: ZONES.walk[0] + 0.95 });
+        } else {
+            // ao lado do banco do trecho vizinho, no mesmo nicho
+            const bx = x + 8.5 + 1.75 - 17;
+            if (gardenKind(bx) !== 2 && clear(bx, 1.8) && !nearOpening(bx, 1.5)) bins.push({ x: bx, y: LAND_Y, z: unwarpZ(bx, warpZ(bx, ZONES.promenade[0]) - NICHE + 0.05) });
+        }
     }
-    batch.add(T.bench, benches, { small: true, removable: true });
-    batch.add(T.bin, bins, { small: true, removable: true });
+    // chão batido de concreto sob o banco do passeio, no nicho do canteiro
+    batch.add([surf(P.box(2.3, 0.05, 0.95, 0, -0.018, -0.12, 0xa9a49a), 0.95)], benches.filter((b) => b.niche), { small: true, cast: false });
+    batch.add(T.bench, benches, { small: true, removable: true, unique: 0.004 });
+    batch.add(T.bin, bins, { small: true, removable: true, unique: 0.012 });
 
     // ---------- quiosques ----------
     batch.add(T.kiosk, kiosks);
@@ -1061,13 +1161,20 @@ export function createProps(quality, terrain, batch) {
         root.add(buoys);
     }
     for (const p of postos) batch.add(T.postoSign[p.id - 1], [p]);
-    batch.add(T.chairTower, postos.filter((p) => hasSand(p.x + 9)).map((p) => ({ x: p.x + 9, y: groundY(p.x + 9, 78), z: 78 })), { small: true });
+    batch.add(T.chairTower, postos.filter((p) => hasSand(p.x + 9)).map((p) => {
+        const x = p.x + 9;
+        const z = onSand(x, Math.min(31, sandWidth(x) * 0.55));
+        return { x, y: groundY(x, z), z };
+    }), { small: true });
 
-    // ---------- chuveiros: um conjunto a cada três acessos (~100 m) ----------
-    batch.add(T.shower, openings.filter((x) => mod(Math.round((x - 8) / 34), 3) === 0)
-        .map((x) => ({ x: x + 4.2, y: groundY(x, ZONES.sandTop + 1), z: ZONES.sandTop + 1, ry: Math.PI })), { small: true });
+    // ---------- chuveiros com lava-pés: 16 do mapa e os que faltam para os 47 conjuntos ----------
+    const showers = SHOWER_SPOTS
+        .filter((q) => q.x >= X_WEST && q.x < X_EAST && !inCanal(q.x, 2))
+        .map((q) => ({ ...q, y: groundY(q.x, q.z), ry: Math.PI }));
+    batch.add(T.shower, showers, { small: true });
 
-    // ---------- equipamentos com endereço no mapa (estações, paraciclos, sanitários, bebedouros) ----------
+
+    // ---------- equipamentos com endereço no mapa (estações, paraciclos, sanitários) ----------
     // (s, n) do mapa → corte canônico. Só a faixa entre a avenida e a areia; o que está no
     // Emissário ou do lado da cidade fica de fora. Quem cai na pista da ciclovia ou no
     // calçadão vai para a borda do gramado (ou para junto do meio-fio onde não há jardim).
@@ -1087,26 +1194,62 @@ export function createProps(quality, terrain, batch) {
     const toilets = mapped(REAL.infra.toilets, false).map((q) => ({ ...q, ry: Math.PI }));
     batch.add(T.toilet, toilets);
     batch.add(T.toiletSign, toilets);
-    batch.add(T.fountain, mapped(REAL.infra.drinking_water, false), { small: true });
 
-    // ---------- barracas de lona na areia (associações e aluguel de cadeiras) ----------
+    // ---------- areia: tendas de clube, com mesas embaixo ----------
+    const beachSets = [];           // mesas de plástico: { x, z, ry }
     const tents = [];
     inRange(TENTS).forEach((t) => {
-        const at = { x: t.x, y: groundY(t.x, t.z) - 0.03, z: t.z, ry: (rnd() - 0.5) * 0.16 };
         if (inCanal(t.x, 6) || onPlatform(t.x, 4)) return;
+        const k = mod(Math.round(t.x / 6.6), CANVAS.length);
+        const len = Math.round(t.len);
+        const at = { x: t.x, y: groundY(t.x, t.z) - 0.03, z: t.z, ry: 0, len };
         tents.push(at);
-        batch.add(T.tent[mod(Math.round(t.x / 7), 4)], [at]);
-        if (t.name) batch.add(T.tentSign(t.name), [at], { cast: false });
+        batch.add(T.tent(k, len), [at]);
+        if (t.name) batch.add(T.tentSign(t.name, k, len), [at], { cast: false });
+        const bs = Math.max(0.15, bandScale(t.x, t.z));
+        for (const [dx, dz] of clubTables(len)) beachSets.push({ x: t.x + dx, z: t.z + dz / bs, ry: rnd() * 0.5 - 0.25, club: true });
     });
 
-    // ---------- carrinhos (milho, sorvete, coco) no passeio ----------
+    // ---------- carrinhos no passeio e na areia ----------
+    // Cada um guarda o que vende (`sells`), para quem chega comprar (comercio.js).
     const carts = [];
-    T.cart.forEach((parts, i) => {
-        const spots = lattice(186, 40 + i * 62).filter(([x]) => gardenKind(x) === 0 && !inCanal(x, 3) && !nearOpening(x, 3.6) && !taken(x, ZONES.promenade[1] - 1.7, 0))
-            .map(([x]) => ({ x, y: LAND_Y, z: ZONES.promenade[1] - 1.7, ry: (rnd() - 0.5) * 0.3 }));
-        carts.push(...spots);
-        batch.add(parts, spots, { small: true, day: true, removable: true });
+    const boards = [];
+    const cart = (kind, x, z, extra = {}) => {
+        const at = { x, y: groundY(x, z), z, ry: (rnd() - 0.5) * 0.24, sells: kind, day: true, ...extra };
+        carts.push(at);
+        boards.push({ kind, x: x - 1.35, y: groundY(x - 1.35, z + 0.75), z: z + 0.75, ry: 0.25 });
+        return at;
+    };
+    const FOOD = ['milho', 'sorvete', 'coco', 'churros', 'pastel'];
+    FOOD.slice(0, 4).forEach((kind, i) => {
+        lattice(248, 40 + i * 62).filter(([x]) => gardenKind(x) === 0 && !inCanal(x, 3) && !nearOpening(x, 3.6) && !taken(x, ZONES.promenade[1] - 1.7, 0))
+            .forEach(([x]) => cart(kind, x, ZONES.promenade[1] - 1.7));
     });
+    const crew = [];                // carrinhos que põem guarda-sol na areia
+    const sandy = (x, z) => hasSand(x) && !inCanal(x, 7) && !onPlatform(x, 6) && z > ZONES.sandTop && toWater(x, z) > 17;
+    const roomFor = (x, z, r) => clearOf(x, z, r, r) && carts.every((c) => Math.hypot(c.x - x, warpZ(c.x, c.z) - warpZ(x, z)) > r + 2.5)
+        && [...GYM_SPOTS, ...YARD_SPOTS].every((g) => Math.abs(g.x - x) > 11 || Math.abs(warpZ(g.x, g.z) - warpZ(x, z)) > 7.5);
+    inRange(STALLS).forEach((t) => {
+        if (!hasSand(t.x) || inCanal(t.x, 6) || onPlatform(t.x, 4)) return;
+        const c = cart(t.food ? 'pastel' : 'bebida', t.x, t.z, { name: t.name, hue: mod(Math.round(t.x / 23), HUES.length) });
+        crew.push(c);
+    });
+    // Sem nome no mapa: completam a praia no ritmo da foto aérea, em posição estimada.
+    const OWNERS = ['DO BAIXINHO', 'TIA NENÊ', 'DOIS IRMÃOS', 'MARÉ MANSA', 'DO CEARÁ', 'SOL E MAR', 'DA LURDES', 'BOA ONDA', 'CANTO DO SIRI', 'DO TIÃO', 'MARESIA', 'DA CIDINHA'];
+    for (const [x0] of lattice(46, 21)) {
+        // na praia larga o carrinho fica a uns 50 m da água; na estreita, logo depois da mureta
+        const x = x0 + (rnd() - 0.5) * 10, w = sandWidth(x);
+        const z = onSand(x, w > 95 ? w - 62 + rnd() * 18 : 9.5 + rnd() * 3);
+        if (!sandy(x, z) || !roomFor(x, z, 9) || crew.some((c) => Math.abs(c.x - x) < 21)) continue;
+        const n = mod(Math.round(x0 / 46), 97);
+        crew.push(n % 4 === 2 ? cart('pastel', x, z, { hue: mod(n * 3, HUES.length) }) : cart('bebida', x, z, { name: OWNERS[n % OWNERS.length], hue: mod(n * 3 + 1, HUES.length) }));
+    }
+    for (const [x0] of lattice(58, 44)) {
+        const x = x0 + (rnd() - 0.5) * 18, z = onSand(x, 9 + rnd() * Math.max(0, sandWidth(x) - 34));
+        if (sandy(x, z) && roomFor(x, z, 1.6)) cart(FOOD[mod(Math.round(x0 / 58), 4)], x, z);
+    }
+    for (const c of carts) batch.add(c.sells === 'bebida' ? T.drink(c.name, c.hue) : T.food(c.sells), [c], { small: c.sells !== 'bebida', day: true, removable: true });
+    for (const kind of new Set(boards.map((b) => b.kind))) batch.add(T.board(kind), boards.filter((b) => b.kind === kind), { small: true, day: true, cast: false });
 
     // ---------- bancas de jornal na calçada dos prédios ----------
     const stands = lattice(410, 150).filter(([x]) => !inCanal(x, 16)).map(([x]) => ({ x, y: LAND_Y, z: ZONES.cityWalk[0] + 1.75 }));
@@ -1117,19 +1260,29 @@ export function createProps(quality, terrain, batch) {
     const nets = [];
     for (const [x] of lattice(62, 10)) {
         if (inCanal(x, 34) || !hasSand(x) || onPlatform(x, 20)) continue;
-        const z = 74 + rnd() * 8;
-        const net = { x: x + 6 + rnd() * 10, z: 60 + rnd() * 4 };
+        const room = sandWidth(x);
+        const z = onSand(x, 28 + rnd() * 8);
+        const net = { x: x + 6 + rnd() * 10 };
+        net.z = onSand(net.x, 15 + rnd() * 4);
         // onde a faixa de areia é estreita a quadra de 16 × 9 m não cabe
-        const clear = (at, dx, dz) => tents.every((t) => Math.abs(t.x - at.x) > dx + 2.5 || Math.abs(warpZ(t.x, t.z) - warpZ(at.x, at.z)) > dz + 2);
-        const wide = bandScale(net.x, net.z) > 0.62;
-        for (const gx of [x - 16, x + 16]) if (wide && clear({ x: gx, z }, 1.5, 4)) goals.push({ x: gx, y: groundY(gx, z), z, ry: Math.PI / 2 });
+        const clear = (at, dx, dz) => clearOf(at.x, at.z, dx + 0.5, dz + 1) && carts.every((c) => Math.abs(c.x - at.x) > dx + 2 || Math.abs(warpZ(c.x, c.z) - warpZ(at.x, at.z)) > dz + 2);
+        const wide = room > 78;
+        for (const gx of [x - 16, x + 16]) if (room > 105 && clear({ x: gx, z }, 1.5, 4)) goals.push({ x: gx, y: groundY(gx, z), z, ry: Math.PI / 2 });
         if (wide && clear(net, 9, 5.5)) nets.push(net);
     }
+    const gyms = inRange(GYM_SPOTS).map((g) => ({ ...g, y: groundY(g.x, g.z) }));
+    if (gyms.length) batch.add(gymParts(batch), gyms);
+    const yards = inRange(YARD_SPOTS).map((g) => ({ ...g, y: groundY(g.x, g.z) }));
+    if (yards.length) batch.add(T.yard ||= yardParts(), yards);
     /** Areia ocupada por jogo: a quadra com 2 m de escape e a boca das traves. */
     const inPlay = (x, z) => {
         const zr = warpZ(x, z);
         return nets.some((n) => Math.abs(x - n.x) < 10.5 && Math.abs(zr - warpZ(n.x, n.z)) < 7)
-            || goals.some((g) => Math.abs(x - g.x) < 3.5 && Math.abs(zr - warpZ(g.x, g.z)) < 4.5);
+            || goals.some((g) => Math.abs(x - g.x) < 3.5 && Math.abs(zr - warpZ(g.x, g.z)) < 4.5)
+            || gyms.some((g) => Math.abs(x - g.x) < GYM.w / 2 + 2 && Math.abs(zr - warpZ(g.x, g.z)) < GYM.d / 2 + 2)
+            || yards.some((g) => Math.abs(x - g.x) < YARD.w / 2 + 2 && Math.abs(zr - warpZ(g.x, g.z)) < YARD.d / 2 + 2)
+            || showers.some((q) => Math.abs(x - q.x) < 5 && Math.abs(zr - warpZ(q.x, q.z)) < 3)
+            || tents.some((t) => Math.abs(x - t.x) < 4.2 && Math.abs(zr - warpZ(t.x, t.z)) < t.len / 2 + 1.6);
     };
 
     // ---------- areia: guarda-sóis, cadeiras, cangas e coolers ----------
@@ -1142,22 +1295,54 @@ export function createProps(quality, terrain, batch) {
     const beachSpots = [];
     // mesma lotação da faixa de areia por metro de orla, onde há areia seca
     const sets = Math.round((quality.beachSets * (X_EAST - X_WEST)) / 670);
+    const room4 = (x, z) => hasSand(x) && x >= X_WEST && x < X_EAST && z > ZONES.sandTop && toWater(x, z) > 9 && !inCanal(x, 4) && !onPlatform(x) && !inPlay(x, z);
+    // ---------- fileiras de cada carrinho: guarda-sóis da mesma cor até perto da água ----------
+    const solids = [];
+    let spare = Math.round(sets * 0.72);
+    for (const c of crew) {
+        const food = c.sells === 'pastel';
+        const hue = HUES[c.hue];
+        const bs = Math.max(0.15, bandScale(c.x, c.z));
+        const quota = Math.min(food ? 15 : 40, spare, Math.round((food ? 13 : 32) * Math.min(1, sets / 110)));
+        const cols = food ? 5 : 8, gapX = food ? 3.3 : 2.9, gapZ = food ? 3.4 : 3.1;
+        let put = 0;
+        for (let r = 0; r < 9 && put < quota; r++) for (let q = 0; q < cols && put < quota; q++) {
+            const x = c.x + (q - (cols - 1) / 2) * gapX + (r % 2 ? 0.7 : -0.7) + (rnd() - 0.5) * 1.5;
+            const z = c.z + (4.6 + r * gapZ + (rnd() - 0.5) * 1.5) / bs;
+            if (!room4(x, z) || beachSpots.some((b) => Math.hypot(b.x - x, (b.z - z) * bs) < 2.15) || carts.some((o) => Math.hypot(o.x - x, (o.z - z) * bs) < 2.6)) continue;
+            const y = groundY(x, z);
+            put++;
+            spare--;
+            beachSpots.push({ x, z });
+            solids.push({ x, y, z, ry: rnd() * 6, rz: (rnd() - 0.5) * 0.07, s: food ? 1.02 : 0.92 + rnd() * 0.14, shut: rnd() < 0.05, color: food && c.hue % 2 ? 0x59626b : hue.shade });
+            if (food) {
+                beachSets.push({ x: x + 0.1, z: z + 0.15 / bs, ry: (rnd() - 0.5) * 0.5 });
+                continue;
+            }
+            const n = 2 + (rnd() < 0.4 ? 1 : 0);
+            for (let k = 0; k < n; k++) {
+                const off = k - (n - 1) / 2;
+                const cx = x + off * 0.8 + (rnd() - 0.5) * 0.16, cz = z + (0.62 - Math.abs(off) * 0.2 + (rnd() - 0.3) * 0.4) / bs;
+                chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -off * 0.3 + (rnd() - 0.5) * 0.7, color: hue.chair, lead: k === 0 });
+            }
+            if (rnd() < 0.35) coolers.push({ x: x - 0.55, y: groundY(x - 0.55, z), z, ry: rnd() * 6, color: WHITE_BOX });
+        }
+    }
     let guard = 0;
-    while (umbrellas.length + rentals.length < sets && guard++ < sets * 8) {
-        // metade se junta em volta das barracas de aluguel, a outra metade se espalha
-        const host = tents.length && rnd() < 0.5 ? rnd.pick(tents) : null;
-        const x = host ? host.x + (rnd() - 0.5) * 34 : X_WEST + rnd() * (X_EAST - X_WEST);
-        const z = host ? host.z + 7 + rnd() * 30 : 58 + Math.pow(rnd(), 0.8) * 118;
+    while (umbrellas.length + rentals.length < sets - solids.length && guard++ < sets * 8) {
+        // o resto da praia: cada um com o seu guarda-sol, espalhado
+        const host = rnd() < 0.3;
+        const x = X_WEST + rnd() * (X_EAST - X_WEST);
+        const z = onSand(x, 7 + Math.pow(rnd(), 0.7) * Math.max(0, sandWidth(x) - 18));
         if (x < X_WEST || x >= X_EAST) continue;
-        if (!hasSand(x) || z > shoreline(x) - 6.5 || inCanal(x, 5) || onPlatform(x)) continue;
+        if (!hasSand(x) || toWater(x, z) < 9 || inCanal(x, 5) || onPlatform(x)) continue;
         // onde a areia real é uma nesga cabe menos gente (e a cadeira do corte canônico não sai)
         const room = bandScale(x, z);
-        if (room < 0.35 || rnd() > room * 1.2) continue;
+        if (rnd() > room * 1.2 + 0.35) continue;
         // a distância mínima é em metros reais: onde a areia é estreita o corte canônico encolhe
         const k = room;
         if (beachSpots.some((b) => Math.hypot(b.x - x, (b.z - z) * k) < 4.3)) continue;
-        if (tents.some((t) => Math.hypot(t.x - x, (t.z - z) * k) < 5)) continue;
-        if (inPlay(x, z)) continue;
+        if (inPlay(x, z) || carts.some((c) => Math.hypot(c.x - x, (c.z - z) * k) < 3.2)) continue;
         const y = groundY(x, z);
         const color = rnd.pick(UMB);
         beachSpots.push({ x, z });
@@ -1167,20 +1352,43 @@ export function createProps(quality, terrain, batch) {
         const n = 1 + Math.floor(rnd() * 3);
         for (let c = 0; c < n; c++) {
             const offset = c - (n - 1) / 2;
-            const cx = x + offset * 0.95;
+            const cx = x + offset * 0.95 + (rnd() - 0.5) * 0.2;
             const cz = z + (0.86 - Math.abs(offset) * 0.3 + rnd() * 0.22) / k;
-            chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -offset * 0.46, color: rnd.pick(CHAIR), lead: c === 0 });
+            chairs.push({ x: cx, y: groundY(cx, cz), z: cz, ry: -offset * 0.46 + (rnd() - 0.5) * 0.6, color: rnd.pick(CHAIR), lead: c === 0 });
         }
         if (rnd() < 0.58) {
             const tx = x + (rnd() < 0.5 ? -1.45 : 1.45);
             const tz = z + (0.5 + rnd() * 0.8) / k;
-            if (tz < shoreline(tx) - 5) {
+            if (toWater(tx, tz) > 8) {
                 towels.push({ x: tx, y: groundY(tx, tz), z: tz, ry: (rnd() - 0.5) * 0.5, rx: 0.028, color: rnd.pick(UMB) });
             }
         }
         const near = (dx, dz) => ({ x: x + dx, y: groundY(x + dx, z + dz / k), z: z + dz / k, ry: rnd() * 6 });
         if (rnd() < 0.55) coolers.push({ ...near(-0.5 + rnd() * 0.3, 0.12), color: rnd.pick([0x2a72b5, 0xc9402f, 0xe9e6de, 0x2d8a57]) });
         if (rnd() < 0.24) buckets.push({ ...near(0.55 + rnd() * 0.3, 0.5 + rnd() * 0.3), color: rnd.pick(UMB) });
+    }
+    // ---------- quem leva a própria canga, com ou sem guarda-sol (turma.js) ----------
+    const groups = [];
+    const cangas = T.group.canga.map(() => []);
+    const things = { bolsa: [], chinelo: [], som: [], bola: [], balde: [], pazinha: [] };
+    const wanted = Math.round(sets * 0.62);
+    for (let tries = 0; groups.length < wanted && tries < wanted * 7; tries++) {
+        const x = X_WEST + rnd() * (X_EAST - X_WEST);
+        const g = makeGroup(rnd);
+        // turma e família preferem perto da água; quem quer sossego fica no alto
+        const z = onSand(x, 6 + Math.pow(rnd(), g.seats.length > 2 ? 0.55 : 0.85) * Math.max(0, sandWidth(x) - 15));
+        const bs = bandScale(x, z);
+        if (bs < 0.2 || !room4(x, z) || toWater(x, z) < 7 + g.radius) continue;
+        if (beachSpots.some((b) => Math.hypot(b.x - x, (b.z - z) * bs) < g.radius + 1.3 + (b.r || 0)) || carts.some((c) => Math.hypot(c.x - x, (c.z - z) * bs) < g.radius + 2.4)) continue;
+        beachSpots.push({ x, z, r: g.radius });
+        const put = (dx, dz, it) => { const px = x + dx, pz = z + dz / bs; return { x: px, y: groundY(px, pz), z: pz, ...it }; };
+        for (const t of g.towels) cangas[t.style].push(put(t.dx, t.dz, { ry: t.ry, rx: 0.02, color: CANGA_HUES[Math.floor(t.hue * CANGA_HUES.length)] }));
+        for (const [name, dx, dz] of g.stuff) {
+            if (name === 'caixa') coolers.push(put(dx, dz, { ry: rnd() * 6, color: rnd.pick([0x2a72b5, 0xc9402f, 0xe9e6de, 0x2d8a57]) }));
+            else things[name].push(put(dx, dz, { ry: rnd() * 6, color: name === 'bolsa' ? rnd.pick([0xffffff, 0xd9e4ea, 0xf0c9b0]) : name === 'bola' ? 0xffffff : rnd.pick(CANGA_HUES) }));
+        }
+        if (g.shade) umbrellas.push(put(rnd() < 0.5 ? -0.95 : 0.95, -0.75, { ry: rnd() * 6, rz: (rnd() - 0.5) * 0.2, s: 0.95 + rnd() * 0.2, color: rnd.pick(UMB) }));
+        groups.push({ x, z, zr: warpZ(x, z), seats: g.seats });
     }
     const plain = (list) => list.map(({ color, ...it }) => it);
     // cada peça e a cópia sem cor dela quebram juntas (quebra.js)
@@ -1189,16 +1397,58 @@ export function createProps(quality, terrain, batch) {
         list.forEach((it, i) => { it.extra = [copy[i]]; });
         return copy;
     };
-    const small = { small: true, day: true };
-    const loose = { small: true, day: true, removable: true };
-    batch.add(T.goreParts, umbrellas, { day: true, removable: true });
-    batch.add(T.whiteParts, twin(umbrellas), { day: true, removable: true });
-    batch.add(T.rainbowParts, rentals, { day: true, removable: true });
+    // nenhum exemplar sai igual ao outro: forma, inclinação e desbotado de cada um (batch.js, `unique`)
+    for (const list of [umbrellas, rentals, solids]) for (const it of list) {
+        const h = (k) => hash(it.x * 3.1 + k, it.z * 1.7);
+        it.sy = it.s * (0.93 + 0.13 * h(1));
+        it.y -= 0.16 * h(2);                    // haste mais ou menos enterrada
+        it.rx = (h(3) - 0.5) * 0.2;
+        it.rz = (h(4) - 0.5) * 0.24;
+        it.fade = 0.34 * h(5) ** 1.6;
+    }
+    for (const it of chairs) {
+        const h = (k) => hash(it.x * 2.3 + k, it.z * 1.9);
+        it.lean = (h(1) - 0.4) * 0.22;
+        it.rz = (h(2) - 0.5) * 0.07;            // pés afundados na areia por igual, nunca
+        it.rx = (h(3) - 0.5) * 0.06;
+        it.y -= 0.025 * h(4);
+        it.fade = 0.3 * h(5) ** 2;
+    }
+    const small = { small: true, day: true, unique: 0.012 };
+    const loose = { small: true, day: true, removable: true, unique: 0.012 };
+    const shade = { day: true, removable: true, unique: 0.05 };
+    batch.add(T.goreParts, umbrellas, shade);
+    batch.add(T.whiteParts, twin(umbrellas), shade);
+    batch.add(T.rainbowParts, rentals, shade);
+    batch.add(T.plainParts, solids, shade);
+    batch.add(T.poleParts, twin(solids), shade);
+    // mesas e cadeiras de plástico: as da tenda ficam, as do carrinho se recolhem à noite
+    const plasticSeats = [];
+    const tables = [];
+    for (const m of beachSets) {
+        const y = groundY(m.x, m.z);
+        const bs = Math.max(0.15, bandScale(m.x, m.z));
+        tables.push({ x: m.x, y, z: m.z, ry: m.ry });
+        for (let k = 0; k < 4; k++) {
+            if (hash(m.x * 7 + k, m.z) < 0.14) continue;
+            const a = m.ry + (k * Math.PI) / 2 + (hash(m.x + k, m.z * 3) - 0.5) * 0.3;
+            const d = 0.6 + 0.26 * hash(m.x * 5 + k, m.z * 2);
+            const cx = m.x + Math.sin(a) * d, cz = m.z + (Math.cos(a) * d) / bs;
+            plasticSeats.push({ rz: (hash(cx, 3) - 0.5) * 0.05, x: cx, y: groundY(cx, cz), z: cz, ry: a + Math.PI + (hash(m.x + k * 3, m.z * 7) - 0.5) * 0.5, lead: k === 0, club: m.club });
+        }
+    }
+    batch.add(T.plastic.table, tables, loose);
+    batch.add(T.plastic.chair, plasticSeats, loose);
     batch.add(T.danger, lattice(230, 95).filter(([x]) => hasSand(x) && !inCanal(x, 8) && !onPlatform(x, 8))
         .map(([x]) => ({ x, y: groundY(x, shoreline(x) + 3), z: shoreline(x) + 3, ry: Math.PI })), { small: true });
     batch.add(T.chairCloth, chairs, loose);
     batch.add(T.chairFrame, twin(chairs), loose);
     batch.add(T.towelGeo, towels, small);
+    cangas.forEach((list, i) => {
+        batch.add(T.group.base, list, small);
+        batch.add(T.group.canga[i], plain(list), { ...small, cast: false });
+    });
+    for (const [name, list] of Object.entries(things)) batch.add(T.group[name], list, small);
     batch.add(T.cooler, coolers, loose);
     batch.add(T.bucket, buckets, small);
 
@@ -1243,20 +1493,26 @@ export function createProps(quality, terrain, batch) {
         chairs,
         seats,
         towels,
+        groups,
         kiosks,
         postos,
         beachSpots,
-        shades: [...umbrellas, ...rentals],
+        shades: [...umbrellas, ...rentals, ...solids],
+        plasticSeats,
+        tables,
+        yards,
+        showers,
         coolers,
         bins,
         tents,
         courts: nets,
+        gyms,
         carts,
         stops,
         daySolids: [],
         poles: [...walk, ...avenue, ...towers],
         solids: [
-            ...tents.map((t) => ({ x0: t.x - 2.5, x1: t.x + 2.5, z0: t.z - 1.5, z1: t.z - 0.6, h: 0.9 })),
+
             ...stands.map((s) => ({ x0: s.x - 1.75, x1: s.x + 1.75, z0: s.z - 1.2, z1: s.z + 1.2, h: 2.6 })),
             // A parede de vidro fica no fundo. No lado do mar o abrigo está
             // girado e o retângulo de colisão também precisa acompanhar a rotação.

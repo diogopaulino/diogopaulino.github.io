@@ -44,6 +44,7 @@ export class Pedal {
 
     start(player) {
         player.reset(startX, warpZ(startX, 5.78), Math.PI / 2);
+        if (player.skate.on) player.toggleSkate();
         if (!player.riding) player.toggleBike();
         this.gate.visible = this.active = player.onCourse = true;
         this.panel.hidden = false;

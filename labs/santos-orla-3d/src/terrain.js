@@ -294,8 +294,9 @@ export function openingsIn(x0, x1) {
     return lattice(OPEN_STEP, 8, x0, x1).filter((x) => hasSand(x) && !inCanal(x, 8)
         && !PLATFORMS.some((p) => x > p.x0 - 3 && x < p.x1 + 3));
 }
-/** Há passagem na mureta em x? */
+/** Dá para passar do calçadão à areia em x? Em toda a praia; no cais há mureta. */
 export function isOpening(x, half = RAMP_HALF - 0.3) {
+    if (hasSand(x)) return true;
     const k = Math.round((x - 8) / OPEN_STEP) * OPEN_STEP + 8;
     return Math.abs(x - k) < half && openingsIn(k - 0.5, k + 0.5).length > 0;
 }
@@ -575,14 +576,16 @@ export function createTerrain(quality) {
         }
         for (const c of crossings) ramp(G, c, ZONES.roadS[1], 1);
     }
-    G.concreteFlat.push(rect(X_WEST, X_EAST, ZONES.walk[1], ZONES.bike[0], LAND_Y, 3));
-    // ciclovia de asfalto, vermelha nos 5 m de cada lado das faixas de pedestres
+    // ciclovia de piso rosado gasto, com tinta nova nos 5 m de cada lado das faixas de pedestres;
+    // entre ela e o calçadão corre uma tira de grama, que só abre nas faixas
     {
         let from = X_WEST;
         for (const c of [...CROSSINGS.filter((x) => x > X_WEST - 5 && x < X_EAST + 5), X_EAST + 1e3]) {
             const a = Math.max(from, Math.min(c - 5, X_EAST));
-            if (a > from) G.bike.push(rect(from, a, ZONES.bike[0], ZONES.bike[1], LAND_Y - 0.02, 3));
             const b = Math.min(c + 5, X_EAST);
+            if (a > from) G.lawn.push(rect(from, a, ZONES.walk[1], ZONES.bike[0], LAND_Y + 0.012, 4));
+            if (b > a) G.concreteFlat.push(rect(a, b, ZONES.walk[1], ZONES.bike[0], LAND_Y, 3));
+            if (a > from) G.bike.push(rect(from, a, ZONES.bike[0], ZONES.bike[1], LAND_Y - 0.02, 3));
             if (b > a) G.bikeCross.push(tagged(rect(a, b, ZONES.bike[0], ZONES.bike[1], LAND_Y - 0.02, 3), (x) => x - c));
             from = Math.max(from, b);
             if (from >= X_EAST) break;
@@ -703,17 +706,15 @@ export function createTerrain(quality) {
             if (Math.abs(cz - pathA(bx)) < rz + 1.55 || (twoPaths(bx) && Math.abs(cz - pathB(bx)) < rz + 1.35)) continue;
             const rot = Math.atan2((path(bx + 1) - path(bx - 1)) * 0.5, 1);
             flowerBedGeometry(bx, cz, rx, rz, rot, G.curb, G.soil);
-            flowerBeds.push({ x: bx, z: cz, rx: rx - 0.25, rz: rz - 0.22, rot, variant: 1 + (((idx % 3) + 3) % 3) });
+            flowerBeds.push({ x: bx, z: cz, rx: rx - 0.25, rz: rz - 0.22, rot, mix: ((Math.floor(idx / 2) * 5) % 8 + 8) % 8 });
         }
     }
 
-    // Onde há areia: mureta baixa de sentar. No cais da Ponta da Praia: balaustrada histórica
-    // sobre o muro, que desce até a água.
-    const wallTop = LAND_Y + 0.62;
+    // Onde há areia: só a guia de granito, com a areia 10 cm abaixo. No cais da Ponta da Praia:
+    // balaustrada histórica sobre o muro, que desce até a água.
     {
         let wx = X_WEST;
         const wallCuts = [
-            ...openings.map((x) => [x - RAMP_HALF, x + RAMP_HALF]),
             ...canals.map((c) => [c.x - c.width / 2 - 0.4, c.x + c.width / 2 + 0.4]),
             ...PLATFORMS.map((p) => [p.x0, p.x1])
         ].filter(([a, b]) => b > X_WEST && a < X_EAST).sort((a, b) => a[0] - b[0]);
@@ -726,26 +727,10 @@ export function createTerrain(quality) {
                 if (!hasSand((p + q) / 2)) {
                     G.wall.push(box(p, q, -2, LAND_Y, ZONES.wall - 0.22, ZONES.wall + 0.22, 1.6));
                     if (q - p > 1.1) balustrade(G.wall, G.curb, p, q);
-                } else {
-                    G.wall.push(box(p, q, SAND_Y0 - 0.9, wallTop, ZONES.wall - 0.22, ZONES.wall + 0.22, 1.6));
-                    G.curb.push(box(p, q, wallTop, wallTop + 0.08, ZONES.wall - 0.31, ZONES.wall + 0.31, 1.2));
-                }
+                } else G.curb.push(box(p, q, SAND_Y0 - 0.5, LAND_Y + 0.012, ZONES.wall - 0.16, ZONES.wall + 0.2, 1.2));
             }
             wx = Math.max(wx, b);
         }
-    }
-    // rampas de acesso
-    for (const x of openings) {
-        const g = new THREE.PlaneGeometry(2 * RAMP_HALF, 2.0, 1, 1);
-        g.rotateX(-Math.PI / 2);
-        const p = g.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-            const z = p.getZ(i);
-            p.setY(i, z < 0 ? LAND_Y : SAND_Y0 + 0.03);
-        }
-        g.translate(x, 0, ZONES.wall + 0.75);
-        g.computeVertexNormals();
-        G.concreteFlat.push(applyWorldUV(g, 3));
     }
 
     // ---------- areia ----------
@@ -765,7 +750,7 @@ export function createTerrain(quality) {
             return sandY(x, z) + dune;
         }, 5.4));
     };
-    for (const [x0, x1] of landSpans()) sandPatch(x0, x1, ZONES.wall + 0.2);
+    for (const [x0, x1] of landSpans()) sandPatch(x0, x1, ZONES.wall + 0.16);
     for (const c of canals) sandPatch(Math.max(X_WEST, c.x - c.width / 2), Math.min(X_EAST, c.x + c.width / 2), canalEnd(c));
 
     // ---------- canais 1–7 ----------

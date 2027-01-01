@@ -164,6 +164,8 @@ function jetMaterial() {
                     vAlpha = min(1.0, w / draw) * (kind > 0.5 ? 0.85 * (1.0 - age * age) : 0.92);
                     vAlpha *= smoothstep(1.0, 0.97, age);
                 }
+                // gota encostada na lente vira mancha: some a menos de 1,5 m
+                vAlpha *= smoothstep(0.35, 1.5, -mv.z);
                 vQ = q * 2.0;
                 gl_Position = projectionMatrix * mv;
             }

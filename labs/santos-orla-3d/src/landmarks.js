@@ -1265,16 +1265,22 @@ const MARKS = [
     [PLACES.balsa.x, balsa]
 ];
 
-export function landmarkSector({ quality, terrain, batch }) {
+export function* landmarkSector({ quality, terrain, batch }) {
     const here = MARKS.filter(([x]) => x >= X_WEST && x < X_EAST);
     const root = new THREE.Group();
     root.name = 'landmarks';
     const site = { quality, batch, ground: terrain.ground, root, blockers: [], solids: [], streams: [], pools: [], rocks: [] };
-    for (const [, build] of here) build(site);
+    // marco grande é montado em partes: a obra pode ceder a vez no meio
+    for (const [, build] of here) {
+        const steps = build(site);
+        if (steps?.next) yield* steps;
+        yield;
+    }
     // o que não é marco pontual: enrocamento da Ponta da Praia e número de cada canal
     const rocks = pontaRiprap(site);
+    yield;
     const numbers = canalNumbers(site);
-    const works = monuments(site);
+    const works = yield* monuments(site);
     if (!here.length && !rocks && !numbers && !works) return null;
 
     if (site.rocks.length) {

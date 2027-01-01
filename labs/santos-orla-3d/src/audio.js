@@ -2,6 +2,8 @@
  * O áudio procedural continua disponível offline se uma faixa falhar.
  * Fontes e licenças em assets/audio/creditos.txt.
  */
+import { Ambiente } from './ambiente.js';
+import { FROTA } from './frota.js';
 import { ZONES, shoreline, platformAt, onIsland, unwarpZ } from './config.js';
 import { palmasShore } from './palmas.js';
 
@@ -14,6 +16,7 @@ export class OrlaAudio {
         this.layers = {};
         this.lastStep = -1;
         this.mixAt = 0;
+        this.street = new Ambiente(this);
     }
 
     init() {
@@ -106,6 +109,64 @@ export class OrlaAudio {
         src.stop(t + length + 0.02);
     }
 
+    /** Mordida crocante ou gole. */
+    munch(drink) {
+        if (!this.live) return;
+        if (drink) for (let i = 0; i < 3; i++) this._step(420 + i * 90, 0.07, 0.14, 0, i * 0.13);
+        else for (let i = 0; i < 4; i++) this._step(1700 + Math.random() * 1500, 0.045, 0.2, Math.random() - 0.5, i * 0.11 + Math.random() * 0.03);
+    }
+
+    /** Troco no balcão. */
+    coin() {
+        if (!this.live) return;
+        const t = this.ctx.currentTime;
+        this._tone('sine', 2350, t, 0.12, 0.05);
+        this._tone('sine', 3130, t + 0.07, 0.22, 0.045);
+    }
+
+    /**
+     * Gritos da multidão depois do tiro: `n` pessoas por perto, no máximo quatro vozes de cada vez.
+     * Voz = dente de serra de 430 a 950 Hz, que sobe e cai, com vibrato de 6 a 9 Hz, passada por dois
+     * formantes de vogal aberta (~1 e ~2,7 kHz) e um sopro de ruído.
+     */
+    screams(n) {
+        const ctx = this.ctx;
+        if (!ctx || !this.live || !n || ctx.currentTime < (this.nextScream || 0)) return;
+        this.nextScream = ctx.currentTime + 1.1;
+        const voices = Math.min(4, 1 + Math.floor(n / 4));
+        for (let i = 0; i < voices; i++) {
+            const t = ctx.currentTime + 0.18 + i * 0.2 + Math.random() * 0.35, dur = 0.45 + Math.random() * 0.7;
+            const f0 = 430 + Math.random() * 520, out = ctx.createGain(), pan = ctx.createStereoPanner(), osc = ctx.createOscillator(), wob = ctx.createOscillator(), depth = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(f0 * 0.8, t);
+            osc.frequency.linearRampToValueAtTime(f0 * 1.15, t + dur * 0.25);
+            osc.frequency.linearRampToValueAtTime(f0 * 0.72, t + dur);
+            wob.frequency.value = 6 + Math.random() * 3;
+            depth.gain.value = f0 * 0.035;
+            wob.connect(depth).connect(osc.frequency);
+            const peak = 0.05 + Math.random() * 0.05;
+            out.gain.setValueAtTime(0, t);
+            out.gain.linearRampToValueAtTime(peak, t + 0.05);
+            out.gain.setValueAtTime(peak, t + dur * 0.55);
+            out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+            for (const [hz, q, k] of [[1050, 5, 1], [2700, 7, 0.55]]) {
+                const f = ctx.createBiquadFilter(), g = ctx.createGain();
+                f.type = 'bandpass';
+                f.frequency.value = hz * (0.92 + Math.random() * 0.16);
+                f.Q.value = q;
+                g.gain.value = k * 2.2;
+                osc.connect(f).connect(g).connect(out);
+            }
+            pan.pan.value = Math.random() * 1.6 - 0.8;
+            out.connect(pan).connect(this.master);
+            osc.start(t);
+            wob.start(t);
+            osc.stop(t + dur + 0.05);
+            wob.stop(t + dur + 0.05);
+            this._step(2100, dur * 0.7, peak * 0.5, 0, t - ctx.currentTime);
+        }
+    }
+
     _tone(type, freq, start, dur, peak, filterHz = 0) {
         const ctx = this.ctx;
         const osc = ctx.createOscillator();
@@ -153,13 +214,15 @@ export class OrlaAudio {
             return;
         }
         this.running = true;
+        const type = car.boat ? null : FROTA[car.kind];
+        const quiet = type?.electric;
         const speed = Math.abs(car.v);
         const gear = speed < 7 ? 1 : speed < 14 ? 0.58 : speed < 21 ? 0.36 : 0.25;
-        const rpm = 850 + speed * 415 * gear + 22 * Math.sin(t * 7);
+        const rpm = (850 + speed * 415 * gear + 22 * Math.sin(t * 7)) * (type?.voice ?? 1);
         const load = car.brake ? 0.1 : unit(speed / 12);
         osc.frequency.setTargetAtTime(rpm / 30, t, 0.09);
-        filter.frequency.setTargetAtTime(125 + load * 210, t, 0.12);
-        gain.gain.setTargetAtTime(0.065 + load * 0.047, t, 0.07);
+        filter.frequency.setTargetAtTime((125 + load * 210) * (quiet ? 2.4 : Math.max(1, type?.voice ?? 1)), t, 0.12);
+        gain.gain.setTargetAtTime(quiet ? load * 0.022 : 0.065 + load * 0.047, t, 0.07);
     }
 
     shot() {
@@ -173,6 +236,25 @@ export class OrlaAudio {
     }
 
     get live() { return this.started && this.enabled && this.ctx.state === 'running'; }
+
+    /** Sopro de esforço no treino; mais forte quando o fôlego acaba. */
+    effort(tired) {
+        if (!this.live) return;
+        this._step(820, 0.34, 0.1 + 0.12 * tired, 0);
+        this._step(340, 0.2, 0.08 + 0.1 * tired, 0, 0.05);
+    }
+
+    /** Skate: batida do tail, rodas no chão, remada e metal no corrimão. */
+    board(kind, hard = 0.5) {
+        if (!this.live) return;
+        if (kind === 'pop') { this._step(1900, 0.045, 0.7, 0); this._step(420, 0.09, 0.6, 0); }
+        else if (kind === 'land') { this._step(260, 0.12, 0.5 + hard, 0); this._step(1500, 0.05, 0.3 + 0.4 * hard, 0.3, 0.012); this._step(1300, 0.05, 0.25 + 0.3 * hard, -0.3, 0.04); }
+        else if (kind === 'push') this._step(620, 0.16, 0.16, 0.6);
+        else if (kind === 'flip') this._step(2600, 0.05, 0.12, 0.2);
+        else if (kind === 'catch') this._step(1100, 0.05, 0.32, 0);
+        else if (kind === 'grind') { this._step(3600, 0.12, 0.5, 0); this._step(900, 0.1, 0.4, 0); }
+        else this._step(2900, 0.11, 0.17, Math.random() - 0.5);
+    }
 
     /** Porta de carro: batida grave da chapa e o estalo da fechadura. */
     door() {
@@ -395,10 +477,13 @@ export class OrlaAudio {
         mix('wind', 0.044 + .11 * rain + (1 - height) * 0.12 + speed * 0.016);
         mix('birds', 0.20 * (1 - rain) * garden * (1 - night), 0.25 * pan(0, 23 - ez));
         mix('summer-night', 0.14 * garden * night);
-        mix('coffee-shop', height * (1 - nearest / 19) ** 2 * 0.42, dir * 0.8);
-        mix('tires', player.vehicle && !player.vehicle.boat && walking ? unit(speed / 18) * (0.42 + rain * .19) : riding && walking ? unit(speed / 6) * 0.32 : 0);
+        const sea = isle ? palmasShore(eye.x, eye.z) : shoreline(eye.x) - ez;
+        const voices = this.street.update(t, 0.08, { sea, seaPan: pan(0, sea), height, night, rain, x: eye.x, life: parts.life, eye, pan });
+        const bar = height * (1 - nearest / 19) ** 2 * 0.42;
+        mix('coffee-shop', Math.max(bar, voices * 0.26 * (1 - 0.7 * rain)), bar > voices * 0.26 ? dir * 0.8 : 0);
+        mix('tires', player.vehicle && !player.vehicle.boat && walking ? unit(speed / 18) * (0.42 + rain * .19) : riding && walking ? player.skate?.on && (player.skate.air || player.skate.grind) ? 0 : unit(speed / 6) * (player.skate?.on ? 0.5 : 0.32) : 0);
         this.layers.tires.filter.frequency.setTargetAtTime(300 + speed * 92, t, 0.08);
-        if (riding && walking && speed > 1.4 && t >= (this.clickAt || 0)) {
+        if (riding && !player.skate?.on && walking && speed > 1.4 && t >= (this.clickAt || 0)) {
             this._step(3800, 0.045, 0.036, 1);
             this.clickAt = t + 0.56 / speed;
         }

@@ -18,6 +18,7 @@
  */
 
 import * as THREE from 'three';
+import { detail } from './lod.js';
 import { createPipeline } from '../../shared/gfx/post.js';
 import { configureAssets } from '../../shared/gfx/assets.js';
 import { configureTextures } from '../../shared/gfx/textures.js';
@@ -26,7 +27,7 @@ import { Guide } from '../../shared/gfx/guide.js';
 import { sharpRatio, ratioFloor } from '../../shared/gfx/resolution.js';
 
 import { canReach } from './space.js';
-import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, LAND_Y, ZONES, worldGroundY, warpZ, shoreline, hasSand, onIsland } from './config.js';
+import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS, LAND_Y, ZONES, worldGroundY, warpZ, unwarpZ, shoreline, hasSand, onIsland } from './config.js';
 import { boatAt } from './palmas.js';
 import { Clima } from './clima.js';
 import { World, SPAWN } from './world.js';
@@ -37,9 +38,18 @@ import { Input } from './input.js';
 import { Aim } from './mira.js';
 import { OrlaAudio } from './audio.js';
 import { Assalto } from './assalto.js';
+import { Falas } from './falas.js';
+import { Comercio } from './comercio.js';
 import { Rua } from './rua.js';
 import { Embarque } from './embarque.js';
+import { photographCrew } from './tripulacao.js';
+import { FROTA, article } from './frota.js';
 import { Esbarroes } from './esbarroes.js';
+import { Luta } from './luta.js';
+import { Radio } from './radio.js';
+import { Manobras } from './manobras.js';
+import { Treino } from './treino.js';
+import { Balanco } from './balanco.js';
 import { Barracas } from './lona.js';
 import { Controles } from './controles.js';
 import { Partidas } from './partidas.js';
@@ -52,6 +62,7 @@ import { Mapa } from './mapa.js';
 import { Missions } from './missoes.js';
 import { atSea } from './navegacao.js';
 import { Radar } from './radar.js';
+import { ASSENTO } from './assento.js';
 import { UI } from './ui.js';
 import { bindTaps, toSegment } from './toque.js';
 import { CityGuide, viewOf } from './guia.js';
@@ -258,6 +269,10 @@ class App {
         this.outfit = await hero;
         this.player = new Player(this.scene, SPAWN, this.outfit);
         this.player.scenery = () => this.world.sectors.around(this.player.x).map((s) => s.group);
+        // Os carros mostram um vulto ao volante até a foto da tripulação ficar pronta.
+        this.world.parts.life?.ready.then(() => photographCrew(this.renderer, this.world.parts.life.cast, this.outfit, { high: 144, medium: 112 }[tier] ?? 80))
+            .catch((error) => console.warn('Tripulação: sem fotos, os carros seguem com vultos.', error));
+        this.world.parts.life?.ready.then(() => this.world.parts.traffic.riders.load(this.world.parts.life.cast, tier === 'low' ? 2 : 1));
         this.player.blockers = this.world.playerSolids();
         this.player.space = this.world.sectors.space;
         this.player.people = this.world.parts.life?.bodies ?? [];
@@ -416,10 +431,18 @@ class App {
     }
 
     toggleBike() {
-        if (this.missions.id === 'resgate' || this.player.vehicle || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk') return;
+        if (this.missions.id === 'resgate' || this.player.vehicle || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.training.active) return;
         if (this.race.active) this.race.stop(this.player);
         const msg = this.player.toggleBike();
         this.ui.setHint(coarsePointer() && this.player.riding ? 'Bike · empurre para pedalar, puxe para frear, arraste a tela para virar' : msg, 2800);
+        this.syncBikeUi();
+    }
+
+    toggleSkate() {
+        if (this.missions.id === 'resgate' || this.player.vehicle || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.boarding.active || this.training.active) return;
+        if (this.race.active) this.race.stop(this.player);
+        const msg = this.player.toggleSkate();
+        this.ui.setHint(coarsePointer() && this.player.skate.on ? 'Skate · empurre para remar · Ollie pula · Manobra gira a tábua no ar' : msg, 3600);
         this.syncBikeUi();
     }
 
@@ -433,7 +456,7 @@ class App {
     }
 
     syncBikeUi() {
-        const on = String(!!this.player?.riding);
+        const on = String(!!this.player?.riding && !this.player.skate.on);
         const run = document.getElementById('runButton');
         const stick = document.getElementById('moveStick');
         if (this.player.vehicle) {
@@ -441,10 +464,23 @@ class App {
             stick.setAttribute('aria-label', 'Arraste para os lados para virar');
             return;
         }
-        stick.querySelector('.stick-hint').textContent = this.player.riding ? 'pedalar' : 'andar';
-        stick.setAttribute('aria-label', this.player.riding ? 'Pedalar e virar' : 'Andar');
-        document.getElementById('jumpButton').hidden = !!this.player.riding;
-        run.textContent = this.player.riding ? 'Sprint' : 'Correr';
+        const { riding, skate } = this.player;
+        stick.querySelector('.stick-hint').textContent = skate.on ? 'remar' : riding ? 'pedalar' : 'andar';
+        stick.setAttribute('aria-label', skate.on ? 'Remar e virar' : riding ? 'Pedalar e virar' : 'Andar');
+        this.ui.els.hud.dataset.ride = skate.on ? 'skate' : riding ? 'bike' : '';
+        const jump = document.getElementById('jumpButton');
+        jump.hidden = riding && !skate.on;
+        jump.textContent = skate.on ? 'Ollie' : 'Pular';
+        jump.setAttribute('aria-label', jump.textContent);
+        if (this.training?.active) {
+            jump.hidden = false;
+            jump.textContent = 'Força';
+            jump.setAttribute('aria-label', 'Fazer uma repetição');
+        }
+        document.getElementById('trickButton').hidden = !skate.on;
+        document.getElementById('skateButton').setAttribute('aria-pressed', String(skate.on));
+        document.getElementById('skateTouchButton').setAttribute('aria-pressed', String(skate.on));
+        run.textContent = riding ? 'Sprint' : 'Correr';
         run.setAttribute('aria-label', run.textContent);
         document.getElementById('bikeButton')?.setAttribute('aria-pressed', on);
         document.getElementById('bikeTouchButton')?.setAttribute('aria-pressed', on);
@@ -469,6 +505,9 @@ class App {
     /** Teleporte para um marco (menu "Roteiro", rótulo no mapa) ou para o início. */
     goTo(x, z, yaw, pitch = 0.2) {
         this.robbery.reset();
+        this.brawl.reset();
+        this.talk.reset();
+        this.trade.reset();
         this.street.reset();
         this.effects.reset();
         this.actionKit.reset();
@@ -588,6 +627,17 @@ class App {
         this.street = new Rua(this);
         this.boarding = new Embarque(this);
         this.bumps = new Esbarroes(this);
+        this.brawl = new Luta(this);
+        this.radio = new Radio(this);
+        this.talk = new Falas(this);
+        this.trade = new Comercio(this);
+        this.tricks = new Manobras(this);
+        this.training = new Treino(this);
+        this.swing = new Balanco(this);
+        this.player.afterPose = (dt) => {
+            this.training.settle(dt);
+            this.brawl.body(dt);
+        };
         this.saves = new Partidas(this);
         for (const id of ['radar', 'mapButton', 'pauseMap']) $(id).addEventListener('click', () => this.openMap());
         $('missionsButton').addEventListener('click', () => this.openMap(true));
@@ -666,6 +716,7 @@ class App {
         $('actionButton').addEventListener('click', () => this.act());
         $('bikeButton')?.addEventListener('click', () => this.toggleBike());
         $('bikeTouchButton')?.addEventListener('click', () => this.toggleBike());
+        for (const id of ['skateButton', 'skateTouchButton']) $(id).addEventListener('click', () => this.toggleSkate());
         $('runButton')?.addEventListener('click', (e) => {
             this.input.runToggle = !this.input.runToggle;
             e.currentTarget.setAttribute('aria-pressed', String(this.input.runToggle));
@@ -776,7 +827,12 @@ class App {
                 if (e.code === 'KeyH') this.driver.honk();
                 if (e.code === 'KeyX') this.driver.taxi();
             }
-            if (e.code === 'KeyB') this.toggleBike();
+            if (e.code === 'KeyU') return e.shiftKey ? this.radio.toggle() : this.radio.next();
+            if (e.code === 'KeyB') {
+                if (this.player.skate.on) this.toggleSkate();
+                this.toggleBike();
+            }
+            if (e.code === 'KeyZ') this.toggleSkate();
             if (e.code === 'KeyE') this.act();
             if (e.code === 'KeyV') this.toggleView();
             if (e.code === 'Enter' && !this.ui.els.coach?.hidden) this.dismissCoach();
@@ -932,6 +988,18 @@ class App {
         let next = this.pixelRatio;
         if (fps < 42) next = Math.max(0.75, ratioFloor(window.innerWidth, window.innerHeight, this.maxPixelRatio), next - 0.1);
         else if (fps > 57) next = Math.min(this.maxPixelRatio, next + 0.05);
+        // resolução no piso e ainda lento: encurta o detalhe distante; com folga, devolve primeiro o detalhe
+        if (fps < 42 && this.pixelRatio - next < 0.04) this.slow = Math.min(8, (this.slow || 0) + 1);
+        else if (fps > 55) this.slow = Math.max(-8, (this.slow || 0) - 1);
+        if (this.slow >= 3 && detail.k > 0.45) {
+            detail.k = Math.max(0.45, detail.k - 0.12);
+            this.slow = 0;
+        } else if (this.slow <= -4 && detail.k < 1) {
+            detail.k = Math.min(1, detail.k + 0.08);
+            this.slow = 0;
+        }
+        this.world.shadowSkip = detail.k < 0.7 ? 1 : 0;
+        if (detail.k < 1 && next > this.pixelRatio) return;
         if (Math.abs(next - this.pixelRatio) < 0.04) return;
         this.pixelRatio = next;
         // aplica no início do próximo quadro: redimensionar depois do render limpa o canvas
@@ -975,21 +1043,21 @@ class App {
         const life = this.world.parts.life;
         let best = null;
         let bestD = 1.7;
-        const offer = (x, y, zc, ry, lift, mode, name) => {
+        const offer = (x, y, zc, ry, kind, mode, name) => {
             const z = warpZ(x, zc);
             const d = Math.hypot(x - player.x, z - player.z);
             if (d >= bestD || life?.taken(x, z) || !canReach(player.space, player.x, player.z, x, z, .72)) return;
             bestD = d;
-            best = { x, y, z, ry, lift, mode, name };
+            best = { x, y, z, ry, kind, mode, name };
         };
         const places = onIsland(player.z) ? [this.world.parts.palmas] : this.world.sectors.around(player.x, 1).map((s) => s.props);
         for (const props of places) {
             for (const b of props.benches) {
                 if (Math.abs(b.x - player.x) > 4) continue;
-                for (const side of [-0.42, 0.42]) offer(b.x + side * Math.cos(b.ry || 0), b.y, b.z - 0.06 - side * Math.sin(b.ry || 0), b.ry || 0, 0.56, 'sit', 'no banco');
+                for (const side of [-0.42, 0.42]) offer(b.x + side * Math.cos(b.ry || 0), b.y, unwarpZ(b.x, warpZ(b.x, b.z) - side * Math.sin(b.ry || 0)), b.ry || 0, ASSENTO.banco, 'sit', 'no banco');
             }
-            for (const c of props.seats) offer(c.x, LAND_Y, c.z, c.ry || 0, 0.53, 'drink', 'à mesa');
-            if (this.world.sky.night <= DUSK) for (const c of props.chairs || []) offer(c.x, c.y, c.z - 0.05, c.ry || 0, 0.36, 'lounge', 'na cadeira de praia');
+            for (const c of props.seats) offer(c.x, LAND_Y, c.z, c.ry || 0, ASSENTO.quiosque, 'drink', 'à mesa');
+            if (this.world.sky.night <= DUSK) for (const c of props.chairs || []) offer(c.x, c.y, c.z, c.ry || 0, ASSENTO.praia, 'lounge', 'na cadeira de praia');
         }
         return best;
     }
@@ -1040,8 +1108,10 @@ class App {
         if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.race.active) return;
         if (this.boarding.active || this.player.down || this.player.climb) return;
         if (this.driver.car) return this.driver.exit();
+        if (this.training.active) return this.training.stop();
+        if (this.swing.active) return this.swing.stop();
         if (this.missions.id && (!this.missions.allowDriving || this.missions.action)) return this.missions.act();
-        if (this.robbery.act()) return;
+        if (this.robbery.act() || this.trade.act()) return;
         const cyclist = this.findBike();
         if (cyclist && this.boarding.bike(cyclist)) return;
 
@@ -1056,11 +1126,16 @@ class App {
         }
         if (this.ownBike()) return this.boarding.mount();
         if (this.missions.id) return;
+        const gear = this.training.find();
+        if (gear) return this.training.start(gear);
+        const swing = this.swing.find();
+        if (swing) return this.swing.start(swing);
         if (this.player.seat) this.player.stand();
         else if (this.offer) {
             const seat = this.findSeat();
             if (seat) this.player.sit(seat);
         } else if (this.boat) this.sail(this.boat);
+        else if (this.talk.act()) this.actionT = 0;
         else if (this.nearSpot) this.city.showSpot(this.nearSpot.id);
     }
 
@@ -1072,13 +1147,13 @@ class App {
 
     findBike() {
         const p = this.player;
-        if (p.seat || p.riding || p.air || p.vault || p.vehicle || !p.canRide()) return null;
+        if (p.seat || p.riding || p.air || p.vehicle || !p.canRide()) return null;
         return this.world.parts.life.nearBike(p.x, p.z);
     }
 
     findCar() {
         const p = this.player;
-        if (p.seat || p.riding || p.air || p.vault || p.vehicle) return null;
+        if (p.seat || p.riding || p.air || p.vehicle) return null;
         return this.driver.traffic.nearbyCar(p.x, p.z);
     }
 
@@ -1091,21 +1166,25 @@ class App {
         const ready = this.rig.phase === 'walk' && !this.race.active && !player.vehicle && !this.boarding.active && !player.down;
         const drivingAllowed = this.missions.allowDriving;
         this.nearCar = ready && drivingAllowed ? this.findCar() : null;
-        this.offer = ready && !this.missions.id ? this.findSeat() : null;
+        this.offer = ready && !this.missions.id && !this.brawl?.foes.size ? this.findSeat() : null;
         this.boat = ready && !player.seat ? boatAt(player.x, player.z) : null;
         let action = '';
         if (ready) {
             if (this.missions.id) action = this.missions.action;
             else action = this.robbery.action;
-            if (!action && drivingAllowed && this.findBike()) action = 'Tomar a bike';
+            if (!action) action = this.trade.action;
+            const cyclist = !action && drivingAllowed && this.findBike();
+            if (cyclist) action = cyclist.ev ? `Tomar ${article(FROTA[cyclist.ev])}` : 'Tomar a bike';
             if (!action && this.ownBike()) action = 'Subir na bike';
             if (!action && this.nearCar) {
                 const c = this.nearCar;
-                action = c.police ? 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' :
-                    c.movingTarget ? 'Tomar o volante' : c.private ? 'Pegar carro com alarme' : 'Entrar no carro';
+                const type = FROTA[c.kind] ?? FROTA[1];
+                action = c.police ? 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' : c.movingTarget ? `Tomar ${article(type)}` :
+                    c.private ? `Pegar ${type.name} com alarme` : `${type.two ? 'Subir' : 'Entrar'} n${article(type)}`;
             }
+            if (!this.missions.id && !action) action = this.training.active ? 'Parar treino' : this.swing.active ? 'Descer' : this.training.find()?.spot.verb || (this.swing.find() ? 'Balançar' : '');
             if (!this.missions.id && !action) {
-                action = player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : this.boat?.label || '';
+                action = player.seat ? 'Levantar' : this.offer ? `Sentar ${this.offer.name}` : this.boat?.label || this.talk.action;
             }
         }
         this.ui.setAction(action);
@@ -1264,14 +1343,18 @@ class App {
                 if (!locked) this.missions.baia.step(step, input);
             } else if (this.boarding.active) {
                 if (!locked) this.boarding.update(step);
+            } else if (this.training.active) {
+                if (!locked) this.training.update(step, input);
             } else if (this.driver.car) {
                 this.driver.car.wetness = this.world.climate.wet;
-                if (!locked) this.driver.update(step, input);
+                if (!locked) this.driver.update(step, this.brawl.out ? { ...input, forward: 0, strafe: 0, jump: true } : input);
             } else {
                 if (!locked) this.bumps.before(step);
                 this.player.update(step, input, locked);
                 if (!locked) this.bumps.after();
             }
+            this.tricks.update(step);
+            if (!this.training.active) this.training.idle(step);
             if (this.race.active) {
                 this.race.update(elapsed, this);
                 if (!this.race.active) this.missions.list.find(m => m.id === 'pedal').done = true;
@@ -1290,8 +1373,11 @@ class App {
             this.actionKit.update(step);
             this.effects.update(step);
             if (!locked) this.patrol.update(step);
+            if (!locked && !this.paused) this.brawl.update(step);
             if (!locked && !this.paused) this.missions.update(step);
             if (!locked && !this.paused) this.street.update(step);
+            this.trade.update(step);
+            this.talk.update(step);
             this.ui.syncLabels(this.camera, SPOTS, ((!this.driver.car && !this.missions.id) || this.mode === 'map') && this.ui.showLabels && cam.landed && !this.race.active && this.rig.phase !== 'visit', this.player);
             if (cam.landed && !locked && !this.player.vehicle?.boat && !this.race.active && !this.patrol.active && !this.actionKit.armed) this.updateTour(step);
             this.caderno.update(step);
@@ -1336,6 +1422,7 @@ class App {
         }
 
         if (!frozen && this.state === 'playing') {
+            this.radio.update(this.time);
             this.audio.update(this.player, this.camera, this.world.sky.night, this.world.parts, this.rig.phase === 'walk', this.patrol.state, this.world.climate.rain);
         }
         // Velocidade no HUD a 4 Hz

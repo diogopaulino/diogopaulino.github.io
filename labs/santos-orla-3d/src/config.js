@@ -26,7 +26,9 @@
  * Jardins: 5.335 m × ~45–50 m ≈ 218.800 m² (Guinness). Ciclovia ~7,9 km.
  * Camada visual: malha procedural (sem Photorealistic 3D Tiles — exigiriam chave no cliente).
  */
+import { PLAYGROUNDS, SHOWERS } from './pontos.js';
 import { REAL } from './orla-real.js';
+import { measuredWater } from './praia.js';
 
 export const STORAGE_KEY = 'santos-orla-3d-v2';
 
@@ -87,15 +89,15 @@ export const ZONES = {
     bike: [3.6, 6.6],          // ciclovia
     garden: [7, 40],           // jardins da orla
     promenade: [40, 45.5],     // passeio da praia (quiosques, postos)
-    wall: 45.8,                // mureta
+    wall: 45.8,                // guia rente à areia; mureta só no cais da Ponta da Praia
     sandTop: 47,
     waterline: 217,            // linha d'água na maré média
     walkMax: 278               // até onde dá para entrar no mar: água no peito (~1,3 m)
 };
 
 /** Declividade da areia (m/m) e cota no topo da praia. */
-export const SAND_Y0 = 2.0;
-export const SAND_SLOPE = SAND_Y0 / (ZONES.waterline - ZONES.sandTop);
+export const SAND_Y0 = 2.5; // guia do calçadão 10 cm acima da areia, sem muro (fotos da obra do Embaré, 2026)
+export const SAND_SLOPE = 2 / (ZONES.waterline - ZONES.sandTop); // fundo do mar rente à praia
 /** Declive do fundo depois da arrebentação (m/m) e onde ele começa, além da linha d'água. */
 const SHELF = 0.035;
 const SHELF_Z = ZONES.waterline + 44;
@@ -143,7 +145,7 @@ const EMISSARIO = { s0: 571, s1: 664, n1: 455 };
     const seaLane = blur(col(1));
     const gardenFrom = col(2);
     const sandFrom = col(4);
-    const coast = col(5);
+    const coast = col(5).map((v, i) => measuredWater(i * STEP) ?? v);
     // A costa do mapa contorna a plataforma do Emissário: ali vale a praia dos dois lados.
     const a = Math.floor(EMISSARIO.s0 / STEP) - 1;
     const b = Math.ceil(EMISSARIO.s1 / STEP) + 2;
@@ -224,6 +226,9 @@ export function bandScale(x, zc) {
     }
     return 1;
 }
+/** Faixa que quase não existe naquele trecho. A areia real chega a um quinto da do corte canônico
+ *  e continua sendo praia; no resto da orla, abaixo de 0,3 a faixa sumiu. */
+export const bandGone = (x, z) => bandScale(x, z) < (z > ZONES.sandTop ? 0.1 : 0.3);
 
 /** Derivada de `warpZ` em x: o quanto a faixa desvia para o mar por metro andado a leste. */
 export const warpSlope = (x, zc) => (warpZ(x + 2, zc) - warpZ(x - 2, zc)) / 4;
@@ -235,6 +240,8 @@ export function hasSand(x) {
     at(x);
     return knot(10) - knot(9) > 6;
 }
+/** z canônico a `m` metros reais do pé da mureta. */
+export const onSand = (x, m) => unwarpZ(x, warpZ(x, ZONES.sandTop) + m);
 /** Largura real do jardim e da areia seca naquele x (m). */
 export function gardenWidth(x) {
     at(x);
@@ -457,6 +464,10 @@ export const GARDEN_KEEPOUT = [
     { x0: PLACES.fonteSapo.x - 18.7, x1: PLACES.fonteSapo.x + 12.5, z0: unwarpZ(PLACES.fonteSapo.x, PLACES.fonteSapo.z - 11), z1: unwarpZ(PLACES.fonteSapo.x, PLACES.fonteSapo.z + 9.2) },
     // Aquário Municipal: pegada de 45,4 × 65,5 m, no canteiro entre as pistas (fora do jardim)
     { x0: PLACES.aquario.x - 24, x1: PLACES.aquario.x + 24, z0: unwarpZ(PLACES.aquario.x, PLACES.aquario.z - 33), z1: unwarpZ(PLACES.aquario.x, PLACES.aquario.z + 33) },
+    // chuveiros e parquinhos que o mapa põe dentro do jardim (pontos.js)
+    ...SHOWERS.map(([s, n]) => ({ x: mapX(s), z: unwarpZ(mapX(s), mapZ(n)), r: 2.6 })),
+    ...PLAYGROUNDS.map(([s, n]) => [mapX(s), mapZ(n)]).filter(([x, z]) => unwarpZ(x, z) < 40)
+        .map(([x, z]) => ({ x0: x - 8, x1: x + 8, z0: unwarpZ(x, z - 4), z1: unwarpZ(x, z + 4) })),
     // esculturas e bustos do jardim (monuments.js)
     ...MONUMENTS.map(({ x, z, r }) => ({ x, z: unwarpZ(x, z), r }))
 ];
@@ -746,17 +757,17 @@ export const VIEW_MODES = {
 export const QUALITY = {
     low: {
         id: 'low', pixelRatio: 1, shadows: true, shadowMap: 1024, shadowRadius: 45, shadowEvery: 3,
-        sectors: 1, buildingsBack: 40, palms: 90, trees: 40, shrubs: 220, people: 26, cyclists: 5,
+        sectors: 1, buildingsBack: 40, palms: 90, trees: 40, shrubs: 220, people: 26, cyclists: 11,
         cars: 14, parked: 16, beachSets: 116, birds: 8, ships: 6, far: 16000
     },
     medium: {
         id: 'medium', pixelRatio: 1.5, shadows: true, shadowMap: 2048, shadowRadius: 60, shadowEvery: 2,
-        sectors: 2, buildingsBack: 70, palms: 170, trees: 80, shrubs: 520, people: 88, cyclists: 10,
+        sectors: 2, buildingsBack: 70, palms: 170, trees: 80, shrubs: 520, people: 88, cyclists: 22,
         cars: 26, parked: 34, beachSets: 230, birds: 14, ships: 10, far: 16000
     },
     high: {
         id: 'high', pixelRatio: 2, shadows: true, shadowMap: 3072, shadowRadius: 64, shadowEvery: 2,
-        sectors: 2, buildingsBack: 100, palms: 260, trees: 120, shrubs: 900, people: 160, cyclists: 14,
+        sectors: 2, buildingsBack: 100, palms: 260, trees: 120, shrubs: 900, people: 160, cyclists: 34,
         cars: 40, parked: 52, beachSets: 320, birds: 20, ships: 14, far: 16000
     }
 };
@@ -829,7 +840,9 @@ export const BIKE = {
     sprintCruise: 13.5, // m/s — equilíbrio no sprint
     maxAccel: 5.0,      // m/s² — teto da arrancada
     crr: 0.008,
-    crrSand: 0.2,       // ~5,5 m/s pedalando na areia
+    crrSand: 0.4,       // areia fofa: ~2,5 m/s, pneu afundando
+    crrWet: 0.13,       // areia batida perto da água: quase como no piso
+    crrGrass: 0.075,
     coastBrake: 0.5,    // m/s² — freio leve quando solta o pedal (sem embalar indefinidamente)
     cda: 0.6,
     rho: 1.2,

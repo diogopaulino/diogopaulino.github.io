@@ -24,11 +24,13 @@ export class Input {
         this.run = false;
         this.walk = false;
         this.jump = false;
+        this.trick = false;
         this.braking = false;
         this.accelerating = false;
         this.reversing = false;
         this.steering = 0;      // setas de direção do toque: −1, 0 ou 1
         this.sprinting = false; // dedo no botão de corrida
+        this.tricking = false;  // dedo no botão de manobra
         this.runToggle = false; // botão "Correr" do toque
         this.keys = new Set();
         this.touch = { active: false, x: 0, y: 0, sprint: false, jumpAt: -JUMP_BUFFER };
@@ -54,7 +56,7 @@ export class Input {
 
     /** Solta tudo (troca de aba, perda de foco, pausa). */
     clear = () => {
-        this.braking = this.accelerating = this.reversing = this.sprinting = false;
+        this.braking = this.accelerating = this.reversing = this.sprinting = this.tricking = false;
         this.steering = 0;
         this.keys.clear();
         this.setTouchMove(0, 0);
@@ -131,6 +133,7 @@ export class Input {
         this.lookY = lookY;
         this.run = k.has('ShiftLeft') || k.has('ShiftRight') || this.runToggle || this.sprinting || this.touch.sprint;
         this.walk = k.has('KeyC') && !this.run;
+        this.trick = this.tricking || k.has('KeyC');
         this.jump = this.braking || (this.accelerating && this.reversing) || k.has('Space') || performance.now() - this.touch.jumpAt < JUMP_BUFFER;
 
         return this;

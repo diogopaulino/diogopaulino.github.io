@@ -59,14 +59,15 @@ export class Patrulha {
         const a = this.app;
         a.audio.bump(5);
         const police = hit.type === 'officer' || hit.type === 'police';
-        if (hit.type === 'object' || hit.entity?.stop?.wanted) return;
+        // Briga entre civis rende denúncia só se alguém viu e ligou (luta.js).
+        if (hit.type === 'object' || hit.type === 'person' || hit.entity?.stop?.wanted) return;
         this.state.report(a.player, police ? 'Agressão à patrulha' : hit.type === 'car' ? 'Dano ao veículo' : 'Agressão',
             police ? 2 : 1, police ? 'Patrulha' : 'Denúncia');
     }
 
     theft(type) {
         const a = this.app;
-        if (type === 'bike') return this.state.report(a.player, 'Bicicleta tomada', 1, 'Ciclista');
+        if (type === 'bike') return this.state.report(a.player, 'Bicicleta ou elétrico tomado', 1, 'Ciclista');
         if (type === 'police') this.state.report(a.player, 'Viatura tomada', 3, 'Patrulha');
         else if (type === 'driver') this.state.report(a.player, 'Veículo tomado', 2, 'Motorista');
         else this.state.report(a.player, 'Carro com alarme', 1, 'Central');

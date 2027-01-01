@@ -22,7 +22,7 @@
 import * as THREE from 'three';
 import { seeded, lerp, clamp } from '../../shared/gfx/core.js';
 import { wind } from '../../shared/gfx/flora.js';
-import { warpZ, bandScale } from './config.js';
+import { warpZ, bandScale, bandGone } from './config.js';
 
 const SIZE = 1024;
 // [x, y, largura, altura] em pixels do atlas; v cresce para baixo (textura sem flipY)
@@ -450,6 +450,14 @@ export function floraMaterial(hole = null) {
                 uniform float uWindStrength;`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 vec3 gfxIP = instanceMatrix[3].xyz;
+                {
+                    // copa de cada exemplar: lóbulos por direção, falhas de altura e folhas que pendem mais
+                    float own = fract(sin(dot(floor(gfxIP.xz * 20.0), vec2(12.9898, 78.233)) * 0.01) * 43758.5453) * 6.2832;
+                    float r = length(transformed.xz), a = atan(transformed.z, transformed.x + 1e-5);
+                    float leaf = smoothstep(0.12, 0.7, r) * step(0.2, aWind);
+                    transformed.xz *= 1.0 + leaf * (0.13 * sin(a * 2.0 + own) + 0.08 * sin(a * 5.0 + own * 3.0));
+                    transformed.y += leaf * min(r, 4.0) * (0.07 * sin(a * 3.0 + own * 2.0) + 0.05 * sin(a * 7.0 + own * 5.0) - 0.02);
+                }
                 float gfxPh = gfxIP.x * 0.37 + gfxIP.z * 0.23;
                 float gfxW = aWind * uWindStrength;
                 transformed.x += (sin(uWindTime * 1.3 + gfxPh + transformed.y * 0.25) * 0.2
@@ -478,7 +486,7 @@ export function floraMaterial(hole = null) {
 }
 
 /** Acumula peças indexadas num único buffer. `shade` multiplica a cor do atlas. */
-class PlantBuilder {
+export class PlantBuilder {
     constructor() {
         this.pos = [];
         this.nor = [];
@@ -698,7 +706,7 @@ export function palmKit({ near = false, ...spec } = {}) {
     return kit;
 }
 
-function palmMesh({ kind = 'imperial', seed = 1, fronds = 17 } = {}, detail) {
+function palmMesh({ kind = 'imperial', seed = 1, fronds = 17, dried = 0, gap = 0 } = {}, detail) {
     const rnd = seeded(seed * 97 + 3);
     const own = seeded(seed * 31 + 5);
     const b = new PlantBuilder();
@@ -764,7 +772,9 @@ function palmMesh({ kind = 'imperial', seed = 1, fronds = 17 } = {}, detail) {
             shade: lerp(1.32, 0.92, age) * (0.9 + rnd() * 0.2)
         };
         // a folha mais velha já secou e pende junto ao estipe
-        const dry = i >= fronds - (royal ? 1 : 2);
+        const dry = i >= fronds - (royal ? 1 : 2) - dried;
+        // falha na copa: folhas que o vento ou a poda levaram
+        if (!dry && i > 3 && Math.abs(Math.sin(i * 7.3 + seed * 2.9)) < gap) continue;
         if (dry) Object.assign(spec, { lift: -0.75 - rnd() * 0.3, droop: 0.9, length: spec.length * 0.82 });
         if (detail) b.leafy(top, { ...spec, dry, age, pairs: royal ? 40 : 34, rnd: own });
         else b.frond(royal ? 'imperial' : 'coco', top, { ...spec, shade: dry ? [spec.shade * 1.75, spec.shade * 1.2, spec.shade * 0.95] : spec.shade });
@@ -1073,7 +1083,7 @@ export function plant(kit, placements, { cast = true, receive = true, vary = 0.1
     const mesh = new THREE.InstancedMesh(kit.geometry, material, Math.max(1, placements.length));
     let n = 0;
     placements.forEach((pl) => {
-        if (!pl.real && bandScale(pl.x, pl.z) < 0.3) return;
+        if (!pl.real && bandGone(pl.x, pl.z)) return;
         const s = pl.scale ?? 1;
         _e.set(pl.tiltX || 0, pl.rot || 0, pl.tiltZ || 0);
         _m.compose(_p.set(pl.x, pl.y || 0, pl.real ? pl.z : warpZ(pl.x, pl.z)), _q.setFromEuler(_e), _s.set(s, s * (pl.scaleY ?? 1), s));

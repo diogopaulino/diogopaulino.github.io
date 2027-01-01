@@ -58,13 +58,21 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         const parts = [];
         for (const make of extras) {
             range();
-            const part = make({ quality, terrain, batch, props, index: i });
+            let part = make({ quality, terrain, batch, props, index: i });
+            if (part?.next) for (;;) {
+                const step = part.next();
+                if (step.done) { part = step.value; break; }
+                yield;
+                range();
+            }
             if (part) parts.push(part);
             yield;
         }
         range();
         terrain.seal();
-        const fixed = batch.build();
+        yield;
+        const fixed = yield* batch.steps();
+        range();
         const halos = createHalos(batch.halos.splice(0));
         const lamps = new THREE.Group();
         lamps.add(halos.root);
@@ -102,10 +110,13 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
             solids.push(...(part.solids || []));
         }
         // o que barra um corpo: áreas declaradas + a geometria montada (space.js)
+        yield;
+        range();
         const space = new SolidMap(x0);
         const street = furniture(group, props, space, broken);
         parts.push(street);
         for (const part of parts) part.occupy?.(space);
+        yield;
         for (const b of [...blockers, ...solids]) space.fill(b);
         space.on(DAY, (s) => {
             for (const b of props.daySolids) s.fill(real(b));
