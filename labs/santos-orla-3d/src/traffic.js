@@ -39,18 +39,19 @@ import { sideStreets } from './ruas.js';
 import * as THREE from 'three';
 import { liteShadow, reach, split } from './lod.js';
 import { damp, seeded } from '../../shared/gfx/core.js';
-import { ZONES, CANALS, LAND_Y, WORLD_WEST, WORLD_EAST, WALK_WEST, WALK_EAST, WALK, PLACES, warpZ, warpSlope, unwarpZ } from './config.js';
+import { ZONES, CANALS, LAND_Y, MOTO_BOX, hasSignal, WORLD_WEST, WORLD_EAST, WALK_WEST, WALK_EAST, WALK, PLACES, warpZ, warpSlope, unwarpZ } from './config.js';
 import { BUS_STOPS as STOPS, signTexture } from './props.js';
 import { CROSSINGS, MOUTHS } from './terrain.js';
-import { FROTA, pickKind, twoWheels } from './frota.js';
+import { FROTA, PATROL_BIKE, PATROL_CAR, pickKind, twoWheels } from './frota.js';
 import { Motociclistas } from './piloto.js';
+import { Batedores } from './batedores.js';
 import { CAR_KINDS, carBody, carMaterial, lamps, vehicleSky } from './cars.js';
 import {
     atCurb, collide, driver, mergeSafe, validVehicle, placeInStreet, streetObstacle, trafficConditions
 } from './direcao.js';
 import { hunt, inReach, pursue, strayed } from './encalco.js';
 import { besideCar, driveFree, overlap, release, runOver, settle, slide, strike, touches, velocity } from './livre.js';
-import { createDispatch, dispatched, FLEET, laneClear } from './viaturas.js';
+import { createDispatch, FLEET, isBike, laneClear } from './viaturas.js';
 import { lightBars } from './giroflex.js';
 import { Porta } from './porta.js';
 import { shadowSubset } from './flora.js';
@@ -175,11 +176,14 @@ export function createTraffic(quality) {
     // Vagas da avenida usam 2000 + endereço e as transversais começam em
     // 4000. A frota em circulação leva o código junto ao trocar de dono.
     let nextPlate = 10000;
-    const dispatch = createDispatch(cars, lanes, R, () => ({
-        tint: new THREE.Color(0x102641), kind: 2, len: kinds[2].L, wid: kinds[2].W, plateId: nextPlate++,
-        pace: 1, reaction: 0.32,
-        rect: { x0: 1e9, x1: 1e9, z0: 1e9, z1: 1e9 }
-    }));
+    const dispatch = createDispatch(cars, lanes, R, (unit) => {
+        const kind = isBike(unit) ? PATROL_BIKE : PATROL_CAR;
+        return {
+            tint: new THREE.Color(0x102641), kind, len: kinds[kind].L, wid: kinds[kind].W, plateId: nextPlate++,
+            pace: 1, reaction: 0.32,
+            rect: { x0: 1e9, x1: 1e9, z0: 1e9, z1: 1e9 }
+        };
+    });
     const perLane = Math.max(2, Math.round(span / ((OLD_LENGTH * lanes.length) / quality.cars)));
     lanes.forEach((lane, li) => {
         lane.other = lanes[li ^ 2];
@@ -242,10 +246,11 @@ export function createTraffic(quality) {
     let parkedCount = 0;
     let parkedCell = NaN;
     const crossings = CROSSINGS;
+    const signaled = CROSSINGS.filter(hasSignal);
     const freeSlot = (x, north) => {
         if (x < WORLD_WEST + 40 || x > WORLD_EAST - 40) return false;
         for (const c of CANALS) if (Math.abs(x - c.x) < c.gap / 2 + 13) return false;
-        if (near(crossings, x, 6.5)) return false;
+        if (near(crossings, x, 6.5) || near(signaled, x, 6.5 + MOTO_BOX)) return false;
         // as ruas desembocam na pista dos prédios; do lado da praia o meio-fio é contínuo
         if (north) for (const q of MOUTHS) if (Math.abs(x - q.x) < q.half + 4.5) return false;
         for (const [bx, side] of BUS_STOPS) if ((side < 0) === north && Math.abs(x - bx) < 14) return false;
@@ -412,6 +417,10 @@ export function createTraffic(quality) {
         if (o.wreck) {
             // Dois carros parados e encostados não podem se acordar um ao outro para sempre.
             if (!o.loose && Math.abs(closing) < 0.3) return o;
+            if (o.hunt && twoWheels(o)) {
+                if (closing < 2.4) return o;
+                unseat(o, bt, hit, closing);
+            }
             o.loose ??= { vx: 0, vz: 0, w: 0, age: 0 };
             if (twoWheels(o)) o.lying = true;
             return o;
@@ -424,6 +433,7 @@ export function createTraffic(quality) {
             w.ai = o;
             w.crew = o.crew;
             if (o.police) {
+                w.deployed = o.deployed;
                 dispatch.take(o);
                 o.replaceIn = Infinity;
             } else cars.splice(cars.indexOf(o), 1);
@@ -431,28 +441,35 @@ export function createTraffic(quality) {
         } else vacate(o);
         if (twoWheels(w)) {
             w.lying = true;
-            w.crew = 0;
-            // O piloto voa por cima do guidão e a moto não volta para a faixa.
-            if (w.ai) {
-                const v = Math.hypot(bt.x, bt.z) || 1;
-                life?.eject?.(w.plateId, w.x, w.z, w.yaw, bt.x / v - 0.5 * hit.nx, bt.z / v - 0.5 * hit.nz, Math.max(5, closing + 0.4 * v));
-                w.ai.replaceIn = 6;
-                reserve.push(w.ai);
-                w.ai = null;
-            }
+            unseat(w, bt, hit, closing);
         }
         if (closing > 3) onHonk?.(w.x, w.z);
         return w;
+    }
+    /** O piloto voa por cima do guidão e a moto não volta para a faixa. */
+    function unseat(w, { x, z }, hit, closing) {
+        const c = w.ai;
+        if (c) {
+            const v = Math.hypot(x, z) || 1;
+            const dx = x / v - 0.5 * hit.nx, dz = z / v - 0.5 * hit.nz, speed = Math.max(5, closing + 0.4 * v);
+            if (!w.police) life?.eject?.(w.plateId, w.x, w.z, w.yaw, dx, dz, speed);
+            else if (!w.deployed) units?.eject?.(w, w.x, w.z, dx, dz, speed);
+            c.replaceIn = w.police ? 12 : 6;
+            if (!w.police) reserve.push(c);
+        }
+        w.ai = w.hunt = null;
+        w.crew = 0;
+        w.responding = w.deployed = false;
     }
     // ---------- viaturas fora da faixa (encalco.js) ----------
     let pursuit = { level: 0 };
     const around = [];
     function breakAway() {
         const target = vehicle ? { vehicle } : player;
-        if (!target || !dispatched(pursuit)) return;
+        if (!target) return;
         for (let i = dispatch.patrols.length - 1; i >= 0; i--) {
             const p = dispatch.patrols[i];
-            if (p.wreck || p.deployed || p.unit >= 2 + pursuit.level || !inReach(p, pursuit) || !strayed(pursuit, target, p.dir)) continue;
+            if (p.wreck || p.deployed || !dispatch.called(p) || !inReach(p, pursuit) || !strayed(pursuit, target, p.dir)) continue;
             const w = abandon(p);
             w.v = p.v;
             for (const k of ['unit', 'crew', 'gen']) w[k] = p[k];
@@ -697,6 +714,31 @@ export function createTraffic(quality) {
 
     // Não persistir referências ao motorista, à missão nem à geometria. Na volta
     // a velocidade é zero e o relevo e o rumo são os da pista naquele ponto.
+    /**
+     * Um carro da avenida vira o fugitivo da missão: fura o sinal, pede passagem e corre a `speed`.
+     * Batido, ele se solta e vira carcaça por uns instantes: `body` devolve quem está em cena.
+     */
+    function runaway(x, dir, speed) {
+        const lane = lanes.filter((l) => l.dir === dir).sort((a, b) => b.v0 - a.v0)[0];
+        const c = cars.filter((o) => o.kind < 3 && o.kind !== 1 && !o.police && !o.off && !twoWheels(o))
+            .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+        if (!c) return null;
+        for (let at = x; Math.abs(at - x) < 90; at += dir * 6) {
+            if (!laneClear(at, lane, cars.filter((o) => o !== c), span)) continue;
+            Object.assign(c, { x: at, dir, lane, from: null, cz: lane.z, v: speed * 0.6, limit: speed, responding: true, wait: 0, fright: 0, held: null, frontDent: 0, rearDent: 0, damage: 0 });
+            c.tint.set(0x15181c);
+            let last = null;
+            return {
+                car: c,
+                get body() { return (last = wrecks.find((w) => w.active && w.ai === c) ?? last) && (last.ai === c || !cars.includes(c)) ? last : c; },
+                get wrecked() { return !cars.includes(c) && !wrecks.some((w) => w.active && w.ai === c); },
+                pace(v) { c.limit = v; },
+                release() { c.responding = false; c.limit = 0; }
+            };
+        }
+        return null;
+    }
+
     function saveVehicle() {
         if (!vehicle) return null;
         const { x, z, yaw, dir, kind, tint, frontDent, rearDent, plateId, police } = vehicle;
@@ -1110,10 +1152,11 @@ export function createTraffic(quality) {
         c.held = null;
         for (let i = 0; i < junctions.length; i++) {
             const j = junctions[i];
-            const gap = (j.x - c.x) * c.dir - c.len * 0.5 - 3.4;
+            const line = j.signal && !twoWheels(c) ? 3.4 + MOTO_BOX : 3.4;
+            const gap = (j.x - c.x) * c.dir - c.len * 0.5 - line;
             if (gap < -0.6 || gap > 80 || gap > best) continue;
             // Mesmo no verde, só avançar se houver onde parar depois da faixa.
-            const queue = speed < 2 && space < gap + 6.8 + c.len + S0_GAP;
+            const queue = speed < 2 && space < gap + line + 3.4 + c.len + S0_GAP;
             if (!queue && (!closed(j) || c.responding && j.signal)) continue;
             if (gap < (c.v * c.v) / 11 - 0.3) continue;
             best = gap;
@@ -1314,13 +1357,14 @@ export function createTraffic(quality) {
     const ball = new THREE.Sphere();
     const counts = meshes.map(() => 0);
     const riders = new Motociclistas(root, Math.min(24, cars.length));
+    const batedores = new Batedores(root);
     const marked = [];
     const tilt = new THREE.Euler();
     /** Rumo, caimento do terreno e suspensão do carro. */
     function attitude(v) {
         if (twoWheels(v)) {
             // Em curva deita com o embalo; parada pende para o descanso; largada, cai de lado.
-            const lean = v === vehicle ? v.lean + (v.crewless ? 0.14 : 0.06 * v.foot) : v.lying ? v.fallen * 1.36 : v.crew ? 0 : 0.16;
+            const lean = v === vehicle ? v.lean + (v.crewless ? 0.14 : 0.06 * v.foot) : v.lying ? v.fallen * 1.36 : !v.crew || v.deployed ? 0.16 : v.hunt ? v.lean || 0 : 0;
             return q.setFromEuler(tilt.set(v.tiltX || 0, v.yaw, (v.lying ? 0 : v.tiltZ || 0) - lean, 'YXZ'));
         }
         if (!v.tiltX && !v.tiltZ) return q.setFromAxisAngle(up, v.yaw);
@@ -1334,7 +1378,10 @@ export function createTraffic(quality) {
         attitude(v);
         mesh.setMatrixAt(i, mtx.compose(pos.set(v.x, v.y ?? ROAD_Y, v.z), q, one));
         mesh.setColorAt(i, v.tint);
-        if (v.lane && v !== vehicle && twoWheels(v)) riders.put(v.kind, v.plateId, v.v < 0.4, mtx);
+        if (v.police && twoWheels(v)) {
+            (v.attitude ??= new THREE.Quaternion()).copy(q);
+            if (v !== vehicle && v.crew && !v.deployed) batedores.put(v, pos, q);
+        } else if (v.lane && v !== vehicle && twoWheels(v)) riders.put(v.kind, v.plateId, v.v < 0.4, mtx);
         let crew = v === vehicle ? (v.crewless ? 0 : v.passenger ? 3 : 2) : v.crew || 0;
         if (v.police) {
             marked.push(v);
@@ -1384,6 +1431,7 @@ export function createTraffic(quality) {
         marked.length = 0;
         counts.fill(0);
         riders.begin();
+        batedores.begin();
         contactShadows.count = beams.count = brakes.count = 0;
         // dois passes: primeiro quem projeta sombra (prefixo do lote), depois o resto visível
         for (let pass = 0; pass < 2; pass++) {
@@ -1406,6 +1454,7 @@ export function createTraffic(quality) {
             if (pass === 0) meshes.forEach((m, i) => { if (m) m.userData.casters = counts[i]; });
         }
         riders.end();
+        batedores.end();
         drawPatrols(marked, camera, now, frustum);
         meshes.forEach((m, i) => {
             if (!m) return;
@@ -1433,6 +1482,7 @@ export function createTraffic(quality) {
         get vehicle() { return vehicle; },
         door,
         riders,
+        batedores,
         /** O motorista escolhido pelo jogador segura o carro até ele chegar à porta. */
         hold(c) { c.fright = Math.max(c.fright || 0, 0.4); },
         /** Tiro em (x, z): quem dirige a até 70 m acelera para sair dali, e parte deles buzina. */
@@ -1446,7 +1496,7 @@ export function createTraffic(quality) {
                 c.fear = 8;
             }
         },
-        nearbyCar, enterCar, adopt, startCar, leaveCar, exitCar, saveVehicle, restoreVehicle,
+        nearbyCar, enterCar, adopt, runaway, startCar, leaveCar, exitCar, saveVehicle, restoreVehicle,
         drive, honk, hit, setCrowd,
         forEachParked(fn) {
             for (let i = 0; i < parkedCount; i++) if (!parked[i].gone) fn(parked[i]);

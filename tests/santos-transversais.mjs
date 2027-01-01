@@ -85,7 +85,7 @@ test('a pé e de bike, entra pela boca da rua e segue bairro adentro, sem atrave
         p.reset(s.x, s.z, streetPoint(s, 0).yaw);
         if (bike) p.toggleBike();
         assert.equal(p.riding, bike);
-        for (let i = 0; i < 380; i++) {
+        for (let i = 0; i < 620; i++) {
             const d = Math.hypot(p.x - s.x, p.z - s.z);
             const dest = streetPoint(s, d + 4);
             p.look = Math.atan2(dest.x - p.x, dest.z - p.z);

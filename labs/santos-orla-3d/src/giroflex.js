@@ -2,6 +2,7 @@
  * e no capô. Os prefixos de teto vêm do resto deste atlas de 512 × 256. */
 import * as THREE from 'three';
 import { FLEET } from './viaturas.js';
+import { twoWheels } from './frota.js';
 
 let decal;
 export function badge() {
@@ -39,7 +40,7 @@ export function badge() {
     g.fillStyle = '#e8eaeb';
     g.textAlign = 'center';
     g.font = 'bold 50px sans-serif';
-    for (let i = 0; i <= FLEET; i++) g.fillText(String(301 + i), 64 + (i % 4) * 128, 177 + 64 * Math.floor(i / 4));
+    for (let i = 0; i < 8; i++) g.fillText(String(301 + i), 64 + (i % 4) * 128, 177 + 64 * Math.floor(i / 4));
     decal = new THREE.CanvasTexture(c);
     decal.colorSpace = THREE.SRGBColorSpace;
     return decal;
@@ -83,21 +84,33 @@ export function lightBars(root, glow, ground) {
         for (const p of patrols) {
             if (parts.count >= 14 * FLEET) break;
             if (p.off || !frustum.containsPoint(at.set(p.x, ground + 1.8, p.z))) continue;
-            q.setFromAxisAngle(up, p.yaw);
-            box(p, 0, 1.73, 0.04, 1.38, 0.058, 0.29, metal);
-            box(p, 0, 1.825, 0.04, 0.33, 0.11, 0.24, glass);
-            box(p, -0.28, 1.86, -1.12, 0.015, 0.45, 0.015, metal);
+            const bike = twoWheels(p);
+            if (bike) {
+                // Giroflex no mastro atrás do baú e dois faróis de emergência no protetor da frente.
+                q.copy(p.attitude);
+                box(p, 0, 1.14, -1.0, 0.03, 0.44, 0.03, metal);
+            } else {
+                q.setFromAxisAngle(up, p.yaw);
+                box(p, 0, 1.73, 0.04, 1.38, 0.058, 0.29, metal);
+                box(p, 0, 1.825, 0.04, 0.33, 0.11, 0.24, glass);
+                box(p, -0.28, 1.86, -1.12, 0.015, 0.45, 0.015, metal);
+            }
             const cycle = still || !p.responding ? 0 : Math.sin(t * 10.5 + p.unit);
             for (let side = -1; side <= 1; side += 2) {
                 const power = p.responding ? Math.pow(0.5 + 0.5 * cycle * side, 2) : 0;
                 if (side > 0) lamp.setRGB(1, 0.012, 0.008);
                 else lamp.setRGB(0.015, 0.21, 1);
                 lamp.multiplyScalar(0.52 + 6 * power);
-                box(p, 0.48 * side, 0.71, 2.235, 0.16, 0.062, 0.035, lamp);
-                box(p, 0.42 * side, 1.82, 0.04, 0.49, 0.125, 0.26, lamp);
+                if (bike) {
+                    box(p, 0.25 * side, 0.74, 0.36, 0.09, 0.07, 0.05, lamp);
+                    box(p, 0.055 * side, 1.41, -1.0, 0.105, 0.11, 0.12, lamp);
+                } else {
+                    box(p, 0.48 * side, 0.71, 2.235, 0.16, 0.062, 0.035, lamp);
+                    box(p, 0.42 * side, 1.82, 0.04, 0.49, 0.125, 0.26, lamp);
+                }
                 if (power < 0.04) continue;
                 at.y += 0.07;
-                halos.setMatrixAt(halos.count, m.compose(at, camera.quaternion, size.set(1.75, 1.05, 1)));
+                halos.setMatrixAt(halos.count, m.compose(at, camera.quaternion, bike ? size.set(0.85, 0.7, 1) : size.set(1.75, 1.05, 1)));
                 halos.setColorAt(halos.count++, lamp.multiplyScalar(0.4));
             }
         }

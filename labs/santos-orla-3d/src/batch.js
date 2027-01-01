@@ -250,7 +250,9 @@ function staticMaterial(map) {
                     vec2 slope = (grain.gb - 0.5) * grainK;
                     normal = normalize(normal + normalize(gdx) * slope.x + normalize(gdy) * slope.y);
                 }`)
-            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(0.04, mix(vSurf.x, 0.92, grainRust));')
+            .replace('#include <roughnessmap_fragment>', `float roughnessFactor = max(0.04, mix(vSurf.x, 0.92, grainRust));
+                // pintura, reboco e plástico ao sol perdem o verniz, de forma irregular
+                if (grainK > 0.0) roughnessFactor = max(roughnessFactor, 0.8 + 0.18 * grain.r);`)
             .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y * (1.0 - grainRust);')
             .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uNight
                 * (vSurf.z * ${GLOW.toFixed(1)} + vSurf.w * orlaWash(vWash.x, vWash.y));`);

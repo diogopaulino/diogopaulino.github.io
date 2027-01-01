@@ -8,22 +8,32 @@
  *   68 a 73 s    pedestre vermelho piscando (termina quem começou)
  * Faixa sem semáforo segue a Faixa Viva de Santos: quem está no meio-fio tem a preferência e
  * os carros param antes da linha de retenção, recuada 3,4 m do eixo da faixa.
+ * No semáforo, os carros param 3,9 m antes disso: o vão entre as duas linhas é a área de espera
+ * das motos, como a CET-Santos pintou na avenida da praia, da divisa à Rua Antonio Guenaga.
  *
- * Coluna das fotos: tubo cinza que se curva sobre a pista, dois focos lado a lado na ponta do
- * braço, com anteparo preto retangular, um repetidor a 3 m na coluna e o do pedestre abaixo.
+ * Conjunto conforme a especificação da CET-Santos para a cidade (santos.sp.gov.br, EIV, anexo I):
+ *   coluna      aço galvanizado, cônica, 4,28 m, de 170 a 123 mm; flange de 300 mm com reforços,
+ *               tampa de inspeção a 1 m do pé e caixa de ligação no topo
+ *   braço       cônico, de 123 a 76 mm, 4,08 m de projeção, curva de 50° com raio de 0,8 m e
+ *               6,44 m livres sobre a pista
+ *   principal   dois por braço, três focos redondos de 200 mm a LED, lente incolor, e anteparo
+ *               preto com fita branca de 20 mm no contorno e na altura do amarelo
+ *   repetidor   na coluna, os mesmos focos, sem anteparo
+ *   pedestre    dois focos quadrados de 200 mm: boneco parado no vermelho, contagem no verde
+ *   ciclista    dois focos quadrados com a bicicleta, nas travessias dos canais, junto do pedestre
+ *   botoeira    amarela, a 1,05 m; controlador em gabinete no chão, sobre base de concreto
+ * ESTIMATIVA: alturas do repetidor e do pedestre e tamanho do gabinete, que o anexo não traz.
  */
 import * as THREE from 'three';
-import { REAL } from './orla-real.js';
-import { CANALS, LAND_Y, S0, X_WEST, X_EAST, ZONES, warpZ, sectorOf } from './config.js';
+import { CANALS, LAND_Y, hasSignal, X_WEST, X_EAST, ZONES, warpZ, sectorOf } from './config.js';
 import { CROSSINGS } from './terrain.js';
 import { surf } from './batch.js';
 import { P } from './props.js';
 
 const PERIOD = 75;
-const POSTS = REAL.infra.traffic_signals.filter((p) => Math.abs(p[1]) < 24).map((p) => p[0] - S0);
 
 /** { x, signal } de cada travessia da avenida, de oeste para leste. */
-export const JUNCTIONS = CROSSINGS.map((x) => ({ x, signal: POSTS.some((p) => Math.abs(p - x) < 16), asked: -1 }));
+export const JUNCTIONS = CROSSINGS.map((x) => ({ x, signal: hasSignal(x), asked: -1 }));
 
 const clock = (j, t) => (((t - j.x / 16.5) % PERIOD) + PERIOD) % PERIOD;
 /** Carros: 0 verde, 1 amarelo, 2 vermelho. */
@@ -41,50 +51,109 @@ const blinking = (j, t) => {
     return c >= 68 && c < 73;
 };
 
-const GREY = 0x84898b;
-const BLACK = 0x111315;
-/** Focos do motorista: [x, y, lado do módulo] no braço (dois) e na coluna (repetidor). */
-const HEADS = [[4.05, 5.62, 0.31], [4.95, 5.62, 0.31], [0.3, 3.05, 0.24]];
-const WALKER = { x: -0.02, y: 2.35, step: 0.24 };
+const ZINC = 0x9ba2a4;
+const BLACK = 0x121416;
+const PITCH = 0.25;
+const ARM_Y = 6.48;
+/** Grupos do motorista: [x, y, z do eixo da caixa, tem anteparo]. */
+const HEADS = [[3.02, 6.2, -0.14, true], [3.8, 6.2, -0.14, true], [0, 2.98, -0.21, false]];
+const WALKER = { x: 0.2, y: 2.5, z: 0 };
+const RIDER = { x: 0.2, y: 2.5, z: 0.31 };
+const zinc = (g) => surf(g, 0.56, 0.34);
+
+/** Braço: reta a 50° saindo da caixa, curva de raio 0,8 m e reta final até a ponta. */
+function arm() {
+    const bend = 50 * Math.PI / 180, r = 0.8, y0 = 4.4;
+    const run = (ARM_Y - y0 - r * (1 - Math.cos(bend))) / Math.tan(bend);
+    const turn = Array.from({ length: 9 }, (_, i) => {
+        const a = bend * (1 - i / 8);
+        return new THREE.Vector3(run + r * (Math.sin(bend) - Math.sin(a)), ARM_Y - r * (1 - Math.cos(a)), 0);
+    });
+    const at = (x) => new THREE.Vector3(x, y0 + x * Math.tan(bend), 0);
+    const path = new THREE.CatmullRomCurve3([at(0), at(run * 0.5), ...turn, new THREE.Vector3(3.2, ARM_Y, 0), new THREE.Vector3(4.083, ARM_Y, 0)], false, 'centripetal');
+    const rings = 22, geo = new THREE.TubeGeometry(path, rings, 1, 10);
+    const p = geo.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+        const k = Math.floor(i / 11) / rings;
+        path.getPointAt(k, c);
+        v.fromBufferAttribute(p, i).sub(c).multiplyScalar(0.0615 - 0.0235 * k).add(c);
+        p.setXYZ(i, v.x, v.y, v.z);
+    }
+    return [zinc(P.geo(geo, ZINC)), zinc(P.cyl(0.038, 0.038, 0.012, 4.085, ARM_Y, 0, ZINC, 10, 0, Math.PI / 2))];
+}
+
+function visor(x, y, z) {
+    return [1, -1].map((flip) => {
+        const g = new THREE.CylinderGeometry(0.116, 0.116, 0.17, 14, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
+        if (flip < 0) {
+            const I = g.index.array;
+            for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]];
+            g.scale(0.97, 0.97, 1);
+        }
+        return P.geo(g.translate(x, y, z), BLACK);
+    });
+}
+
+function carHead([x, y, z, board]) {
+    const parts = [];
+    for (let k = -1; k <= 1; k++) {
+        const cy = y + k * PITCH;
+        parts.push(surf(P.box(0.262, PITCH - 0.008, 0.14, x, cy, z, BLACK), 0.62), ...visor(x, cy + 0.004, z - 0.155));
+    }
+    if (!board) {
+        parts.push(zinc(P.box(0.04, 0.86, 0.03, x, y, z + 0.085, ZINC)), zinc(P.box(0.05, 0.04, 0.1, x, y + 0.32, z + 0.12, ZINC)), zinc(P.box(0.05, 0.04, 0.1, x, y - 0.32, z + 0.12, ZINC)));
+        return parts;
+    }
+    const w = 0.56, h = 1.06, pz = z - 0.03, tape = (tw, th, tx, ty) => surf(P.box(tw, th, 0.003, tx, ty, pz - 0.005, 0xe9ece8), 0.5, 0, 0.3);
+    const wing = (w - 0.262) / 2 - 0.022;
+    parts.push(surf(P.box(w, h, 0.006, x, y, pz, BLACK), 0.7),
+        tape(w, 0.02, x, y + h / 2 - 0.01), tape(w, 0.02, x, y - h / 2 + 0.01),
+        tape(0.02, h - 0.04, x - w / 2 + 0.01, y), tape(0.02, h - 0.04, x + w / 2 - 0.01, y),
+        tape(wing, 0.02, x - 0.131 - wing / 2, y), tape(wing, 0.02, x + 0.131 + wing / 2, y),
+        zinc(P.box(0.07, 0.2, 0.06, x, ARM_Y - 0.02, z + 0.1, ZINC)), zinc(P.box(0.05, 0.46, 0.02, x, y + 0.06, z + 0.08, ZINC)));
+    return parts;
+}
+
+/** Dois focos quadrados virados para a pista (+x), vistos por quem espera do outro lado. */
+function squareHead({ x, y, z }) {
+    const parts = [zinc(P.box(0.16, 0.04, 0.04, x - 0.12, y + 0.16, z * 0.5, ZINC)), zinc(P.box(0.16, 0.04, 0.04, x - 0.12, y - 0.16, z * 0.5, ZINC))];
+    if (z) for (const s of [1, -1]) parts.push(zinc(P.box(0.03, 0.04, z, x - 0.08, y + s * 0.16, z / 2, ZINC)));
+    for (const s of [0.5, -0.5]) {
+        const cy = y + s * PITCH;
+        parts.push(surf(P.box(0.14, PITCH - 0.008, 0.262, x, cy, z, BLACK), 0.62),
+            surf(P.box(0.15, 0.008, 0.25, x + 0.14, cy + 0.113, z, BLACK), 0.62),
+            surf(P.box(0.11, 0.2, 0.008, x + 0.12, cy + 0.014, z - 0.121, BLACK), 0.62), surf(P.box(0.11, 0.2, 0.008, x + 0.12, cy + 0.014, z + 0.121, BLACK), 0.62));
+    }
+    return parts;
+}
+
 let kit = null;
 /** Coluna com braço projetado; o motorista vem pelo lado −z local, a pista fica em +x. */
 function post() {
     if (kit) return kit;
-    const grey = (g) => surf(g, 0.5, 0.18);
     const parts = [
-        grey(P.cyl(0.075, 0.1, 4.6, 0, 2.3, 0, GREY, 14)), surf(P.cyl(0.19, 0.22, 0.16, 0, 0.08, 0, 0x8a877e, 14), 0.9),
-        grey(P.tube([[0, 4.55, 0], [0.04, 5.2, 0], [0.42, 5.88, 0], [1.3, 6.2, 0], [3.2, 6.26, 0], [5.3, 6.24, 0]], 0.062, GREY, 9)),
-        // gabinete do controlador ao pé da coluna
-        surf(P.box(0.34, 0.62, 0.24, 0, 1.75, -0.2, 0x9a9f9f), 0.5, 0.15)
+        zinc(P.cyl(0.0615, 0.085, 4.28, 0, 2.16, 0, ZINC, 16)), zinc(P.box(0.3, 0.018, 0.3, 0, 0.012, 0, ZINC)),
+        zinc(P.box(0.17, 0.2, 0.17, 0, 4.36, 0, ZINC)), zinc(P.box(0.085, 0.2, 0.02, 0, 1, 0.078, 0x8b9294)), ...arm(),
+        ...HEADS.flatMap(carHead), ...squareHead(WALKER),
+        // botoeira sonora: caixa amarela, aro, botão e grade do alto-falante
+        surf(P.box(0.11, 0.21, 0.07, 0, 1.05, -0.115, 0xe2b014), 0.55), surf(P.cyl(0.036, 0.036, 0.012, 0, 1.02, -0.155, BLACK, 14, Math.PI / 2), 0.6),
+        surf(P.cyl(0.025, 0.025, 0.02, 0, 1.02, -0.163, 0xd5d8d9, 14, Math.PI / 2), 0.35, 0.6)
     ];
-    for (const [x, y, size] of HEADS) {
-        const h = 3 * size + 0.08;
-        const arm = x > 1;
-        // anteparo com filete claro, caixa e viseiras
-        parts.push(P.box(size + 0.1, h, 0.19, x, y, -0.02, BLACK), P.box(size + 0.36, h + 0.32, 0.014, x, y, 0.08, BLACK),
-            arm ? grey(P.box(0.05, 0.3, 0.05, x, y + h / 2 + 0.14, 0.05, GREY)) : grey(P.box(0.26, 0.05, 0.05, x - 0.14, y, 0.05, GREY)));
-        // Moldura refletiva ao redor do anteparo, legível contra a copa das árvores.
-        const rim = new THREE.RingGeometry(0.92, 1, 4, 1, Math.PI / 4);
-        rim.scale((size + 0.28) / Math.SQRT2, (h + 0.24) / Math.SQRT2, 1).rotateY(Math.PI);
-        parts.push(surf(P.geo(rim.translate(x, y, 0.064), 0xedece1), 0.55, 0, 0.32));
-        for (let k = 0; k < 3; k++) {
-            const ly = y + (1 - k) * size;
-            for (const flip of [1, -1]) {
-                const visor = new THREE.CylinderGeometry(size * 0.45, size * 0.45, 0.2, 14, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
-                if (flip < 0) {
-                    const I = visor.index.array;
-                    for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]];
-                    visor.scale(0.96, 0.96, 1);
-                }
-                parts.push(P.geo(visor.translate(x, ly, -0.2), BLACK));
-            }
-        }
+    for (const k of [-1, 0, 1]) parts.push(P.box(0.05, 0.006, 0.004, 0, 1.11 + k * 0.014, -0.151, BLACK));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(zinc(P.cyl(0.013, 0.013, 0.05, sx * 0.118, 0.045, sz * 0.118, 0x7f8688, 6)));
+    for (const a of [0, 1, 2, 3]) {
+        const rib = new THREE.Shape([new THREE.Vector2(0.08, 0.02), new THREE.Vector2(0.145, 0.02), new THREE.Vector2(0.08, 0.13)]);
+        parts.push(zinc(P.geo(new THREE.ExtrudeGeometry(rib, { depth: 0.008, bevelEnabled: false }).translate(0, 0, -0.004).rotateY(a * Math.PI / 2), ZINC)));
     }
-    parts.push(P.box(0.27, 0.54, 0.16, WALKER.x, WALKER.y, 0.2, BLACK), grey(P.box(0.05, 0.05, 0.3, 0, WALKER.y, 0.08, GREY)));
-    // botoeira amarela do pedestre
-    parts.push(surf(P.box(0.11, 0.19, 0.08, -0.02, 1.08, 0.12, 0xe0b21c), 0.4), surf(P.cyl(0.028, 0.028, 0.02, -0.02, 1.07, 0.165, 0xd8dadb, 10, Math.PI / 2), 0.3, 0.6));
     return kit = parts;
 }
+/** Gabinete do controlador: um por cruzamento, na calçada dos prédios, afastado do meio-fio. */
+const cabinet = () => [
+    surf(P.box(0.7, 0.24, 0.5, -0.95, 0.12, 0.75, 0x9b978d), 0.95), surf(P.box(0.56, 1.14, 0.38, -0.95, 0.81, 0.75, 0xb4b9b7), 0.6, 0.15),
+    surf(P.box(0.62, 0.03, 0.44, -0.95, 1.39, 0.75, 0xa6abaa), 0.6, 0.15), P.box(0.5, 0.006, 0.006, -0.95, 1.3, 0.558, 0x6d7271), P.box(0.006, 1.02, 0.006, -1.2, 0.79, 0.558, 0x6d7271),
+    surf(P.box(0.03, 0.12, 0.03, -0.74, 0.86, 0.55, 0x3a3e40), 0.4, 0.5), ...[0, 1, 2, 3].map((i) => P.box(0.26, 0.008, 0.006, -0.95, 0.38 + i * 0.03, 0.558, 0x5e6362))
+];
+const byCanal = (j) => CANALS.some((c) => Math.abs(c.x - j.x) < 36);
 
 /** Duas colunas por travessia: pista leste (calçadão) e pista oeste (calçada dos prédios). */
 const spots = (j) => [
@@ -113,19 +182,108 @@ function canalBoard(batch, canal) {
         g.fillText(canal.avenue, w / 2, 72, w - 25);
     }, { key: `canal:${canal.id}`, glow: 0.85 });
     return [
-        P.box(2.56, 0.98, 0.06, 2.17, 5.58, 0, GREY),
-        face.rotateY(Math.PI).translate(2.17, 5.58, -0.037),
-        P.box(0.05, 0.22, 0.05, 1.35, 6.16, 0, GREY), P.box(0.05, 0.22, 0.05, 3, 6.16, 0, GREY)
+        surf(P.box(2.54, 0.96, 0.03, 1.43, 5.55, -0.115, ZINC), 0.6, 0.2),
+        face.rotateY(Math.PI).translate(1.43, 5.55, -0.133),
+        zinc(P.box(1.9, 0.04, 0.04, 1.2, 5.32, -0.08, ZINC)), zinc(P.box(1.9, 0.04, 0.04, 1.5, 5.8, -0.08, ZINC))
     ];
 }
 
 export function signalSector({ batch }) {
-    const list = JUNCTIONS.filter((j) => j.signal && j.x >= X_WEST && j.x < X_EAST).flatMap(spots);
-    if (list.length) batch.add(post(), list.map(({ x, z, ry }) => ({ x, y: LAND_Y, z, ry })));
+    const here = JUNCTIONS.filter((j) => j.signal && j.x >= X_WEST && j.x < X_EAST);
+    const place = ({ x, z, ry }) => ({ x, y: LAND_Y, z, ry });
+    if (here.length) {
+        batch.add(post(), here.flatMap(spots).map(place));
+        batch.add(cabinet(), here.map((j) => place(spots(j)[1])));
+    }
+    const riders = here.filter(byCanal);
+    if (riders.length) batch.add(squareHead(RIDER), riders.flatMap(spots).map(place));
     for (const { x, z, ry, axis, canal } of BOARDS) {
         if (axis >= X_WEST && axis < X_EAST) batch.add(canalBoard(batch, canal), [{ x, y: LAND_Y, z, ry }]);
     }
     return null;
+}
+
+/**
+ * Desenho dos focos, 8 × 4 células: LEDs em pontos. Vermelho = brilho do LED, verde = contorno.
+ *   0 redondo · 1 boneco parado · 2 bicicleta · 3 + n boneco andando com n segundos (1 a 18)
+ */
+function lampAtlas() {
+    const S = 128, canvas = document.createElement('canvas');
+    canvas.width = S * 8;
+    canvas.height = S * 4;
+    const g = canvas.getContext('2d');
+    const limb = (w, pts) => {
+        g.lineWidth = w;
+        g.beginPath();
+        pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y));
+        g.stroke();
+    };
+    const head = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+    const cell = (i, draw, round) => {
+        g.save();
+        g.translate((i % 8) * S, Math.floor(i / 8) * S);
+        g.fillStyle = '#0f0';
+        if (round) head(64, 64, 62);
+        else g.fillRect(2, 2, 124, 124);
+        g.beginPath();
+        g.rect(2, 2, 124, 124);
+        g.clip();
+        g.fillStyle = g.strokeStyle = '#ff0';
+        g.lineCap = g.lineJoin = 'round';
+        draw();
+        // a grade entre os LEDs
+        g.globalCompositeOperation = 'multiply';
+        g.strokeStyle = '#7f0';
+        g.lineWidth = 2.2;
+        g.beginPath();
+        for (let k = 4; k < 128; k += 8) { g.moveTo(k, 0); g.lineTo(k, 128); g.moveTo(0, k); g.lineTo(128, k); }
+        g.stroke();
+        g.restore();
+    };
+    cell(0, () => head(64, 64, 57), true);
+    cell(1, () => {
+        head(64, 24, 12);
+        limb(25, [[64, 52], [64, 72]]);
+        for (const s of [-1, 1]) { limb(9, [[64 + s * 15, 46], [64 + s * 19, 80]]); limb(12, [[64 + s * 7, 74], [64 + s * 8, 112]]); }
+    });
+    cell(2, () => {
+        g.lineWidth = 7;
+        for (const x of [32, 96]) { g.beginPath(); g.arc(x, 82, 21, 0, 7); g.stroke(); }
+        limb(7, [[32, 82], [50, 48], [82, 48], [60, 82], [32, 82]]);
+        limb(7, [[60, 82], [46, 40]]);
+        limb(7, [[38, 39], [54, 39]]);
+        limb(7, [[96, 82], [80, 36], [94, 36]]);
+    });
+    for (let n = 1; n <= 18; n++) cell(3 + n, () => {
+        head(30, 22, 9);
+        limb(16, [[29, 43], [26, 62]]);
+        limb(7, [[32, 42], [43, 54], [52, 50]]);
+        limb(7, [[25, 41], [14, 52], [12, 64]]);
+        limb(9, [[28, 66], [40, 82], [41, 106]]);
+        limb(9, [[24, 66], [20, 86], [8, 104]]);
+        g.font = '800 62px Arial, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(n, 88, 68, 64);
+    });
+    const map = new THREE.CanvasTexture(canvas);
+    map.anisotropy = 4;
+    return map;
+}
+
+function lampMaterial() {
+    const m = new THREE.MeshBasicMaterial({ map: lampAtlas() });
+    m.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCell;')
+            .replace('#include <uv_vertex>', 'vMapUv = (uv + vec2(mod(aCell, 8.0), 3.0 - floor(aCell / 8.0))) / vec2(8.0, 4.0);');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+            vec3 led = texture2D(map, vMapUv).rgb;
+            if (led.g < 0.5) discard;`)
+            // apagado: lente incolor, só o cinza dos LEDs atrás dela
+            .replace('#include <color_fragment>', 'diffuseColor.rgb = vec3(0.016, 0.018, 0.019) + led.r * (vec3(0.03, 0.032, 0.032) + vColor.rgb);');
+    };
+    m.customProgramCacheKey = () => 'orlaLamp';
+    return m;
 }
 
 /** Focos dos semáforos em uma única malha, só nos setores em que há colunas. */
@@ -143,25 +301,29 @@ export function createSignals() {
         if (!j.signal) return;
         const lamps = [];
         for (const spot of spots(j)) {
-            for (const [x, y, size] of HEADS) {
-                for (let k = 0; k < 3; k++) lamps.push({ kind: k, size: size * 0.41, m: at(spot, x, y + (1 - k) * size, -0.125, Math.PI) });
+            for (const [x, y, z] of HEADS) {
+                for (let k = 0; k < 3; k++) lamps.push({ kind: k, size: 0.1, cell: 0, m: at(spot, x, y + (1 - k) * PITCH, z - 0.0745, Math.PI) });
             }
-            for (let k = 0; k < 2; k++) lamps.push({ kind: 3 + k, size: 0.095, m: at(spot, WALKER.x, WALKER.y + (0.5 - k) * WALKER.step, 0.285, 0) });
+            for (const [who, cell] of byCanal(j) ? [[WALKER, 1], [RIDER, 2]] : [[WALKER, 1]]) {
+                for (let k = 0; k < 2; k++) lamps.push({ kind: 3 + k, size: 0.1, cell, m: at(spot, who.x + 0.0745, who.y + (0.5 - k) * PITCH, who.z, Math.PI / 2) });
+            }
         }
         for (const l of lamps) l.m.scale(new THREE.Vector3(l.size, l.size, 1));
         signals.push({ j, lamps, sector: sectorOf(j.x) });
         capacity += lamps.length;
     });
-    const mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 18), new THREE.MeshBasicMaterial(), capacity);
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), lampMaterial(), capacity);
+    const cells = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
+    mesh.geometry.setAttribute('aCell', cells);
     mesh.name = 'semaforos';
     mesh.frustumCulled = false;
     mesh.count = 0;
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
     // Cores lineares antes do ACES. Intensidade excessiva faz até o verde virar branco.
-    const red = new THREE.Color(1.6, 0, 0.01);
-    const green = new THREE.Color(0, 0.74, 0.21);
-    const on = [red, new THREE.Color(1.6, 0.44, 0), green, red, green];
-    const off = [0x2a0a08, 0x2b1c06, 0x062016, 0x250a06, 0x06201a].map((c) => new THREE.Color(c));
+    const red = new THREE.Color(2.1, 0.02, 0.02);
+    const green = new THREE.Color(0, 0.98, 0.4);
+    const on = [red, new THREE.Color(2.1, 0.66, 0), green, red, green];
+    const off = new THREE.Color(0, 0, 0);
     const root = new THREE.Group();
     root.name = 'signals';
     root.add(mesh);
@@ -191,20 +353,24 @@ export function createSignals() {
             for (const signal of active) {
                 const { j, lamps, start } = signal;
                 const car = 2 - carLight(j, t);
-                const walk = walkTime(j, t) > 0 ? 4 : blinking(j, t) && t % 1 >= 0.5 ? -1 : 3;
-                if (signal.car === car && signal.walk === walk) continue;
+                const left = Math.max(0, Math.ceil(walkTime(j, t) - 5));
+                const walk = left > 0 ? 4 : blinking(j, t) && t % 1 >= 0.5 ? -1 : 3;
+                if (signal.car === car && signal.walk === walk && signal.left === left) continue;
                 signal.car = car;
                 signal.walk = walk;
+                signal.left = left;
                 changed = true;
                 for (let i = 0; i < lamps.length; i++) {
-                    const { kind } = lamps[i];
-                    mesh.setColorAt(start + i, (kind === car || kind === walk ? on : off)[kind]);
+                    const { kind, cell } = lamps[i];
+                    mesh.setColorAt(start + i, kind === car || kind === walk ? on[kind] : off);
+                    cells.array[start + i] = kind === 4 && cell === 1 ? 3 + Math.max(1, left) : cell;
                 }
             }
             if (!changed) return;
             mesh.instanceColor.clearUpdateRanges();
             mesh.instanceColor.addUpdateRange(0, mesh.count * 3);
             mesh.instanceColor.needsUpdate = true;
+            cells.needsUpdate = true;
         }
     };
 }

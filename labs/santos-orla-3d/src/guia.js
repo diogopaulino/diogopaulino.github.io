@@ -417,7 +417,12 @@ export class CityGuide {
     _bind() {
         const { app } = this;
         const on = (id, type, fn) => $(id).addEventListener(type, fn);
-        for (const id of ['pauseRoutes', 'guide', 'cityButton']) on(id, 'click', () => this.showGuide());
+        for (const id of ['pauseRoutes', 'cityButton']) on(id, 'click', () => this.showGuide());
+        on('guide', 'click', () => {
+            const { target, missions } = this.app;
+            if (target?.mission) missions.brief(target.mission);
+            else this.showGuide();
+        });
         on('placeInfo', 'click', () => app.nearSpot && this.showSpot(app.nearSpot.id));
         on('spotFilters', 'click', (e) => {
             const chip = e.target.closest('[data-filter]');

@@ -4,11 +4,16 @@
  * A costa do mapa (REAL.profile, coluna 5) passa até 130 m mar adentro do canal 3 ao 6 e deixava
  * a areia larga demais. Aqui vale a borda interna do espraiamento lida na imagem Esri World
  * Imagery (WorldView-2, 50 cm, 4/6/2025), retificada pelo eixo da avenida e conferida nas bocas
- * dos 7 canais. Era véspera de quarto crescente, maré de pouca amplitude: serve de maré média,
- * com margem de uns 10 a 15 m, que é o quanto a água anda nesse declive.
+ * dos 7 canais, na maré mais baixa daquele dia.
  *
- * Largura da areia, da mureta à água: ~230 m no canal 1, ~185 m no 2, ~145 m no 3, ~95 m no 4,
- * ~50 m no 5 e 40 a 60 m entre o 5 e o 6. A leste do fim da lista vale a costa do mapa.
+ * ENCHE traz a água para a maré média alta, calibrado com o levantamento por DGPS da praia
+ * inteira (Stein e Siegle, USP, seis campanhas em 2015, doi 10.20502/rbg.v20i3.1419): ~180 m do
+ * Emissário ao canal 2, até 210 m entre o 2 e o 3, ~100 m do 3 ao 5, e dali para leste o trecho
+ * mais estreito, quase todo coberto na maré alta. Confere com a reportagem de 26/11/2026: ~200 m
+ * perto do canal 2 e, por vezes, 15 m no canal 5.
+ *
+ * Largura resultante, da guia à água: ~180 m no canal 1, 200 a 210 m no Gonzaga, ~125 m no 3,
+ * ~75 m no 4, ~35 m no 5 e 25 a 35 m até o 6. A leste do fim da lista vale a costa do mapa.
  */
 const WATER = [
     0, 255, 50, 215, 95, 205, 150, 222, 200, 250, 250, 290, 290, 325, 571, 330, 675, 285, 750, 285, 875, 290, 1000, 291,
@@ -19,12 +24,19 @@ const WATER = [
     5626, 88, 5688, 65
 ];
 
+/** Quanto a água avança (m) sobre a linha da imagem, em [s, m]. */
+const ENCHE = [0, 30, 1700, 30, 2000, 25, 2600, 24, 3750, 20, 5579, 18, 5688, 0];
+
 /** Linha d'água em s, ou null onde vale a costa do mapa. */
 export function measuredWater(s) {
-    const last = WATER.length - 2;
-    if (s < WATER[0] || s > WATER[last]) return null;
+    if (s < WATER[0] || s > WATER[WATER.length - 2]) return null;
+    return read(WATER, s) - read(ENCHE, s);
+}
+
+function read(list, s) {
+    const last = list.length - 2;
     let k = 0;
-    while (k < last - 2 && WATER[k + 2] < s) k += 2;
-    const t = (s - WATER[k]) / (WATER[k + 2] - WATER[k]);
-    return WATER[k + 1] + (WATER[k + 3] - WATER[k + 1]) * t;
+    while (k < last - 2 && list[k + 2] < s) k += 2;
+    const t = (s - list[k]) / (list[k + 2] - list[k]);
+    return list[k + 1] + (list[k + 3] - list[k + 1]) * t;
 }

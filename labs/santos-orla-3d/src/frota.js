@@ -32,6 +32,8 @@ export const FROTA = [
 ];
 
 export const BUS = 3;
+/** Tipos usados pela patrulha: o SUV e a big trail. */
+export const PATROL_CAR = 2, PATROL_BIKE = FROTA.findIndex((k) => k.id === 'bigtrail');
 /** Moto ou scooter: sem cabine, sem porta, com o piloto à vista. */
 export const twoWheels = (c) => !!FROTA[c?.kind]?.two;
 

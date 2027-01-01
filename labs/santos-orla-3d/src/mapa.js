@@ -6,9 +6,11 @@ import { paintMap, paintRoute, missionPin, policeUnits, searchArea, SYMBOL } fro
 import { route, metric, district, waypoint } from './rotas.js';
 import { TRAVESSAS, streetAt, streetPoint } from './travessas.js';
 import { SPOTS, CATEGORIES } from './catalogo.js';
+import { ACTS, BRIEF, CHAPTERS, RANKS, rankOf } from './campanha.js';
 import { BEACHES, CANALS, WALK_WEST, WALK_EAST, warpZ, onIsland } from './config.js';
 
 const GOLD = '#ffd58c';
+const LOCK = 'M6 11V8A6 6 0 0 1 18 8V11M4 11H20V21H4ZM12 15V17';
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const icon = (d) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
@@ -33,7 +35,8 @@ const layout = `
     </div>
     <div class="map-body">
         <aside id="mapTasks">
-            <h3>Missões <span data-count></span></h3>
+            <h3>História <span data-count></span></h3>
+            <p class="map-goal"><span></span><i></i></p>
             <div data-list></div>
             <div class="map-key"><span>Você</span><span>Destino</span><span>Guia</span></div>
             <div class="map-street-key"><i></i>Rua acessível<i></i>Trecho a pé</div>
@@ -74,7 +77,7 @@ export class Mapa {
         dialog.addEventListener('click', (e) => {
             const button = e.target.closest('button');
             if (button?.dataset.cmd) this.action(button.dataset.cmd);
-            else if (button?.dataset.index) this.select(this.options.missions[button.dataset.index], true);
+            else if (button?.dataset.index) this.openTask(this.options.missions[button.dataset.index]);
         });
         this.bindGesture();
     }
@@ -97,15 +100,34 @@ export class Mapa {
             search.querySelector('b').textContent = status + ' · Nível ' + level;
             search.querySelector('small').textContent = seen ? 'Em contato visual' : 'Raio de ' + metric(radius);
         }
-        this.el.querySelector('[data-count]').textContent = missions.filter(m => m.done).length + '/' + missions.length;
+        const done = Object.fromEntries(missions.map(m => [m.id, m.done]));
+        this.el.querySelector('[data-count]').textContent = CHAPTERS.filter(id => done[id]).length + '/' + CHAPTERS.length;
+        const goal = this.el.querySelector('.map-goal');
+        goal.hidden = !options.goal;
+        if (options.goal) {
+            goal.firstChild.textContent = RANKS[rankOf(done)].name + ' · ' + options.goal.text;
+            goal.lastChild.style.setProperty('--k', options.goal.k);
+        }
         this.list.replaceChildren();
+        let group = null;
         missions.forEach((m, index) => {
+            const act = ACTS.findIndex(a => a.ids.includes(m.id));
+            if (act !== group) {
+                group = act;
+                const head = document.createElement('h4');
+                head.textContent = act < 0 ? 'Bicos · dinheiro a qualquer hora' : 'Ato ' + (act + 1) + ' · ' + ACTS[act].name;
+                this.list.append(head);
+            }
             const button = document.createElement('button');
             button.type = 'button';
             button.dataset.index = index;
-            button.innerHTML = icon(SYMBOL[m.id] || SYMBOL.expresso) + '<span><b></b><small></small></span>';
+            button.innerHTML = icon(m.locked ? LOCK : SYMBOL[m.id] || SYMBOL.expresso) + '<span><b></b><small></small></span><em aria-hidden="true"></em>';
+            button.disabled = !!m.locked;
+            button.classList.toggle('is-done', !!m.done);
+            button.classList.toggle('is-next', !!m.next);
+            button.querySelector('em').textContent = m.done ? '✓' : m.next ? 'Jogar' : '';
             button.querySelector('b').textContent = m.name;
-            button.querySelector('small').textContent = (m.done ? 'Concluída · ' : '') + metric(distance(player, m));
+            button.querySelector('small').textContent = m.locked ? 'Complete o ato anterior' : (m.done ? 'Concluída · ' : '') + (BRIEF[m.id]?.prize ?? '') + ' · ' + metric(distance(player, m));
             this.list.append(button);
         });
         this.el.showModal();
@@ -134,8 +156,8 @@ export class Mapa {
     select(point, center = false) {
         this.point = point;
         this.mission = point && this.options.missions?.includes(point);
-        for (const [i, button] of Array.from(this.list.children).entries()) {
-            button.setAttribute('aria-pressed', String(this.options.missions[i] === point));
+        for (const button of this.list.querySelectorAll('button')) {
+            button.setAttribute('aria-pressed', String(this.options.missions[button.dataset.index] === point));
         }
         const { player, target } = this.options;
         const mark = point || target;
@@ -151,13 +173,13 @@ export class Mapa {
         this.el.querySelector('.map-info b').textContent = name + (mark ? ' · ' + total : '');
         const blocked = this.mission && this.police?.level > 0;
         this.el.querySelector('.map-info span').textContent = blocked ? 'Encerre a busca para iniciar esta missão.'
-            : this.mission ? point.description || 'Missão da orla'
+            : this.mission ? BRIEF[point.id]?.why ?? point.description ?? 'Missão da orla'
             : point?.adjusted ? 'Ajustado à área acessível' : turn ? instruction + (turn.kind !== 'goal' && turn.at > 4 ? ' em ' + metric(turn.at) : '')
             : 'Toque para marcar. Segure para ignorar os ícones.';
         const go = this.el.querySelector('[data-cmd=go]');
         go.hidden = !mark;
         go.disabled = !!blocked;
-        go.textContent = this.mission ? (point.done ? 'Repetir missão' : 'Iniciar missão') : point ? 'Marcar destino' : 'Ver destino';
+        go.textContent = this.mission ? (point.done ? 'Repetir' : 'Ver missão') : point ? 'Marcar destino' : 'Ver destino';
         if (center && mark) {
             this.x = mark.x;
             this.z = mark.z;
@@ -165,6 +187,12 @@ export class Mapa {
         }
         this.tasks(false);
         this.refresh();
+    }
+
+    /** Da lista direto para a ficha da missão. Com a polícia atrás, só mostra no mapa. */
+    openTask(m) {
+        if (this.police?.level > 0) return this.select(m, true);
+        this.finish(this.options.onMission, m);
     }
 
     tasks(show) {
@@ -333,9 +361,8 @@ export class Mapa {
             g.save();
             g.translate(x, Y(at.z));
             g.rotate(Math.PI / 2 - at.yaw);
-            const label = street.name.replace('Avenida ', 'Av. ').replace('Rua ', 'R. ');
             const offset = street.width * k / 2 + 8;
-            text(g, label, Math.max(0, 68 - street.length * .45 * k), offset, '600 11px system-ui', '#aafee6');
+            text(g, street.name, Math.max(0, 68 - street.length * .45 * k), offset, '600 11px system-ui', '#aafee6');
             g.restore();
         }
         for (const c of CANALS) {
@@ -368,6 +395,7 @@ export class Mapa {
             g.restore();
         }
         for (const m of missions) {
+            if (m.locked) continue;
             let x = X(m.x);
             let y = Y(m.z);
             if (x < -22 || x > w + 22 || y < -22 || y > h + 22) continue;

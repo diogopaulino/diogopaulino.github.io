@@ -11,11 +11,12 @@
  * Volante: a cada 0,12 s compara sete arcos de até 16 m e fica com o de menor custo
  *   custo = distância do fim do arco ao destino + 26·(parte do arco bloqueada) + 0,8·|volante|
  * Velocidade: de carro, a do suspeito + 3 + 0,3·L, entre 11 + L e 18 + 1,6·L m/s. Atrás de
- *   quem está a pé, 9 + 0,7·L, para chegar sem atropelar o calçadão.
+ *   quem está a pé, 9 + 0,7·L, para chegar sem atropelar o calçadão. A moto anda 2 m/s a mais.
  * Preso por 0,9 s com o pé no acelerador, dá ré com o volante invertido.
  */
 import { WALK_EAST, WALK_WEST, ZONES, unwarpZ, warpZ } from './config.js';
 import { isOpening } from './terrain.js';
+import { twoWheels } from './frota.js';
 import { project, streetAt } from './travessas.js';
 import { driveFree, release, terrainStops, touches } from './livre.js';
 
@@ -193,10 +194,13 @@ export function pursue(w, dt, state, target, space, obstacles) {
         h.strafe = choose(w, to, space, obstacles);
     }
     const bearing = wrap(Math.atan2(to.x - w.x, to.z - w.z) - w.yaw);
-    const cap = car ? Math.min(18 + state.level * 1.6, Math.max(11 + state.level, pace + 3 + state.level * 0.3)) : 9 + state.level * 0.7;
+    const bike = twoWheels(w);
+    const cap = (bike ? 2 : 0) + (car ? Math.min(18 + state.level * 1.6, Math.max(11 + state.level, pace + 3 + state.level * 0.3)) : 9 + state.level * 0.7);
     let top = cap * (w.surface?.mu < 0.7 ? 0.82 : 1);
     if (!to.final) top = Math.min(top, 5 + d * 0.55);
     if (Math.abs(bearing) > 0.6) top = Math.min(top, 7.5);
+    // A moto escolta a 7 m: encostar num carro derruba o piloto.
+    if (bike && car && to.final) top = Math.min(top, Math.max(0, pace + (d - 7) * 0.7));
     // A pé, para ao alcance de um desembarque. De carro parado, encosta e bloqueia.
     const stop = to.final && (pace < 2.5 || !car) ? (car ? 6.4 : 8.5) : -1;
     if (stop > 0) top = Math.min(top, Math.sqrt(Math.max(0, 2 * 5 * (d - stop))));

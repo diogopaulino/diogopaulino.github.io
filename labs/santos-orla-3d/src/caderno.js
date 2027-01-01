@@ -68,7 +68,7 @@ export class Caderno {
     update(dt) {
         const a = this.app;
         if (dt <= 0 || a.rig.phase !== 'walk' || a.mode !== 'tourist' || a.patrol.active ||
-            a.race.active || a.missions.id || a.coachT >= 0 || a.actionKit?.armed || a.settings.bulletins === false) {
+            a.race.active || a.missions.id || a.actionKit?.armed || a.settings.bulletins === false) {
             if (this.time) this.hide();
             return;
         }

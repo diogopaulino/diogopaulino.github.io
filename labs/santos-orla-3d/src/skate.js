@@ -727,7 +727,7 @@ export function glide(h, o, dt = 0) {
 
     for (const s of [1, -1]) {
         const L = s > 0;
-        const spot = L ? 0.17 : -0.23;
+        const spot = (L ? 0.17 : -0.23) * (o.stance || 1);
         let x = 0.005, y = 0.112 + Math.sin(-nose) * (spot + 0.2), z = spot * Math.cos(nose), yaw = L ? lerp(-1.15, -0.25, push) : -1.5, tilt = -nose * 0;
         y += hop * (L ? 1.15 : 1);
         if (!L && push > 0.01) {

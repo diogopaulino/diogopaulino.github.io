@@ -6,6 +6,7 @@ import { TRAVESSAS } from './travessas.js';
 import { route, metric } from './rotas.js';
 import { WEST, EAST, GATES } from './navegacao.js';
 import { REAL } from './orla-real.js';
+import { twoWheels } from './frota.js';
 import { CATEGORIES, SPOTS } from './catalogo.js';
 import { canalRings } from './canais.js';
 import {
@@ -290,6 +291,11 @@ export function paintRoute(g, path, player, k, compact = false) {
 
 // Os mesmos pictogramas e cores no mapa, nas missões e no radar.
 export const SYMBOL = {
+    chegada: 'M12 3A4 4 0 0 1 16 7V11A4 4 0 0 1 8 11V7A4 4 0 0 1 12 3M5 11A7 7 0 0 0 19 11M12 18V22M8 22H16',
+    cobranca: 'M6 12V7A2 2 0 0 1 10 7V5A2 2 0 0 1 14 5V6A2 2 0 0 1 18 7V14A6 6 0 0 1 12 20H11A5 5 0 0 1 6 15L3 12A2 2 0 0 1 6 10ZM10 7V11M14 6V11',
+    cola: 'M1 12C5 6 19 6 23 12C19 18 5 18 1 12ZM15.5 12A3.5 3.5 0 1 1 8.5 12A3.5 3.5 0 0 1 15.5 12',
+    perseguicao: 'M2 16V12L5 7H15L19 12L22 13V16ZM7 18A2 2 0 1 0 7 14A2 2 0 0 0 7 18M17 18A2 2 0 1 0 17 14A2 2 0 0 0 17 18M1 4H7M3 8H1M11 7V12H19',
+    acerto: 'M4 21V10M20 21V10M2 10L4 4H20L22 10H2M4 15H20M9 21V15M15 21V15',
     baia: 'M3 13L12 9L21 13L18 19H6ZM7 10V5H17V10M12 5V2M2 21L7 20L12 22L17 20L22 21',
     retreta: 'M9 18A3 3 0 1 1 3 18A3 3 0 0 1 9 18V4L21 2V15A3 3 0 1 1 15 15A3 3 0 0 1 21 15M9 9L21 7',
     mare: 'M2 9L4 4H20L22 9H2M4 9V20H20V9M8 20V14H13V20M8 4L7 9M16 4L17 9',
@@ -299,14 +305,17 @@ export const SYMBOL = {
     pedal: 'M8 16A3.5 3.5 0 1 1 1 16A3.5 3.5 0 0 1 8 16M23 16A3.5 3.5 0 1 1 16 16A3.5 3.5 0 0 1 23 16M4 16L9 8H16L12 16H4M7 5L12 16M14 4H16L20 16M5 5H9',
     resgate: 'M22 12A10 10 0 1 1 2 12A10 10 0 0 1 22 12M16 12A4 4 0 1 1 8 12A4 4 0 0 1 16 12M5 5L9 9M15 15L19 19M5 19L9 15M15 9L19 5',
     foto: 'M2 7H8L10 4H14L16 7H22V20H2ZM16 13A4 4 0 1 1 8 13A4 4 0 0 1 16 13',
-    expresso: 'M3 7L12 2L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22M8 5L16 10'
+    expresso: 'M3 7L12 2L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22M8 5L16 10',
+    bateria: 'M2 19C6 19 7 17 7 14C7 8 12 4 18 5C14 7 13 10 15 12C17 14 20 13 21 11M2 22H22M11 17L21 16',
+    marlimpo: 'M10 2H14V5L16 8V13H8V8L10 5ZM8 10H16M2 17Q5 14 8 17T14 17T20 17M4 21Q7 18 10 21T16 21T22 21',
+    remada: 'M2 15C7 18 17 18 22 15C20 20 4 20 2 15ZM5 4L19 13M3 2L7 5L5 7ZM21 15L17 12L19 10ZM12 9V14'
 };
 const paths = {};
 export function missionPin(g, m, size) {
     const id = SYMBOL[m.id] ? m.id : 'expresso';
     g.save();
     disc(g, 0, 0, size + 2, '#091418');
-    disc(g, 0, 0, size, m.done ? '#afc2c1' : '#79f8d3');
+    disc(g, 0, 0, size, m.done ? '#afc2c1' : m.next ? '#ffd58c' : '#79f8d3');
     g.scale(size / 17, size / 17);
     g.translate(-12, -12);
     g.strokeStyle = '#081f25';
@@ -356,6 +365,7 @@ export function policeUnits(g, police, k, player, rotation) {
         g.scale(scale, scale);
         if (kind === 'car') {
             if (unit.dir < 0) g.rotate(Math.PI);
+            if (twoWheels(unit)) g.scale(0.74, 0.74);
             polygon(g, [[11, 0], [-7, -9], [-5, 0], [-7, 9]], INK);
             polygon(g, [[7, 0], [-4, -5.5], [-3, 0], [-4, 5.5]], unit.responding === false ? '#92d4ff' : color);
         } else if (kind === 'heli') {
@@ -540,6 +550,7 @@ export class Radar {
             disc(g, dx, dz, 2.8, CATEGORIES[spot.cat].color);
         }
         if (missions) for (const mission of missions) {
+            if (mission.locked || mission.done && !mission.job) continue;
             const dx = k * (mission.x - x);
             const dz = k * (mission.z - z);
             const d2 = dx * dx + dz * dz;

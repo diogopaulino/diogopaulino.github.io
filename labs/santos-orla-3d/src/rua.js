@@ -39,7 +39,7 @@ export class Rua {
 
     get free() {
         const a = this.app;
-        return a.mode === 'tourist' && a.rig.phase === 'walk' && a.coachT < 0 && !a.missions.id && !a.driver.fare &&
+        return a.mode === 'tourist' && a.rig.phase === 'walk' && !a.missions.id && !a.driver.fare &&
             !a.race.active && !a.patrol.active && !a.player.vehicle?.boat;
     }
 

@@ -93,9 +93,7 @@
 }
 .wanted svg.lit { fill: var(--signal); stroke: var(--signal); }
 .wanted b, .wanted span {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-wrap: balance;
     line-height: 1.05;
 }
 .wanted b { font-size: .87rem; font-weight: 700; }
@@ -198,7 +196,7 @@
     stroke-linecap: round;
 }
 .radar-nav b { color: #ffd58c; font-size: .87rem; }
-.radar-nav small { font-size: .76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.radar-nav small { font-size: .76rem; text-wrap: balance; }
 @media (max-width: 720px), (max-height: 520px) {
     .radar-nav { grid-template-columns: 19px auto; max-width: 182px; padding: 5px 8px; gap: 0 6px; }
     .radar-nav svg { width: 19px; height: 19px; }

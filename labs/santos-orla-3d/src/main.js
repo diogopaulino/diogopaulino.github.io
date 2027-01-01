@@ -31,6 +31,8 @@ import { STORAGE_KEY, QUALITY, VIEW_MODES, LANDMARKS, DAY_STOPS, DISCOVER_RADIUS
 import { boatAt } from './palmas.js';
 import { Clima } from './clima.js';
 import { World, SPAWN } from './world.js';
+import { DEBT } from './campanha.js';
+import { goalLine } from './cartao.js';
 import { Pedal, startX as RACE_START } from './pedal.js';
 import { Player, loadHero, loadBather } from './player.js';
 import { OrlaCamera } from './camera.js';
@@ -48,6 +50,7 @@ import { Esbarroes } from './esbarroes.js';
 import { Luta } from './luta.js';
 import { Radio } from './radio.js';
 import { Manobras } from './manobras.js';
+import { Nautica } from './nautica.js';
 import { Treino } from './treino.js';
 import { Balanco } from './balanco.js';
 import { Barracas } from './lona.js';
@@ -175,7 +178,6 @@ class App {
         this._landedOnce = false;
         this.pinned = null;
         this.target = null;
-        this.coachT = -1;
         this.guide = new Guide(document.getElementById('guide'));
         this.ui.setTour(this.visited);
     }
@@ -277,7 +279,11 @@ class App {
         // Os carros mostram um vulto ao volante até a foto da tripulação ficar pronta.
         this.world.parts.life?.ready.then(() => photographCrew(this.renderer, this.world.parts.life.cast, this.outfit, { high: 144, medium: 112 }[tier] ?? 80))
             .catch((error) => console.warn('Tripulação: sem fotos, os carros seguem com vultos.', error));
-        this.world.parts.life?.ready.then(() => this.world.parts.traffic.riders.load(this.world.parts.life.cast, tier === 'low' ? 2 : 1));
+        this.world.parts.life?.ready.then(() => {
+            const { traffic, life } = this.world.parts;
+            traffic.riders.load(life.cast, tier === 'low' ? 2 : 1);
+            traffic.batedores.load(life.cast);
+        });
         this.player.blockers = this.world.playerSolids();
         this.player.space = this.world.sectors.space;
         this.player.people = this.world.parts.life?.bodies ?? [];
@@ -352,7 +358,6 @@ class App {
             if (this.rig.phase !== 'intro') this.rig.setMode(mode);
             else this.rig.mode = mode;
             this.ui.setHint(this.hintText());
-            if (mode !== 'tourist') this.dismissCoach();
         }
     }
 
@@ -369,11 +374,11 @@ class App {
         if (resume) this.setPaused(true);
         this.mapa.open({
             player: this.player, pinned: this.pinned, target: this.goal(),
-            missions: this.missions.list,
+            missions: this.missions.list, goal: goalLine(this),
             onClose: () => { if (resume && !document.hidden) this.setPaused(false); },
             onMission: (m) => {
                 if (this.paused) this.setPaused(false);
-                this.missions.start(m.id);
+                this.missions.brief(m.id);
             },
             onGuide: () => this.city.showGuide(),
             onWaypoint: (point) => {
@@ -389,7 +394,6 @@ class App {
                 if (this.state === 'menu') this.start({ skipIntro: true });
                 this.cancelTask();
                 this.applyMode('tourist');
-                this.dismissCoach();
                 this.pinned = this.target = point;
                 this.ui.toast(point ? 'Destino · ' + point.name : 'Destino removido', 1600);
             }
@@ -414,7 +418,6 @@ class App {
         if (this.patrol.locked) return;
         if (this.state === 'menu') this.start({ skipIntro: true });
         this._landedOnce = true;
-        this.dismissCoach();
         this.applyMode('tourist');
         this.input.clear();
         this.ui.els.toast.hidden = true;
@@ -436,7 +439,7 @@ class App {
     }
 
     toggleBike() {
-        if (this.missions.id === 'resgate' || this.player.vehicle || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.training.active) return;
+        if (this.player.sea.on || this.missions.id === 'resgate' || this.player.vehicle || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.training.active) return;
         if (this.race.active) this.race.stop(this.player);
         const msg = this.player.toggleBike();
         this.ui.setHint(coarsePointer() && this.player.riding ? 'Bike · empurre para pedalar, puxe para frear, arraste a tela para virar' : msg, 2800);
@@ -444,7 +447,7 @@ class App {
     }
 
     toggleSkate() {
-        if (this.missions.id === 'resgate' || this.player.vehicle || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.boarding.active || this.training.active) return;
+        if (this.player.sea.on || this.missions.id === 'resgate' || this.player.vehicle || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.boarding.active || this.training.active) return;
         if (this.race.active) this.race.stop(this.player);
         const msg = this.player.toggleSkate();
         this.ui.setHint(coarsePointer() && this.player.skate.on ? 'Skate · empurre para remar · Ollie pula · Manobra gira a tábua no ar' : msg, 3600);
@@ -461,7 +464,7 @@ class App {
     }
 
     syncBikeUi() {
-        const on = String(!!this.player?.riding && !this.player.skate.on);
+        const on = String(!!this.player?.riding && !this.player.skate.on && !this.player.sea.on);
         const run = document.getElementById('runButton');
         const stick = document.getElementById('moveStick');
         if (this.player.vehicle) {
@@ -469,10 +472,10 @@ class App {
             stick.setAttribute('aria-label', 'Arraste para os lados para virar');
             return;
         }
-        const { riding, skate } = this.player;
-        stick.querySelector('.stick-hint').textContent = skate.on ? 'remar' : riding ? 'pedalar' : 'andar';
-        stick.setAttribute('aria-label', skate.on ? 'Remar e virar' : riding ? 'Pedalar e virar' : 'Andar');
-        this.ui.els.hud.dataset.ride = skate.on ? 'skate' : riding ? 'bike' : '';
+        const { riding, skate, sea } = this.player;
+        stick.querySelector('.stick-hint').textContent = skate.on || sea.on ? 'remar' : riding ? 'pedalar' : 'andar';
+        stick.setAttribute('aria-label', skate.on || sea.on ? 'Remar e virar' : riding ? 'Pedalar e virar' : 'Andar');
+        this.ui.els.hud.dataset.ride = sea.on ? 'mar' : skate.on ? 'skate' : riding ? 'bike' : '';
         const jump = document.getElementById('jumpButton');
         jump.hidden = riding && !skate.on;
         jump.textContent = skate.on ? 'Ollie' : 'Pular';
@@ -485,7 +488,7 @@ class App {
         document.getElementById('trickButton').hidden = !skate.on;
         document.getElementById('skateButton').setAttribute('aria-pressed', String(skate.on));
         document.getElementById('skateTouchButton').setAttribute('aria-pressed', String(skate.on));
-        run.textContent = riding ? 'Sprint' : 'Correr';
+        run.textContent = sea.on ? 'Remar forte' : riding ? 'Sprint' : 'Correr';
         run.setAttribute('aria-label', run.textContent);
         document.getElementById('bikeButton')?.setAttribute('aria-pressed', on);
         document.getElementById('bikeTouchButton')?.setAttribute('aria-pressed', on);
@@ -495,8 +498,9 @@ class App {
     syncPurse() {
         const { cash } = this.driver;
         if (cash === this.shownCash) return;
-        const [total, change] = document.getElementById('purse').children;
+        const [total, change, aim] = document.getElementById('purse').children;
         total.textContent = 'R$ ' + cash.toLocaleString('pt-BR');
+        aim.textContent = this.settings.completed?.acerto ? '' : 'meta R$ ' + DEBT.toLocaleString('pt-BR');
         const diff = cash - (this.shownCash ?? cash);
         this.shownCash = cash;
         change.classList.remove('on');
@@ -580,7 +584,6 @@ class App {
         if (this.state === 'menu') this.start({ skipIntro: true });
         this.race.stop(this.player);
         this.applyMode('tourist');
-        this.dismissCoach();
         this.input.clear();
         const spot = spotById(id);
         // a ilha só se alcança de barco: a seta leva até o embarque
@@ -600,7 +603,6 @@ class App {
         this.caderno.hide();
         if (this.state === 'menu') this.start({ skipIntro: true });
         this.race.stop(this.player);
-        this.dismissCoach();
         const view = viewOf(spot);
         // passeio aberto durante a descida: sem isto o pouso devolveria a câmera ao visitante
         this._landedOnce = true;
@@ -637,6 +639,7 @@ class App {
         this.talk = new Falas(this);
         this.trade = new Comercio(this);
         this.tricks = new Manobras(this);
+        this.nautica = new Nautica(this);
         this.training = new Treino(this);
         this.swing = new Balanco(this);
         this.player.afterPose = (dt) => {
@@ -644,6 +647,15 @@ class App {
             this.brawl.body(dt);
         };
         this.saves = new Partidas(this);
+        $('pauseGoal').addEventListener('click', () => {
+            const chapter = this.missions.next;
+            this.setPaused(false);
+            if (!this.missions.id && !this.patrol.active && chapter) this.missions.brief(chapter.mission);
+        });
+        $('walletJobs').addEventListener('click', () => {
+            $('wallet').close();
+            this.openMap(true);
+        });
         for (const id of ['radar', 'mapButton', 'pauseMap']) $(id).addEventListener('click', () => this.openMap());
         $('missionsButton').addEventListener('click', () => this.openMap(true));
         $('cancelTask').addEventListener('click', () => {
@@ -691,6 +703,7 @@ class App {
             });
         });
         $('startButton').addEventListener('click', () => this.saves.current ? this.saves.load(this.saves.current) : this.start({
+            opening: true,
             skipIntro: this.mode === 'map' || this.mode === 'cinematic' || matchMedia('(prefers-reduced-motion: reduce)').matches
         }));
         $('resumeButton')?.addEventListener('click', () => this.setPaused(false));
@@ -727,7 +740,6 @@ class App {
             e.currentTarget.setAttribute('aria-pressed', String(this.input.runToggle));
         });
         $('skipIntroButton')?.addEventListener('click', () => this.rig.skipIntro());
-        $('coachButton')?.addEventListener('click', () => this.dismissCoach());
 
         $('qualitySelect')?.addEventListener('change', (e) => {
             this.settings.quality = e.target.value;
@@ -790,7 +802,7 @@ class App {
         window.addEventListener('keydown', (e) => {
             const tag = e.target?.tagName;
             if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.repeat) return;
-            if ($('saves').open || $('wallet').open || this.patrol.dialog.open || this.missions.tape.el.open || this.mapa.isOpen || this.city.open || settings.open || e.metaKey || e.ctrlKey) return;
+            if ($('saves').open || $('wallet').open || this.patrol.dialog.open || this.missions.busy || this.mapa.isOpen || this.city.open || settings.open || e.metaKey || e.ctrlKey) return;
             if (e.code === 'KeyN' && !this.paused) return this.openMap();
             if (this.state !== 'playing') {
                 if (e.code === 'KeyM') this.toggleMute();
@@ -840,7 +852,6 @@ class App {
             if (e.code === 'KeyZ') this.toggleSkate();
             if (e.code === 'KeyE') this.act();
             if (e.code === 'KeyV') this.toggleView();
-            if (e.code === 'Enter' && !this.ui.els.coach?.hidden) this.dismissCoach();
         });
 
         // aba oculta / janela sem foco: pausa (e o Input já soltou as teclas)
@@ -866,7 +877,8 @@ class App {
         this.updateMuteUi();
     }
 
-    start({ skipIntro = false } = {}) {
+    start({ skipIntro = false, opening = false } = {}) {
+        this.opening = opening;
         if (!this.settings.muted) this.audio.init();
         this.audio.setEnabled(!this.settings.muted);
         this.audio.setVolume(this.settings.volume / 100);
@@ -894,22 +906,13 @@ class App {
         this.syncBikeUi();
     }
 
-    /** Primeira chegada ao chão: onboarding curto (uma vez por aparelho). */
+    /** Primeira chegada ao chão pelo botão do menu: a abertura da história, uma vez por aparelho. */
     onLanded() {
-        if (this.mode === 'tourist' && this.rig.phase === 'walk' && !this.settings.onboarded && this.coachT < 0) {
-            this.coachT = 0;
-            this.coachStart = this.player.travelled;
-            this.ui.showCoach(true);
+        if (this.opening && !this.settings.intro && this.rig.phase === 'walk') {
+            this.settings.intro = true;
+            this.saveSettings();
+            this.missions.card.intro();
         } else if (this.rig.phase === 'walk') this.ui.setHint(this.hintText());
-    }
-
-    dismissCoach() {
-        if (this.coachT < 0) return;
-        this.coachT = -1;
-        this.ui.showCoach(false);
-        this.settings.onboarded = true;
-        this.saveSettings();
-        this.canvas.focus?.({ preventScroll: true });
     }
 
     backToMenu() {
@@ -929,7 +932,6 @@ class App {
         this.race.stop(this.player);
         this.city.dropTour();
         this.input.clear();
-        if (this.coachT >= 0) this.dismissCoach();
         this.guide.hide();
         this.beacon.group.visible = false;
         this.ui.showHud(false);
@@ -948,6 +950,7 @@ class App {
         if (p) {
             this.ui.setTour(this.visited);
             this.patrol.pauseOptions();
+            this.pauseGoal();
             const retry = document.getElementById('raceRetry');
             retry.hidden = !this.race.active;
             document.getElementById('moreOptions').open = false;
@@ -961,6 +964,18 @@ class App {
         else if (!this.settings.muted) this.audio.init();
         const btn = document.getElementById('pauseButton');
         btn?.setAttribute('aria-label', p ? 'Continuar' : 'Pausar');
+    }
+
+    /** Na pausa: a etapa atual, ou o próximo capítulo e quanto falta para o quiosque. */
+    pauseGoal() {
+        const { missions } = this, chapter = missions.next, goal = goalLine(this);
+        const [small, name, text, bar] = document.getElementById('pauseGoal').children;
+        const active = missions.list.find((m) => m.id === missions.id);
+        small.textContent = active ? active.name : chapter ? 'Próximo capítulo' : 'História completa';
+        name.textContent = active ? missions.text.textContent || active.name : chapter ? chapter.name : 'A orla é sua';
+        text.textContent = goal.text;
+        bar.style.setProperty('--k', goal.k);
+        document.getElementById('pauseProgress').hidden = !this.patrol.active;
     }
 
     updateMuteUi() {
@@ -1069,7 +1084,7 @@ class App {
 
     /** Toque curto na cena: senta no lugar tocado ou abre a história do que está sob o dedo. */
     tapScene(px, py) {
-        if (this.actionKit.armed) return this.actionKit.fire();
+        if (this.actionKit.armed || this.brawl.busy || this.brawl.foes.size) return this.actionKit.fire();
         if (this.state !== 'playing' || this.paused || this.race.active) return;
         if (this.mode === 'map') {
             const id = this.ui.labelAt(px, py, 34);
@@ -1111,12 +1126,13 @@ class App {
     /** Ação do momento: sentar, levantar ou conhecer o lugar. */
     act() {
         if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.race.active) return;
-        if (this.boarding.active || this.player.down || this.player.climb) return;
+        if (this.boarding.active || this.player.down || this.player.climb || this.brawl.held) return;
         if (this.driver.car) return this.driver.exit();
         if (this.training.active) return this.training.stop();
         if (this.swing.active) return this.swing.stop();
         if (this.missions.id && (!this.missions.allowDriving || this.missions.action)) return this.missions.act();
-        if (this.robbery.act() || this.trade.act()) return;
+        if (this.nautica.act() || this.robbery.act() || this.trade.act()) return;
+        if (this.missions.here()) return this.missions.brief(this.missions.next.mission);
         const cyclist = this.findBike();
         if (cyclist && this.boarding.bike(cyclist)) return;
 
@@ -1144,6 +1160,10 @@ class App {
         else if (this.nearSpot) this.city.showSpot(this.nearSpot.id);
     }
 
+    loadSwimwear() {
+        this.bather ||= loadBather().then((avatar) => { this.bather.avatar = avatar; }).catch(() => {});
+    }
+
     /** A bike que o jogador deixou, a até 1,9 m. */
     ownBike() {
         const p = this.player;
@@ -1168,7 +1188,7 @@ class App {
         if (this.actionT > 0) return;
         this.actionT = this.missions.id ? 0.07 : 0.2;
         const { player } = this;
-        const ready = this.rig.phase === 'walk' && !this.race.active && !player.vehicle && !this.boarding.active && !player.down;
+        const ready = this.rig.phase === 'walk' && !this.race.active && !player.vehicle && !this.boarding.active && !player.down && !this.brawl.held;
         const drivingAllowed = this.missions.allowDriving;
         this.nearCar = ready && drivingAllowed ? this.findCar() : null;
         this.offer = ready && !this.missions.id && !this.brawl?.foes.size ? this.findSeat() : null;
@@ -1177,14 +1197,15 @@ class App {
         if (ready) {
             if (this.missions.id) action = this.missions.action;
             else action = this.robbery.action;
-            if (!action) action = this.trade.action;
+            if (!action) action = this.nautica.action || this.trade.action;
+            if (!action && this.missions.here()) action = 'Começar: ' + this.missions.next.name;
             const cyclist = !action && drivingAllowed && this.findBike();
             if (cyclist) action = cyclist.ev ? `Tomar ${article(FROTA[cyclist.ev])}` : 'Tomar a bike';
             if (!action && this.ownBike()) action = 'Subir na bike';
             if (!action && this.nearCar) {
                 const c = this.nearCar;
                 const type = FROTA[c.kind] ?? FROTA[1];
-                action = c.police ? 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' : c.movingTarget ? `Tomar ${article(type)}` :
+                action = c.police ? type.two ? 'Pegar moto da patrulha' : 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' : c.movingTarget ? `Tomar ${article(type)}` :
                     c.private ? `Pegar ${type.name} com alarme` : `${type.two ? 'Subir' : 'Entrar'} n${article(type)}`;
             }
             if (!this.missions.id && !action) action = this.training.active ? 'Parar treino' : this.swing.active ? 'Descer' : this.training.find()?.spot.verb || (this.swing.find() ? 'Balançar' : '');
@@ -1197,12 +1218,12 @@ class App {
         if (player.vehicle?.boat) return;
         const sea = shoreline(player.x) - player.cz;
         if (!this.bather && sea < 60 && hasSand(player.x) && !onIsland(player.z)) {
-            this.bather = loadBather().then((avatar) => { this.bather.avatar = avatar; }).catch(() => {});
+            this.loadSwimwear();
         }
         if (player.wantsSwim && !player.bather && this.bather?.avatar) {
             player.wear(this.bather.avatar, true);
             this.ui.setHint('Roupa na areia. Pode entrar no mar', 2800);
-        } else if (player.bather && this.outfit && player.cz < ZONES.sandTop + 3) {
+        } else if (player.bather && !player.sea.on && this.outfit && player.cz < ZONES.sandTop + 3) {
             player.wear(this.outfit, false);
         }
     }
@@ -1229,6 +1250,12 @@ class App {
         if (this.discoverT <= 0) {
             const found = SPOTS.find((s) => !this.visited.has(s.id) && spotDistance(s, px, pz) <= DISCOVER_RADIUS);
             if (found) this.discover(found);
+        }
+        // Sem destino escolhido, a seta leva ao próximo capítulo da história.
+        const chapter = !onIsland(pz) && !this.pinned && this.missions.next;
+        if (chapter) {
+            this.target = chapter;
+            return;
         }
         // na ilha não há marco do roteiro por perto: a seta só aparece se houver destino escolhido
         if (onIsland(pz) && !this.pinned) {
@@ -1296,7 +1323,7 @@ class App {
         }
         // Na pausa o compositor conserva a última imagem. Só redesenha se a
         // orientação/tamanho mudar. Na abertura limita o voo de fundo a 30 Hz.
-        if ((this.paused || this.missions.tape.el.open) && !this._pendingResize) {
+        if ((this.paused || this.missions.busy) && !this._pendingResize) {
             this._last = now;
             return;
         }
@@ -1327,7 +1354,7 @@ class App {
             this._pendingResize = false;
             this.onResize();
         }
-        const frozen = this.state === 'playing' && (this.paused || this.missions.tape.el.open);
+        const frozen = this.state === 'playing' && (this.paused || this.missions.busy);
         const step = frozen ? 0 : dt;
         this.stalls.update();
         this.time += step;
@@ -1355,10 +1382,11 @@ class App {
                 if (!locked) this.driver.update(step, this.brawl.out ? { ...input, forward: 0, strafe: 0, jump: true } : input);
             } else {
                 if (!locked) this.bumps.before(step);
-                this.player.update(step, input, locked);
+                this.player.update(step, this.brawl.drive(input), locked);
                 if (!locked) this.bumps.after();
             }
             this.tricks.update(step);
+            this.nautica.update(step);
             if (!this.training.active) this.training.idle(step);
             if (this.race.active) {
                 this.race.update(elapsed, this);
@@ -1388,14 +1416,10 @@ class App {
             this.caderno.update(step);
             if (this.rig.phase === 'visit') this.city.update(step);
             if (cam.landed) this.updateActions(step);
-            const radarOn = this.rig.phase === 'walk' && !this.race.active && this.coachT < 0;
+            const radarOn = this.rig.phase === 'walk' && !this.race.active;
             const missions = this.missions.id || this.driver.fare ? null : this.missions.list;
             this.radar.update(this.time, radarOn ? this.player : null, this.goal(), this.driver.traffic, !!this.player.vehicle, missions);
             if (radarOn && this.driver.car) this.driver.syncTurn(this.radar.path?.turn);
-            if (this.coachT >= 0) {
-                this.coachT += step;
-                if (this.coachT > 16 || this.player.travelled - this.coachStart > 25) this.dismissCoach();
-            }
         }
 
         // objetivo: seta + farol
@@ -1414,10 +1438,12 @@ class App {
                 x: next ? x + (next.x - x) * k : t.x, z: next ? z + (next.z - z) * k : t.z,
                 name: t.name, near: DISCOVER_RADIUS * 0.6
             });
+            this.ui.setGuide(!!t.mission);
         } else this.guide.hide();
+        this.missions.point(this.camera);
         const t = this.goal();
         const drivingTask = !!this.driver.fare || this.missions.id === 'expresso';
-        const beaconOn = this.state === 'playing' && cam.landed && t && this.missions.id !== 'foto' &&
+        const beaconOn = this.state === 'playing' && cam.landed && t && this.missions.id !== 'foto' && !this.missions.crowded &&
             this.rig.phase !== 'visit' && ((!drivingTask && !this.missions.id) || this.rig.phase === 'walk');
         this.beacon.group.visible = !!beaconOn;
         if (beaconOn) {
@@ -1451,7 +1477,9 @@ class App {
         this.world.update(this.time, step, this.camera, this.rig.focus, radius, this.player);
         // O bote fica longe do canal e reutiliza a esteira da balsa fora de vista.
         const vessel = this.player.vehicle;
-        if (vessel?.boat) this.world.ocean.setWake(1, vessel.x, vessel.z, vessel.yaw + (vessel.v < 0 ? Math.PI : 0),
+        const { sea } = this.player;
+        if (sea.on) this.world.ocean.setWake(1, this.player.x, this.player.z, this.player.yaw, Math.min(1, Math.abs(this.player.bv) / 6) * 0.4, 0.35, 7);
+        else if (vessel?.boat) this.world.ocean.setWake(1, vessel.x, vessel.z, vessel.yaw + (vessel.v < 0 ? Math.PI : 0),
             Math.min(1, Math.abs(vessel.v) / 8) * .56, 1.1, 16);
         if (this.state === 'playing' && !frozen) {
             this.robbery.update(step);

@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#0a1620">
     <title>Santos Orla 3D — missões e direção na orla | Diogo Paulino</title>
     <meta name="description"
-        content="Dirija carros e motos, ande de skate, treine na areia e encare a patrulha em 7,5 km da orla de Santos, com dez missões, rádio e partidas salvas.">
+        content="Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/santos-orla-3d/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow, max-image-preview:large">
@@ -20,7 +20,7 @@
     <meta property="og:url" content="https://diogopaulino.com.br/labs/santos-orla-3d/">
     <meta property="og:title" content="Santos Orla 3D — missões e direção na orla | Diogo Paulino">
     <meta property="og:description"
-        content="Dirija carros e motos, ande de skate, treine na areia e encare a patrulha em 7,5 km da orla de Santos, com dez missões, rádio e partidas salvas.">
+        content="Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
     <meta property="og:image:alt" content="Táxi amarelo na avenida da praia em Santos, com ciclistas e pedestres junto aos jardins ao pôr do sol">
     <meta property="og:image:width" content="1280">
@@ -30,7 +30,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Santos Orla 3D — missões e direção na orla | Diogo Paulino">
     <meta name="twitter:description"
-        content="Dirija carros e motos, ande de skate, treine na areia e encare a patrulha em 7,5 km da orla de Santos, com dez missões, rádio e partidas salvas.">
+        content="Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
     <meta name="twitter:image:alt" content="Táxi amarelo na avenida da praia em Santos, com ciclistas e pedestres junto aos jardins ao pôr do sol">
 
@@ -39,14 +39,15 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=28">
+    <link rel="stylesheet" href="style.css?v=33">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
-    <link rel="stylesheet" href="radar.css?v=10">
-    <link rel="stylesheet" href="mapa.css?v=7">
+    <link rel="stylesheet" href="radar.css?v=11">
+    <link rel="stylesheet" href="mapa.css?v=8">
     <link rel="stylesheet" href="foto.css">
-    <link rel="stylesheet" href="acao.css?v=2">
+    <link rel="stylesheet" href="acao.css?v=5">
+    <link rel="stylesheet" href="missoes.css?v=2">
     <link rel="stylesheet" href="salvos.css">
-    <link rel="stylesheet" href="toque.css?v=13">
+    <link rel="stylesheet" href="toque.css?v=18">
 
     <script type="importmap">
     {
@@ -66,7 +67,7 @@
           "@type": "WebApplication",
           "name": "Santos Orla 3D",
           "url": "https://diogopaulino.com.br/labs/santos-orla-3d/",
-          "description": "Dirija carros e motos, ande de skate, treine na areia e encare a patrulha em 7,5 km da orla de Santos, com dez missões, rádio e partidas salvas.",
+          "description": "Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.",
           "datePublished": "2026-10-01",
           "dateModified": "2027-01-01",
           "applicationCategory": "EntertainmentApplication",
@@ -135,6 +136,7 @@
         <div id="hud" class="hud" hidden>
             <button id="bulletin" type="button" aria-live="polite" title="Conhecer o lugar" hidden><strong></strong><span></span></button>
             <div id="taskPanel" class="task-panel" hidden>
+                <i id="taskArrow" aria-hidden="true" hidden></i>
                 <div><small id="taskStep"></small><strong id="taskGoal"></strong></div>
                 <b class="mono" id="taskTime"></b>
             </div>
@@ -151,10 +153,10 @@
                 </div>
             </div>
 
-            <button type="button" id="guide" class="guide" aria-haspopup="dialog" title="Abrir o guia da cidade" hidden>
+            <button type="button" id="guide" class="guide" aria-haspopup="dialog" title="Ver o próximo objetivo" hidden>
                 <i data-guide-arrow aria-hidden="true"></i>
                 <span>
-                    <small class="guide-eyebrow">Próximo ponto · <b id="tourCount">0/8</b></small>
+                    <small class="guide-eyebrow"><span class="guide-tour">Próximo ponto · <b id="tourCount">0/8</b></span><span class="guide-chapter">Próximo capítulo</span></small>
                     <b data-guide-name></b>
                     <small data-guide-dist class="mono">0 m</small>
                 </span>
@@ -183,23 +185,6 @@
                     <button id="visitVoice" class="icon-button" type="button" title="Narração" aria-label="Narração" aria-pressed="true" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg></button>
                     <button id="visitWalk" class="ghost-button" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg><span>Descer aqui</span></button>
                 </div>
-            </section>
-
-            <section id="coach" class="coach" hidden aria-labelledby="coachTitle">
-                <p class="eyebrow"><i></i> Roteiro da orla</p>
-                <h2 id="coachTitle">A orla é sua</h2>
-                <ul class="coach-list coach-list--keys">
-                    <li><b>Andar</b> · <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> ou <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></li>
-                    <li><b>Olhar em volta</b> · clique e arraste a tela</li>
-                    <li><b>Dirigir</b> · chegue perto de qualquer carro</li>
-                </ul>
-                <ul class="coach-list coach-list--touch">
-                    <li><b>Andar</b> · empurre o círculo à esquerda</li>
-                    <li><b>Olhar em volta</b> · arraste o lado direito da tela</li>
-                    <li><b>Dirigir</b> · chegue perto de qualquer carro</li>
-                </ul>
-                <p class="coach-goal">Abra o radar para escolher uma missão ou siga a seta até o próximo ponto.</p>
-                <button id="coachButton" class="primary-button" type="button"><span>Bora</span><i aria-hidden="true">→</i></button>
             </section>
 
             <div class="hud-modes" id="hudModeOptions" role="toolbar" aria-label="Modo de visão">
@@ -250,7 +235,7 @@
                 <p id="trainNote" aria-live="polite"></p>
             </section>
             <output id="combo" class="combo" hidden><b></b><span></span></output>
-            <output id="purse" class="purse" aria-label="Dinheiro"><b></b><i aria-hidden="true"></i></output>
+            <output id="purse" class="purse" aria-label="Dinheiro"><b></b><i aria-hidden="true"></i><small></small></output>
             <button type="button" class="radar" id="radar" title="Mapa e missões (N)" aria-label="Minimapa · Abrir mapa e missões" aria-haspopup="dialog" hidden><canvas aria-hidden="true"></canvas></button>
             <section class="drive-nav" aria-label="Navegação">
                 <span id="driveTask"></span>
@@ -306,11 +291,11 @@
             <div class="welcome">
                 <p class="location">São Paulo &nbsp;·&nbsp; Brasil</p>
                 <h1>Santos<span>Orla 3D</span></h1>
-                <p class="welcome-copy">Dez missões entre o José Menino e a Ponta da Praia.</p>
+                <p class="welcome-copy">Cem contos no bolso, a pistola do vô e um quiosque para recuperar. Uma história em 12 capítulos.</p>
                 <div class="welcome-actions">
                     <button id="startButton" class="primary-button" type="button">
                         <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M5 3.8Q5 2 6.7 3L17 9Q18.5 10 17 11L6.7 17Q5 18 5 16.2Z"/></svg>
-                        <span id="startLabel">Explorar a orla</span>
+                        <span id="startLabel">Começar a história</span>
                     </button>
                     <button id="driveButton" class="ghost-button" type="button">
                         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 2.6-6h12.8l2.6 6M3 11h18v7H3zM6 14h2m8 0h2M5 18v2m14-2v2"/></svg>
@@ -356,7 +341,8 @@
                 <button id="walletClose" type="button" aria-label="Fechar carteira">×</button>
             </div>
             <h3>Como ganhar dinheiro</h3>
-            <p>Abra o mapa e escolha um trabalho. Corra no Pedal dos canais para ganhar R$ 15 por arco certo na chegada. Num carro comum, aceite corridas de táxi. Uma viagem sem batidas e sem furar o sinal vale mais R$ 4.</p>
+            <ul class="wallet-ways"><li><b>História</b> cada capítulo paga de R$ 80 a R$ 500</li><li><b>Táxi</b> entre num carro comum e toque em Táxi</li><li><b>Pedal dos canais</b> R$ 15 por arco certo</li><li><b>Olhar do surfe</b> três fotos, R$ 90</li></ul>
+            <button id="walletJobs" type="button">Escolher trabalho no mapa</button>
             <h3>Últimas movimentações</h3>
             <ul id="walletList"></ul>
             <button id="repair" type="button"></button>
@@ -479,20 +465,6 @@
                 <h2 id="settingsTitle">Ajustes</h2>
                 <button type="button" class="icon-button" aria-label="Fechar ajustes" data-close>×</button>
             </div>
-            <section class="menu-section">
-                <h3>Modo de visão</h3>
-                <div id="modeOptions" class="chip-row" role="group" aria-label="Modo de visão"></div>
-                <p class="section-note" id="modeHint"></p>
-            </section>
-            <section class="menu-section">
-                <h3>Música</h3>
-                <div id="radioList" class="radio-list" role="radiogroup" aria-label="Música"></div>
-                <label class="field">
-                    <span>Volume da música</span>
-                    <input id="musicVolume" type="range" min="0" max="100" step="5" value="60">
-                </label>
-                <label class="check-field"><input id="voicesEnabled" type="checkbox" checked> Vozes das pessoas na rua</label>
-            </section>
             <div class="settings-grid">
                 <label class="field">
                     <span>Qualidade</span>
@@ -540,18 +512,23 @@
             <p id="weatherHint" class="section-note">A frente fria alterna pancadas e aberturas de sol. A pista molhada aumenta a distância de frenagem.</p>
             <p class="section-note">Mudar a qualidade recarrega a cena. <a href="assets/audio/creditos.txt" target="_blank" rel="noopener">Créditos do áudio</a> <a href="assets/creditos-mapa.txt" target="_blank" rel="noopener">Mapa e medidas</a> <a href="assets/gente/CREDITOS.md" target="_blank" rel="noopener">Pessoas e cães</a></p>
             <section class="menu-section">
-                <h3>Patrulha da orla</h3>
-                <p class="section-note">O radar distingue carros livres e particulares. Entrar em um particular aciona o alarme. Furar o sinal ou passar de 80 km/h na frente da patrulha e bater forte com alguém olhando geram estrelas. Sem patrulha por perto, o sinal vermelho só dá multa de R$ 8. Depois da denúncia, as viaturas levam alguns segundos para sair: é a hora de sumir. Infrações leves param em três estrelas. A fuga prolongada traz reforços.</p>
-                <p class="section-note">Se perderem você de vista, as equipes procuram na última posição conhecida. Evite ser visto até a barra encher. Permanecer parado junto à viatura permite a abordagem. Para se apresentar com desconto, abra a pausa.</p>
-                <h3>Briga, treino e skate</h3>
-                <p class="section-note">Quem leva um soco pode fugir ou revidar, e quem está perto pode entrar na briga. A barra verde junto ao radar é a sua vida. Se ela acabar, você acorda no posto. Treinar nas estações de ginástica da areia deixa o personagem mais forte.</p>
-                <p class="section-note">O skate anda em piso firme: calçadão, ruas e a pista do Emissário. Na areia ele para. A bike e as motos passam, com menos velocidade.</p>
-                <h3>Sinal na chuva</h3>
-                <p class="section-note">O carro anda onde couber: ruas, calçadão, jardim e areia, até a beira da água. Na areia ele perde aderência e velocidade. Banco, lixeira, placa e guarda-sol quebram. Poste, árvore e parede seguram o carro.</p>
-                <p class="section-note">Pilote o bote com os mesmos comandos do carro. Use o rádio para ouvir a equipe ou navegar livremente. Solte o acelerador e mantenha o bote a menos de 8 km/h, a até 9 m do colete, para embarcar cada pessoa.</p>
-                <h3>Jogos salvos</h3>
-                <p class="section-note">Durante a partida, o jogo salva neste navegador a cada 15 segundos e ao pausar. Em Pausa → Jogos salvos, guarde até três partidas manuais. Ao retomar, veículos param na vaga ou faixa livre mais próxima.</p>
-                <h3>Comandos</h3>
+                <h3>Modo de visão</h3>
+                <div id="modeOptions" class="chip-row" role="group" aria-label="Modo de visão"></div>
+                <p class="section-note" id="modeHint"></p>
+            </section>
+            <section class="menu-section">
+                <h3>Música</h3>
+                <div id="radioList" class="radio-list" role="radiogroup" aria-label="Música"></div>
+                <label class="field">
+                    <span>Volume da música</span>
+                    <input id="musicVolume" type="range" min="0" max="100" step="5" value="60">
+                </label>
+                <label class="check-field"><input id="voicesEnabled" type="checkbox" checked> Vozes das pessoas na rua</label>
+            </section>
+            <section class="menu-section help">
+                <h3>Como jogar</h3>
+                <details name="ajuda">
+                    <summary>Comandos</summary>
                 <p class="section-note">Toque no minimapa para abrir o mapa, marcar destinos e escolher missões. O carro mais próximo aparece em verde. No táxi, pare no círculo dourado para embarcar e desembarcar. Evite batidas e respeite o sinal vermelho para ganhar R$ 4 de bônus por viagem.</p>
                 <div class="keys keys--board">
                     <span>Setas ou <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andam · arraste a tela para olhar em volta · roda: aproxima e afasta</span>
@@ -561,7 +538,7 @@
                     <span><kbd>E</kbd> entra e sai do carro em qualquer lugar, até andando · <kbd>W</kbd> acelera · <kbd>S</kbd> freia e dá ré · <kbd>A</kbd><kbd>D</kbd> viram · <kbd>Espaço</kbd> puxa o freio de mão</span>
                     <span><kbd>E</kbd> perto de um ciclista, moto ou veículo lento para pegar a bike ou assumir a direção</span>
                     <span><kbd>U</kbd> próxima música no carro · <kbd>Shift</kbd>+<kbd>U</kbd> para ou volta a tocar. A lista fica em Pausa, no ♪</span>
-                    <span>Para assaltar, aproxime-se de um pedestre com a arma em punho e use <kbd>E</kbd>. A pé, <kbd>Q</kbd> saca ou guarda · <kbd>J</kbd> dá um soco ou dispara · <kbd>K</kbd> recarrega</span>
+                    <span>Para assaltar, aproxime-se de um pedestre com a arma em punho e use <kbd>E</kbd>. A pé, <kbd>Q</kbd> saca ou guarda · <kbd>J</kbd> ataca ou dispara · <kbd>K</kbd> recarrega · <kbd>E</kbd> várias vezes se solta de quem segura você</span>
                     <span><kbd>H</kbd> buzina · <kbd>X</kbd> aceita ou cancela uma corrida de táxi</span>
                     <span><kbd>E</kbd> senta, levanta ou conta a história do lugar · <kbd>G</kbd> guia da cidade</span>
                     <span><kbd>N</kbd> mapa e missões · <kbd>T</kbd> modo · <kbd>L</kbd> hora · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
@@ -570,10 +547,35 @@
                     <span>Deslize o polegar na esquerda para andar. Segure o botão de corrida para disparar, ou toque nele para manter o passo.</span>
                     <span>Arraste o resto da tela para olhar. Na bike, ela segue o olhar enquanto você pedala.</span>
                     <span>No carro, as setas viram. À direita ficam o acelerador, o freio (que também dá ré) e o freio de mão. A porta sai do carro em qualquer lugar.</span>
-                    <span>Toque no punho para socar. A arma ativa a mira. Arraste para mirar e use o botão de disparo. Toque no contador para recarregar. Perto de um pedestre, mire para ver a opção de assalto.</span>
+                    <span>Toque no punho para atacar: socos e chutes saem em sequência, e quem está no chão leva chute. Se alguém segurar você, toque várias vezes em Soltar-se. A arma ativa a mira. Arraste para mirar e use o botão de disparo. Toque no contador para recarregar. Perto de um pedestre, mire para ver a opção de assalto.</span>
                     <span>Pular também sobe em carros, bancos e muretas. Na pausa ficam a bike compartilhada e os jogos salvos.</span>
                     <span>Toque em uma escultura para ler a história e no banco para sentar.</span>
                 </div>
+                </details>
+                <details name="ajuda">
+                    <summary>Patrulha da orla</summary>
+                <p class="section-note">O radar distingue carros livres e particulares. Entrar em um particular aciona o alarme. Furar o sinal ou passar de 80 km/h na frente da patrulha e bater forte com alguém olhando geram estrelas. Sem patrulha por perto, o sinal vermelho só dá multa de R$ 8. Depois da denúncia, a patrulha leva alguns segundos para sair: é a hora de sumir. As motos chegam primeiro, com uma estrela. Os carros vêm a partir de duas. Infrações leves param em três estrelas. A quinta só aparece para quem insiste em quatro por meio minuto, e só ela traz o helicóptero.</p>
+                <p class="section-note">Se perderem você de vista, as equipes procuram na última posição conhecida. Evite ser visto até a barra encher. Permanecer parado junto à viatura permite a abordagem. Para se apresentar com desconto, abra a pausa.</p>
+                </details>
+                <details name="ajuda">
+                    <summary>Briga, treino e skate</summary>
+                <p class="section-note">Um botão só ataca: J no teclado, o punho no celular. Os toques seguidos misturam socos e chutes, chegar correndo abre com um chute, e quem está no chão leva chute. Apertar de novo no instante do impacto bate mais forte. Recuar defende. Quem apanha pode cair, revidar ou correr, e quem apanha demais não levanta mais. Quem está perto pode entrar na briga ou segurar você até a polícia chegar: toque em Soltar-se ou aperte E várias vezes. A barra verde junto ao radar é a sua vida. Se ela acabar, você acorda no posto. Treinar nas estações de ginástica da areia deixa o personagem mais forte.</p>
+                <p class="section-note">O skate anda em piso firme: calçadão, ruas e a pista do Emissário. Na areia ele para. A bike e as motos passam, com menos velocidade.</p>
+                </details>
+                <details name="ajuda">
+                    <summary>Surfe, stand up e caiaque</summary>
+                <p class="section-note">As pranchas de surfe ficam na areia do José Menino, ao lado do Emissário: é onde Santos tem mais onda. O stand up e o caiaque ficam no Canal 6, de mar calmo. Parado ou no raso, o botão de ação leva de volta à areia.</p>
+                <p class="section-note">No surfe, reme para fora e fure a espuma com Espaço ou o botão grande. Vire para a praia, reme quando a onda chegar e fique em pé com o mesmo botão. Siga a parede, longe da espuma. Manobra (<kbd>C</kbd>) bate na crista, e Aéreo (Espaço), no alto da onda, voa. Cada onda recebe nota de 0 a 10, e a partir de 3 rende dinheiro.</p>
+                </details>
+                <details name="ajuda">
+                    <summary>Sinal na chuva</summary>
+                <p class="section-note">O carro anda onde couber: ruas, calçadão, jardim e areia, até a beira da água. Na areia ele perde aderência e velocidade. Banco, lixeira, placa e guarda-sol quebram. Poste, árvore e parede seguram o carro.</p>
+                <p class="section-note">Pilote o bote com os mesmos comandos do carro. Use o rádio para ouvir a equipe ou navegar livremente. Solte o acelerador e mantenha o bote a menos de 8 km/h, a até 9 m do colete, para embarcar cada pessoa.</p>
+                </details>
+                <details name="ajuda">
+                    <summary>Jogos salvos</summary>
+                <p class="section-note">Durante a partida, o jogo salva neste navegador a cada 15 segundos e ao pausar. Em Pausa → Jogos salvos, guarde até três partidas manuais. Ao retomar, veículos param na vaga ou faixa livre mais próxima.</p>
+                </details>
             </section>
         </dialog>
 
@@ -581,19 +583,20 @@
             <div class="overlay-card compact-card">
                 <p class="eyebrow"><i></i> Pausa</p>
                 <h2>A maré espera.</h2>
+                <button id="pauseGoal" type="button"><small></small><b></b><span></span><i></i></button>
                 <p class="lede" id="pauseProgress">Guia da cidade</p>
                 <button id="walletButton" type="button" aria-haspopup="dialog"><b>Carteira</b><span id="policeHistory"></span><span aria-hidden="true">›</span></button>
                 <div class="card-actions">
                     <button id="resumeButton" class="primary-button" type="button">
                         <span>Continuar</span><i aria-hidden="true">→</i>
                     </button>
-                    <button id="pauseMap" class="ghost-button" type="button" aria-haspopup="dialog">Mapa e missões</button>
-                    <button id="pauseRadio" class="ghost-button" type="button" aria-label="Trocar a música">♪ <span></span></button>
-                    <button id="pauseSettings" class="ghost-button" type="button" aria-haspopup="dialog">Ajustes</button>
-                    <button id="pauseMenuButton" class="ghost-button" type="button">Menu</button>
-                    <button id="savePause" class="ghost-button" type="button" aria-haspopup="dialog">Jogos salvos</button>
+                    <button id="pauseMap" class="ghost-button" type="button" aria-label="Mapa e missões" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5V20L9 17.5L15 20L21 17.5V4L15 6.5ZM9 4V17.5M15 6.5V20"/></svg><span>Mapa e missões</span></button>
+                    <button id="pauseRadio" class="ghost-button" type="button" aria-label="Trocar a música"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6L19 4V16M9 18A2.5 2.5 0 1 1 4 18A2.5 2.5 0 0 1 9 18M19 16A2.5 2.5 0 1 1 14 16A2.5 2.5 0 0 1 19 16"/></svg><span></span></button>
+                    <button id="pauseSettings" class="ghost-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7H13M19 7H20M4 17H5M11 17H20M19 7A3 3 0 1 1 13 7A3 3 0 0 1 19 7M11 17A3 3 0 1 1 5 17A3 3 0 0 1 11 17"/></svg>Ajustes</button>
+                    <button id="pauseMenuButton" class="ghost-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11L12 4L20 11V20H14V14H10V20H4Z"/></svg>Menu inicial</button>
+                    <button id="savePause" class="ghost-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H18V21L12 16.5L6 21Z"/></svg>Jogos salvos</button>
                     <button id="cancelTask" class="ghost-button" type="button" hidden>Encerrar missão</button>
-                    <button id="pauseBike" class="ghost-button" type="button" hidden>Bike compartilhada</button>
+                    <button id="pauseBike" class="ghost-button" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16A3.5 3.5 0 1 1 2 16A3.5 3.5 0 0 1 9 16M22 16A3.5 3.5 0 1 1 15 16A3.5 3.5 0 0 1 22 16M5.5 16L9.5 9H15.5L18.5 16M9.5 9L12 16H5.5M14 6H17"/></svg><span>Bike compartilhada</span></button>
                     <button id="raceRetry" class="ghost-button" type="button">Pedal dos canais</button>
                     <span id="surrenderSlot"></span>
                 </div>
@@ -627,7 +630,7 @@
     </main>
 
     <script src="/labs/shared.js?v=22" defer></script>
-    <script type="module" src="src/main.js?v=37"></script>
+    <script type="module" src="src/main.js?v=38"></script>
 </body>
 
 </html>

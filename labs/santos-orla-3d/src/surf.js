@@ -1,12 +1,20 @@
 /**
  * Arrebentação da praia sobre o mar do kit (gfx/ocean), do primeiro empinar ao espraiamento.
  *
- * A fase de cada onda corre com a profundidade d (praia de declive SAND_SLOPE):
- *   φ = K·d + W·t + desvio(x)        K = 2π ÷ (24 m · declive)   W = 2π ÷ 7,7 s
+ * A fase de cada onda corre com a profundidade d:
+ *   φ = ψ(d) + W·t + desvio(x)       W = 2π ÷ 7,7 s
+ *   ψ(d) = 9·d até 0,6 m e 5,4 + 4,5·(d − 0,6) dali para fora: 30 m entre cristas e 3,9 m/s no
+ *   fundo de 1,5 m, a celeridade de águas rasas √(g·d)
  *   u = fração(φ/2π)                 0 = crista; u → 1 = pé da frente que vem chegando
- * Altura:  H(d) = subida(3,2 → 1,5 m) · min(0,6·d, 0,72 m) · sorteio da onda
+ * Altura:  H = subida(d) · min(0,6·d, 0,72·e(x) + 1,15·q(x)) · sorteio da onda
  *   perfil(u) = max(e^(−5u), degrau(1 − f, 1, u))   f = largura da frente, 30 % ao largo → 10 % quebrada
  *   (0,6·d é o limite de quebra: abaixo dele a onda vira rolo de espuma e perde altura)
+ * Onde tem onda: o Quebra-Mar (José Menino, a leste do Emissário) recebe a ondulação de sul e é
+ *   o pico da cidade, com direitas e esquerdas (surf-forecast.com, Quebra Mar). q(x) = 1 ali: séries
+ *   de 1 a 2 m. e(x) cai de 1 no Gonzaga para 0,35 do Canal 5 em diante, abrigado pela enseada.
+ *   Alturas são escolha de jogo, um dia bom; na média o pico tem menos de 1 m.
+ * Parede: no pico a onda quebra primeiro num ponto a cada 76 m e a espuma corre para os dois
+ *   lados a ~3,4 m/s. Profundidade de quebra = 1,2 m nos ombros → 3,2 m no ponto.
  * Espraiamento: quando a crista toca a areia, a lâmina sobe em 28 % do período e escorre nos
  *   72 % restantes. O chão molhado (ground.js) usa a mesma função e brilha onde ela passou.
  * Espuma: cobertura c ∈ [0, 1] recorta a renda de `espuma.webp` (canal R equalizado, logo o
@@ -15,9 +23,13 @@
  * O mesmo cálculo existe em JS (`surfaceAt`) para banhistas e pranchas boiarem na onda certa.
  */
 import * as THREE from 'three';
-import { platformAt, seaDepth, SAND_SLOPE } from './config.js';
+import { platformAt, seaDepth, shoreline, unwarpZ, SAND_SLOPE } from './config.js';
 
-const K = 9;
+const K = 9, K2 = 4.5, BEND = 0.6;
+/** Declive do fundo além da arrebentação interna (config.js: SAND_SLOPE + SHELF). */
+const OUTER = SAND_SLOPE + 0.035;
+const PEAK = [-3085, -2980, -2760, -2600];
+const PEEL = 76;
 const W = 0.82;
 const TAU = Math.PI * 2;
 const n = (v) => (Number.isInteger(v) ? `${v}.0` : String(v));
@@ -38,15 +50,21 @@ export const SWASH_GLSL = /* glsl */ `
 
 const SURF_GLSL = /* glsl */ `
     ${SWASH_GLSL}
+    float orlaPeak(float x) { return smoothstep(${n(PEAK[0])}, ${n(PEAK[1])}, x) * (1.0 - smoothstep(${n(PEAK[2])}, ${n(PEAK[3])}, x)); }
+    float orlaPhase(float d) { return d < ${n(BEND)} ? d * ${n(K)} : ${n(BEND * K)} + (d - ${n(BEND)}) * ${n(K2)}; }
     // x = altura (m), y = u, z = quebrada (0–1), w = sorteio da onda
     vec4 orlaWave(float x, float depth, float t) {
-        float c = (depth * ${n(K)} + t * ${n(W)} + orlaWarp(x)) / ${n(TAU)};
+        float q = orlaPeak(x);
+        float c = (orlaPhase(depth) + t * ${n(W)} + orlaWarp(x)) / ${n(TAU)};
         float u = fract(c);
-        float fw = mix(0.30, 0.10, 1.0 - smoothstep(1.1, 2.0, depth));
+        float fw = mix(0.30, 0.10 + 0.03 * q, 1.0 - smoothstep(1.1 + 1.2 * q, 2.0 + 1.2 * q, depth));
         float luck = orlaLuck(floor(c + fw), x);
-        float H = (1.0 - smoothstep(1.5, 3.2, depth)) * min(max(depth, 0.0) * 0.6, 0.72) * (0.5 + 0.62 * luck);
+        float cap = 0.72 * mix(1.0, 0.35, smoothstep(-1000.0, 900.0, x)) + 1.15 * q;
+        float H = (1.0 - smoothstep(1.5 + 1.7 * q, 3.2 + 1.9 * q, depth)) * min(max(depth, 0.0) * 0.6, cap) * (0.5 + 0.62 * luck);
         float crest = max(exp(-5.0 * u), smoothstep(1.0 - fw, 1.0, u));
-        float broken = 1.0 - smoothstep(1.0, 1.4, depth + (0.5 - luck) * 0.7);
+        float peel = 1.0 - abs(fract(x / ${n(PEEL)} + floor(c + fw) * 0.382) * 2.0 - 1.0);
+        float broken = 1.0 - smoothstep(1.0, 1.4, depth + mix((0.5 - luck) * 0.7, -2.0 * peel, q));
+        H *= 1.0 - 0.35 * broken * q;
         return vec4(H * (crest - 0.22), u, broken, luck);
     }
 `;
@@ -55,13 +73,55 @@ const warp = (x) => Math.sin(x * 0.021 + Math.sin(x * 0.0063) * 2.3) * 1.4 + Mat
 const luckOf = (idx, x) => 0.5 + 0.5 * Math.sin(idx * 2.4 + x * 0.027 + Math.sin(x * 0.009 + idx) * 2);
 const step3 = THREE.MathUtils.smoothstep;
 
-function waveHeight(x, depth, t) {
-    const c = (depth * K + t * W + warp(x)) / TAU;
+const phaseOf = (d) => (d < BEND ? d * K : BEND * K + (d - BEND) * K2);
+export const peakAt = (x) => step3(x, PEAK[0], PEAK[1]) * (1 - step3(x, PEAK[2], PEAK[3]));
+/** Metros da linha d'água até a profundidade `d`, no meio da enseada. */
+export const offAt = (d) => (d < 44 * SAND_SLOPE ? d / SAND_SLOPE : 44 + (d - 44 * SAND_SLOPE) / OUTER);
+
+/**
+ * Onda em (x, profundidade, t): altura h, u, quebrada, número `id` da crista e `ahead`, a fração
+ * do comprimento que o ponto está à frente dela (negativo = já passou).
+ */
+export function waveAt(x, depth, t, out = {}) {
+    const q = peakAt(x);
+    const c = (phaseOf(depth) + t * W + warp(x)) / TAU;
     const u = c - Math.floor(c);
-    const fw = 0.3 - 0.2 * (1 - step3(depth, 1.1, 2.0));
-    const H = (1 - step3(depth, 1.5, 3.2)) * Math.min(Math.max(depth, 0) * 0.6, 0.72) * (0.5 + 0.62 * luckOf(Math.floor(c + fw), x));
-    return H * (Math.max(Math.exp(-5 * u), step3(u, 1 - fw, 1)) - 0.22);
+    const fw = 0.3 + (0.1 + 0.03 * q - 0.3) * (1 - step3(depth, 1.1 + 1.2 * q, 2 + 1.2 * q));
+    const id = Math.floor(c + fw);
+    const luck = luckOf(id, x);
+    const cap = 0.72 * (1 - 0.65 * step3(x, -1000, 900)) + 1.15 * q;
+    const s = x / PEEL + id * 0.382;
+    const peel = 1 - Math.abs((s - Math.floor(s)) * 2 - 1);
+    const broken = 1 - step3(depth + (0.5 - luck) * 0.7 * (1 - q) - 2 * peel * q, 1, 1.4);
+    const H = (1 - step3(depth, 1.5 + 1.7 * q, 3.2 + 1.9 * q)) * Math.min(Math.max(depth, 0) * 0.6, cap) * (0.5 + 0.62 * luck) * (1 - 0.35 * broken * q);
+    out.h = H * (Math.max(Math.exp(-5 * u), step3(u, 1 - fw, 1)) - 0.22);
+    out.u = u;
+    out.fw = fw;
+    out.id = id;
+    out.ahead = id - c;
+    out.broken = broken;
+    out.size = H;
+    out.open = s - Math.floor(s) < 0.5 ? -1 : 1; // lado para onde a parede ainda está em pé
+    return out;
 }
+const probe = {};
+const waveHeight = (x, depth, t) => waveAt(x, depth, t, probe).h;
+
+/** Profundidade da crista `id` em x, ou null se ela não está na arrebentação. */
+export function crestDepth(x, id, t) {
+    const ph = id * TAU - t * W - warp(x);
+    const d = ph < BEND * K ? ph / K : BEND + (ph - BEND * K) / K2;
+    return d > -0.1 && d < 6 ? d : null;
+}
+/** z canônico onde o fundo tem a profundidade `d` em x. */
+export function zAt(x, d) {
+    const z = shoreline(x) + offAt(d);
+    return z + (d - seaDepth(z, x)) / (d > 0.55 ? OUTER : SAND_SLOPE);
+}
+/** Crista seguinte a passar por (x, depth). */
+export const nextCrest = (x, depth, t) => Math.ceil((phaseOf(depth) + t * W + warp(x)) / TAU);
+/** Quanto a crista se adianta ao pé, em metros na direção da areia. */
+const lunge = (h, depth) => Math.min(Math.max(h, 0) * 1.5, 0.9) * step3(depth, 0.35, 0.9);
 
 function swashHeight(x, t) {
     const c = (t * W + warp(x)) / TAU;
@@ -99,14 +159,14 @@ export function breakSurf(ocean) {
         shader.vertexShader = shader.vertexShader
             .replace('vec3 gfxOceanDisplace(', `${SURF_GLSL}\nvec3 gfxOceanDisplace(`)
             .replace('return d;', `
-                if (depth < 3.3) {
+                if (depth < 3.3 + 1.9 * orlaPeak(p.x)) {
                     vec4 wave = orlaWave(p.x, depth, uTime);
                     d.y += wave.x + orlaSwash(p.x, uTime) * (1.0 - smoothstep(0.0, 0.9, depth));
                     // tufos do rolo
                     float puff = sin(p.x * 1.9 + uTime * 2.1 + sin(p.x * 0.7) * 2.0) * sin(p.x * 0.83 - uTime * 1.3 + wave.w * 5.0);
                     d.y += puff * 0.09 * wave.z * smoothstep(0.1, 0.5, depth) * max(0.0, wave.x) * 3.0;
                     // a crista corre à frente do pé quando empina
-                    d.z -= max(wave.x, 0.0) * 1.5 * smoothstep(0.35, 0.9, depth);
+                    d.z -= min(max(wave.x, 0.0) * 1.5, 0.9) * smoothstep(0.35, 0.9, depth);
                 }
                 return d;
             `);
@@ -118,13 +178,15 @@ export function breakSurf(ocean) {
         `).replace('vec3 gfxOceanN;', `${SURF_GLSL}\nvec3 gfxOceanN;\nfloat orlaGlow;`)
             .replace('foam = clamp(foam, 0.0, 1.0);', `
             orlaGlow = 0.0;
-            if (depth < 3.3) {
+            if (depth < 3.3 + 1.9 * orlaPeak(p.x)) {
                 vec4 wave = orlaWave(p.x, depth, uTime);
                 float u = wave.y;
-                float broken = wave.z;
+                // abrigada, a onda mal espuma antes da beirada
+                float broken = wave.z * (1.0 - 0.8 * smoothstep(0.0, 1300.0, p.x) * smoothstep(0.25, 0.7, depth));
                 float slope = (orlaWave(p.x, depth + 0.02, uTime).x - orlaWave(p.x, depth - 0.02, uTime).x) * 25.0;
                 float bend = cos(p.x * 0.021 + sin(p.x * 0.0063) * 2.3) * 0.029 + cos(p.x * 0.113) * 0.032;
-                n.z -= slope * ${n(SAND_SLOPE)} * 1.6;
+                float fall = mix(${n(SAND_SLOPE)}, ${n(OUTER)}, smoothstep(0.45, 0.6, depth));
+                n.z -= slope * fall * 1.6;
                 n.x -= slope * bend / ${n(K)} * 1.6;
 
                 // renda em duas escalas, que deriva devagar e se deforma com a marola
@@ -132,7 +194,7 @@ export function breakSurf(ocean) {
                 vec3 big = texture2D(uFoamMap, q * vec2(0.115, 0.082) + vec2(0.004, -0.011) * uTime).rgb;
                 vec3 small = texture2D(uFoamMap, q * vec2(0.39, 0.31) + vec2(-0.012, -0.03) * uTime).rgb;
                 // o rolo carrega a própria textura: v anda com a fase
-                float beat3 = (depth * ${n(K)} + uTime * ${n(W)} + orlaWarp(p.x)) * ${n(3 / TAU)};
+                float beat3 = (orlaPhase(depth) + uTime * ${n(W)} + orlaWarp(p.x)) * ${n(3 / TAU)};
                 vec2 rq = vec2(q.x * 0.16, beat3 + dn.y * 0.1);
                 vec3 roll = texture2D(uFoamMap, rq).rgb;
                 vec3 lump = texture2D(uFoamMap, rq * vec2(0.5, 0.333) + 0.37).rgb;
@@ -145,7 +207,7 @@ export function breakSurf(ocean) {
                 float roller = broken * inside * clamp(front, 0.0, 1.0);
                 float trail = broken * pow(1.0 - u, 1.35) * (0.62 + 0.3 * big.b);
                 // fio de espuma na crista que está para quebrar
-                float lip = (1.0 - broken) * smoothstep(0.55, 0.9, wave.w) * (1.0 - smoothstep(0.0, 0.05, u)) * smoothstep(2.4, 1.5, depth);
+                float lip = (1.0 - broken) * smoothstep(0.55, 0.9, wave.w) * (1.0 - smoothstep(0.0, 0.05, u)) * (1.0 - smoothstep(1.5 + 1.7 * orlaPeak(p.x), 2.4 + 1.9 * orlaPeak(p.x), depth));
                 float cover = max(trail * inside, lip * 0.55);
 
                 // lâmina na areia: beirada viva na subida, fios que escorrem na descida
@@ -165,7 +227,7 @@ export function breakSurf(ocean) {
                 foamNoise = mix(foamNoise, clamp(0.12 + 0.9 * mix(bubble, roll.g * 0.5 + lump.b * 0.6, roller), 0.0, 1.0), 0.8);
                 n.xz += ((roll.rg - 0.5) * 0.8 + (lump.br - 0.5) * 1.1) * roller + (small.rg - 0.5) * mask * 0.35;
                 // luz que atravessa a parede fina antes de quebrar
-                orlaGlow = (1.0 - broken) * smoothstep(0.75, 1.0, u) * smoothstep(2.9, 1.6, depth);
+                orlaGlow = (1.0 - broken) * smoothstep(0.75, 1.0, u) * (1.0 - smoothstep(1.6 + 1.7 * orlaPeak(p.x), 2.9 + 1.9 * orlaPeak(p.x), depth));
             }
             if (uTime - uLast.z < 1.2 && distance(pos, uLast.xy) < 8.0) {
                 for (int j = 0; j < 5; j++) {
@@ -186,7 +248,17 @@ export function breakSurf(ocean) {
     };
 
     const swell = ocean.surfaceAt.bind(ocean);
-    ocean.surfaceAt = (x, z, t, depth) => swell(x, z, t, depth) + (depth < 3.3 ? waveHeight(x, depth, t) + swashHeight(x, t) * (1 - step3(depth, 0, 0.9)) : 0);
+    ocean.surfaceAt = (x, z, t, depth) => swell(x, z, t, depth) + (depth < 3.3 + 1.9 * peakAt(x) ? waveHeight(x, depth, t) + swashHeight(x, t) * (1 - step3(depth, 0, 0.9)) : 0);
+
+    /** Superfície desenhada em (x, z) do mundo, desfeito o avanço da crista. */
+    ocean.faceAt = (x, z, t) => {
+        let from = z;
+        for (let i = 0; i < 5; i++) {
+            const d = seaDepth(unwarpZ(x, from), x);
+            from = z + lunge(waveHeight(x, d, t), d);
+        }
+        return ocean.surfaceAt(x, from, t, seaDepth(unwarpZ(x, from), x));
+    };
 
     return (t, player) => {
         if (!player) return;

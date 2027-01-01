@@ -41,7 +41,6 @@ export class UI {
             pauseProgress: $('pauseProgress'),
             toast: $('toast'),
             action: $('actionButton'),
-            coach: $('coach'),
             tourCount: $('tourCount'),
             place: document.querySelector('.place-panel'),
             speed: $('speedPill'),
@@ -113,9 +112,9 @@ export class UI {
         this.els.error?.removeAttribute('hidden');
     }
 
-    showCoach(show) {
-        this.els.coach?.toggleAttribute('hidden', !show);
-        if (show) document.getElementById('coachButton')?.focus({ preventScroll: true });
+    /** O cartão da seta aponta para um capítulo da história ou para um ponto do roteiro. */
+    setGuide(story) {
+        document.getElementById('guide').classList.toggle('is-story', story);
     }
 
     /** Botão da ação do momento ('' esconde). */

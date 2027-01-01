@@ -527,13 +527,13 @@ const canal = (id, avenue, width, inner, free) => {
     return { id, name: `Canal ${id}`, avenue, x: c.s - S0, width, inner, free, gap: c.gap, line: c.line, covered: c.covered };
 };
 export const CANALS = [
-    canal(1, 'Av. Sen. Pinheiro Machado', 9, 9, [22, 20]),
-    canal(2, 'Av. Bernardino de Campos', 6.3, 6.5, [20, 15]),
-    canal(3, 'Av. Washington Luís', 6.4, 8, [13.5, 16]),
-    canal(4, 'Av. Siqueira Campos', 6.5, 4.3, [13, 8.5]),
-    canal(5, 'Av. Almirante Cochrane', 6.6, 5, [20, 10]),
-    canal(6, 'Av. Coronel Joaquim Montenegro', 6, 8.5, [17, 18]),
-    canal(7, 'Av. General San Martin', 5.4, 5.4, [13, 16])
+    canal(1, 'Avenida Senador Pinheiro Machado', 9, 9, [22, 20]),
+    canal(2, 'Avenida Bernardino de Campos', 6.3, 6.5, [20, 15]),
+    canal(3, 'Avenida Washington Luís', 6.4, 8, [13.5, 16]),
+    canal(4, 'Avenida Siqueira Campos', 6.5, 4.3, [13, 8.5]),
+    canal(5, 'Avenida Almirante Cochrane', 6.6, 5, [20, 10]),
+    canal(6, 'Avenida Coronel Joaquim Montenegro', 6, 8.5, [17, 18]),
+    canal(7, 'Avenida General San Martin', 5.4, 5.4, [13, 16])
 ];
 /**
  * O mapa mede tudo ao longo da orla desdobrada (s) e para dentro (n). Onde a praia faz curva, as
@@ -577,6 +577,12 @@ const lampGap = (x) => {
     const d = ((((x - LAMP_ROW.x0) % LAMP_ROW.step) + LAMP_ROW.step) % LAMP_ROW.step);
     return d < LAMP_ROW.step / 2 ? d : d - LAMP_ROW.step;
 };
+
+const POSTS = REAL.infra.traffic_signals.filter((p) => Math.abs(p[1]) < 24).map((p) => p[0] - S0);
+/** A travessia em x tem semáforo no mapa. */
+export const hasSignal = (x) => POSTS.some((p) => Math.abs(p - x) < 16);
+/** Área de espera das motos entre as duas retenções do semáforo: 3,5 m mais a segunda linha. */
+export const MOTO_BOX = 3.9;
 
 /**
  * Faixas de pedestres da avenida (x), do mapa: as travessias a menos de 16 m do eixo. Onde um
@@ -787,22 +793,28 @@ export const DAY_STOPS = [
 export const SUN_DECLINATION = -9;
 
 /**
- * Locomoção a pé (unidades SI), no modelo do Counter-Strike: o corpo vai para onde se olha e o
- * padrão já é correr. 250 unidades/s de lá = 6,35 m/s; Shift dispara e C caminha.
- *   atrito     v ← v · max(0, |v| − max(|v|, v_parada) · friction · dt) / |v|      (só no chão)
- *   aceleração v ← v + d̂ · min(v* − v·d̂, accel · max(v*, v_parada) · dt)
- * Só entra a parte que falta no rumo pedido d̂: trocar de lado freia e arranca no mesmo passo.
- * Do zero ao máximo em ~0,15 s; solto, para em ~0,25 s (0,6 m). No ar não há atrito e a aceleração cai a
- * `air` da do chão. Pulo: v₀ = 5,2 m/s com g = 16 m/s² → 0,85 m de altura, 0,65 s no ar.
+ * Locomoção a pé (unidades SI). As três velocidades são as naturais das capturas de movimento
+ * (motion.js), então a passada e o deslocamento batem e o pé não patina:
+ *   andar 1,45 m/s (5,2 km/h) · trote 3,2 m/s (11,5 km/h), o padrão · disparada 6,1 m/s (22 km/h)
+ * O corpo tem massa: a velocidade caminha até a pedida com aceleração limitada,
+ *   v ← v + clamp(v* − v, a · dt)
+ *   arrancar 6,5 m/s² até o trote (0,5 s) · do trote à disparada 3,2 m/s² (0,9 s)
+ *   parar 8 m/s² (0,65 m vindo do trote, 2,3 m da disparada) · mudar de rumo 11 m/s²
+ * Areia fofa rouba 15% da velocidade. No ar só vale `air` da aceleração. Pulo: v₀ = 5,2 m/s com
+ * g = 16 m/s² → 0,85 m de altura, 0,65 s no ar.
  *   cadência: a fase do ciclo de marcha avança 2π a cada `cycle` m (2 passos).
  */
 export const WALK = {
-    strollSpeed: 1.6,   // m/s — caminhada (C no teclado ou stick a meio curso)
-    speed: 6.35,        // m/s — corrida, o andar padrão (23 km/h)
-    runSpeed: 9.6,      // m/s — disparada com Shift / botão Correr (35 km/h)
-    accel: 12,          // 1/s
-    friction: 9,        // 1/s
-    stopSpeed: 2.2,     // m/s — abaixo disto o atrito não diminui mais
+    strollSpeed: 1.45,  // m/s, C no teclado ou stick a meio curso
+    speed: 3.2,         // m/s, trote, o andar padrão
+    runSpeed: 6.1,      // m/s, disparada com Shift ou botão Correr
+    accel: 6.5,         // m/s², até o trote
+    surge: 3.2,         // m/s², do trote à disparada
+    brake: 8,           // m/s², soltar o comando
+    swerve: 11,         // m/s², trocar de rumo
+    sand: 0.85,         // fração da velocidade na areia fofa
+    friction: 9,        // 1/s, só quando a câmera sai do personagem
+    stopSpeed: 2.2,
     air: 0.3,           // fração da aceleração enquanto está no ar
     jump: 5.2,          // m/s
     gravity: 16,        // m/s²
@@ -820,8 +832,7 @@ export const WALK = {
  *   F_pedal = P / max(v, v₀)     (potência constante; v₀ evita força infinita parado)
  *   F_rolamento = c_rr·m·g        (asfalto 0,008; areia molhada de Santos 0,2)
  *   F_arrasto = ½·ρ·CdA·v²        (ρ = 1,2 kg/m³, CdA = 0,6 m² ciclista sentado)
- * Equilíbrio: 380 W → ~9,5 m/s (34 km/h); 980 W (sprint) → ~13,5 m/s (49 km/h). É potência de
- *   bike elétrica, escolha de jogo: a orla inteira em dez minutos.
+ * Equilíbrio: 160 W → ~6,7 m/s (24 km/h), passeio na ciclovia; 380 W (de pé) → ~9,5 m/s (34 km/h).
  * Arrancada: abaixo do cruzeiro a potência sobe até `burst`× e volta a 1× ao chegar nele,
  *   P_ef = P · (1 + (burst − 1) · (1 − v/v_cruzeiro)); a força fica limitada a m · maxAccel.
  * Direção: ω = v·tan(δ)/L. O giro máximo do guidão sai da aderência, não de uma tabela:
@@ -832,13 +843,13 @@ export const WALK = {
  */
 export const BIKE = {
     mass: 90,           // kg (ciclista + bicicleta)
-    power: 380,         // W pedalando
-    sprintPower: 980,   // W com Shift / botão correr
+    power: 160,         // W pedalando
+    sprintPower: 380,   // W com Shift / botão correr
     v0: 2.0,            // m/s
     burst: 5,           // × potência ao arrancar (de pé nos pedais)
-    cruise: 9.5,        // m/s — equilíbrio pedalando
-    sprintCruise: 13.5, // m/s — equilíbrio no sprint
-    maxAccel: 5.0,      // m/s² — teto da arrancada
+    cruise: 6.7,        // m/s — equilíbrio pedalando
+    sprintCruise: 9.5, // m/s — equilíbrio no sprint
+    maxAccel: 2.4,      // m/s² — teto da arrancada
     crr: 0.008,
     crrSand: 0.4,       // areia fofa: ~2,5 m/s, pneu afundando
     crrWet: 0.13,       // areia batida perto da água: quase como no piso

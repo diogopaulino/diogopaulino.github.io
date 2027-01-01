@@ -50,6 +50,7 @@ const ARM_MARGIN = 0.35;
 const EYE = 1.66;
 function pivotHeight(player) {
     if (player.vehicle) return player.vehicle.kind === 3 ? 3.6 : twoWheels(player.vehicle) ? 1.62 + 2 * FROTA[player.vehicle.kind].high : 1.86;
+    if (player.sea?.on) return player.sea.surfing || player.sea.kind === 'standup' ? 1.5 : 1.05;
     return player.riding ? 1.78 : 1.62;
 }
 const REST = 0.2;
@@ -330,7 +331,7 @@ export class OrlaCamera {
             const swing = riding || player.air ? 0 : still * Math.min(1, player.speed / 3);
             const seat = player.seated || 0;
             // sentado, o olho desce e recua com o corpo
-            const h = riding ? 1.7 - 0.09 * player.foot : lerp(EYE, 1.2, seat);
+            const h = player.sea?.on ? pivotHeight(player) : riding ? 1.7 - 0.09 * player.foot : lerp(EYE, 1.2, seat);
             const lean = riding ? Math.sin(player.lean) * 1.5 : 0;
             const ahead = riding ? 0.2 : 0.02;
             const side = lean + 0.012 * Math.sin(player.phase) * swing;
@@ -373,7 +374,7 @@ export class OrlaCamera {
             arm = this.arm;
         }
         out.set(player.x, py, player.z).addScaledVector(this._dir, arm);
-        const floor = groundY(out.x, out.z) + 0.35;
+        const floor = player.sea?.on ? player.sea.water.faceAt(out.x, out.z, player.sea.water.time()) + 0.55 : groundY(out.x, out.z) + 0.35;
         if (out.y < floor) out.y = floor;
         // olha um pouco à frente do visitante
         lookOut.set(ox + Math.sin(yaw) * 2.2, py + (player.vehicle ? -0.52 : 0.055) - sp * 0.5, oz + Math.cos(yaw) * 2.2);
@@ -402,7 +403,7 @@ export class OrlaCamera {
     _walkFov(player, aspect, dt) {
         const base = this.inside ? 70 : player.vehicle ? 55 : player.riding ? 60 : 58;
         const cap = this.inside ? 88 : 72;
-        const rush = this.reducedMotion ? 0 : player.vehicle ? 9 * smoothstep(5, 26, player.speed) : player.riding ? 8 * smoothstep(5, 13.5, player.speed) : 6 * smoothstep(6.8, 9.6, player.speed);
+        const rush = this.reducedMotion ? 0 : player.vehicle ? 9 * smoothstep(5, 26, player.speed) : player.riding ? 8 * smoothstep(4, 9.5, player.speed) : 5 * smoothstep(3.8, 6.1, player.speed);
         const want = Math.max(base, Math.min(cap, 2 * Math.atan(TAN_H / aspect) * DEG)) + rush;
         this.fovAt = this.fovAt ? damp(this.fovAt, want, 7, dt) : want;
         return this.fovAt;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createDispatch, laneClear } from '../labs/santos-orla-3d/src/viaturas.js';
+import { createDispatch, isBike, laneClear } from '../labs/santos-orla-3d/src/viaturas.js';
 import { warpZ } from '../labs/santos-orla-3d/src/config.js';
 
 function scene() {
@@ -15,32 +15,50 @@ function scene() {
     return { lanes, cars, fleet, state, tick };
 }
 
-test('rondas nos dois sentidos e reforços espaçados por estrela fora do raio do jogador', () => {
+test('motos vêm primeiro, os carros só a partir de duas estrelas e todos entram longe do jogador', () => {
     const { cars, fleet, state, tick } = scene();
     assert.deepEqual(cars.map(p => p.dir), [1, -1]);
+    const sizes = [];
     for (let level = 1; level <= 5; level++) {
         state.level = level;
-        tick(6.5);
-        assert.equal(fleet.patrols.length, level + 2);
+        for (let i = 0; i < 4; i++) tick(6.5);
+        sizes.push(fleet.patrols.length);
         for (const p of fleet.patrols) {
             assert.ok(p.police && cars.includes(p));
             assert.ok(Math.abs(p.x) >= 55);
             assert.equal(p.z, warpZ(p.x, p.cz));
         }
-        assert.equal(cars[2].role, 'chase');
-        if (level === 2) assert.equal(cars[3].role, 'intercept');
-        if (level >= 3) assert.equal(cars[3].role, 'block');
+        const called = fleet.patrols.filter(p => p.responding);
+        if (level === 1) assert.ok(called.length && called.every(p => isBike(p.unit)), 'uma estrela é só com as motos');
+        else assert.ok(called.some(p => !isBike(p.unit)));
+        const cutter = fleet.patrols.find(p => p.unit === 5);
+        assert.equal(cutter?.role, level >= 3 ? 'block' : undefined);
     }
-    cars[3].x = 84;
+    assert.deepEqual(sizes, [4, 5, 6, 7, 8]);
+    const chaser = cars.find(p => p.unit === 2), cutter = cars.find(p => p.unit === 5);
+    assert.equal(chaser.role, 'chase');
+    cutter.x = 84;
     tick();
-    assert.ok(cars[3].stopGap < 30);
+    assert.ok(cutter.stopGap < 30);
     state.seen = false;
     tick();
-    assert.equal(cars[2].role, 'search');
-    assert.equal(cars[3].blockAt, null);
+    assert.equal(chaser.role, 'search');
+    assert.equal(cutter.blockAt, null);
     state.level = 0;
     tick();
     assert.ok(fleet.patrols.every(p => !p.responding));
+});
+
+test('com crime grave logo de cara, a dupla de motos ainda chega antes dos carros', () => {
+    const { fleet, state, tick } = scene();
+    state.level = 3;
+    const order = [];
+    for (let t = 0; t < 20; t += 0.1) {
+        tick(0.1);
+        for (const p of fleet.patrols) if (p.responding && !order.includes(p.unit)) order.push(p.unit);
+    }
+    assert.deepEqual(order.slice(0, 2), [2, 3]);
+    assert.ok(order.length > 3);
 });
 
 test('nenhum reforço parte enquanto a central ainda está respondendo', () => {

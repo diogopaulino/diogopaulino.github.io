@@ -57,8 +57,8 @@ export class Patrulha {
     punch(hit) {
         if (!hit) return;
         const a = this.app;
-        a.audio.bump(5);
         const police = hit.type === 'officer' || hit.type === 'police';
+        if (hit.type !== 'person' && hit.type !== 'officer') a.audio.bump(5);
         // Briga entre civis rende denúncia só se alguém viu e ligou (luta.js).
         if (hit.type === 'object' || hit.type === 'person' || hit.entity?.stop?.wanted) return;
         this.state.report(a.player, police ? 'Agressão à patrulha' : hit.type === 'car' ? 'Dano ao veículo' : 'Agressão',
@@ -88,7 +88,6 @@ export class Patrulha {
             this.clear();
             a.ui.toast('Buscas encerradas · você saiu do radar', 2400);
         } else if (s.reports !== this.lastCount) {
-            a.dismissCoach();
             this.lastCount = s.reports;
             a.ui.setHint('');
             a.ui.toast(s.source + ' · ' + s.reason, 2200);
@@ -122,7 +121,7 @@ export class Patrulha {
         const a = this.app;
         const s = this.state;
         const fine = s.fine(a.driver.cash, voluntary);
-        this.retry = a.missions.id || (a.driver.fare ? 'taxi' : null);
+        this.retry = a.missions.checkpoint() || (a.driver.fare ? { id: 'taxi' } : null);
         $('incidentTitle').textContent = voluntary ? 'Você se apresentou' : 'Abordagem concluída';
         $('incidentStars').textContent = '★'.repeat(s.level);
         $('incidentReason').textContent = s.reason;
@@ -148,7 +147,7 @@ export class Patrulha {
         this.units.reset();
         a.setPaused(false);
         a.canvas.focus({ preventScroll: true });
-        if (retry && this.retry) a.missions.start(this.retry);
+        if (retry && this.retry) a.missions.start(this.retry.id, null, this.retry.step);
         else {
             if (a.player.riding) a.player.toggleBike();
             a.goTo(SPAWN.x, SPAWN.z, SPAWN.yaw);

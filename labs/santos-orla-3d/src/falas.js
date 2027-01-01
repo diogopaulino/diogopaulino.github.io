@@ -24,6 +24,7 @@ const LINES = {
     esbarrao: ['Ô, olha por onde anda, meu!', 'Tá loco, mano!!', 'Que isso, brother?', 'Presta atenção, parça!', 'Pô, me derrubou!'],
     revida: ['Tá maluco, meu?', 'Agora você vai ver!', 'Folgado! Vem então!', 'Mexeu com o cara errado, truta!'],
     junta: ['Ô, larga ele!', 'Mexeu com um, mexeu com todos!', 'Covardia, não!', 'Chega junto, rapaziada!'],
+    segura: ['Segura ele! Segura!', 'Peguei! Chama a polícia!', 'Daqui você não sai, não!', 'Fica quieto aí que a viatura tá vindo!'],
     filma: ['Grava, grava!', 'Vou chamar a polícia!', 'Que é isso, gente!', 'Carai, brother, olha isso!'],
     assalto: ['Calma, calma, leva!', 'Tá bom, mano, só não atira!', 'Leva tudo, por favor!'],
     policia: ['Parado! Polícia!', 'Mão na cabeça!', 'Encosta aí, cidadão!', 'Não corre que é pior!'],

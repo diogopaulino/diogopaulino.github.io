@@ -26,8 +26,8 @@ export function wearTexture() {
     };
     const octaves = [5, 11, 23, 47, 97].map(lattice), bendX = lattice(13), bendY = lattice(13), tear = [lattice(7), lattice(29)], edge = [lattice(41), lattice(103)], line = lattice(256);
     const cells = 9, sites = Array.from({ length: cells * cells }, () => [rnd(), rnd()]);
-    // lascas: poucas grandes e muitas pequenas
-    const chips = Array.from({ length: 46 }, (_, i) => ({ x: rnd() * SIZE, y: rnd() * SIZE, r: i < 7 ? 13 + rnd() * 11 : 2.5 + rnd() * 5.5, k: 0.6 + rnd() * 0.8 }));
+    // lascas pequenas e de contorno quebrado: bolha grande e redonda parece tinta derramada
+    const chips = Array.from({ length: 54 }, (_, i) => ({ x: rnd() * SIZE, y: rnd() * SIZE, r: i < 5 ? 6 + rnd() * 4 : 1.6 + rnd() * 3.2, k: 0.5 + rnd() * 1.1 }));
     const data = new Uint8Array(SIZE * SIZE * 4);
     const near = (d) => d - SIZE * Math.round(d / SIZE);
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
@@ -41,13 +41,13 @@ export function wearTexture() {
             const d = Math.hypot(cx + s[0] - px, cy + s[1] - py);
             if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
         }
-        const crack = (1 - step(0.012, 0.05, d2 - d1)) * step(0.4, 0.56, read(tear[0], x, y) * 0.65 + read(tear[1], x, y) * 0.35);
+        const crack = (1 - step(0.006, 0.03, d2 - d1)) * step(0.5, 0.64, read(tear[0], x, y) * 0.65 + read(tear[1], x, y) * 0.35);
         let chip = 0;
-        const rough = (read(edge[0], x, y) - 0.5) * 0.9 + (read(edge[1], x, y) - 0.5) * 0.5;
+        const rough = (read(edge[0], x, y) - 0.5) * 1.1 + (read(edge[1], x, y) - 0.5) * 0.9;
         for (const c of chips) {
             const dx = near(x - c.x), dy = near(y - c.y) * c.k;
             if (Math.abs(dx) > c.r * 2 || Math.abs(dy) > c.r * 2) continue;
-            chip = Math.max(chip, 1 - step(0.86, 1.06, Math.hypot(dx, dy) / c.r + rough));
+            chip = Math.max(chip, 1 - step(0.7, 1.1, Math.hypot(dx, dy) / c.r + rough));
         }
         const o = (y * SIZE + x) * 4;
         data[o] = 255 * step(0.2, 0.8, blot / sum);
@@ -72,14 +72,15 @@ export const GROUND_WEAR = /* glsl */ `
     float wearHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     vec4 ruin(vec2 p) {
         vec4 a = texture(uWear, p / 8.7), b = texture(uWear, p.yx / 37.3 + 0.31);
-        float zone = smoothstep(0.42, 0.74, b.r);
-        return vec4(zone, a.g * (0.25 + 0.75 * zone), b.b * smoothstep(0.35, 0.6, texture(uWear, p / 71.0).r), a.r);
+        float zone = smoothstep(0.5, 0.86, b.r);
+        // a falha sai da leitura fina: na larga, uma lasca virava poça de um metro
+        return vec4(zone, a.g * zone * 0.6, a.b * zone * 0.55, a.r);
     }
     /** Remendo retangular de obra: x cobertura · y emenda de piche · z tom do remendo. */
     vec3 utilityCut(vec2 p) {
         vec2 cell = vec2(19.0, 6.4), id = floor(p / cell);
         float r = wearHash(id);
-        if (r < 0.72) return vec3(0.0);
+        if (r < 0.86) return vec3(0.0);
         vec2 q = (fract(p / cell) - 0.5) * cell - vec2(wearHash(id + 3.1) - 0.5, wearHash(id + 7.7) - 0.5) * vec2(6.0, 2.0);
         vec2 h = vec2(0.6 + 3.6 * wearHash(id + 1.3), 0.35 + 0.8 * wearHash(id + 5.9));
         vec2 e = abs(q) - h + (texture(uWear, p / 2.9).r - 0.5) * 0.07;
@@ -91,10 +92,10 @@ export const GROUND_WEAR = /* glsl */ `
 export const STONE_WEAR = /* glsl */ `
     vec3 looseStones(vec3 base, vec2 stone, vec4 w, float aa) {
         float detail = 1.0 - smoothstep(0.012, 0.05, aa);
-        float lost = max(texture(uWear, stone / 5.9).b, step(0.984, wearHash(floor(stone * 60.0)))) * w.x * detail;
+        float lost = max(texture(uWear, stone / 5.9).b, step(0.984, wearHash(floor(stone * 60.0)))) * w.x * detail * 0.6;
         vec3 cut = utilityCut(stone * vec2(1.6, 1.3) + 40.0);
         float mend = cut.x * step(0.45, cut.z);
-        base *= (0.8 + 0.3 * w.w) * (1.0 - 0.14 * w.x);
+        base *= (0.88 + 0.18 * w.w) * (1.0 - 0.08 * w.x);
         base = mix(base, vec3(0.33, 0.32, 0.3) * (0.75 + 0.4 * texture(uWear, stone / 1.3).r), mend * 0.92);
         lost *= 1.0 - mend;
         wearH -= lost * 0.03 - mend * 0.004;
@@ -111,12 +112,12 @@ export const OBJECT_WEAR = /* glsl */ `
         float low = exp(-max(0.0, vWash.x) * 3.2) * step(-0.2, vWash.x);
         if (vMapUv.x > 1.5) {
             // tábua: parte queimada de sol, parte escura de umidade, rachadura no veio
-            diffuseColor.rgb *= mix(0.78, 1.14, fine.r) * (1.0 - 0.45 * fine.g) * (1.0 - 0.3 * low * zone);
+            diffuseColor.rgb *= mix(0.86, 1.08, fine.r) * (1.0 - 0.25 * fine.g) * (1.0 - 0.3 * low * zone);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.38))) * 1.1, 0.5 * wide.b);
         } else if (vSurf.y > 0.5) {
             // metal na maresia: ferrugem no pé e em pontos soltos
-            float rust = clamp(low * (0.25 + 0.75 * zone) * smoothstep(0.3, 0.7, fine.r) + fine.b * zone * 0.7, 0.0, 1.0) * smoothstep(0.24, 0.34, vSurf.x);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.075, 0.028) * (0.7 + 0.7 * fine.a), rust * 0.72);
+            float rust = clamp(low * (0.25 + 0.75 * zone) * smoothstep(0.3, 0.7, fine.r) + fine.b * zone * 0.4, 0.0, 1.0) * smoothstep(0.24, 0.34, vSurf.x);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.075, 0.028) * (0.7 + 0.7 * fine.a), rust * 0.5);
             grainRust = rust;
         } else if (vSurf.x > 0.9) {
             // lona e plástico: desbotado em nuvem e encardido
@@ -127,7 +128,7 @@ export const OBJECT_WEAR = /* glsl */ `
             // a tinta solta primeiro no pé da parede; no alto, só onde a umidade já pegou
             float chip = fine.b * zone * clamp(low * 1.3 + 0.8 * smoothstep(0.74, 0.9, wide.r), 0.0, 1.0);
             vec3 under = vec3(0.36, 0.33, 0.29) * (0.75 + 0.5 * fine.a);
-            diffuseColor.rgb = mix(diffuseColor.rgb, under, chip * 0.5);
-            diffuseColor.rgb *= (1.0 - 0.16 * fine.g * zone) * mix(0.9, 1.05, wide.r) * (1.0 - 0.2 * low * fine.r);
+            diffuseColor.rgb = mix(diffuseColor.rgb, under, chip * 0.34);
+            diffuseColor.rgb *= (1.0 - 0.1 * fine.g * zone) * mix(0.9, 1.05, wide.r) * (1.0 - 0.2 * low * fine.r);
         }
     }`;

@@ -1,4 +1,5 @@
 import './santos-three.mjs';
+import { fakeDom } from './santos-dom.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -7,8 +8,7 @@ const { Missions } = await import('../labs/santos-orla-3d/src/missoes.js');
 
 const noop = () => {};
 function game() {
-    const stub = () => ({ querySelector: stub, addEventListener: noop, close: noop });
-    globalThis.document = { getElementById: stub };
+    fakeDom();
     const app = {
         camera: { position: new Vector3() }, scene: new Scene(),
         ui: { els: { hud: { dataset: {} }, toast: {} }, setAction: noop, toast: noop, setHint: noop },
@@ -51,7 +51,7 @@ test('última balsa exige parada na pista certa e só desconta uma vez por conta
     assert.equal(m.app.settings.cash, 180);
     m.start('expresso');
     m.app.driver.car.v = 1;
-    m.update(180);
+    m.update(200);
     assert.equal(m.id, null);
     assert.equal(m.app.settings.cash, 180);
 });
@@ -75,7 +75,21 @@ test('resgate exige mira e chegada do banhista à areia, com limpeza no cancelam
     m.update(1);
     assert.equal(before - s.z, 3);
     assert.equal(m.app.driver.cash, 0);
-    for (let i = 0; i < 30; i++) m.update(1);
+    for (let i = 0; i < 30 && !m.saved; i++) m.update(1);
+    assert.equal(m.stage, 0);
+    assert.equal(m.app.settings.cash, undefined);
+    const other = m.swimmer;
+    assert.notEqual(other, s);
+    m.app.goTo(other.x, other.z - 20, 0);
+    m.update(0.05);
+    m.act();
+    m.update(1);
+    p.z = m.shore.z;
+    for (let i = 0; i < 30 && m.id; i++) m.update(1);
+    assert.equal(m.app.settings.cash, 120);
+    m.start('resgate');
+    m.update(80);
+    assert.equal(m.id, null);
     assert.equal(m.app.settings.cash, 120);
     m.start('resgate');
     m.stop();

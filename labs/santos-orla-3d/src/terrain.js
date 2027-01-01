@@ -26,7 +26,7 @@ import { GroundBatch, S, groundMaterial } from './ground.js';
 import {
     ZONES, CANALS, LAND_Y, SAND_Y0, sandY, shoreline, canalEnd, FOOTBRIDGE_Z, PLATFORMS, GARDEN_KEEPOUT, X_WEST, X_EAST,
     SECTOR_SEED, WORLD_EAST, PROFILE_X0, GARDEN_EDGE, warpZ, unwarpZ, gardenKind, gardenWidth, hasSand, canalsHere, MOUTHS,
-    CROSSINGS, CROSSOVERS, CROSS_HALF, RAMP, TURN, mapX, kerbDrop, streetY
+    CROSSINGS, hasSignal, CROSSOVERS, CROSS_HALF, RAMP, TURN, mapX, kerbDrop, streetY
 } from './config.js';
 import { canalWaterMesh } from './water.js';
 import { kioskSpots, postoSpots, KIOSK_Z, BUS_STOPS } from './props.js';
@@ -628,7 +628,7 @@ export function createTerrain(quality) {
                 const next = list[i + side];
                 const room = next === undefined ? APPROACH : Math.min(APPROACH, Math.abs(next - x) - 4.01);
                 // duas faixas do mesmo cruzamento (até 14 m): a retenção é só a da primeira
-                if (room > 10) spans.push([...(side < 0 ? [x - 2 - room, x - 2] : [x + 2, x + 2 + room]), G.approach, x + side * 2]);
+                if (room > 10) spans.push([...(side < 0 ? [x - 2 - room, x - 2] : [x + 2, x + 2 + room]), G.approach, x + side * 2 - (hasSignal(x) ? side * 100 : 0)]);
             });
             spans.sort((p, q) => p[0] - q[0]);
             let from = X_WEST;

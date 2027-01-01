@@ -157,7 +157,7 @@ const shorten = (name) => SHORT.reduce((s, [re, to]) => s.replace(re, to), name)
 /** Nome da avenida da praia em cada trecho, pelos endereços do mapa. */
 export const avenueAt = (x) => {
     const s = x + S0;
-    return s < 2425 ? 'Av. Presidente Wilson' : s < 3385 ? 'Av. Vicente de Carvalho' : s < 6170 ? 'Av. Bartolomeu de Gusmão' : 'Av. Alm. Saldanha da Gama';
+    return s < 2425 ? 'Avenida Presidente Wilson' : s < 3385 ? 'Avenida Vicente de Carvalho' : s < 6170 ? 'Avenida Bartolomeu de Gusmão' : 'Avenida Almirante Saldanha da Gama';
 };
 
 /** Disco recortado de uma placa do atlas (a placa pintada é quadrada). */
@@ -424,7 +424,7 @@ export function avenueSector({ batch, props }) {
         const x = m.x - m.half - 0.7;
         if (!here(x)) continue;
         const z = ZONES.cityWalk[1] - 0.6;
-        put([signPost(2.95), ...nameplate(batch, avenueAt(x), 2.82, 0), ...nameplate(batch, shorten(m.name), 2.6, -Math.PI / 2)], x, z);
+        put([signPost(2.95), ...nameplate(batch, shorten(avenueAt(x)), 2.82, 0), ...nameplate(batch, shorten(m.name), 2.6, -Math.PI / 2)], x, z);
         stake(x, z, 0.06);
     }
     // seta de mão única no canteiro, de frente para quem sai de cada rua: a pista vai para oeste
