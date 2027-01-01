@@ -578,6 +578,12 @@ const lampGap = (x) => {
     return d < LAMP_ROW.step / 2 ? d : d - LAMP_ROW.step;
 };
 
+const POSTS = REAL.infra.traffic_signals.filter((p) => Math.abs(p[1]) < 24).map((p) => p[0] - S0);
+/** A travessia em x tem semáforo no mapa. */
+export const hasSignal = (x) => POSTS.some((p) => Math.abs(p - x) < 16);
+/** Área de espera das motos entre as duas retenções do semáforo: 3,5 m mais a segunda linha. */
+export const MOTO_BOX = 3.9;
+
 /**
  * Faixas de pedestres da avenida (x), do mapa: as travessias a menos de 16 m do eixo. Onde um
  * poste do canteiro cairia dentro da faixa ela anda até 2,8 m para o lado.

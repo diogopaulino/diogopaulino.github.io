@@ -27,7 +27,7 @@
  */
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, seeded } from '../../shared/gfx/core.js';
-import { LAND_Y, ZONES, PLACES, warpZ } from './config.js';
+import { LAND_Y, MOTO_BOX, ZONES, PLACES, warpZ } from './config.js';
 import { shadowSubset } from './flora.js';
 import { WASH_GLSL } from './batch.js';
 import { wetGround } from './clima.js';
@@ -460,6 +460,14 @@ float laneArrow(float a, float b, float aa) {
     float head = bandAt(a - 0.95, 0.95, aa) * (1.0 - smoothstep(-aa, aa, abs(b) - a * 0.24));
     return max(head, bandAt(a - 3.4, 1.6, aa) * bandAt(b, 0.09, aa));
 }
+/** Motocicleta de perfil, 1,6 m de largura por 2,2 m no sentido da pista. */
+float motoMark(float a, float b, float aa) {
+    float rings = bandAt(length(vec2((a - 1.55) * 0.62, abs(b) - 0.52)) - 0.22, 0.05, aa);
+    float body = bandAt(a - 1.15, 0.16, aa) * bandAt(b + 0.05, 0.42, aa);
+    float fork = bandAt(b - 0.52 + (1.55 - a) * 0.24, 0.05, aa) * bandAt(a - 1.0, 0.55, aa);
+    float bar = bandAt(a - 0.48, 0.08, aa) * bandAt(b - 0.18, 0.16, aa);
+    return max(max(rings, body), max(fork, bar));
+}
 /** Cobertura da tinta branca. Desgaste vem do grão da brita; edge são os metros até a faixa. */
 float roadPaint(vec3 p, int code, float wear, float edge) {
     float ax = fwidth(p.x) + 0.004;
@@ -473,14 +481,19 @@ float roadPaint(vec3 p, int code, float wear, float edge) {
         float q = p.z - base;
         if (code == 18) {
             // retenção de 40 cm, linhas contínuas nos últimos 18 m e uma seta por pista
+            // no semáforo, mais uma linha e a área de espera das motos, de 3,5 m, entre as duas
             float af = fwidth(edge) + 0.004;
+            float box = step(50.0, edge);
+            edge -= 100.0 * box;
+            float line = 1.6 + ${n2(MOTO_BOX)} * box;
             float inside = step(0.3, q) * step(q, ${n2(lane * 3 - 0.3)});
             float solid = max(bandAt(q - ${n2(lane)}, 0.065, az), bandAt(q - ${n2(lane * 2)}, 0.065, az));
             float across = (fract(q / ${n2(lane)}) - 0.5) * ${n2(lane)};
-            k = max(bandAt(edge - 1.6, 0.2, af) * inside, solid * step(1.8, edge) * max(step(edge, 18.0), bandAt(fract(p.x / 7.0) - 0.25, 0.25, ax / 7.0)));
+            k = max(max(bandAt(edge - 1.6, 0.2, af), bandAt(edge - line, 0.2, af)) * inside, solid * step(line + 0.2, edge) * max(step(edge, 18.0), bandAt(fract(p.x / 7.0) - 0.25, 0.25, ax / 7.0)));
             // Não há seta de seguir em frente sobre as vagas à direita.
             float driving = p.z < ${n2(ZONES.median[0])} ? step(${n2(lane)}, q) : step(q, ${n2(lane * 2)});
-            k = max(k, laneArrow(edge - 8.0, across, max(af, az)) * driving);
+            k = max(k, laneArrow(edge - line - 6.4, across, max(af, az)) * driving);
+            k = max(k, box * motoMark(edge - 2.5, across * (p.z < ${n2(ZONES.median[0])} ? 1.0 : -1.0), max(af, az)) * driving);
         }
         else if (code == 6) k = bandAt(fract(q / 0.98) - 0.25, 0.25, az / 0.98) * step(0.35, q) * step(q, ${n2(lane * 3 - 0.35)});
         else {
@@ -585,7 +598,7 @@ export function groundMaterial(size, uTime) {
                         float across = fract(q / ${n2(lane)}) - 0.5;
                         float tyre = (abs(across) - 0.24) * 11.5;
                         float track = exp(-tyre * tyre) * (1.0 - 0.5 * tar);
-                        float brake = groundCode == 18 ? 1.0 - smoothstep(1.8, 16.0, vGuv.x) : 0.0;
+                        float brake = groundCode == 18 ? 1.0 - smoothstep(1.8, 16.0, mod(vGuv.x, 100.0)) : 0.0;
                         float oil = exp(-across * across * 81.0);
                         float gutter = 1.0 - smoothstep(0.0, 0.5, min(q, ${n2(lane * 3)} - q));
                         base *= 1.0 + track * (0.1 - brake * 0.29) - oil * 0.13 - gutter * 0.28 - tar * 0.38;

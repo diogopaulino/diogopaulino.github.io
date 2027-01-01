@@ -39,7 +39,7 @@ import { sideStreets } from './ruas.js';
 import * as THREE from 'three';
 import { liteShadow, reach, split } from './lod.js';
 import { damp, seeded } from '../../shared/gfx/core.js';
-import { ZONES, CANALS, LAND_Y, WORLD_WEST, WORLD_EAST, WALK_WEST, WALK_EAST, WALK, PLACES, warpZ, warpSlope, unwarpZ } from './config.js';
+import { ZONES, CANALS, LAND_Y, MOTO_BOX, hasSignal, WORLD_WEST, WORLD_EAST, WALK_WEST, WALK_EAST, WALK, PLACES, warpZ, warpSlope, unwarpZ } from './config.js';
 import { BUS_STOPS as STOPS, signTexture } from './props.js';
 import { CROSSINGS, MOUTHS } from './terrain.js';
 import { FROTA, PATROL_BIKE, PATROL_CAR, pickKind, twoWheels } from './frota.js';
@@ -246,10 +246,11 @@ export function createTraffic(quality) {
     let parkedCount = 0;
     let parkedCell = NaN;
     const crossings = CROSSINGS;
+    const signaled = CROSSINGS.filter(hasSignal);
     const freeSlot = (x, north) => {
         if (x < WORLD_WEST + 40 || x > WORLD_EAST - 40) return false;
         for (const c of CANALS) if (Math.abs(x - c.x) < c.gap / 2 + 13) return false;
-        if (near(crossings, x, 6.5)) return false;
+        if (near(crossings, x, 6.5) || near(signaled, x, 6.5 + MOTO_BOX)) return false;
         // as ruas desembocam na pista dos prédios; do lado da praia o meio-fio é contínuo
         if (north) for (const q of MOUTHS) if (Math.abs(x - q.x) < q.half + 4.5) return false;
         for (const [bx, side] of BUS_STOPS) if ((side < 0) === north && Math.abs(x - bx) < 14) return false;
@@ -1151,10 +1152,11 @@ export function createTraffic(quality) {
         c.held = null;
         for (let i = 0; i < junctions.length; i++) {
             const j = junctions[i];
-            const gap = (j.x - c.x) * c.dir - c.len * 0.5 - 3.4;
+            const line = j.signal && !twoWheels(c) ? 3.4 + MOTO_BOX : 3.4;
+            const gap = (j.x - c.x) * c.dir - c.len * 0.5 - line;
             if (gap < -0.6 || gap > 80 || gap > best) continue;
             // Mesmo no verde, só avançar se houver onde parar depois da faixa.
-            const queue = speed < 2 && space < gap + 6.8 + c.len + S0_GAP;
+            const queue = speed < 2 && space < gap + line + 3.4 + c.len + S0_GAP;
             if (!queue && (!closed(j) || c.responding && j.signal)) continue;
             if (gap < (c.v * c.v) / 11 - 0.3) continue;
             best = gap;

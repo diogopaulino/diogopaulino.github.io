@@ -8,6 +8,8 @@
  *   68 a 73 s    pedestre vermelho piscando (termina quem começou)
  * Faixa sem semáforo segue a Faixa Viva de Santos: quem está no meio-fio tem a preferência e
  * os carros param antes da linha de retenção, recuada 3,4 m do eixo da faixa.
+ * No semáforo, os carros param 3,9 m antes disso: o vão entre as duas linhas é a área de espera
+ * das motos, como a CET-Santos pintou na avenida da praia, da divisa à Rua Antonio Guenaga.
  *
  * Conjunto conforme a especificação da CET-Santos para a cidade (santos.sp.gov.br, EIV, anexo I):
  *   coluna      aço galvanizado, cônica, 4,28 m, de 170 a 123 mm; flange de 300 mm com reforços,
@@ -23,17 +25,15 @@
  * ESTIMATIVA: alturas do repetidor e do pedestre e tamanho do gabinete, que o anexo não traz.
  */
 import * as THREE from 'three';
-import { REAL } from './orla-real.js';
-import { CANALS, LAND_Y, S0, X_WEST, X_EAST, ZONES, warpZ, sectorOf } from './config.js';
+import { CANALS, LAND_Y, hasSignal, X_WEST, X_EAST, ZONES, warpZ, sectorOf } from './config.js';
 import { CROSSINGS } from './terrain.js';
 import { surf } from './batch.js';
 import { P } from './props.js';
 
 const PERIOD = 75;
-const POSTS = REAL.infra.traffic_signals.filter((p) => Math.abs(p[1]) < 24).map((p) => p[0] - S0);
 
 /** { x, signal } de cada travessia da avenida, de oeste para leste. */
-export const JUNCTIONS = CROSSINGS.map((x) => ({ x, signal: POSTS.some((p) => Math.abs(p - x) < 16), asked: -1 }));
+export const JUNCTIONS = CROSSINGS.map((x) => ({ x, signal: hasSignal(x), asked: -1 }));
 
 const clock = (j, t) => (((t - j.x / 16.5) % PERIOD) + PERIOD) % PERIOD;
 /** Carros: 0 verde, 1 amarelo, 2 vermelho. */

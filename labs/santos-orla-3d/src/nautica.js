@@ -287,6 +287,7 @@ export class Nautica {
                 this.was = false;
                 this.foam.hide();
                 this.labels('');
+                app.syncBikeUi();
                 if (this.board) this.board.hidden = true;
             }
             return;
