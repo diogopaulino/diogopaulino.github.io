@@ -72,7 +72,7 @@ export class Controles {
         const hint = () => {
             const text = label.textContent;
             const symbol = /carro|ônibus|viatura|volante/i.test(text) ? 'enter' :
-                /bike/i.test(text) ? 'bike' : /sentar|levantar/i.test(text) ? 'seat' : /convers|fal|história|ouvir|pergunt/i.test(text) ? 'talk' : 'action';
+                /areia$/i.test(text) ? 'shore' : /prancha|caiaque|stand up/i.test(text) ? 'surf' : /bike/i.test(text) ? 'bike' : /sentar|levantar/i.test(text) ? 'seat' : /convers|fal|história|ouvir|pergunt/i.test(text) ? 'talk' : 'action';
             icon(action, symbol);
         };
         hint();

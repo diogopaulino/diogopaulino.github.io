@@ -59,6 +59,8 @@ import { pilot, wearHelmet } from './piloto.js';
 import { MOTOS } from './motos.js';
 import { surfaceAt } from './livre.js';
 import { Skate } from './skate.js';
+import { Prancha } from './prancha.js';
+import { Nautica } from './nautica.js';
 import { SharedBike, WHEEL_R, ride } from './bike.js';
 import { sitOn } from './assento.js';
 
@@ -97,6 +99,8 @@ export function loadHero() {
         return null;
     });
 }
+
+const REST = { forward: 0, strafe: 0 };
 
 export class Player {
     constructor(scene, spawn = { x: 0, z: warpZ(0, WALK.spawnZ) }, avatar = null) {
@@ -166,11 +170,13 @@ export class Player {
         this.bike = new SharedBike(BIKE.color, BIKE.accent);
         this.tilt.add(this.bike.object);
         this.skate = new Skate(this);
+        this.sea = new Prancha(this);
         scene?.add(this.root);
         this.sync(0);
     }
 
     reset(x = this.spawn.x, z = this.spawn.z, yaw = Math.PI * 0.5) {
+        if (this.sea?.on) this.sea.quit();
         this.vehicle = null;
         this.workout?.abort();
         wearHelmet(this.human, false);
@@ -363,6 +369,7 @@ export class Player {
 
     /** Monta/desmonta. Retorna texto curto para o HUD. */
     toggleBike() {
+        if (this.sea.on) { this.sea.quit(); return ''; }
         if (this.skate.on) return this.skate.dismount();
         if (this.riding) {
             this.riding = false;
@@ -394,6 +401,7 @@ export class Player {
 
     /** Sobe no skate ou desce dele, em qualquer piso duro. */
     toggleSkate() {
+        if (this.sea.on) return '';
         if (this.skate.on) return this.skate.dismount();
         if (this.air || this.climb || this.down || this.vehicle) return '';
         if (this.riding) this.toggleBike();
@@ -468,6 +476,7 @@ export class Player {
 
     /** Rótulo do andar atual (HUD). */
     get gait() {
+        if (this.sea.on) return { onda: 'Na onda', voo: 'No ar', vaca: 'No caldo' }[this.sea.mode] || (this.speed < 0.3 ? 'Boiando' : 'Remando');
         if (this.seat) return 'Sentado';
         if (this.workout) return this.workout.label || 'Treinando';
         if (this.skate.on) return this.skate.grind ? 'Na barra' : this.skate.air ? 'No ar' : this.speed < 0.2 ? 'Skate parado' : 'Skate';
@@ -486,7 +495,8 @@ export class Player {
         this.root.rotation.y = this.yaw;
         this.tilt.rotation.z = -this.lean;
         this.tilt.rotation.x = -this.pitch;
-        this.bike.object.visible = this.riding && !this.skate.on || !!this.parked;
+        this.bike.object.visible = this.riding && !this.skate.on && !this.sea.on || !!this.parked;
+        if (this.sea.on) return this.sea.pose(dt);
         if (this.skate.on) return this.skate.pose(dt);
         if (this.riding) {
             this.mesh.rotation.set(0, 0, 0);
@@ -628,7 +638,7 @@ export class Player {
     blocked(nx, nz, r) {
         const rz = warpZ(nx, nz);
         if (rz < CITY_NORTH + r) return true;
-        if (this.solidAt(nx, rz, r)) return true;
+        if (this.solidAt(nx, rz, r) || Nautica.blocks(nx, rz, r)) return true;
         // Os contatos das missões ficam fora do fluxo de pedestres.
         const contact = this.pickup;
         if (contact && !contact.water && (nx - contact.x) ** 2 +
@@ -750,6 +760,11 @@ export class Player {
     update(dt, input, locked = false) {
         if (dt <= 0) {
             this.sync(0);
+            return;
+        }
+        if (this.sea.on) {
+            this.sea.update(dt, locked ? REST : input);
+            this.sync(dt);
             return;
         }
         if (locked) {

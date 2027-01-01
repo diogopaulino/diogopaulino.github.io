@@ -11,6 +11,7 @@ import { FOTO, Foto } from './foto.js';
 import { RETRETA, Retreta } from './retreta.js';
 import { CHAPTERS, JOBS, RENT, isOpen, nextChapter, rankOf } from './campanha.js';
 import { Cartao } from './cartao.js';
+import { SEA_JOBS } from './nautica.js';
 import { Enredo, SCENES } from './enredo.js';
 
 const point = (name, x, cz) => ({ name, x, z: warpZ(x, cz) });
@@ -30,7 +31,7 @@ const TASKS = [
     { ...FOTO, description: 'Jô quer montar uma exposição sobre o surfe. ' + FOTO.description + ' R$ 90.' },
     { ...point('Táxi do Gonzaga', PLACES.bandeiras.x, -4.15), id: 'taxi', description: 'Busque um passageiro e leve-o ao destino. Dirija sem bater nem passar no vermelho para ganhar o bônus.' },
     { ...point('Pedal dos canais', startX, 5.78), id: 'pedal', description: 'Cruze os cinco arcos na ciclovia até o Canal 6. Cada acerto rende R$ 15 na chegada.' },
-    BAIA
+    BAIA, ...SEA_JOBS
 ].sort((a, b) => order(a.id) - order(b.id));
 /** Resgate: fôlego de cada banhista e distância do segundo ao longo da praia. */
 const BREATH = 75, SECOND = 46;
@@ -116,6 +117,7 @@ export class Missions {
     }
 
     get busy() { return this.card.open || !!this.tape.el.open; }
+    get aquatic() { return SEA_JOBS.some((s) => s.id === this.id); }
     get scripted() { return SCENES.some((s) => s.id === this.id); }
 
     /** Mostra o que fazer; a missão só começa no botão. */
@@ -158,6 +160,7 @@ export class Missions {
 
     get target() {
         if (this.scripted) return this.enredo.target;
+        if (this.aquatic) return this.app.nautica.target;
         if (this.id === 'baia') return this.baia.target;
         if (this.id === 'mare') return this.mare.target;
         if (this.id === 'retreta') return this.retreta.target;
@@ -198,6 +201,7 @@ export class Missions {
         }
         if (id === 'placa' && !this.placa.start()) return;
         if (id === 'mare') this.mare.start();
+        if (SEA_JOBS.some((s) => s.id === id)) a.nautica.start(id);
         if (SCENES.some((s) => s.id === id)) this.enredo.start(id, step);
         if (id === 'retreta') this.retreta.arrive();
         if (id === 'fita') this.tape.start();
@@ -240,6 +244,7 @@ export class Missions {
         if (this.id === 'mare') this.mare.stop();
         if (this.id === 'retreta') this.retreta.stop();
         if (this.scripted) this.enredo.stop();
+        if (this.aquatic) this.app.nautica.stop();
         if (this.id === 'placa') this.placa.stop();
         if (!this.id) return;
         if (this.id === 'fita') this.tape.stop();
@@ -308,6 +313,7 @@ export class Missions {
         if (this.id === 'placa') return this.placa.update();
         if (!this.id) return this.collect(dt);
         if (this.scripted) return this.enredo.update(dt);
+        if (this.aquatic) return this.app.nautica.task(dt);
         if (this.id === 'fita') return this.tape.update();
         if (this.id === 'foto') return this.foto.update(dt);
         if (this.id === 'expresso') this.express(dt);

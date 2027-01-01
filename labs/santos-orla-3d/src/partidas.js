@@ -3,6 +3,7 @@
  * Guardamos só estado de jogo serializável. A cidade e os atores temporários
  * são reconstruídos pelo setor. O trânsito volta em repouso num ponto seguro.
  */
+import { SEA_JOBS } from './nautica.js';
 import { atSea } from './navegacao.js';
 import { validVehicle } from './direcao.js';
 import { FROTA } from './frota.js';
@@ -18,7 +19,7 @@ const title = i => i ? 'Partida ' + i : 'Automático';
 const date = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const finite = Number.isFinite;
 const point = p => !!p && finite(p.x) && finite(p.z) && Math.abs(p.x) < 10000 && Math.abs(p.z) < 15000;
-const campaign = ['cash', 'ledger', 'completed', 'tape', 'mare', 'retreta', 'baia', 'acerto', 'rides', 'stops', 'escapes', 'pedalBest', 'skateBest', 'strength'];
+const campaign = ['cash', 'ledger', 'completed', 'tape', 'mare', 'retreta', 'baia', 'acerto', 'rides', 'stops', 'escapes', 'pedalBest', 'skateBest', 'surfBest', 'strength'];
 const record = (o, fields) => Object.fromEntries(fields.map(f => [f, o[f]]));
 // O passageiro em cena pendura o próprio corpo na parada: só o endereço vai para o arquivo.
 const stop = p => record(p, ['x', 'dir', 'name', 'z', 'sidewalk']);
@@ -42,8 +43,8 @@ export function snapshot(a) {
     if (id === 'foto') task.photos = m.foto.archive();
     return {
         version: 1, at: Date.now(), task, day: a.world.dayIndex, climate: a.world.climate?.archive(),
-        x: p.seat ? p.from.x : p.x, z: p.seat ? p.from.z : p.z, yaw: p.look, pitch: a.rig.pitch,
-        riding: p.riding && !p.skate.on, skating: p.skate.on, hp: Math.round(a.brawl.hp), car: a.driver.traffic.saveVehicle(), rounds: a.actionKit.rounds,
+        ...(p.sea?.on ? a.nautica.shore : p.seat ? { x: p.from.x, z: p.from.z } : { x: p.x, z: p.z }), yaw: p.look, pitch: a.rig.pitch,
+        riding: p.riding && !p.skate.on && !p.sea?.on, skating: p.skate.on, hp: Math.round(a.brawl.hp), car: a.driver.traffic.saveVehicle(), rounds: a.actionKit.rounds,
         state: { ...record(a.settings, campaign), cash: a.driver.cash }, visited: [...a.visited],
         target: target && { x: target.x, z: target.z, name: target.name },
         broken: [...(a.world.sectors?.broken ?? [])],
@@ -89,6 +90,7 @@ function activity(a, d, image) {
         return;
     }
     if (id && stepsOf(id)) return m.start(id, null, t.stage);
+    if (SEA_JOBS.some(j => j.id === id)) return m.start(id);
     if (id && id !== 'taxi') m.start(id);
     if (id === 'placa') m.tape.close();
     if (a.driver.car) {

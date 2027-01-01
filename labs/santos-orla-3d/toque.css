@@ -405,3 +405,12 @@
 @media (prefers-reduced-motion: reduce) {
     .purse i.on, .is-touch .hud .wanted svg.lit { animation: none; }
 }
+
+/* No mar: o botão que importa agora ocupa o lugar principal. */
+.hud[data-ride=mar] :is(#bikeButton, #skateButton, .equip, #bikeTouchButton, #skateTouchButton) { display: none; }
+.is-touch .hud[data-ride=mar] .touch-actions :is(#bikeTouchButton, #skateTouchButton, .trigger) { display: none; }
+.is-touch .hud[data-ride=mar]:has(#trickButton[hidden]) #jumpButton,
+.is-touch .hud[data-ride=mar]:has(#trickButton[hidden]):has(#jumpButton[hidden]) #runButton { right: 0; bottom: 0; width: calc(1.32 * var(--pad)); height: calc(1.32 * var(--pad)); }
+.is-touch .hud[data-ride=mar] #jumpButton.is-hot { background: #ffd36bd9; color: #14202a; animation: agora .5s ease-in-out infinite alternate; }
+@keyframes agora { to { scale: 1.1; } }
+@media (prefers-reduced-motion: reduce) { .is-touch .hud[data-ride=mar] #jumpButton.is-hot { animation: none; } }

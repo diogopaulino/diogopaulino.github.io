@@ -13,8 +13,8 @@
  *   o pico da cidade, com direitas e esquerdas (surf-forecast.com, Quebra Mar). q(x) = 1 ali: séries
  *   de 1 a 2 m. e(x) cai de 1 no Gonzaga para 0,35 do Canal 5 em diante, abrigado pela enseada.
  *   Alturas são escolha de jogo, um dia bom; na média o pico tem menos de 1 m.
- * Parede: no pico a onda quebra primeiro num ponto a cada 110 m e a espuma corre para os dois
- *   lados a ~5 m/s. Profundidade de quebra = 1,2 m nos ombros → 3,2 m no ponto.
+ * Parede: no pico a onda quebra primeiro num ponto a cada 76 m e a espuma corre para os dois
+ *   lados a ~3,4 m/s. Profundidade de quebra = 1,2 m nos ombros → 3,2 m no ponto.
  * Espraiamento: quando a crista toca a areia, a lâmina sobe em 28 % do período e escorre nos
  *   72 % restantes. O chão molhado (ground.js) usa a mesma função e brilha onde ela passou.
  * Espuma: cobertura c ∈ [0, 1] recorta a renda de `espuma.webp` (canal R equalizado, logo o
@@ -23,13 +23,13 @@
  * O mesmo cálculo existe em JS (`surfaceAt`) para banhistas e pranchas boiarem na onda certa.
  */
 import * as THREE from 'three';
-import { platformAt, seaDepth, unwarpZ, SAND_SLOPE } from './config.js';
+import { platformAt, seaDepth, shoreline, unwarpZ, SAND_SLOPE } from './config.js';
 
 const K = 9, K2 = 4.5, BEND = 0.6;
 /** Declive do fundo além da arrebentação interna (config.js: SAND_SLOPE + SHELF). */
 const OUTER = SAND_SLOPE + 0.035;
 const PEAK = [-3085, -2980, -2760, -2600];
-const PEEL = 110;
+const PEEL = 76;
 const W = 0.82;
 const TAU = Math.PI * 2;
 const n = (v) => (Number.isInteger(v) ? `${v}.0` : String(v));
@@ -113,6 +113,11 @@ export function crestDepth(x, id, t) {
     const d = ph < BEND * K ? ph / K : BEND + (ph - BEND * K) / K2;
     return d > -0.1 && d < 6 ? d : null;
 }
+/** z canônico onde o fundo tem a profundidade `d` em x. */
+export function zAt(x, d) {
+    const z = shoreline(x) + offAt(d);
+    return z + (d - seaDepth(z, x)) / (d > 0.55 ? OUTER : SAND_SLOPE);
+}
 /** Crista seguinte a passar por (x, depth). */
 export const nextCrest = (x, depth, t) => Math.ceil((phaseOf(depth) + t * W + warp(x)) / TAU);
 /** Quanto a crista se adianta ao pé, em metros na direção da areia. */
@@ -176,7 +181,8 @@ export function breakSurf(ocean) {
             if (depth < 3.3 + 1.9 * orlaPeak(p.x)) {
                 vec4 wave = orlaWave(p.x, depth, uTime);
                 float u = wave.y;
-                float broken = wave.z;
+                // abrigada, a onda mal espuma antes da beirada
+                float broken = wave.z * (1.0 - 0.8 * smoothstep(0.0, 1300.0, p.x) * smoothstep(0.25, 0.7, depth));
                 float slope = (orlaWave(p.x, depth + 0.02, uTime).x - orlaWave(p.x, depth - 0.02, uTime).x) * 25.0;
                 float bend = cos(p.x * 0.021 + sin(p.x * 0.0063) * 2.3) * 0.029 + cos(p.x * 0.113) * 0.032;
                 float fall = mix(${n(SAND_SLOPE)}, ${n(OUTER)}, smoothstep(0.45, 0.6, depth));

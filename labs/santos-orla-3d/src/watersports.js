@@ -18,7 +18,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded, lerp, smoothstep } from '../../shared/gfx/core.js';
 import { CANALS, PLATFORMS, WALK_WEST, hasSand, seaDepth, shoreline, warpZ, warpSlope } from './config.js';
 import { P } from './props.js';
-import { crestDepth, nextCrest, offAt, peakAt, waveAt } from './surf.js';
+import { crestDepth, nextCrest, peakAt, waveAt, zAt } from './surf.js';
 
 const RING = 480;
 const SKIN = [0x9a6a48, 0xc08a62, 0x6b4530];
@@ -279,8 +279,8 @@ export function createWatersports(quality) {
                     c.side += c.dir * 4.6 * dt;
                 }
                 id = c.wave === null ? 'prone' : 'ride';
-                off = offAt(c.deep);
                 along = c.side;
+                off = zAt(x + along, c.deep) - shoreline(x + along);
                 yaw = c.wave !== null ? Math.PI + c.dir * -0.9 : c.rest > 3 ? c.dir * 0.3 : Math.PI;
             } else {
                 off += Math.sin(t * 0.05 + c.phase) * 5;
@@ -288,6 +288,8 @@ export function createWatersports(quality) {
             }
             const type = FLEET[id];
             const px = x + along;
+            // um surfista por onda: quem está perto do jogador espera a próxima
+            if (id === 'ride' && player?.sea?.on && Math.abs(px - player.x) < 24) continue;
             const zc = shoreline(px) + off;
             const pz = warpZ(px, zc);
             // fora do cone da câmera não gasta triângulo

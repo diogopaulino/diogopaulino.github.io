@@ -19,7 +19,7 @@ export const ACTS = [
     { name: 'Contra a maré', ids: ['fita', 'perseguicao', 'baia', 'retreta'] },
     { name: 'Acerto de contas', ids: ['acerto'] }
 ];
-export const JOBS = ['taxi', 'pedal', 'foto'];
+export const JOBS = ['taxi', 'pedal', 'foto', 'bateria', 'marlimpo', 'remada'];
 export const CHAPTERS = ACTS.flatMap((a) => a.ids);
 
 export const RANKS = [
@@ -106,6 +106,21 @@ export const BRIEF = {
         why: 'Jô monta uma exposição sobre o surfe e paga por três fotos bem enquadradas do José Menino.',
         todo: ['Enquadre as Velas do Descobrimento', 'Enquadre o Monumento ao Surfista', 'Enquadre o Pioneiro do Surfe'],
         tip: { keys: 'A moldura acende quando a foto está no ponto', touch: 'A moldura acende quando a foto está no ponto.' }, prize: 'R$ 90'
+    },
+    bateria: {
+        why: 'Entrou ondulação de sul no Quebra-Mar, o pico da cidade. A escola de surfe abriu uma bateria valendo dinheiro e falta um nome na lista.',
+        todo: ['Reme para fora e fure a espuma', 'Vire para a praia e fique em pé quando a onda chegar', 'Some 6 pontos nas duas melhores ondas em 4 minutos'],
+        tip: { keys: 'Espaço fica em pé · C bate na crista · Espaço no alto da onda voa', touch: 'O botão grande fica em pé. Manobra bate na crista. Aéreo, no alto da onda, voa.' }, prize: 'Até R$ 160'
+    },
+    marlimpo: {
+        why: 'A maré trouxe garrafa, sacola e isopor para a Ponta da Praia. O pessoal da canoagem paga quem ajudar a tirar tudo de lá.',
+        todo: ['Reme em pé até cada lixo que a seta mostrar', 'Passe por cima para recolher', 'Junte os oito antes de 3 minutos'],
+        tip: { keys: 'Shift rema forte · solte antes de virar', touch: 'Remar forte ganha tempo nas retas. Solte antes de virar.' }, prize: 'Até R$ 130'
+    },
+    remada: {
+        why: 'A turma do caiaque marcou uma volta com boias no mar calmo do Canal 6. O recorde deles é de 2 minutos e 10 segundos.',
+        todo: ['Reme até o portão de boias verdes', 'Cruze os sete portões por dentro', 'Feche a volta em até 3 minutos'],
+        tip: { keys: 'Shift rema forte · S freia para virar fechado', touch: 'Remar forte nas retas. Puxe o controle para frear e virar fechado.' }, prize: 'Até R$ 130'
     }
 };
 

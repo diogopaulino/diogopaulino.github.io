@@ -92,7 +92,7 @@ export class Esbarroes {
     before(dt) {
         const { player } = this.app;
         this.wait -= dt;
-        if (dt <= 0 || player.vehicle || player.down || player.seat || player.climb) return;
+        if (dt <= 0 || player.vehicle || player.sea?.on || player.down || player.seat || player.climb) return;
         this.traffic();
         const speed = player.riding ? player.bv : Math.hypot(player.vx, player.vz);
         this.last = speed;
@@ -102,7 +102,7 @@ export class Esbarroes {
     /** Depois do passo: a bike parou de repente? */
     after() {
         const { player, audio } = this.app;
-        if (!player.riding || player.skate.on || this.last < 6.5 || player.bv > this.last * 0.3 || this.wait > 0) return;
+        if (!player.riding || player.skate.on || player.sea?.on || this.last < 6.5 || player.bv > this.last * 0.3 || this.wait > 0) return;
         this.wait = 0.5;
         audio.bump(this.last);
         this.app.brawl.hurt((this.last - 5) * 4, 0, 0);

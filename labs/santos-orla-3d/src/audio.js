@@ -256,6 +256,15 @@ export class OrlaAudio {
         else this._step(2900, 0.11, 0.17, Math.random() - 0.5);
     }
 
+    /** Água: remada, mergulho, borda na crista e caldo. */
+    water(kind) {
+        if (!this.live) return;
+        if (kind === 'stroke') { this._step(900, 0.2, 0.1, 0.4); this._step(2600, 0.14, 0.05, 0.4, 0.05); }
+        else if (kind === 'hit') { this._step(1500, 0.34, 0.42, 0); this._step(3400, 0.5, 0.26, 0, 0.06); }
+        else if (kind === 'enter') { this._step(520, 0.4, 0.4, 0); this._step(2200, 0.45, 0.2, 0, 0.08); }
+        else { this._step(240, 0.9, 1, 0); this._step(1100, 1.1, 0.5, 0, 0.05); }
+    }
+
     /** Porta de carro: batida grave da chapa e o estalo da fechadura. */
     door() {
         if (!this.live) return;
@@ -498,9 +507,9 @@ export class OrlaAudio {
         const voices = this.street.update(t, 0.08, { sea, seaPan: pan(0, sea), height, night, rain, x: eye.x, life: parts.life, eye, pan });
         const bar = height * (1 - nearest / 19) ** 2 * 0.42;
         mix('coffee-shop', Math.max(bar, voices * 0.26 * (1 - 0.7 * rain)), bar > voices * 0.26 ? dir * 0.8 : 0);
-        mix('tires', player.vehicle && !player.vehicle.boat && walking ? unit(speed / 18) * (0.42 + rain * .19) : riding && walking ? player.skate?.on && (player.skate.air || player.skate.grind) ? 0 : unit(speed / 6) * (player.skate?.on ? 0.5 : 0.32) : 0);
+        mix('tires', player.vehicle && !player.vehicle.boat && walking ? unit(speed / 18) * (0.42 + rain * .19) : riding && walking && !player.sea?.on ? player.skate?.on && (player.skate.air || player.skate.grind) ? 0 : unit(speed / 6) * (player.skate?.on ? 0.5 : 0.32) : 0);
         this.layers.tires.filter.frequency.setTargetAtTime(300 + speed * 92, t, 0.08);
-        if (riding && !player.skate?.on && walking && speed > 1.4 && t >= (this.clickAt || 0)) {
+        if (riding && !player.skate?.on && !player.sea?.on && walking && speed > 1.4 && t >= (this.clickAt || 0)) {
             this._step(3800, 0.045, 0.036, 1);
             this.clickAt = t + 0.56 / speed;
         }
