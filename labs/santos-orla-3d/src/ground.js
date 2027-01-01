@@ -568,8 +568,8 @@ export function groundMaterial(size, uTime) {
                 if (layer == 0) {
                     vec3 cut = utilityCut(vWp.xz);
                     vec3 bed = vec3(0.2, 0.185, 0.165) * (0.45 + 1.3 * texture(uWear, vWp.xz / 0.9).r);
-                    base *= 1.0 + (worn4.w - 0.5) * 0.24;
-                    base = mix(base, base * mix(0.6, 1.3, cut.z), cut.x * 0.85) * (1.0 - 0.55 * cut.y);
+                    base *= 1.0 + (worn4.w - 0.5) * 0.16;
+                    base = mix(base, base * mix(0.76, 1.16, cut.z), cut.x * 0.8) * (1.0 - 0.35 * cut.y);
                     base = mix(base * (1.0 - 0.62 * worn4.y), bed, worn4.z);
                     wearH -= worn4.z * 0.035 + worn4.y * 0.006 - cut.x * 0.004;
                     float wear = relief.a * 1.2 - 0.3 + base.r * 2.0;
@@ -589,7 +589,7 @@ export function groundMaterial(size, uTime) {
                         float oil = exp(-across * across * 81.0);
                         float gutter = 1.0 - smoothstep(0.0, 0.5, min(q, ${n2(lane * 3)} - q));
                         base *= 1.0 + track * (0.1 - brake * 0.29) - oil * 0.13 - gutter * 0.28 - tar * 0.38;
-                        groundGloss = track * 0.34 + tar * 0.19;
+                        groundGloss = track * 0.12 + tar * 0.08;
                         if (vGuv.y >= 0.0) {
                             float bay = q / ${n2(lane)} - 2.0;
                             yellow = texture(uAsphalt, vec2(vGuv.y, bay)).g * step(0.0, bay);
@@ -600,7 +600,7 @@ export function groundMaterial(size, uTime) {
                     paint *= (1.0 - worn4.z) * (1.0 - cut.x * 0.9) * (1.0 - worn4.y * 0.8) * (1.0 - 0.4 * worn4.x * smoothstep(0.45, 0.7, worn4.w));
                     base = mix(base, vec3(0.72, 0.715, 0.68), paint * 0.9);
                     base = mix(base, vec3(0.94, 0.56, 0.045), yellow * smoothstep(0.02, 0.5, wear) * 0.9);
-                    groundGloss = max(groundGloss, max(paint, yellow) * 0.4);
+                    groundGloss = max(groundGloss, max(paint, yellow) * 0.14);
                 } else if (groundCode == 19) {
                     // calçada dos prédios: pedra preta e branca, ladrilho e piso tátil (ver cityPaving)
                     int look = int(vGuv.x + 0.5);
@@ -690,7 +690,7 @@ export function groundMaterial(size, uTime) {
                     base = mix(stoneRed, stoneWhite, white) * mix(1.0, tone, 0.8);
                     base = mix(base, vec3(0.31, 0.277, 0.228) * (0.75 + 0.4 * texture(uWear, vWp.xz / 0.9).r), seam * 0.85) * vGround.r;
                     base = looseStones(base, vWp.xz + toStone, worn4, aa);
-                    groundBump = 0.55;
+                    groundBump = 0.38;
                     if (cement > 0.0) {
                         vec3 slab = vec3(0.46, 0.42, 0.35) * (0.72 + 0.36 * texture(uWear, vWp.xz / 2.3).r) * (0.86 + 0.2 * texture(uWear, vWp.xz / 0.37).r);
                         slab *= 1.0 - 0.4 * worn4.y;
@@ -752,11 +752,11 @@ export function groundMaterial(size, uTime) {
                     base = mix(base, vec3(0.78, 0.55, 0.06), bandAt(mid, 0.05, aa) * dash * 0.95 * worn * (1.0 - red * step(abs(vGuv.x), 2.2)));
                     float zebra = red * bandAt(vGuv.x, 1.5, fwidth(vGuv.x) + 0.004) * bandAt(fract((vCp.z - ${n2(ZONES.bike[0])}) / 0.75) - 0.5, 0.27, aa / 0.75);
                     base = mix(base, vec3(0.74, 0.72, 0.66), zebra * 0.92 * worn);
-                    base *= (1.0 - 0.6 * worn4.y) * (0.88 + 0.24 * worn4.w);
+                    base *= (1.0 - 0.45 * worn4.y) * (0.92 + 0.15 * worn4.w);
                     base = mix(base, vec3(0.2, 0.18, 0.16) * (0.6 + 0.8 * worn4.w), worn4.z);
                     wearH -= worn4.z * 0.016 + worn4.y * 0.005;
                     groundBump = 0.3;
-                    groundGloss = tyre * 0.2;
+                    groundGloss = tyre * 0.06;
                 } else if (groundCode == 11) {
                     // calha: limo até a marca da maré e escorridos
                     float slime = 1.0 - smoothstep(0.92, 1.3 + (base.r - 0.5) * 0.9, vWp.y);
@@ -784,8 +784,8 @@ export function groundMaterial(size, uTime) {
                     base *= 1.0 - (1.0 - smoothstep(0.6, 1.8, d)) * 0.5 * near - exp(-min(e.x, e.y) * 60.0) * 0.1;
                     // trinca com mato, mancha e canto quebrado
                     float weed = worn4.y * smoothstep(0.5, 0.75, texture(uWear, vWp.xz / 2.3).r);
-                    base *= (1.0 - 0.6 * worn4.y) * (0.84 + 0.3 * worn4.w);
-                    base = mix(base, vec3(0.1, 0.16, 0.035), weed * 0.7);
+                    base *= (1.0 - 0.45 * worn4.y) * (0.9 + 0.18 * worn4.w);
+                    base = mix(base, vec3(0.1, 0.16, 0.035), weed * 0.45);
                     base = mix(base, vec3(0.25, 0.21, 0.165) * (0.6 + 0.8 * worn4.w), worn4.z * 0.85);
                     wearH -= worn4.y * 0.006 + worn4.z * 0.014;
                 } else if (groundCode == 15) groundBump = 1.0;
@@ -818,7 +818,7 @@ export function groundMaterial(size, uTime) {
                 }
                 diffuseColor.rgb = groundCode == 8 ? vGround.rgb : base;`)
             .replace('#include <roughnessmap_fragment>', `
-                float roughnessFactor = groundCode == 8 ? 0.36 : mix(relief.b, 0.05, groundGloss);`)
+                float roughnessFactor = groundCode == 8 ? 0.36 : mix(mix(max(relief.b, 0.8), relief.b, min(1.0, uWetRoad * 2.0)), 0.05, groundGloss);`)
             .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = groundCode == 8 ? 0.8 : 0.0;')
             .replace('#include <normal_fragment_maps>', `
                 {

@@ -145,14 +145,14 @@ export class Comercio {
     list() {
         this.cash();
         const host = this.el.querySelector('[data-items]');
-        host.className = 'menu-items';
+        host.className = 'menu-items' + (MENUS[this.shop.menu].items.length > 6 ? ' is-long' : '');
         host.replaceChildren(...MENUS[this.shop.menu].items.map((item) => {
             const b = document.createElement('button'), pic = this.picture(item), name = document.createElement('b'), price = document.createElement('span'), gain = document.createElement('small');
             const lack = item.price - this.app.driver.cash;
             b.type = 'button';
             name.textContent = item.name;
             price.textContent = real(item.price);
-            gain.textContent = lack > 0 ? 'faltam ' + real(lack) : item.drunk ? 'deixa tonto' : '+ ' + Math.round(item.energy * 70) + ' de vida';
+            gain.textContent = lack > 0 ? 'faltam ' + real(lack) : item.drunk ? 'dá tontura' : '+ ' + Math.round(item.energy * 70) + ' ♥';
             b.append(pic, name, price, gain);
             b.classList.toggle('is-short', this.app.driver.cash < item.price);
             b.onclick = () => this.choose(item);

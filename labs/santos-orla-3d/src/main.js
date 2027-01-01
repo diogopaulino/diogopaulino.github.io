@@ -973,6 +973,7 @@ class App {
         name.textContent = active ? missions.text.textContent || active.name : chapter ? chapter.name : 'A orla é sua';
         text.textContent = goal.text;
         bar.style.setProperty('--k', goal.k);
+        document.getElementById('pauseProgress').hidden = !this.patrol.active;
     }
 
     updateMuteUi() {

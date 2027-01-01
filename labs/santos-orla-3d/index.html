@@ -39,7 +39,7 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=30">
+    <link rel="stylesheet" href="style.css?v=31">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="radar.css?v=10">
     <link rel="stylesheet" href="mapa.css?v=8">
@@ -465,20 +465,6 @@
                 <h2 id="settingsTitle">Ajustes</h2>
                 <button type="button" class="icon-button" aria-label="Fechar ajustes" data-close>×</button>
             </div>
-            <section class="menu-section">
-                <h3>Modo de visão</h3>
-                <div id="modeOptions" class="chip-row" role="group" aria-label="Modo de visão"></div>
-                <p class="section-note" id="modeHint"></p>
-            </section>
-            <section class="menu-section">
-                <h3>Música</h3>
-                <div id="radioList" class="radio-list" role="radiogroup" aria-label="Música"></div>
-                <label class="field">
-                    <span>Volume da música</span>
-                    <input id="musicVolume" type="range" min="0" max="100" step="5" value="60">
-                </label>
-                <label class="check-field"><input id="voicesEnabled" type="checkbox" checked> Vozes das pessoas na rua</label>
-            </section>
             <div class="settings-grid">
                 <label class="field">
                     <span>Qualidade</span>
@@ -526,18 +512,23 @@
             <p id="weatherHint" class="section-note">A frente fria alterna pancadas e aberturas de sol. A pista molhada aumenta a distância de frenagem.</p>
             <p class="section-note">Mudar a qualidade recarrega a cena. <a href="assets/audio/creditos.txt" target="_blank" rel="noopener">Créditos do áudio</a> <a href="assets/creditos-mapa.txt" target="_blank" rel="noopener">Mapa e medidas</a> <a href="assets/gente/CREDITOS.md" target="_blank" rel="noopener">Pessoas e cães</a></p>
             <section class="menu-section">
-                <h3>Patrulha da orla</h3>
-                <p class="section-note">O radar distingue carros livres e particulares. Entrar em um particular aciona o alarme. Furar o sinal ou passar de 80 km/h na frente da patrulha e bater forte com alguém olhando geram estrelas. Sem patrulha por perto, o sinal vermelho só dá multa de R$ 8. Depois da denúncia, a patrulha leva alguns segundos para sair: é a hora de sumir. As motos chegam primeiro, com uma estrela. Os carros vêm a partir de duas. Infrações leves param em três estrelas. A quinta só aparece para quem insiste em quatro por meio minuto, e só ela traz o helicóptero.</p>
-                <p class="section-note">Se perderem você de vista, as equipes procuram na última posição conhecida. Evite ser visto até a barra encher. Permanecer parado junto à viatura permite a abordagem. Para se apresentar com desconto, abra a pausa.</p>
-                <h3>Briga, treino e skate</h3>
-                <p class="section-note">J soca e K chuta, em sequências que terminam em gancho e chute rodado. Apertar de novo no instante do impacto bate mais forte. Recuar defende. Quem apanha pode cair, revidar ou correr, e quem apanha demais não levanta mais. Quem está perto pode entrar na briga ou segurar você até a polícia chegar: toque em Soltar-se ou aperte E várias vezes. A barra verde junto ao radar é a sua vida. Se ela acabar, você acorda no posto. Treinar nas estações de ginástica da areia deixa o personagem mais forte.</p>
-                <p class="section-note">O skate anda em piso firme: calçadão, ruas e a pista do Emissário. Na areia ele para. A bike e as motos passam, com menos velocidade.</p>
-                <h3>Sinal na chuva</h3>
-                <p class="section-note">O carro anda onde couber: ruas, calçadão, jardim e areia, até a beira da água. Na areia ele perde aderência e velocidade. Banco, lixeira, placa e guarda-sol quebram. Poste, árvore e parede seguram o carro.</p>
-                <p class="section-note">Pilote o bote com os mesmos comandos do carro. Use o rádio para ouvir a equipe ou navegar livremente. Solte o acelerador e mantenha o bote a menos de 8 km/h, a até 9 m do colete, para embarcar cada pessoa.</p>
-                <h3>Jogos salvos</h3>
-                <p class="section-note">Durante a partida, o jogo salva neste navegador a cada 15 segundos e ao pausar. Em Pausa → Jogos salvos, guarde até três partidas manuais. Ao retomar, veículos param na vaga ou faixa livre mais próxima.</p>
-                <h3>Comandos</h3>
+                <h3>Modo de visão</h3>
+                <div id="modeOptions" class="chip-row" role="group" aria-label="Modo de visão"></div>
+                <p class="section-note" id="modeHint"></p>
+            </section>
+            <section class="menu-section">
+                <h3>Música</h3>
+                <div id="radioList" class="radio-list" role="radiogroup" aria-label="Música"></div>
+                <label class="field">
+                    <span>Volume da música</span>
+                    <input id="musicVolume" type="range" min="0" max="100" step="5" value="60">
+                </label>
+                <label class="check-field"><input id="voicesEnabled" type="checkbox" checked> Vozes das pessoas na rua</label>
+            </section>
+            <section class="menu-section help">
+                <h3>Como jogar</h3>
+                <details name="ajuda">
+                    <summary>Comandos</summary>
                 <p class="section-note">Toque no minimapa para abrir o mapa, marcar destinos e escolher missões. O carro mais próximo aparece em verde. No táxi, pare no círculo dourado para embarcar e desembarcar. Evite batidas e respeite o sinal vermelho para ganhar R$ 4 de bônus por viagem.</p>
                 <div class="keys keys--board">
                     <span>Setas ou <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> andam · arraste a tela para olhar em volta · roda: aproxima e afasta</span>
@@ -560,6 +551,26 @@
                     <span>Pular também sobe em carros, bancos e muretas. Na pausa ficam a bike compartilhada e os jogos salvos.</span>
                     <span>Toque em uma escultura para ler a história e no banco para sentar.</span>
                 </div>
+                </details>
+                <details name="ajuda">
+                    <summary>Patrulha da orla</summary>
+                <p class="section-note">O radar distingue carros livres e particulares. Entrar em um particular aciona o alarme. Furar o sinal ou passar de 80 km/h na frente da patrulha e bater forte com alguém olhando geram estrelas. Sem patrulha por perto, o sinal vermelho só dá multa de R$ 8. Depois da denúncia, a patrulha leva alguns segundos para sair: é a hora de sumir. As motos chegam primeiro, com uma estrela. Os carros vêm a partir de duas. Infrações leves param em três estrelas. A quinta só aparece para quem insiste em quatro por meio minuto, e só ela traz o helicóptero.</p>
+                <p class="section-note">Se perderem você de vista, as equipes procuram na última posição conhecida. Evite ser visto até a barra encher. Permanecer parado junto à viatura permite a abordagem. Para se apresentar com desconto, abra a pausa.</p>
+                </details>
+                <details name="ajuda">
+                    <summary>Briga, treino e skate</summary>
+                <p class="section-note">J soca e K chuta, em sequências que terminam em gancho e chute rodado. Apertar de novo no instante do impacto bate mais forte. Recuar defende. Quem apanha pode cair, revidar ou correr, e quem apanha demais não levanta mais. Quem está perto pode entrar na briga ou segurar você até a polícia chegar: toque em Soltar-se ou aperte E várias vezes. A barra verde junto ao radar é a sua vida. Se ela acabar, você acorda no posto. Treinar nas estações de ginástica da areia deixa o personagem mais forte.</p>
+                <p class="section-note">O skate anda em piso firme: calçadão, ruas e a pista do Emissário. Na areia ele para. A bike e as motos passam, com menos velocidade.</p>
+                </details>
+                <details name="ajuda">
+                    <summary>Sinal na chuva</summary>
+                <p class="section-note">O carro anda onde couber: ruas, calçadão, jardim e areia, até a beira da água. Na areia ele perde aderência e velocidade. Banco, lixeira, placa e guarda-sol quebram. Poste, árvore e parede seguram o carro.</p>
+                <p class="section-note">Pilote o bote com os mesmos comandos do carro. Use o rádio para ouvir a equipe ou navegar livremente. Solte o acelerador e mantenha o bote a menos de 8 km/h, a até 9 m do colete, para embarcar cada pessoa.</p>
+                </details>
+                <details name="ajuda">
+                    <summary>Jogos salvos</summary>
+                <p class="section-note">Durante a partida, o jogo salva neste navegador a cada 15 segundos e ao pausar. Em Pausa → Jogos salvos, guarde até três partidas manuais. Ao retomar, veículos param na vaga ou faixa livre mais próxima.</p>
+                </details>
             </section>
         </dialog>
 
@@ -574,13 +585,13 @@
                     <button id="resumeButton" class="primary-button" type="button">
                         <span>Continuar</span><i aria-hidden="true">→</i>
                     </button>
-                    <button id="pauseMap" class="ghost-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5V20L9 17.5L15 20L21 17.5V4L15 6.5ZM9 4V17.5M15 6.5V20"/></svg>Mapa e missões</button>
+                    <button id="pauseMap" class="ghost-button" type="button" aria-label="Mapa e missões" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5V20L9 17.5L15 20L21 17.5V4L15 6.5ZM9 4V17.5M15 6.5V20"/></svg><span>Missões</span></button>
                     <button id="pauseRadio" class="ghost-button" type="button" aria-label="Trocar a música"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6L19 4V16M9 18A2.5 2.5 0 1 1 4 18A2.5 2.5 0 0 1 9 18M19 16A2.5 2.5 0 1 1 14 16A2.5 2.5 0 0 1 19 16"/></svg><span></span></button>
                     <button id="pauseSettings" class="ghost-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7H13M19 7H20M4 17H5M11 17H20M19 7A3 3 0 1 1 13 7A3 3 0 0 1 19 7M11 17A3 3 0 1 1 5 17A3 3 0 0 1 11 17"/></svg>Ajustes</button>
                     <button id="pauseMenuButton" class="ghost-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11L12 4L20 11V20H14V14H10V20H4Z"/></svg>Menu inicial</button>
                     <button id="savePause" class="ghost-button" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H18V21L12 16.5L6 21Z"/></svg>Jogos salvos</button>
                     <button id="cancelTask" class="ghost-button" type="button" hidden>Encerrar missão</button>
-                    <button id="pauseBike" class="ghost-button" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16A3.5 3.5 0 1 1 2 16A3.5 3.5 0 0 1 9 16M22 16A3.5 3.5 0 1 1 15 16A3.5 3.5 0 0 1 22 16M5.5 16L9.5 9H15.5L18.5 16M9.5 9L12 16H5.5M14 6H17"/></svg><span>Bike compartilhada</span></button>
+                    <button id="pauseBike" class="ghost-button" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16A3.5 3.5 0 1 1 2 16A3.5 3.5 0 0 1 9 16M22 16A3.5 3.5 0 1 1 15 16A3.5 3.5 0 0 1 22 16M5.5 16L9.5 9H15.5L18.5 16M9.5 9L12 16H5.5M14 6H17"/></svg><span>Pegar bike</span></button>
                     <button id="raceRetry" class="ghost-button" type="button">Pedal dos canais</button>
                     <span id="surrenderSlot"></span>
                 </div>
