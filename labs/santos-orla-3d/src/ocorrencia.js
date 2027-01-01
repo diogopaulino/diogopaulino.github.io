@@ -208,7 +208,7 @@ export class Ocorrencia {
                 if (this.progress >= 1) return 'caught';
             } else {
                 this.hold = 0;
-                if (p.speed > 6) this.run += dt;
+                if (p.speed > 4) this.run += dt;
                 if (this.run >= 32 && this.level < 4) {
                     this.run = 0;
                     this.report(p, 'Fuga prolongada', 1, 'Patrulha');

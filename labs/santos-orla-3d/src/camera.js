@@ -402,7 +402,7 @@ export class OrlaCamera {
     _walkFov(player, aspect, dt) {
         const base = this.inside ? 70 : player.vehicle ? 55 : player.riding ? 60 : 58;
         const cap = this.inside ? 88 : 72;
-        const rush = this.reducedMotion ? 0 : player.vehicle ? 9 * smoothstep(5, 26, player.speed) : player.riding ? 8 * smoothstep(5, 13.5, player.speed) : 6 * smoothstep(6.8, 9.6, player.speed);
+        const rush = this.reducedMotion ? 0 : player.vehicle ? 9 * smoothstep(5, 26, player.speed) : player.riding ? 8 * smoothstep(4, 9.5, player.speed) : 5 * smoothstep(3.8, 6.1, player.speed);
         const want = Math.max(base, Math.min(cap, 2 * Math.atan(TAN_H / aspect) * DEG)) + rush;
         this.fovAt = this.fovAt ? damp(this.fovAt, want, 7, dt) : want;
         return this.fovAt;

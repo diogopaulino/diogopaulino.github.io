@@ -361,9 +361,8 @@ export class Mapa {
             g.save();
             g.translate(x, Y(at.z));
             g.rotate(Math.PI / 2 - at.yaw);
-            const label = street.name.replace('Avenida ', 'Av. ').replace('Rua ', 'R. ');
             const offset = street.width * k / 2 + 8;
-            text(g, label, Math.max(0, 68 - street.length * .45 * k), offset, '600 11px system-ui', '#aafee6');
+            text(g, street.name, Math.max(0, 68 - street.length * .45 * k), offset, '600 11px system-ui', '#aafee6');
             g.restore();
         }
         for (const c of CANALS) {

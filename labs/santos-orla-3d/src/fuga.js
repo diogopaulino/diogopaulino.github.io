@@ -2,9 +2,9 @@
  * Alguém fugindo a pé pelo jardim e pelo calçadão. Quem corre é o contato das
  * missões (`player.pickup`), então a mira, o carro e a câmera já o conhecem.
  *
- * Fôlego: larga a 7,6 m/s e perde 0,11 m/s a cada segundo, até 5,2 m/s. O
- *   visitante corre a 6,35 m/s e dispara a 9,6 m/s: alcança disparando em uns
- *   10 s ou, no passo normal, quando o fôlego do outro acaba.
+ * Fôlego: larga a 5,6 m/s e perde 0,08 m/s a cada segundo, até 2,9 m/s. O
+ *   visitante trota a 3,2 m/s e dispara a 6,1 m/s: alcança disparando em uns
+ *   15 s ou, no trote, quando o fôlego do outro acaba.
  * Desvio: a cada passo testa o rumo desejado e aberturas de até 140° na malha
  *   de ocupação e entre as pessoas e toma a primeira livre. Troca de faixa a cada 2 a 4 s.
  * Fim: `pego` a 1,35 m ou já derrubado e a 2,6 m, sempre a pé. `sumiu` a 85 m.
@@ -39,7 +39,7 @@ export class Fuga {
         const x = player.x + dir * ahead;
         const z = warpZ(x, Math.min(44, Math.max(30, unwarpZ(player.x, player.z))));
         const [px, pz] = player.space.nearest(x, z, 0.45, 8) || [x, z];
-        this.actor = { ...info, x: px, z: pz, y: worldGroundY(px, pz), ry: dir * Math.PI / 2, speed: 7.6, waving: false, wanted: true };
+        this.actor = { ...info, x: px, z: pz, y: worldGroundY(px, pz), ry: dir * Math.PI / 2, speed: 5.6, waving: false, wanted: true };
         player.pickup = this.actor;
     }
 
@@ -68,7 +68,7 @@ export class Fuga {
         if (d > 85) return 'sumiu';
         if (this.down) return;
         this.age += dt;
-        o.speed = Math.max(5.2, 7.6 - 0.11 * this.age);
+        o.speed = Math.max(2.9, 5.6 - 0.08 * this.age);
         this.advance(dt);
     }
 

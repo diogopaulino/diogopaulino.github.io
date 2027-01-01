@@ -6,7 +6,7 @@
  *   sentado o olhar é solto. Em terceira pessoa (`outside`) o corpo só vira quando anda: parado,
  *   a câmera dá a volta nele.
  *
- * A pé — atrito e aceleração do Counter-Strike (fórmulas em WALK); Shift dispara, C caminha.
+ * A pé — o padrão é o trote; Shift dispara, C caminha. Corpo com massa (fórmulas em WALK).
  *   Cadência pela distância (fase += dist · 2π / ciclo) → o pé não "patina".
  *   Na água o passo perde até 55 % conforme a profundidade (0 → 0,9 m).
  * Altura — `alt` é a sola do pé. No chão acompanha o terreno (λ = 22); se ele cai mais que
@@ -478,7 +478,7 @@ export class Player {
         if (this.speed < 0.15) return 'Parado';
         const depth = platformAt(this.x, this.cz) ? 0 : seaDepth(this.cz, this.x);
         if (depth > 0.2) return 'Na água';
-        return this.speed > 7.6 ? 'Disparando' : this.speed > 2.2 ? 'Correndo' : 'Caminhando';
+        return this.speed > 4.4 ? 'Disparando' : this.speed > 2.1 ? 'Correndo' : 'Caminhando';
     }
 
     sync(dt) {
@@ -537,7 +537,7 @@ export class Player {
         // A malha segue o deslocamento real. A câmera mantém a direção do olhar.
         const angle = this.speed > 0.15 ? Math.atan2(this.vx, this.vz) - this.yaw : this.outside ? this.mesh.rotation.y : 0;
         const delta = angle - this.mesh.rotation.y;
-        this.mesh.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-13 * dt));
+        this.mesh.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-(this.speed > 4 ? 8 : 11) * dt));
         if (motionReady()) {
             this.idleT += dt;
             // o corpo leva ~0,12 s para trocar de andadura; no salto da curva, inclina para dentro
@@ -549,6 +549,10 @@ export class Player {
             const spin = dt > 0 ? Math.atan2(Math.sin(delta), Math.cos(delta)) : 0;
             this.bank = damp(this.bank, clamp(spin * this.pace * 0.09, -0.16, 0.16), 6, dt);
             this.mesh.rotation.z = -this.bank;
+            // arranca com o tronco à frente e freia jogando o peso para trás
+            const pitch = this.speed > 0.2 ? clamp((this.thrust || 0) * 0.022, -0.15, 0.13) : 0;
+            this.tip = damp(this.tip || 0, pitch, 9, dt);
+            this.human.bones.spine.rotateX(this.tip);
             // o rosto procura para onde a câmera olha, até onde o pescoço alcança
             const away = wrap(-this.mesh.rotation.y);
             const look = clamp(away, -0.7, 0.7) * (1 - smoothstep(1.6, 2.4, Math.abs(away)));
@@ -897,7 +901,8 @@ export class Player {
         }
 
         const depth = platformAt(this.x, this.cz) ? 0 : Math.max(0, seaDepth(this.cz, this.x));
-        const wade = 1 - clamp(depth / 0.9, 0, 1) * 0.55;
+        const soft = depth === 0 && surfaceAt(this.x, this.cz).id === 'areia' ? W.sand : 1;
+        const wade = (1 - clamp(depth / 0.9, 0, 1) * 0.55) * soft;
         const vmax = (input.run ? W.runSpeed * (1 + 0.1 * (this.power || 0)) : input.walk ? W.strollSpeed : W.speed) * wade;
         const len = Math.hypot(input.forward, input.strafe);
         const fx = Math.sin(this.yaw);
@@ -912,17 +917,14 @@ export class Player {
             this.grabT = 0.12;
             if (this._climb(dx || fx, dz || fz)) return;
         }
-        if (!this.air && !jump) {
-            const v = Math.hypot(this.vx, this.vz);
-            const k = v > 0 ? Math.max(0, v - Math.max(v, W.stopSpeed) * W.friction * dt) / v : 0;
-            this.vx *= k;
-            this.vz *= k;
-        }
-        const add = wish - (this.vx * dx + this.vz * dz);
-        if (wish > 0 && add > 0) {
-            const a = Math.min(add, W.accel * Math.max(wish, W.stopSpeed) * dt * (this.air ? W.air : 1));
-            this.vx += dx * a;
-            this.vz += dz * a;
+        const v = Math.hypot(this.vx, this.vz);
+        const along = this.vx * dx + this.vz * dz;
+        if (wish > 0 || !this.air) {
+            const rate = wish < 0.05 ? W.brake : along < v * 0.86 ? W.swerve : v > wish ? W.brake * 0.6 : v < W.speed * wade ? W.accel : W.surge;
+            const ex = dx * wish - this.vx, ez = dz * wish - this.vz, gap = Math.hypot(ex, ez);
+            const k = gap > 0 ? Math.min(1, (rate * dt * (this.air ? W.air : 1)) / gap) : 0;
+            this.vx += ex * k;
+            this.vz += ez * k;
         }
 
         const x0 = this.x;
@@ -932,6 +934,7 @@ export class Player {
         this.vx = (this.x - x0) / dt;
         this.vz = (this.z - z0) / dt;
         this.speed = dist / dt;
+        this.thrust = damp(this.thrust || 0, clamp((Math.hypot(this.vx, this.vz) - v) / dt, -9, 7), 7, dt);
         this._fall(dt, jump);
         if (this.air) return;
         const cycle = motionReady() ? strideLength('m', this.speed / this.mesh.scale.y) * this.mesh.scale.y : this.speed < W.speed
