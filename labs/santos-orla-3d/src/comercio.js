@@ -13,6 +13,8 @@ import { transact } from './caderno.js';
 import { Comida } from './comida.js';
 import { KIOSK_BAY } from './kiosks.js';
 import { warpZ } from './config.js';
+import { DUSK } from './batch.js';
+import { canServe } from './ambulantes.js';
 
 const REACH = 3.2, CLOSED = 40;
 const ASK = { milho: 'milho', sorvete: 'sorvete', coco: 'coco gelado', churros: 'churros', pastel: 'pastel', bebida: 'bebida', quiosque: 'lanche', cocos: 'coco ou suco', mate: 'mate ou suco' };
@@ -54,7 +56,8 @@ export class Comercio {
         this.el.querySelector('[data-close]').onclick = () => this.close();
         this.el.addEventListener('click', (e) => { if (e.target === this.el) this.close(); });
         this.el.addEventListener('close', () => {
-            this.shop = null;
+            if (this.el.open) return;
+            this.shop = this.who = null;
             app.input.clear();
         });
     }
@@ -62,22 +65,23 @@ export class Comercio {
     /** Balcões perto do jogador: { x, z, menu, name, seller: { x, z } } em coordenadas reais. */
     *shops() {
         const { world, player } = this.app;
+        const day = world.sky.night <= DUSK;
         for (const s of world.sectors.around(player.x, 1)) {
-            for (const c of s.props.carts || []) {
-                if (Math.abs(c.x - player.x) > 5) continue;
+            if (day) for (const c of s.props.carts || []) {
+                if (c.broken || Math.abs(c.x - player.x) > 5) continue;
                 const z = warpZ(c.x, c.z);
-                yield { x: c.x, z, menu: c.sells, name: c.name ? title(c.name) : MENUS[c.sells].name, seller: { x: c.x - 0.15, z: z - 0.8 } };
+                yield { x: c.x, z, cart: c, menu: c.sells, name: c.name ? title(c.name) : MENUS[c.sells].name, seller: { x: c.x - 0.15, z: z - 0.8 } };
             }
             for (const k of s.props.kiosks || []) {
                 if (Math.abs(k.x - player.x) > 9) continue;
                 const cz = warpZ(k.x, k.z), cs = Math.cos(k.ry || 0), sn = Math.sin(k.ry || 0);
                 for (const u of [0, 1]) {
                     const name = k.names[u], lx = u ? KIOSK_BAY : -KIOSK_BAY, at = (lz) => ({ x: k.x + lx * cs + lz * sn, z: cz - lx * sn + lz * cs });
-                    if (name) yield { ...at(2.6), menu: kioskMenu(name), name, seller: at(0.55) };
+                    if (name) yield { ...at(2.6), kiosk: k, menu: kioskMenu(name), name, seller: at(0.55) };
                 }
             }
         }
-        for (const v of world.parts.life.hawkers?.() || []) yield v;
+        if (day) yield* world.parts.life.hawkers?.() || [];
     }
 
     /** Tiro ou confusão: quem vende por perto some do balcão. */
@@ -92,6 +96,9 @@ export class Comercio {
             const dx = shop.x - player.x, dz = shop.z - player.z, d = Math.hypot(dx, dz);
             if (d >= score || (d > 0.9 && (dx * s + dz * c) / d < 0.25)) continue;
             if (this.scare && Math.hypot(shop.x - this.scare.x, shop.z - this.scare.z) < 90) continue;
+            const who = this.seller(shop);
+            if (!canServe(who)) continue;
+            shop.who = who;
             best = shop;
             score = d;
         }
@@ -115,16 +122,19 @@ export class Comercio {
         if (shop.who) return shop.who;
         let best = null, near = 1.5;
         this.app.world.parts.life.forEachTarget((o, type) => {
+            // Um cliente sentado ou um pedestre que passa não assume um balcão vazio.
+            if (type !== 'person' || (shop.cart ? o.cart !== shop.cart : o.kiosk !== shop.kiosk)) return;
             const p = o.h.object.position, d = Math.hypot(p.x - shop.seller.x, p.z - shop.seller.z);
-            if (type === 'person' && d < near && !o.lane) { near = d; best = o; }
+            if (d < near) { near = d; best = o; }
         });
         return best;
     }
 
     open(shop) {
         this.shop = shop;
-        this.who = this.seller(shop);
-        if (this.who?.lane) this.who.talk = 4;
+        this.who = shop.who;
+        this.sellerId = this.who.who;
+        if (this.who.lane) this.who.talk = 1;
         this.app.input.clear();
         this.el.querySelector('h2').textContent = shop.name;
         this.speak(any(HELLO[shop.menu]));
@@ -135,9 +145,16 @@ export class Comercio {
 
     close() { if (this.el.open) this.el.close(); }
 
+    /** O mundo continua rodando durante a compra e os corpos podem mudar de dono. */
+    serving() {
+        if (!this.el.open || !this.who || this.who.who !== this.sellerId) return false;
+        const at = this.find();
+        return at?.who === this.who && at.menu === this.shop.menu;
+    }
+
     speak(text) {
         this.el.querySelector('[data-line]').textContent = text;
-        this.app.talk?.speak(this.who || { who: 5, sex: 'm' }, text, true);
+        this.app.talk?.speak(this.who, text, true);
     }
 
     cash() { this.el.querySelector('[data-cash]').textContent = real(this.app.driver.cash); }
@@ -161,6 +178,7 @@ export class Comercio {
     }
 
     choose(item) {
+        if (!this.serving()) return this.close();
         if (this.app.driver.cash < item.price) {
             this.speak(`Ih, faltou ${real(item.price - this.app.driver.cash)}. Abre o mapa, faz um bico e volta, que eu guardo.`);
             return;
@@ -186,6 +204,7 @@ export class Comercio {
     }
 
     pay(item, how = '') {
+        if (!this.serving()) return this.close();
         const { app, who } = this;
         if (!transact(app, item.name, -item.price)) return this.list();
         app.audio.coin?.();
@@ -259,11 +278,21 @@ export class Comercio {
 
     update(dt) {
         if (this.scare && (this.scare.t -= dt) <= 0) this.scare = null;
+        if (this.el.open) {
+            if (!this.serving()) this.close();
+            else if (this.who.lane) this.who.talk = 1;
+        }
         this.food.update(dt);
     }
 
     reset() {
         this.close();
         this.food.stop();
+    }
+
+    restore() {
+        this.reset();
+        this.shop = this.who = this.scare = null;
+        this.app.world.parts.life.restoreVendors();
     }
 }

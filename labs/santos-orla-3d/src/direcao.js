@@ -37,8 +37,9 @@ export function validVehicle(info) {
         && Number.isInteger(kind) && kind >= 0 && kind < FROTA.length && typeof police === 'boolean' && (!police || kind === PATROL_CAR || twoWheels({ kind }))
         && Number.isInteger(plateId) && plateId >= 0 && plateId <= 5000000
         && Number.isInteger(tint) && tint >= 0 && tint <= 0xffffff
-        && (info.panes === undefined || Number.isInteger(info.panes) && info.panes >= 0 && info.panes <= 63)
-        && (info.holes === undefined || Number.isInteger(info.holes) && info.holes >= 0 && info.holes <= 65535)
+        && (info.panes === undefined || Number.isInteger(info.panes) && info.panes >= 0 && info.panes <= (kind === 3 ? 0x3ffff : 63))
+        && (info.holes === undefined || Number.isInteger(info.holes) && info.holes >= 0 && info.holes <= 0xffffffff)
+        && (info.holeOffsets === undefined || Number.isInteger(info.holeOffsets) && info.holeOffsets >= 0 && info.holeOffsets <= 0xffffffff)
         && [frontDent, rearDent].every(d => Number.isFinite(d) && d >= 0 && d <= 1);
 }
 
@@ -102,7 +103,7 @@ function streetFurniture(c, x, cz, space, side = false) {
         const z = warpZ(px, cz);
         if (!space.solid(px, z, radius)) continue;
         const speed = Math.abs(c.v) * (side ? 0.6 : 1);
-        const cost = speed >= 3 && space.breakAt?.(px, z, radius, speed, Math.sign(c.v) * c.dir);
+        const cost = speed >= 3 && space.breakAt?.(px, z, radius, speed, Math.sign(c.v) * c.dir, 0, c);
         if (!cost) return true;
         c.v = Math.sign(c.v) * Math.sqrt(Math.max(0, c.v * c.v - 0.8 * cost * cost)) * 0.94;
         dent(c, (px - x) * c.dir >= 0, 0.61 * cost);

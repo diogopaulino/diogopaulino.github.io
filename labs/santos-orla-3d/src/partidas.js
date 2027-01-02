@@ -48,6 +48,7 @@ export function snapshot(a) {
         state: { ...record(a.settings, campaign), cash: a.driver.cash }, visited: [...a.visited],
         target: target && { x: target.x, z: target.z, name: target.name },
         broken: [...(a.world.sectors?.broken ?? [])],
+        damage: [...(a.world.sectors?.damage ?? [])],
         used: [...a.robbery.used], shown: [...a.caderno.shown],
         pursuit: s.level ? record(s, ['level', 'reason', 'source', 'x', 'z', 'dir', 'duration', 'radio', 'run', 'search']) : null
     };
@@ -60,6 +61,18 @@ export function validSave(data, tasks) {
         !Array.isArray(data.visited) || !Array.isArray(data.used) || !Array.isArray(data.shown) ||
         (data.state?.ledger != null && !Array.isArray(data.state.ledger)) ||
         !Number.isSafeInteger(data.state?.cash) || data.state.cash < 0 || !data.task) return false;
+    // Partidas anteriores só registravam a ausência do móvel.
+    if (data.damage !== undefined && (!Array.isArray(data.damage) || data.damage.length > 48 || !data.damage.every(pair => {
+        if (!Array.isArray(pair) || pair.length !== 2 || !data.broken.includes(pair[0])) return false;
+        const hit = pair[1];
+        return hit && (hit.stops === undefined || (hit.stops && typeof hit.stops === 'object' &&
+            !Array.isArray(hit.stops) && Object.values(hit.stops).every(n => finite(n) && n >= 0 && n < 20))) &&
+            [hit.speed, hit.dx, hit.dz, hit.cx, hit.cz].every(finite) &&
+            ((hit.sx === undefined && hit.sz === undefined) ||
+                (finite(hit.sx) && finite(hit.sz) && Math.hypot(hit.sx, hit.sz) <= 5.001)) &&
+            hit.speed >= 0 && hit.speed < 200 && Math.abs(Math.hypot(hit.dx, hit.dz) - 1) < .001 &&
+            Math.abs(hit.cx) <= 1.1 && Math.abs(hit.cz) <= .7;
+    }))) return false;
     const { task: t, car, pursuit } = data;
     if (t.id && !tasks.some(m => m.id === t.id)) return false;
     if (t.photos && (t.id !== 'foto' || ![1, 2].includes(t.photos.index) || typeof t.photos.jpg !== 'string' ||
@@ -256,7 +269,8 @@ export class Partidas {
             a.patrol.units.reset();
             a.robbery.reset();
             a.street.reset();
-            a.world.sectors.restoreFurniture(d.broken);
+            a.world.sectors.restoreFurniture(d.broken, d.damage);
+            a.trade?.restore?.();
             a.effects.reset();
             a.actionKit.reset();
             a.caderno.hide();

@@ -514,7 +514,7 @@ function step(c, input, cars, people, dt, space) {
     for (let pass = 0; fixed && pass < 4; pass++) {
         // Encostado e acelerando, o carro empurra o móvel leve até ele ceder.
         const pace = c.push > 0.3 ? Math.max(2.8, Math.hypot(vx, vz)) : Math.hypot(vx, vz);
-        const cost = pace >= 1.5 && space?.breakAt?.(disc.x, disc.z, disc.r + 0.05, pace, vx / pace, vz / pace);
+        const cost = pace >= 1.5 && space?.breakAt?.(disc.x, disc.z, disc.r + 0.05, pace, vx / pace, vz / pace, c);
         if (!cost) break;
         const left = Math.sqrt(Math.max(0, pace * pace - 0.55 * cost * cost)) / pace;
         c.v *= left;

@@ -43,7 +43,9 @@ import { ZONES, warpZ, worldGroundY } from './config.js';
 import { postoSpots } from './props.js';
 import { transact } from './caderno.js';
 import { letreiro } from './letreiro.js';
-import { twoWheels } from './frota.js';
+import { BUS, twoWheels } from './frota.js';
+import { carSpecs } from './cars.js';
+import { places } from './tiros.js';
 import { GOLPES, bodyAt, caught, contactHeight, damage, fight, film, grab, height, outcome, pick, recoil, unclench } from './golpes.js';
 
 const FIGHTERS = 5;
@@ -838,20 +840,14 @@ export class Luta {
     }
 
     /** Tiro em quem dirige: o vidro quebra de verdade e a porta segura parte do dano. Na moto não há lataria. */
-    struckCar(car, dir, y, hit, ux, uz) {
+    struckCar(car, from, dir, hit, ux, uz) {
         const { world, effects, audio, boarding } = this.app;
         const bike = twoWheels(car);
-        const aim = bike ? y + 0.1 : (car.y ?? 0) + (car.kind === 3 ? 1.9 : 0.8 + 0.45 * Math.random());
-        const side = hit ? 0.35 : 1.3;
-        const sn = Math.sin(car.yaw), cs = Math.cos(car.yaw);
-        // Recua a origem até fora do carro, na linha do banco do motorista.
-        const u = bike ? 0 : 0.17, w = bike ? 0 : 0.355, off = (Math.random() - 0.5) * side;
-        const from = { x: car.x + sn * u + cs * w + uz * off - ux * 3, y: aim - dir.y * 3, z: car.z + cs * u - sn * w - ux * off - uz * 3 };
-        const r = world.parts.traffic.hit(car, ux, uz, from, { x: ux, y: dir.y, z: uz });
+        const r = world.parts.traffic.hit(car, ux, uz, from, dir);
         if (r.glass) {
-            effects.glass(r.at.x, r.at.y, r.at.z, r.glass === 'estoura' ? 30 : 9);
-            audio.glass();
-        } else if (!bike) audio.clank();
+            effects.glass(r.at.x, r.at.y, r.at.z, r.glass === 'estoura' ? 30 : 9, 0, 0, car);
+            audio.glass(r.glass, r.at.y - (car.y ?? 0));
+        } else if (!bike && !r.open) audio.clank();
         if (!hit || r.victim !== 0) return;
         this.hurt(bike ? 11 : r.hurt === 'dead' ? 10 : 5, ux * 0.4, uz * 0.4);
         if (bike && !this.out && this.hp < 55 && Math.random() < 0.5 && boarding.bail(car.vx * 0.9 + ux * 2, car.vz * 0.9 + uz * 2)) this.app.driver.left();
@@ -874,7 +870,18 @@ export class Luta {
             const ux = (player.x - o.x) / d, uz = (player.z - o.z) / d;
             const y = worldGroundY(o.x, o.z) + 1.42;
             const miss = hit ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random());
-            const tx = player.x + uz * miss, tz = player.z - ux * miss, ty = player.y + 1.15;
+            const car = player.vehicle;
+            let tx = player.x + uz * miss, tz = player.z - ux * miss, ty = player.y + 1.15;
+            // Traçante e impacto usam a mesma reta desde o cano até o banco. No
+            // ônibus o motorista fica quase cinco metros à frente do centro.
+            if (car && !twoWheels(car)) {
+                const [w, h, u] = places(carSpecs(car.kind), car.kind === BUS ? 'bus' : '')[0];
+                const sn = Math.sin(car.yaw), cs = Math.cos(car.yaw);
+                const off = hit ? (Math.random() - .5) * .35 : miss;
+                tx = car.x + sn * u + cs * w + uz * off;
+                tz = car.z + cs * u - sn * w - ux * off;
+                ty = (car.y ?? player.y) + h - .07 + .45 * Math.random();
+            }
             audio.shot();
             effects.muzzle(o.x + ux * 0.7, y, o.z + uz * 0.7, ux, 0, uz);
             this.line.set(tx - o.x - ux * 0.7, ty - y, tz - o.z - uz * 0.7);
@@ -884,7 +891,7 @@ export class Luta {
             this.tracer.quaternion.setFromUnitVectors(UP, this.line.normalize());
             this.tracer.visible = true;
             this.tracerT = 0.045;
-            if (player.vehicle) this.struckCar(player.vehicle, this.line, ty, hit, ux, uz);
+            if (car) this.struckCar(car, { x: o.x + ux * .7, y, z: o.z + uz * .7 }, this.line, hit, ux, uz);
             else if (hit) this.hurt(11, ux * 0.4, uz * 0.4);
         }
     }

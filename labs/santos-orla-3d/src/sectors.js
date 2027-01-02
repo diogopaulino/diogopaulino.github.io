@@ -28,10 +28,11 @@ const BUDGET = 7;
 
 export function createSectors({ scene, quality, batch, pool, extras = [], onChange }) {
     const loaded = new Map();
-    const broken = new Set();
+    const broken = new Set(), damage = new Map();
     const reach = quality.sectors ?? 2;
     let job = null;
     let night = 0;
+    const onHit = (...args) => space.onHit?.(...args);
 
     /** Sólidos do setor em coordenadas reais (o visitante anda no corte real). */
     const real = (b) => {
@@ -113,7 +114,8 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         yield;
         range();
         const space = new SolidMap(x0);
-        const street = furniture(group, props, space, broken);
+        const street = furniture(group, props, space, broken, damage, onHit);
+        street.setNight(night);
         parts.push(street);
         for (const part of parts) part.occupy?.(space);
         yield;
@@ -160,14 +162,16 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
     return {
         loaded,
         space,
-        broken,
-        restoreFurniture(keys) {
+        broken, damage,
+        restoreFurniture(keys, impacts = []) {
             // Uma troca de partida também pode coincidir com a montagem parcial de um setor.
             if (job) {
                 while (!job.steps.next().done);
                 job = null;
             }
             broken.clear();
+            damage.clear();
+            for (const [key, hit] of impacts) damage.set(key, hit);
             for (const key of keys) broken.add(key);
             for (const s of loaded.values()) s.street.restore();
         },

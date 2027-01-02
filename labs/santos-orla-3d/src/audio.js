@@ -256,6 +256,20 @@ export class OrlaAudio {
         else this._step(2900, 0.11, 0.17, Math.random() - 0.5);
     }
 
+    /** Clique da catraca ao fisgar, boia ou peixe voltando ao mar. */
+    fishing(kind, distance, pan) {
+        if (!this.live || distance >= 18) return;
+        const side = Math.max(-1, Math.min(1, pan));
+        const k = (1 - distance / 18) ** 2;
+        if (kind === 'reel') {
+            for (let i = 0; i < 4; i++) this._step(3800 + i * 165, .029, .085 * k, side, i * .042);
+            return;
+        }
+        const gain = (kind === 'fish' ? .34 : .13) * k;
+        this._step(730, .13, gain, side);
+        this._step(3130, .22, gain * .62, side, .027);
+    }
+
     /** Água: remada, mergulho, borda na crista e caldo. */
     water(kind) {
         if (!this.live) return;
@@ -279,11 +293,17 @@ export class OrlaAudio {
         this._step(900, 0.09, 0.42, 0.2, 0.02);
     }
 
-    /** Vidro temperado: estouro seco e cacos caindo. */
-    glass() {
+    /** Laminado retém os fragmentos. No temperado, os grãos chegam ao chão após a queda. */
+    glass(kind, height = 1.1) {
         if (!this.live) return;
+        if (kind === 'trinca') {
+            this._step(1750, 0.06, 0.74, 0);
+            this._step(4300, 0.08, 0.36, 0, 0.012);
+            return;
+        }
         this._step(3400, 0.12, 0.9, 0);
-        for (let i = 0; i < 6; i++) this._step(4200 + 700 * (i % 3), 0.07, 0.24, i % 2 ? 0.7 : -0.7, 0.06 + i * 0.055);
+        const drop = Math.sqrt(2 * Math.max(0.1, height) / 9.81);
+        for (let i = 0; i < 6; i++) this._step(4200 + 700 * (i % 3), 0.07, 0.26 - i * 0.03, i % 2 ? 0.5 : -0.5, drop + i * 0.043);
     }
 
     /** Alarme de carro: dois tons por 7 s. */
@@ -292,6 +312,23 @@ export class OrlaAudio {
         try {
             for (let i = 0; i < 14; i++) this._tone('square', i % 2 ? 1180 : 860, this.ctx.currentTime + 0.05 + i * 0.5, 0.42, 0.035, 2600);
         } catch { /* sem som */ }
+    }
+
+    /** Batida seca seguida do contato das peças com o piso. O som chega
+     * do lado atingido. Limita impulsos simultâneos de mesas e cadeiras. */
+    furniture(type, speed, distance, pan) {
+        if (!this.live || distance > 32 || this.ctx.currentTime < this.nextFurniture) return;
+        this.nextFurniture = this.ctx.currentTime + .085;
+        const k = (.25 + .75 * unit(speed / 15)) / (1 + distance / 9);
+        const side = Math.max(-1, Math.min(1, pan));
+        const cart = type === 'carrinho' || type === 'reboque';
+        const wood = type === 'banco';
+        const concrete = type === 'lixeira';
+        this._step(wood ? 540 : concrete ? 190 : cart ? 1350 : 740, .12, .85 * k, side);
+        this._step(wood ? 350 : concrete ? 160 : cart ? 610 : 880, .16, .63 * k, side, cart ? .54 : .42);
+        if (speed < 7 || !(concrete || cart || wood)) return;
+        for (let i = 0; i < 3; i++) this._step((cart ? 2360 : wood ? 1140 : 1780) + 397 * i,
+            .09 - i * .012, .33 * k / (1 + i), side, .47 + .15 * i - .016 * i * i);
     }
 
     bump(speed) {

@@ -18,6 +18,36 @@ A comparação com as referências municipais cobre os locais acima. A cidade se
 
 [Entrada do Deck vista da rua](entrada.webp) · [Ficha no guia](guia.webp)
 
+## Pesca e pessoas na orla
+
+| Pescador recolhendo a linha | Ponta da Praia em 390 × 844 |
+| --- | --- |
+| ![Tainha na linha em frente ao canal do porto](pesca.webp) | <img src="pesca-celular.webp" width="225" alt="Pescador e comandos por toque em retrato"> |
+
+- No guia, ir ao Deck do Pescador. Acompanhar a [fisgada](fisgada.webp), o recolhimento, a soltura e o próximo arremesso. A [boia](boia-mar.webp) acompanha a onda. As varas dobram e o molinete fica na mão. Os nove pescadores têm ritmos distintos e às vezes recolhem a linha vazia. A pesca é uma atividade dos personagens da orla.
+- Conferir a vista [em paisagem](pesca-paisagem.webp) e o [fim de tarde](fim-de-tarde.webp). No Chromium, a quantidade de varas visíveis passou de nove para zero ao sair da região e voltou a nove no retorno. Pausar suspendeu o movimento.
+- Em [uma aproximação de carro](desvio.webp), a reação do pedestre depende da direção e da velocidade relativa. Compare os vendedores em [375 × 667](ambulante-retrato.webp) e [667 × 375](ambulante-paisagem.webp). Verifique o cumprimento, a distância para comprar e a interrupção do atendimento.
+- Ao alternar partidas no mesmo setor, carrinhos de coco, sorvete e bebidas intactos voltaram com um atendente cada. A partida com avaria continuou sem venda. Uma compra interrompida pela batida não debitou dinheiro. Ao anoitecer, os carrinhos são recolhidos e o quiosque fixo continua atendendo.
+
+## O que se solta em uma batida
+
+| Efeito anterior no carrinho de coco | Mesmo impacto com as peças do modelo |
+| --- | --- |
+| ![Blocos coloridos no lugar do carrinho](coco-anterior.webp) | ![Caixa pintada tombando e roda saindo](coco.webp) |
+
+| Situação | O que observar |
+| --- | --- |
+| [Táxi contra a lixeira](taxi-lixeira.webp) | A caixa perde o aro e pode soltar a chapa do lado atingido. [Copo, lata, papel e garrafa](lixo.webp) saem pela abertura. |
+| [Carrinho de coco](taxi-coco.webp) | A roda do lado atingido cede. [No repouso](taxi-coco-queda.webp), a caixa continua sólida. Outra pancada a empurra sem relançar a carga. |
+| [Balcão de bebidas](garrafas.webp) | O [golpe forte](garrafas-choque.webp) pode partir as garrafas próximas do ponto de contato. As demais podem [cair inteiras na areia](garrafas-chao.webp). |
+| [Milho na praia](milho.webp) | No [contato com o táxi](milho-contato.webp), a vendedora solta o carrinho. Uma roda se desprende na [queda](milho-queda.webp). |
+| [Banco do jardim](banco.webp) | Pés de concreto e encosto de madeira se soltam em pancadas fortes. Cadeira e caixa térmica balançam com pouca força e podem tombar sob impacto maior. |
+| [Vidro laminado](laminado.webp) | O para-brisa retém até quatro marcas por veículo. A [janela lateral](janela.webp) se fragmenta uma vez, com o movimento do carro. Ver também a [colisão em tela móvel](batida-celular.webp). |
+
+Os testes de táxi usam o carro em movimento em cenas preparadas. As comparações do carrinho de coco e os detalhes de banco, lixeira e garrafas também usam impactos aplicados diretamente ao objeto. A câmera de inspeção aproxima o contato e oculta os controles em parte das imagens.
+
+As trajetórias usam atrito, gravidade, limites de velocidade, apoio na geometria e juntas predefinidas. São aproximações. Alguns fragmentos e peças pequenas podem se sobrepor. A simulação mantém até 12 malhas de avaria por setor e os 48 registros de avaria mais recentes no arquivo da partida. Os objetos quebrados continuam ausentes depois de ultrapassar o limite. Os carrinhos dos vendedores em movimento duram enquanto o personagem está em cena.
+
 ## Chegadas do guia
 
 O teste percorreu os 58 destinos no Chromium. Em cada parada, carregou o setor, posicionou o personagem, avançou a simulação e consultou a colisão na posição de chegada com o raio do pedestre. A última passagem terminou com 58 posições livres. Isso verifica a chegada, sem cobrir todos os caminhos até cada ponto.
@@ -54,7 +84,9 @@ Os prints vêm do jogo. Algumas cenas foram preparadas em pontos de controle, co
 ## Desempenho e limites
 
 - Em 80 mil passos de direção a 60 Hz com um sedã e dez veículos próximos, as consultas a obstáculos fixos passaram de 800 mil para 400 mil.
-- No quadro do táxi em 1000×620, qualidade baixa, após 20 passos de 1/60 s, a primeira renderização da cena passou de 1.521.539 para 1.483.737 triângulos. Foram 152 chamadas de desenho nas duas medições.
+- No quadro do táxi em 1000×620, qualidade baixa, após 20 passos de 1/60 s, a primeira renderização da cena tinha 1.521.539 triângulos antes deste PR. A primeira rodada chegou a 1.483.737. A inclusão de detalhes no cenário levou o total a [1.499.737](lotes-antes.webp). Ordenar o mobiliário pequeno em trechos de 24 m e cortar os intervalos distantes reduziu esse quadro para [1.445.461](lotes-depois.webp). Foram 152 chamadas de desenho em cada medição.
+- O teste de um carro empurrando um reboque compara o deslocamento final a 30, 60, 120 e 240 Hz com tolerância de 1 mm. Após a imobilização, o jogo deixa de atualizar os vértices das peças. A troca de partida descarta as geometrias retiradas da cena.
+- Passaram 272 testes específicos do Santos Orla 3D. O comando amplo abaixo inclui também dois módulos de apoio e Santos Dumont, totalizando 275 entradas. O catálogo e a abertura por HTTP da página inicial, da galeria e do jogo passaram.
 - Essas contagens são locais. O Chromium usou SwiftShader e emulação de toque. Ainda é necessário medir FPS, memória, aquecimento, latência e áreas seguras em celulares e GPUs reais. Não houve validação de todos os aparelhos, de cada fachada ou de todas as combinações de ações.
 
 ## Como repetir

@@ -155,8 +155,18 @@ export class Impact {
         // barreira já está em contato, mesmo se a saída ficar além do alvo.
         const inside = this.box.containsPoint(ray.origin);
         if (!inside && !ray.intersectBox(this.box, this.point)) return;
-        const dist = inside ? 0 : ray.origin.distanceTo(this.point);
+        let dist = inside ? 0 : ray.origin.distanceTo(this.point);
         if (dist > this.distance) return;
+        // A caixa apenas descarta veículos distantes. O tiro chega à superfície da
+        // carroceria, inclusive quando passa acima do capô ou entre duas quinas.
+        const traffic = this.app.world.parts.traffic;
+        let surface = null;
+        if (this.shooting && (type === 'car' || type === 'police') && !twoWheels(entity) && traffic.surface) {
+            surface = traffic.surface(entity, ray, this.distance);
+            if (!surface) return;
+            dist = surface.distance;
+        }
+        this.surface = surface;
         this.distance = dist;
         this.target = entity;
         this.type = type;
@@ -204,6 +214,7 @@ export class Impact {
                 (y < ground + 2.7 && player.space?.solid(x, z, .055))) {
                 this.type = 'object';
                 this.target = null;
+                this.surface = null;
                 this.distance = t;
                 break;
             }
@@ -212,12 +223,15 @@ export class Impact {
 
     trace(origin, direction, limit) {
         this.ray.set(origin, direction);
+        this.shooting = true;
+        this.surface = null;
         this.distance = limit;
         this.type = this.target = null;
         this.people();
         this.barriers();
+        this.shooting = false;
         this.ray.at(this.distance, this.point);
-        return this.type ? { type: this.type, entity: this.target, point: this.point.clone() } : null;
+        return this.type ? { type: this.type, entity: this.target, point: this.point.clone(), surface: this.surface } : null;
     }
 
     /** Mesma trajetória para atacar e revidar. Testa na altura do golpe, inclusive junto ao chão. */
@@ -406,7 +420,7 @@ export class Acao {
             if (blow) this.app.brawl.strike(entity, type, dx * k, dz * k, blow);
             else patrol.hitOfficer(entity, dx * k, dz * k, 8, 'shot');
         }
-        else if (type === 'police' || type === 'car') hit.car = world.parts.traffic.hit(entity, dx * k, dz * k, point, course);
+        else if (type === 'police' || type === 'car') hit.car = world.parts.traffic.hit(entity, dx * k, dz * k, point, course, hit.surface);
     }
 
     shoot() {
@@ -443,7 +457,7 @@ export class Acao {
         flash.visible = true;
         flash.material.rotation = Math.random() * 6.28;
         flash.scale.setScalar(.17 + Math.random() * .11);
-        this.spark.visible = hit?.type === 'car' || hit?.type === 'police';
+        this.spark.visible = !!hit?.car && !hit.car.pane && !hit.car.open;
         const line = this.tmp.subVectors(this.aim, this.muzzle);
         this.flight = line.length();
         this.flown = 0;
@@ -511,9 +525,9 @@ export class Acao {
         if (hit.type === 'car' || hit.type === 'police') {
             const { glass, hurt, victim, alarm, at } = hit.car;
             if (glass) {
-                effects.glass(at.x, at.y, at.z, glass === 'estoura' ? 34 : 9);
-                audio.glass();
-            } else if (!hurt) audio.clank();
+                effects.glass(at.x, at.y, at.z, glass === 'estoura' ? 34 : 9, 0, 0, hit.entity);
+                audio.glass(glass, at.y - (hit.entity.y ?? 0));
+            } else if (!hurt && !hit.car.open) audio.clank();
             if (hurt) effects.blood(at.x + course.x * .3, at.y, at.z + course.z * .3, course.x, course.z, glass === 'trinca' ? .6 : 1.2);
             if (alarm) audio.alarm();
             if (hit.type === 'car' && (glass || hurt) && hurt !== 'dead') this.app.talk?.shout?.('vidro', hit.entity);

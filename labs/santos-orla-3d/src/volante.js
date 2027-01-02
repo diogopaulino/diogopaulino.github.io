@@ -195,6 +195,8 @@ export class Driver {
         const car = this.traffic.drive(dt, input);
         player.drive(car, dt);
         if (car.impact > 1.5) audio.bump(car.impact);
+        if (car.impact > 4 && (car.hitX !== undefined || car.rearImpact > 4 || car.victimImpact))
+            this.app.world.parts.life?.impact?.(car.hitX ?? car.x, car.hitZ ?? car.z, car.impact);
         const { truce } = this.app.missions;
         if (truce) car.faultImpact = 0;
         if (car.impact > 9 && !truce) this.app.brawl.hurt((car.impact - 9) * 3.2, 0, 0);

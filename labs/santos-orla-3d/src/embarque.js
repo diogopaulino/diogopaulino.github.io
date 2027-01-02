@@ -324,10 +324,11 @@ export class Embarque {
         s.jab = s.smash ? Math.sin(Math.PI * clamp(s.t / s.smash, 0, 1)) : 0;
         if (s.smash && !s.broken && s.t > s.smash * 0.5) {
             s.broken = true;
-            s.car.panes |= sidePane(s.side, DOOR);
-            const p = this.at(s.car, DOOR, s.side * s.car.wid / 2);
-            this.app.effects.glass(p.x, s.car.y + 1.12, p.z);
-            this.app.audio.glass?.();
+            s.car.panes |= sidePane(s.side, s.door, s.car.kind);
+            const p = this.at(s.car, s.door, s.side * s.car.wid / 2);
+            const height = s.bus ? 2.05 : 1.12;
+            this.app.effects.glass(p.x, s.car.y + height, p.z, 26, 0, 0, s.car);
+            this.app.audio.glass?.('estoura', height);
         }
         if (s.driven) {
             s.tug = span(t, 0.36, 0.55) * (1 - span(t, a - 0.05, a + 0.2));

@@ -132,3 +132,45 @@ test('salva posição, rumo, passageiros e penalidade do bote e recusa combinaç
     free.target.x = 0;
     assert.equal(validSave(free, list), false);
 });
+
+test('a gravação do reboque preserva o choque e as distâncias de parada sem vazar entre partidas', t => {
+    const app = scene();
+    const saves = Object.assign(Object.create(Partidas.prototype), { app });
+    const store = new Map();
+    globalThis.localStorage = { setItem: (k, v) => store.set(k, v), getItem: k => store.get(k) };
+    t.after(() => { delete globalThis.localStorage; });
+    const key = 'k0,-2.3', hit = { speed: 18, dx: .6, dz: -.8, cx: .4, cz: .3, stops: { base: 0, roda1: 1.2 } };
+    const sectors = app.world.sectors = { broken: new Set([key]), damage: new Map([[key, hit]]) };
+    assert.ok(saves.write(1));
+    sectors.broken.clear();
+    sectors.damage.clear();
+    assert.ok(saves.write(0));
+    assert.deepEqual(saves.read(0).broken, []);
+    assert.deepEqual(saves.read(0).damage, []);
+    assert.deepEqual(saves.read(1).broken, [key]);
+    assert.deepEqual(saves.read(1).damage, [[key, hit]]);
+    sectors.broken.add(key);
+    sectors.damage.set(key, { ...hit, stops: { base: NaN } });
+    assert.equal(saves.write(1), false);
+    assert.deepEqual(saves.read(1).damage, [[key, hit]]);
+});
+
+test('aceita a partida anterior sem avarias e rejeita impactos sem móvel ou com vetores inválidos', () => {
+    const d = snapshot(scene());
+    const key = 'b0,-2.3', hit = { speed: 13, dx: 1, dz: 0, cx: -.9, cz: 0 };
+    d.broken = [key];
+    delete d.damage;
+    assert.ok(validSave(d, list));
+    const check = damage => validSave({ ...d, damage }, list);
+    assert.ok(check([[key, hit]]));
+    for (const bad of [null, {}, [null], [[key]], [[key, null]], [['b9,-2.3', hit]]]) assert.equal(check(bad), false);
+    for (const bad of [{ speed: -1 }, { speed: Infinity }, { dx: 0 }, { dz: 1 }, { cx: 4 }, { cz: -1 },
+        { sx: 3 }, { sz: 1 }, { sx: 4, sz: -4 }, { sx: 0, sz: NaN },
+        { stops: [] }, { stops: null }, { stops: { base: -1 } }, { stops: { roda1: 30 } }, { stops: { teto: '1' } }]) {
+        assert.equal(check([[key, { ...hit, ...bad }]]), false);
+    }
+    d.broken = Array.from({ length: 49 }, (_, i) => 'b' + i + ',-2.3');
+    const all = d.broken.map(id => [id, hit]);
+    assert.ok(check(all.slice(1)));
+    assert.equal(check(all), false);
+});

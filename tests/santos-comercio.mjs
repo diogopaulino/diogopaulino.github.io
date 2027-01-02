@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const { MENUS } = await import('../labs/santos-orla-3d/src/cardapio.js');
 const { Comida } = await import('../labs/santos-orla-3d/src/comida.js');
-const { kioskMenu } = await import('../labs/santos-orla-3d/src/comercio.js');
+const { Comercio, kioskMenu } = await import('../labs/santos-orla-3d/src/comercio.js');
 
 test('todo item do cardápio tem preço inteiro, energia e um modelo válido para a mão', () => {
     const food = new Comida({ scene: { add() {} } });
@@ -43,4 +43,140 @@ test('comer devolve vida aos poucos e larga tudo ao sacar a arma', () => {
     app.actionKit.armed = true;
     food.update(0.05);
     assert.equal(food.item, null);
+});
+
+const { DUSK } = await import('../labs/santos-orla-3d/src/batch.js');
+const { hawkerShop } = await import('../labs/santos-orla-3d/src/ambulantes.js');
+const { warpZ } = await import('../labs/santos-orla-3d/src/config.js');
+const { KIOSK_BAY } = await import('../labs/santos-orla-3d/src/kiosks.js');
+
+function counter(sells = 'coco') {
+    const cart = { x: 0, z: 40, sells }, z = warpZ(cart.x, cart.z);
+    const seller = { cart, who: 123, h: { object: { position: { x: -0.15, z: z - 0.8 } } } };
+    const props = { carts: [cart] }, targets = [seller], walkers = [];
+    const life = {
+        forEachTarget(fn) { for (const p of targets) fn(p, 'person'); },
+        *hawkers() { for (const w of walkers) { const shop = hawkerShop(w); if (shop) yield shop; } }
+    };
+    const world = { parts: { life }, sky: { night: 0 }, sectors: { around: () => [{ props }] } };
+    const player = { x: 0, z: z + 2.1, look: Math.PI };
+    const app = {
+        world, player, missions: {}, race: {}, patrol: { state: {} }, actionKit: {}, driver: { cash: 100 },
+        ui: { toast() {} }, input: { clear() {} }, audio: {}, settings: {}, saveSettings() {},
+        talk: { speak(p, text) { app.hello = { p, text }; }, say(p) { app.bye = p; } }
+    };
+    const el = { open: false, showModal() { this.open = true; }, close() { this.open = false; }, querySelector: () => ({}) };
+    const food = { update() {}, start(item) { this.item = item; } };
+    const trade = Object.assign(Object.create(Comercio.prototype), { app, el, food, list() {} });
+    return { app, world, player, cart, seller, trade, props, targets, walkers, z };
+}
+
+test('carrinhos de coco, sorvete e bebidas fecham com a areia e perdem o pedido se forem destruídos', () => {
+    for (const menu of ['coco', 'sorvete', 'bebida']) {
+        const { trade, app, world, seller, cart } = counter(menu);
+        world.sky.night = DUSK;
+        assert.equal(trade.act(), true);
+        assert.equal(app.hello.p, seller);
+        assert.ok(app.hello.text);
+        world.sky.night += 0.001;
+        trade.update(0.01);
+        assert.ok(!trade.el.open && !trade.action);
+        world.sky.night = 0;
+        assert.equal(trade.act(), true);
+        cart.broken = true;
+        trade.pay(MENUS[menu].items[0]);
+        assert.equal(trade.action, '');
+        assert.ok(!trade.el.open && !trade.food.item && !app.bye);
+        assert.equal(app.driver.cash, 100);
+    }
+});
+
+test('um cliente ou o dono do outro balcão não atende no lugar de quem caiu ou fugiu', () => {
+    const { trade, targets, seller, props, cart, world, player, z } = counter();
+    targets.unshift({ who: 1, h: seller.h });
+    assert.equal(trade.find().who, seller);
+    for (const key of ['fall', 'flee', 'threat', 'stagger', 'alarm', 'panic', 'gone']) {
+        seller[key] = 1;
+        assert.equal(trade.action, '', key);
+        seller[key] = null;
+    }
+    world.sky.night = 1;
+    const kiosk = { x: 0, z: cart.z, names: ['Coco Itabaiana', 'Quiosque do Pastel'] };
+    props.kiosks = [kiosk];
+    player.x = -KIOSK_BAY;
+    player.z = z + 4;
+    const vendor = { kiosk, who: 5, h: { object: { position: { x: KIOSK_BAY, z: z + 0.55 } } } };
+    targets.push(vendor);
+    assert.equal(trade.action, '');
+    player.x = KIOSK_BAY;
+    assert.equal(trade.find().who, vendor);
+    assert.equal(trade.find().menu, 'pastel');
+});
+
+test('o alcance acompanha a caixa móvel e o diálogo continua com o dono até o pagamento', () => {
+    const { trade, app, walkers, props, player, z } = counter();
+    props.carts = [];
+    const w = { hawk: 'sorvete', lane: {}, who: 456, seen: true, lx: 0, lz: z - 0.95, left: { x: 0, z } };
+    walkers.push(w);
+    player.z = z + 3.21;
+    assert.equal(trade.action, '');
+    player.z = z + 3.19;
+    player.look = 0;
+    assert.equal(trade.action, '');
+    player.look = Math.PI;
+    assert.equal(trade.act(), true);
+    assert.equal(app.hello.p, w);
+    for (let i = 0; i < 60; i++) {
+        w.talk -= 0.1;
+        trade.update(0.1);
+        assert.ok(w.talk > 0);
+    }
+    const item = MENUS.sorvete.items[0];
+    trade.choose(item);
+    trade.pay(item);
+    assert.equal(app.driver.cash, 100 - item.price);
+    assert.equal(app.bye, w);
+    assert.equal(trade.food.item.name, item.name);
+});
+
+test('o ambulante em fuga ou sem carrinho não vende e não cobra se o dono da vaga mudar', () => {
+    const { trade, app, world, walkers, props, z } = counter();
+    props.carts = [];
+    const w = { hawk: 'milho', lane: {}, who: 12, seen: true, lx: 0, lz: z };
+    walkers.push(w);
+    assert.equal(trade.action, '');
+    w.left = { x: 0, z: z + 0.95 };
+    w.flee = {};
+    assert.equal(trade.action, '');
+    w.flee = null;
+    w.left.broken = true;
+    assert.equal(trade.action, '');
+    w.left = null;
+    w.hawk = 'mate';
+    assert.equal(trade.act(), true);
+    w.who++;
+    trade.pay(MENUS.mate.items[0]);
+    assert.equal(app.driver.cash, 100);
+    world.sky.night = 1;
+    assert.equal(trade.action, '');
+});
+
+test('ao trocar de partida o alarme e o pedido antigos não bloqueiam o balcão restaurado', () => {
+    const { trade, seller, cart, props, world, app } = counter();
+    let refreshed = 0;
+    trade.food.stop = () => { trade.food.item = null; };
+    world.parts.life.restoreVendors = () => { refreshed++; };
+    assert.ok(trade.act());
+    trade.alarm(cart.x, warpZ(cart.x, cart.z));
+    props.carts.length = 0;
+    trade.restore();
+    assert.equal(trade.action, '');
+    assert.ok(!trade.el.open && !trade.scare && !trade.who);
+    props.carts.push(cart);
+    trade.restore();
+    assert.equal(refreshed, 2);
+    trade.pay(MENUS.coco.items[0]);
+    assert.equal(app.driver.cash, 100);
+    assert.equal(trade.find().who, seller);
+    assert.equal(trade.action, 'Pedir coco gelado');
 });

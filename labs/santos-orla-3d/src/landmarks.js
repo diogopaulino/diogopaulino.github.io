@@ -1094,15 +1094,43 @@ function deck(site) {
     batch.add(parts.map(g => steel(g, .38)), null, { real: true });
     deckEntrance(site, (x0 + x1) / 2, Math.min(zw(x0), zw(x1)) - 4.6);
 
-    // vara apoiada no corrimão, linha até a água, balde e caixa de pesca de cada pescador
+    // Só o que ficou no chão vai ao lote estático. Varas, linhas e boias seguem as mãos em pesca.js.
     const gear = [];
-    for (const { x, z, out } of ANGLERS) {
-        const tip = [x + 0.5, Y + 2.7, z + out * 3.1];
-        gear.push(P.tube([[x + 0.34, Y + 0.55, z - out * 0.1], [x + 0.4, Y + 1.12, z + out * 0.5], [x + 0.46, Y + 1.95, z + out * 1.75], tip], 0.011, 0x1d2226, 5));
-        gear.push(P.cyl(0.035, 0.035, 0.07, x + 0.35, Y + 0.74, z + out * 0.02, 0x8b9196, 8).rotateX(0));
-        gear.push(P.tube([tip, [x + 0.52, Y + 0.6, z + out * 3.5], [x + 0.54, -0.2, z + out * 3.7]], 0.0035, 0xdfe6ea, 3));
-        gear.push(P.cyl(0.15, 0.115, 0.27, x - 0.5, Y + 0.135, z - out * 0.15, 0xf0f2f0, 12), P.cyl(0.135, 0.135, 0.01, x - 0.5, Y + 0.2, z - out * 0.15, 0x54707a, 12));
-        gear.push(P.box(0.42, 0.2, 0.24, x - 1.0, Y + 0.1, z - out * 0.1, 0x2f5d8a), P.box(0.43, 0.05, 0.25, x - 1.0, Y + 0.22, z - out * 0.1, 0xe9e4d6));
+    const boxes = [0x186268, 0x2d5279, 0x994435, 0x505f43];
+    for (const { x, z, out, id } of ANGLERS) {
+        const side = id % 3 === 2 ? 1 : -1, bx = x + side * 0.55, bz = z - out * (id % 2 ? 0.17 : 0.05);
+        const tint = boxes[id % boxes.length], pale = 0xeeeade;
+        // Balde aberto com alça, friso e água dentro.
+        gear.push(
+            P.cyl(0.151, 0.116, 0.245, bx, Y + 0.123, bz, pale, 14),
+            P.cyl(0.143, 0.143, 0.008, bx, Y + 0.245, bz, 0x45727b, 14),
+            P.cyl(0.144, 0.14, 0.042, bx, Y + 0.16, bz, tint, 14),
+            P.geo(new THREE.TorusGeometry(0.149, 0.01, 5, 14).rotateX(Math.PI / 2).translate(bx, Y + 0.25, bz), pale),
+            P.geo(new THREE.TorusGeometry(0.154, 0.006, 4, 10, Math.PI).rotateX(-out * 0.65).translate(bx, Y + 0.215, bz), 0x68727a)
+        );
+        site.solids.push({ x: bx, z: bz, r: 0.15 });
+        if (id % 3 !== 2) {
+            // Caixa térmica ou estojo de apetrechos, com pega e duas presilhas.
+            const cx = bx + side * 0.49, cz = z + out * 0.045, h = id % 2 ? 0.32 : 0.17;
+            gear.push(
+                P.box(0.46, h, 0.295, cx, Y + h / 2, cz, tint),
+                P.box(0.48, 0.055, 0.31, cx, Y + h + 0.022, cz, pale),
+                P.box(0.18, 0.02, 0.037, cx, Y + h + 0.094, cz, DARK)
+            );
+            for (const d of [-1, 1]) gear.push(
+                P.box(0.02, 0.045, 0.032, cx + d * 0.08, Y + h + 0.07, cz, DARK),
+                P.box(0.038, 0.077, 0.021, cx + d * 0.155, Y + h - 0.008, cz - out * 0.15, DARK)
+            );
+            site.solids.push({ x: cx, z: cz, r: 0.24 });
+        }
+        if (id % 2) {
+            const tx = x - side * 0.51, tz = z + out * 0.16;
+            gear.push(
+                steel(P.cyl(0.054, 0.058, 0.245, tx, Y + 0.123, tz, 0xa2adb3, 10)),
+                P.cyl(0.05, 0.055, 0.062, tx, Y + 0.275, tz, DARK, 10),
+                P.cyl(0.039, 0.029, 0.058, tx + 0.15, Y + 0.03, tz, tint, 8)
+            );
+        }
     }
     batch.add(dressed(gear, 0.2), null, { real: true, small: true, ghost: true });
 

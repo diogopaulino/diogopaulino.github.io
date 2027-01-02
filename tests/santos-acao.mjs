@@ -56,6 +56,19 @@ test('a lateral do carro, a viatura e o agente têm impactos distintos', () => {
     assert.equal(trace().type, 'person');
 });
 
+test('atravessa a caixa vazia acima do capô e usa o contato exato no vidro do carro', () => {
+    const { impact, people, cars, person, player, trace } = scene();
+    people.push(person(10));
+    cars.push({ x: 6, z: player.z, yaw: 0, len: 4.2, wid: 2, kind: 1 });
+    const traffic = impact.app.world.parts.traffic;
+    traffic.surface = () => null;
+    assert.equal(trace().type, 'person');
+    traffic.surface = () => ({ distance: 5.3, pane: 16 });
+    const h = trace();
+    assert.equal(h.point.x, 5.3);
+    assert.equal(h.surface.pane, 16);
+});
+
 test('um soco só alcança quem está próximo, à frente e sem barreira', () => {
     const { player, people, person, impact } = scene();
     people.push(person(-.8), person(2.1));

@@ -407,8 +407,8 @@ export function platformAt(x, z) {
     return null;
 }
 /** Pescadores no guarda-corpo do Deck: [x, z] reais, `out` = para onde a vara aponta. */
-export const ANGLERS = [[6, 1], [13, 1], [16.5, 1], [27, 1], [38, 1], [41, 1], [52, 1], [8, -1], [50, -1]].map(([d, out]) => ({
-    x: DECK_BAR.x0 + d, z: out > 0 ? DECK_BAR.z1 - 0.62 : DECK_BAR.z0 + 0.62, out
+export const ANGLERS = [[6, 1], [13, 1], [16.5, 1], [27, 1], [38, 1], [41, 1], [52, 1], [8, -1], [50, -1]].map(([d, out], id) => ({
+    x: DECK_BAR.x0 + d, z: out > 0 ? DECK_BAR.z1 - 0.62 : DECK_BAR.z0 + 0.62, out, id
 }));
 
 /** Posição de um ponto do mapa (s, n) no mundo. */

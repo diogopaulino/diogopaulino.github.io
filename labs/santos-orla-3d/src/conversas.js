@@ -6,6 +6,11 @@
  * `{canal}` e `{praia}` viram o canal e a praia mais próximos de quem fala.
  */
 export const FALAS = {
+    pesca: [
+        'Deixa a boia afundar um pouquinho antes de puxar.', 'Guarda um camarão pra mim, vai.', 'A maré tá levando a linha pro lado da balsa.',
+        'Aqui na Ponta eu aprendi a pescar com meu pai.', 'Olha a ponta da vara. Sentiu a beliscada?', 'Quando o navio passa, a água mexe até aqui.',
+        'A garrafa tá aí do lado. Quer um café?', 'Se vier pequenininho, a gente solta.', 'Falei que ia ficar só até virar a maré…'
+    ],
     calcada: [
         'Me encontra no {canal}, lado da praia.', 'Mó lua, hein. Cadê a sombra dessa cidade?', 'Vou ali pegar duas médias e já volto.',
         'Desci a serra só pra almoçar. Três horas de Imigrantes.', 'Falei que era rapidinho. Faz quarenta minutos.', 'Aqui é tudo perto. Longe é depois do túnel.',

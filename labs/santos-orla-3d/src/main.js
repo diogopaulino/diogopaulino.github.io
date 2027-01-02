@@ -283,6 +283,16 @@ class App {
         });
         this.player.blockers = this.world.playerSolids();
         this.player.space = this.world.sectors.space;
+        this.player.space.onHit = (type, x, z, speed) => {
+            this.world.parts.life?.impact?.(x, z, speed);
+            if (type === 'carrinho' || type === 'reboque') this.trade.alarm(x, z);
+            const rx = x - this.player.x, rz = z - this.player.z;
+            this.audio.furniture(type, speed, Math.hypot(rx, rz), (rz * Math.sin(this.player.look) - rx * Math.cos(this.player.look)) / 6);
+        };
+        if (this.world.parts.life) this.world.parts.life.onFishing = (kind, x, z) => {
+            const rx = x - this.player.x, rz = z - this.player.z;
+            this.audio.fishing(kind, Math.hypot(rx, rz), (rz * Math.sin(this.player.look) - rx * Math.cos(this.player.look)) / 5);
+        };
         this.player.people = this.world.parts.life?.bodies ?? [];
         this.race = new Pedal(this.scene);
         this.race.record(this.settings.pedalBest);

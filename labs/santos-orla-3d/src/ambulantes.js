@@ -9,10 +9,112 @@
 import * as THREE from 'three';
 import { P } from './props.js';
 import { limb } from './bike.js';
+import { worldGroundY } from './config.js';
+import { MENUS } from './cardapio.js';
+import { approachSpeed } from './livre.js';
+import { smoothstep } from '../../shared/gfx/core.js';
 
 const AHEAD = 0.95, WHEEL = 0.27, MAX = 6;
 export const HAWKS = ['milho', 'mate', 'sorvete', 'mate'];
+
+export function canServe(w) {
+    return w && !w.gone && !w.flee && !w.fall && !w.threat && !w.stagger && !w.alarm && !w.danger && !(w.panic > 0);
+}
+
+/** O alcance parte da caixa que o ambulante empurra. A voz sai de quem a empurra. */
+export function hawkerShop(w) {
+    if (!w.hawk || !w.seen || !canServe(w)) return null;
+    const seller = { x: w.lx, z: w.lz };
+    const counter = w.hawk === 'mate' ? seller : w.left;
+    if (!counter || counter.broken) return null;
+    return { x: counter.x, z: counter.z, menu: w.hawk, name: MENUS[w.hawk].name, seller, who: w };
+}
+
 const trunk = new THREE.Matrix4(), goal = new THREE.Vector3(), pole = new THREE.Vector3(), m = new THREE.Matrix4(), r = new THREE.Matrix4();
+
+/** O disco da caixa é menor que a cobertura. Consultar o movimento do para-choque
+ * em subpassos de até 25 cm, inclusive de ré. Um raspão lateral não solta a barra. */
+export function hitCart(w, car, dt, space) {
+    const at = w.left;
+    if (!at || at.broken || !CARTS[w.hawk] || !car || car.boat || !(dt > 0)) return false;
+    const x = at.x - car.x, z = at.z - car.z;
+    const { vx, vz } = car;
+    const v = Math.hypot(vx, vz);
+    if (!(v > 2.5) || Math.hypot(x, z) > car.len * .6 + .5 + v * dt || Math.abs(at.y - car.y) > 1.2) return false;
+    const sn = Math.sin(car.yaw), cs = Math.cos(car.yaw);
+    const n = Math.min(24, Math.ceil(v * dt / .25));
+    for (let i = n; i >= 0; i--) {
+        const t = dt * i / n, rx = x + vx * t, rz = z + vz * t;
+        const speed = approachSpeed(car, rx * sn + rz * cs, rx * cs - rz * sn, .35, vx, vz, sn, cs);
+        if (speed < Math.max(2.5, v * .28)) continue;
+        const s = Math.sin(at.yaw), c = Math.cos(at.yaw);
+        const side = Math.sign(rz * s - rx * c) || 1;
+        const way = Math.sign(vx * s + vz * c) || 1;
+        const angle = at.yaw + Math.round((Math.atan2(vx, vz) - at.yaw) / (Math.PI / 2)) * Math.PI / 2;
+        // Uma pancada fora do centro desvia a caixa para a quina livre.
+        // A componente transversal acaba no atrito, sem impulso para cima.
+        const across = rx * cs - rz * sn;
+        const sign = Math.sign(across) || side;
+        const distance = Math.min(Math.max(0, car.wid / 2 + .78 - Math.abs(across)), .17 * speed);
+        at.broken = true;
+        at.hit = {
+            slip: distance, sx: cs * sign, sz: -sn * sign, duration: Math.max(.18, 2 * distance / (.57 * speed)),
+            x: at.x, z: at.z, dx: vx / v, dz: vz / v, time: 0, v: Math.min(4.6, .32 * speed),
+            axis: new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle)), body: new THREE.Matrix4(),
+            side: speed >= 9 ? side : 0, way, wheel: speed >= 9 ? new THREE.Matrix4() : null
+        };
+        w.talk = w.service = w.patience = w.greeting = 0;
+        space?.onHit?.('carrinho', at.x, at.z, speed);
+        return true;
+    }
+    return false;
+}
+
+// Apoiar a malha pelos vértices, incluindo a borda do guarda-sol. A posição
+// da instância não muda depois do repouso e as etiquetas seguem a caixa.
+function bottom(geometry, matrix, sx = 0, sz = 0) {
+    const p = geometry.attributes.position.array, e = matrix.elements;
+    const a = e[1] - sx * e[0] - sz * e[2];
+    const b = e[5] - sx * e[4] - sz * e[6];
+    const c = e[9] - sx * e[8] - sz * e[10];
+    let y = Infinity;
+    for (let i = 0; i < p.length; i += 3) y = Math.min(y, p[i] * a + p[i + 1] * b + p[i + 2] * c);
+    return y + e[13] - sx * e[12] - sz * e[14];
+}
+
+function topple(at, dt, box, wheel) {
+    const h = at.hit;
+    if (h.time >= 2) return;
+    const t = h.time = Math.min(2, h.time + dt);
+    const slide = Math.min(t, h.v / 5), d = slide * (h.v - 2.5 * slide);
+    const u = Math.min(1, t / h.duration), slip = h.slip * u * (2 - u);
+    at.x = h.x + d * h.dx + h.sx * slip;
+    at.z = h.z + d * h.dz + h.sz * slip;
+    // A capota é mais larga que a caixa. Ela toca a areia antes dos 90°.
+    const after = Math.max(0, t - .58);
+    const tilt = 1.33 * smoothstep(0, .58, t) - .08 * Math.sin(19 * after) * Math.exp(-7 * after);
+    const body = h.body.makeRotationAxis(h.axis, tilt).multiply(r.makeRotationY(at.yaw));
+    const floor = worldGroundY(at.x, at.z);
+    const sx = worldGroundY(at.x + 1, at.z) - floor, sz = worldGroundY(at.x, at.z + 1) - floor;
+    let low = bottom(box, body, sx, sz);
+    for (const s of [-1, 1]) {
+        if (s === h.side) continue;
+        r.makeRotationX(at.roll).setPosition(s * .35, WHEEL, .12).premultiply(body);
+        low = Math.min(low, bottom(wheel, r, sx, sz));
+    }
+    at.y = floor - low + .002;
+    body.setPosition(at.x, at.y, at.z);
+    if (!h.wheel) return;
+    // Uma roda continua no rumo em que pode rolar, perde velocidade e deita no cubo.
+    const sn = Math.sin(at.yaw), cs = Math.cos(at.yaw);
+    const roll = Math.min(t, h.v / 2.6);
+    const along = h.way * roll * (h.v - 1.3 * roll);
+    const x = h.x + .35 * h.side * cs + (.12 + along) * sn;
+    const z = h.z - .35 * h.side * sn + (.12 + along) * cs;
+    h.wheel.makeRotationY(at.yaw).multiply(r.makeRotationZ(-h.side * Math.PI / 2 * smoothstep(.5, 1.3, t)))
+        .multiply(r.makeRotationX(at.roll + along / WHEEL));
+    h.wheel.setPosition(x, worldGroundY(x, z) - bottom(wheel, h.wheel) + .002, z);
+}
 
 /** Guarda-sol de gomos alternados. */
 function shade(y, rad, a, b) {
@@ -92,20 +194,37 @@ export function createHawkers(low) {
         trunk.copy(b.hips.matrix).multiply(b.spine.matrix).multiply(b.chest.matrix);
         limb(trunk, s > 0 ? b.armL : b.armR, s > 0 ? b.foreL : b.foreR, s > 0 ? b.handL : b.handR, goal.set(x, y, z).multiplyScalar(k), pole.set(s * 0.8, -0.8, -0.4));
     };
-    const cart = (kind, x, y, z, yaw, roll) => {
+    const cart = (kind, at, dt = 0) => {
         const mesh = carts[kind];
         if (mesh.count >= MAX) return;
-        m.makeRotationY(yaw).setPosition(x, y, z);
+        if (at.hit) {
+            topple(at, dt, mesh.geometry, wheels.geometry);
+            m.copy(at.hit.body);
+        } else m.makeRotationY(at.yaw).setPosition(at.x, at.y, at.z);
         mesh.setMatrixAt(mesh.count++, m);
         for (const s of signs[kind]) s.setMatrixAt(s.count++, m);
-        for (const s of [-1, 1]) wheels.setMatrixAt(wheels.count++, r.makeRotationX(roll).setPosition(s * 0.35, WHEEL, 0.12).premultiply(m));
+        for (const s of [-1, 1]) {
+            const matrix = s === at.hit?.side ? at.hit.wheel : r.makeRotationX(at.roll).setPosition(s * .35, WHEEL, .12).premultiply(m);
+            wheels.setMatrixAt(wheels.count++, matrix);
+        }
     };
     return {
         root,
         begin() { for (const mesh of all) mesh.count = 0; },
         /** Antes de `crowd.write`: mãos na barra do carrinho ou na alça dos galões. */
         pose(w) {
-            for (const s of [1, -1]) w.hawk === 'mate' ? reach(w.h, s, s * 0.31, 0.97, 0.02) : reach(w.h, s, s * 0.17, 0.98, AHEAD - 0.62);
+            const mate = w.hawk === 'mate';
+            const wave = w.greeting, k = w.h.object.scale.y;
+            if (wave > 0.001) w.h.bones.head.rotation.x += wave * 0.14 * Math.sin(w.service * 7.5);
+            for (const s of [1, -1]) {
+                // Quem leva os galões mantém a pegada e cumprimenta com a cabeça.
+                if (mate) reach(w.h, s, s * 0.31, 0.97, 0.02);
+                else {
+                    const free = s === w.waveSide ? wave : 0;
+                    const swing = 0.24 + 0.09 * Math.sin(15 * w.service);
+                    reach(w.h, s, s * (0.17 + free * swing), 1.03 + free * (1.72 * k - 1.03), AHEAD - 0.655 - 0.08 * free);
+                }
+            }
         },
         hold(w) {
             const { position: p } = w.h.object, s = Math.sin(w.yaw), c = Math.cos(w.yaw), k = w.h.object.scale.y;
@@ -118,11 +237,15 @@ export function createHawkers(low) {
                 return;
             }
             const at = w.left ??= {};
-            Object.assign(at, { x: p.x + s * AHEAD, y: p.y, z: p.z + c * AHEAD, yaw: w.yaw, roll: (w.dir * w.x) / WHEEL });
-            cart(w.hawk, at.x, at.y, at.z, at.yaw, at.roll);
+            const x = p.x + s * AHEAD, z = p.z + c * AHEAD;
+            // A roda só gira pelo deslocamento ao longo da marcha, mesmo nas curvas.
+            at.roll = (at.roll ?? 0) + ((x - (at.x ?? x)) * s + (z - (at.z ?? z)) * c) / WHEEL;
+            at.x = x; at.z = z; at.yaw = w.yaw;
+            at.y = worldGroundY(x, z);
+            cart(w.hawk, at);
         },
         /** A pessoa largou o carrinho e correu. */
-        left(w) { if (w.left) cart(w.hawk, w.left.x, w.left.y, w.left.z, w.left.yaw, w.left.roll); },
+        left(w, dt) { if (w.left) cart(w.hawk, w.left, dt); },
         end() {
             for (const mesh of all) {
                 mesh.visible = mesh.count > 0;
