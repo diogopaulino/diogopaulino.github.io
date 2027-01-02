@@ -716,7 +716,7 @@ export const LANDMARKS = [
     {
         id: 'aquario', short: 'Aquário', face: Math.PI,
         name: 'Aquário Municipal',
-        blurb: 'Primeiro aquário do Brasil (1945), na Ponta da Praia.',
+        blurb: 'O aquário mais antigo do Brasil (1945), na Ponta da Praia.',
         ...arrive(PLACES.aquario.x, 1), pitch: -0.25, y: 12, kind: 'building'
     },
     {

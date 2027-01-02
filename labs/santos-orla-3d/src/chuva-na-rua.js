@@ -57,7 +57,7 @@ export function umbrellas(root, count) {
             tmp.scale.set(radius, w.scale, radius);
             tmp.updateMatrix();
             mesh.setMatrixAt(used, tmp.matrix);
-            mesh.setColorAt(used++, color.set(COLORS[w.who % COLORS.length]));
+            mesh.setColorAt(used++, color.set(COLORS[(w.who >>> 0) % COLORS.length]));
         },
         finish() {
             mesh.visible = used > 0;

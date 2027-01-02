@@ -172,6 +172,9 @@ export class Prisao {
         patrol.units.reset();
         if (player.riding) player.toggleBike();
         app.goTo(at.x + 9, warpZ(at.x + 9, (ZONES.promenade[0] + ZONES.promenade[1]) / 2), at.x > x ? -Math.PI / 2 : Math.PI / 2);
+        const [px, pz] = player.space.nearest(player.x, player.z, 1.1, 8) || [player.x, player.z];
+        player.reset(px, pz, player.yaw);
+        rig.snap(player);
         app.syncBikeUi();
         if (c.fine) transact(app, 'Multa · ' + c.reason, -c.fine);
         else app.saveSettings();

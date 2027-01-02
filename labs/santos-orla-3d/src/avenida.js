@@ -154,10 +154,11 @@ const SHORT = [[/^Avenida /, 'Av. '], [/^Rua /, 'R. '], [/^Praça /, 'Pça. '], 
     [/Almirante /, 'Alm. '], [/Coronel /, 'Cel. '], [/Capitão /, 'Cap. '], [/General /, 'Gal. '], [/Conselheiro /, 'Cons. '], [/Senador /, 'Sen. '],
     [/Vereador /, 'Ver. '], [/Ministro /, 'Min. '], [/Prefeito /, 'Pref. '], [/Doutor /, 'Dr. ']];
 const shorten = (name) => SHORT.reduce((s, [re, to]) => s.replace(re, to), name).replace('Dr. Dr.', 'Dr.');
-/** Nome da avenida da praia em cada trecho, pelos endereços do mapa. */
+/** Nome da avenida da praia em cada trecho, pelos endereços do mapa. Da Rua Carlos de Campos em
+ * diante, a antiga Saldanha da Gama é Avenida Rei Pelé (Lei 4.550/2024). */
 export const avenueAt = (x) => {
     const s = x + S0;
-    return s < 2425 ? 'Avenida Presidente Wilson' : s < 3385 ? 'Avenida Vicente de Carvalho' : s < 6170 ? 'Avenida Bartolomeu de Gusmão' : 'Avenida Almirante Saldanha da Gama';
+    return s < 2425 ? 'Avenida Presidente Wilson' : s < 3385 ? 'Avenida Vicente de Carvalho' : s < 5954 ? 'Avenida Bartolomeu de Gusmão' : 'Avenida Rei Pelé';
 };
 
 /** Disco recortado de uma placa do atlas (a placa pintada é quadrada). */

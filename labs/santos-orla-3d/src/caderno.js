@@ -9,7 +9,7 @@ const NOTES = {
     urubuquecaba: 'Na maré baixa, a areia quase liga a ilha à praia. Benedito Calixto pintou essa paisagem.',
     skatepark: 'A pista do Novo Quebra-Mar tem 2.400 m². Foi inaugurada na final do Brasileiro de Street de 2023.',
     tomie: 'A onda vermelha de 15 metros celebra o centenário da imigração japonesa. Tomie Ohtake deixou a obra sem título.',
-    emissario: 'Sob o parque passa o emissário. A tubulação avança 4,9 km mar adentro.',
+    emissario: 'Sob o parque passa o emissário. A tubulação avança uns 4,5 km mar adentro.',
     museuSurfe: 'Nos anos 1930, Thomas Rittscher surfou no Gonzaga com uma prancha feita a partir de uma revista.',
     japoneses: 'Essa família de bronze quase foi parar numa moeda japonesa do centenário da imigração.',
     saturnino: 'Saturnino de Brito separou a água da chuva do esgoto. Os canais mudaram a saúde e o desenho da cidade.',

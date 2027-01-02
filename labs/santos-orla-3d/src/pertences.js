@@ -109,7 +109,7 @@ export function createBelongings(crowd, low) {
         /** Antes de `crowd.write`. `sway` 0–1: ciclo do passo, para o braço não congelar. */
         pose(p, t, sway) {
             const { h, item } = p, s = h.object.scale.y, b = h.bones;
-            const sip = Math.max(0, Math.sin(t * 0.55 + (p.who % 17))) ** 6;       // leva à boca de vez em quando
+            const sip = Math.max(0, Math.sin(t * 0.55 + ((p.who >>> 0) % 17))) ** 6;       // leva à boca de vez em quando
             if (item === 'celular') {
                 arm(h, -0.12, 1.16 * s, 0.33 * s);
                 b.neck.rotation.x += 0.2; b.head.rotation.x += 0.26; b.head.rotation.y -= 0.12;
@@ -129,7 +129,7 @@ export function createBelongings(crowd, low) {
                 up.makeRotationY(Math.atan2(e[8], e[10])).setPosition(e[12], e[13] - 0.075, e[14]);
                 m.copy(up);
             } else m.multiplyMatrices(bone[name], fit);
-            mesh.setColorAt(mesh.count, ['mochila', 'body'].includes(p.item) ? TINT[p.who % TINT.length] : p.item === 'prancha' ? TINT[[0, 0, 5, 0, 1][p.who % 5]] : ANY);
+            mesh.setColorAt(mesh.count, ['mochila', 'body'].includes(p.item) ? TINT[(p.who >>> 0) % TINT.length] : p.item === 'prancha' ? TINT[[0, 0, 5, 0, 1][(p.who >>> 0) % 5]] : ANY);
             mesh.setMatrixAt(mesh.count++, m);
         },
         end() {
