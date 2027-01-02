@@ -36,7 +36,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ZONES, LAND_Y, S0, N0, X_WEST, X_EAST, PLACES, CANALS, warpZ, warpSlope, unwarpZ } from './config.js';
+import { indexSurface, touchMesh } from './superficies.js';
+import { sectorOf, ZONES, LAND_Y, S0, N0, X_WEST, X_EAST, PLACES, CANALS, warpZ, warpSlope, unwarpZ } from './config.js';
 import { REAL } from './orla-real.js';
 import { EDIFICIOS } from './edificios-osm.js';
 import { HORIZONTE } from './horizonte.js';
@@ -682,6 +683,27 @@ export function createCity(quality) {
     const mesh = new THREE.InstancedMesh(K.box, K.facade, list.length);
     mesh.name = 'skyline';
     mesh.add(irregular.mesh);
+    // As casas afastadas permanecem na camada global mesmo no celular.
+    // O raio usa o contorno OSM ou a mesma caixa girada da instância.
+    // Guardamos o índice antes que cover() oculte a primeira fila.
+    indexSurface(irregular.mesh);
+    const rows = new Map();
+    function keep(b, index, cut) {
+        const key = sectorOf(b.x);
+        let row = rows.get(key);
+        if (!row) rows.set(key, row = { maxZ: -Infinity, cells: [] });
+        let radius = Math.hypot(b.w, b.d) * .5;
+        const outline = b.osm?.outline;
+        if (outline) for (let i=0; i<outline.length; i+=2) {
+            radius = Math.max(radius, Math.hypot(outline[i], outline[i+1]) / 10);
+        }
+        radius += .01 + b.h * Math.abs(b.lean);
+        row.maxZ = Math.max(row.maxZ, b.z + radius);
+        row.cells.push({ x: b.x, z: b.z, radius, index, cut });
+    }
+    for (const [b, cut] of irregular.cuts) keep(b, -1, cut);
+    const proxy = new THREE.Mesh(K.box, K.facade);
+    indexSurface(proxy);
     const info = new Float32Array(list.length * 4);
     const roof = new Float32Array(list.length * 3);
     const m = new THREE.Matrix4();
@@ -689,6 +711,7 @@ export function createCity(quality) {
     const col = new THREE.Color();
     list.forEach((b, k) => {
         mesh.setMatrixAt(k, buildingFrame(b, m).multiply(sc.makeScale(b.w, b.h, b.d)));
+        keep(b, k);
         mesh.setColorAt(k, col.set(b.tint));
         info.set([b.seed, b.kind, b.look, b.floors], k * 4);
         col.set(b.roofColor).toArray(roof, k * 3);
@@ -724,6 +747,35 @@ export function createCity(quality) {
         cover,
         facade: K.facade,
         count: BUILDINGS.length,
+        surface(ray, limit) {
+            const { x, z } = ray.origin, i = sectorOf(x);
+            const dx = ray.direction.x, dz = ray.direction.z;
+            const horizontal = dx*dx + dz*dz;
+            let best = null;
+            for (let j = i - 1; j <= i + 1; j++) {
+                const row = rows.get(j);
+                if (!row || z + Math.min(0, dz * limit) > row.maxZ) continue;
+                for (const cell of row.cells) {
+                    const u = cell.x - x, v = cell.z - z;
+                    const t = horizontal > 0 ? Math.max(0, Math.min(limit, (u*dx + v*dz) / horizontal)) : 0;
+                    if ((u-t*dx)**2 + (v-t*dz)**2 > cell.radius**2) continue;
+                    let h;
+                    if (cell.cut) {
+                        h = touchMesh(ray, irregular.mesh, limit, cell.cut[0], cell.cut[1]);
+                    } else {
+                        if (!mesh.instanceMatrix.array[cell.index*16+5]) continue;
+                        mesh.getMatrixAt(cell.index, proxy.matrixWorld);
+                        h = touchMesh(ray, proxy, limit);
+                        // A caixa é compartilhada. A marca fica no espaço do mundo.
+                        if (h) h.mesh = mesh;
+                    }
+                    if (!h) continue;
+                    best = h;
+                    limit = h.distance;
+                }
+            }
+            return best;
+        },
         setNight(k) {
             uNight.value = k;
         }

@@ -94,7 +94,7 @@ const bake = (items) => run(baking(items));
 // trechos de 24 m permite reduzir o intervalo enviado à GPU sem dividir a
 // malha. As partes removíveis compartilham origem e ficam consecutivas.
 const strip = it => Math.floor((it.matrix?.elements[12] || 0) / 24);
-function* baking(items, bands = null) {
+function* baking(items, bands = null, beach = false) {
     if (bands) items.sort((a, b) => strip(a) - strip(b));
     let verts = 0;
     let indices = 0;
@@ -109,7 +109,7 @@ function* baking(items, bands = null) {
     const sf = new Uint8Array(verts * 4);
     const idx = verts > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
     const index = new THREE.BufferAttribute(idx, 1);
-    const removable = [];
+    const removable = [], fragile = [];
     let v = 0;
     let k = 0;
     let work = 0;
@@ -188,11 +188,13 @@ function* baking(items, bands = null) {
             }
         }
         const I = g.index.array;
+        if (g.userData.fragile) fragile.push({ kind: g.userData.fragile, start: k, end: k + I.length });
         if (bands) {
             const id = strip(item);
             let band = bands.at(-1);
             if (band?.id !== id) {
                 band = { id, start: k, min: Infinity, max: -Infinity };
+                if (beach) band.box = new THREE.Box3();
                 bands.push(band);
             }
             band.end = k + I.length;
@@ -201,6 +203,7 @@ function* baking(items, bands = null) {
             for (let i = v * 3; i < (v + n) * 3; i += 3) {
                 band.min = Math.min(band.min, pos[i]);
                 band.max = Math.max(band.max, pos[i]);
+                if (beach) band.box.expandByPoint(_v.fromArray(pos, i));
             }
         }
         // Cada banco ocupa um intervalo contínuo no próprio lote estático. Na quebra
@@ -232,10 +235,37 @@ function* baking(items, bands = null) {
     out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     out.setAttribute('aSurf', new THREE.BufferAttribute(sf, 4, true));
     out.setIndex(index);
+    if (fragile.length) out.userData.fragile = fragile;
     if (removable.length) out.userData.removable = removable;
     for (const range of removable) range.geometry = out;
     out.computeBoundingSphere();
     return out;
+}
+
+// Na areia, cadeiras e guarda-sóis pertencem a uma malha por categoria
+// e setor. Cada passe só precisa da faixa entre a primeira e a última
+// caixa no seu volume de visão. A câmera da luz vê uma faixa diferente.
+// Restaurar o intervalo original preserva o teste de tiros entre quadros.
+const clipped = new THREE.Frustum();
+function beachPass(mesh, bands) {
+    const g = mesh.geometry;
+    let start, count;
+    function trim(camera) {
+        start = g.drawRange.start;
+        count = g.drawRange.count;
+        _w.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+        clipped.setFromProjectionMatrix(_w, camera.coordinateSystem, camera.reversedDepth);
+        let lo = Infinity, hi = 0;
+        for (const b of bands) {
+            if (b.start >= start + count || b.end <= start || !clipped.intersectsBox(b.box)) continue;
+            lo = Math.min(lo, b.start);
+            hi = Math.max(hi, b.end);
+        }
+        g.setDrawRange(hi ? lo : 0, hi ? hi - lo : 0);
+    }
+    mesh.onBeforeRender = (renderer, scene, camera) => trim(camera);
+    mesh.onBeforeShadow = (renderer, scene, camera, shadowCamera) => trim(shadowCamera);
+    mesh.onAfterRender = mesh.onAfterShadow = () => g.setDrawRange(start, count);
 }
 
 const GRAIN = /* glsl */ `
@@ -279,7 +309,18 @@ function staticMaterial(map) {
                 vWash = vec2(vPw.y - ${LAND_Y.toFixed(2)}, normal.y);`);
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying vec4 vSurf;\nvarying vec2 vWash;\nvarying vec3 vPw;\nvarying vec3 vNw;\nuniform highp sampler2DArray uWall;\nuniform sampler2D uWear;\nvec3 grain;\nfloat grainK, grainRust = 0.0;\n#define SOLID_UV ${(16 / ATLAS_W).toFixed(6)}\n${WASH_GLSL}`)
-            .replace('#include <map_fragment>', GRAIN + OBJECT_WEAR)
+            .replace('#include <map_fragment>', GRAIN + OBJECT_WEAR + `
+                // Reflexão da faixa clara do horizonte nas vitrines. A face
+                // vista de lado devolve mais luz que a face vista de frente.
+                if (vSurf.x < .06 && abs(vSurf.y - .235) < .003) {
+                    vec3 sight = normalize(vPw - cameraPosition);
+                    vec3 bounced = reflect(sight, normalize(vNw));
+                    float grazing = pow(1.0 - abs(dot(sight,normalize(vNw))), 4.);
+                    float band = exp(-abs(bounced.y - .08) * 9.);
+                    vec3 haze = mix(vec3(.035,.054,.06), vec3(.23,.39,.49),smoothstep(-.22,.23,bounced.y));
+                    diffuseColor.rgb = diffuseColor.rgb * vec3(.69,.8,.86)
+                        + (haze + band * vec3(.25,.21,.17)) * (.29 + .35*grazing) * (1.0 - .85*uNight);
+                }`)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
                 if (grainK > 0.0) {
                     vec3 gdx = dFdx(vViewPosition), gdy = dFdy(vViewPosition);
@@ -298,6 +339,10 @@ function staticMaterial(map) {
 }
 
 export const steel = (g, rough = 0.36) => surf(g, rough, 0.82);
+export function fragile(g, kind) {
+    g.userData.fragile = kind;
+    return g;
+}
 export const glass = (g) => surf(g, 0.05, 0.12);
 export const lit = (g, glow, rough = 0.4) => surf(g, rough, 0, glow);
 /** Madeira aparente: guarda na UV os metros ao longo do lado maior da peça (veio) e através dele. */
@@ -542,9 +587,10 @@ export class StaticBatch {
             this.slices.delete(`1:${kind}`);
         }
         for (const slice of this.slices.values()) {
-            const bands = slice.small && slice.tris >= FOLD ? [] : null;
-            const mesh = new THREE.Mesh(yield* baking(slice.items, bands), this.material);
-            if (bands?.length > 1) mesh.userData.bands = bands;
+            const bands = (slice.small || slice.day) && slice.tris >= FOLD ? [] : null;
+            const mesh = new THREE.Mesh(yield* baking(slice.items, bands, slice.day), this.material);
+            if (bands?.length > 1 && slice.small) mesh.userData.bands = bands;
+            if (bands?.length > 1 && slice.day) beachPass(mesh, bands);
             mesh.castShadow = slice.cast;
             mesh.receiveShadow = true;
             mesh.matrixAutoUpdate = false;

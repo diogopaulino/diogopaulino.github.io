@@ -7,6 +7,7 @@ import { Baia, BAIA } from './baia.js';
 import { Mare, MARE } from './mare.js';
 import { Placa, PLATE } from './placa.js';
 import { Tape, TAPE } from './fita.js';
+import { PESCA, Pescaria } from './pescaria.js';
 import { FOTO, Foto } from './foto.js';
 import { RETRETA, Retreta } from './retreta.js';
 import { CHAPTERS, FERRY, FERRY_TIME, JOBS, RENT, isOpen, nextChapter, rankOf } from './campanha.js';
@@ -31,7 +32,7 @@ const TASKS = [
     { ...FOTO, description: 'Jô quer montar uma exposição sobre o surfe. ' + FOTO.description + ' R$ 90.' },
     { ...point('Táxi do Gonzaga', PLACES.bandeiras.x, -4.15), id: 'taxi', description: 'Busque um passageiro e leve-o ao destino. Dirija sem bater nem passar no vermelho para ganhar o bônus.' },
     { ...point('Pedal dos canais', startX, 5.78), id: 'pedal', description: 'Cruze os cinco arcos na ciclovia até o Canal 6. Cada acerto rende R$ 15 na chegada.' },
-    BAIA, ...SEA_JOBS
+    BAIA, ...SEA_JOBS, PESCA
 ].sort((a, b) => order(a.id) - order(b.id));
 /** Resgate: fôlego de cada banhista e distância do segundo ao longo da praia. */
 const BREATH = 75, SECOND = 46;
@@ -93,6 +94,7 @@ export class Missions {
         this.mare = new Mare(this);
         this.baia = new Baia(this);
         this.retreta = new Retreta(this);
+        this.pesca = new Pescaria(this);
         this.foto = new Foto(app, () => this.finish(90));
         this.enredo = new Enredo(this);
         this.card = new Cartao(this);
@@ -192,6 +194,7 @@ export class Missions {
         if (this.id === 'placa') return this.placa.target;
         if (this.id === 'fita') return this.tape.target;
         if (this.id === 'foto') return this.foto.target;
+        if (this.id === 'pesca') return this.pesca.target;
         if (this.id === 'expresso') return DROPS[this.stage];
         if (this.id === 'resgate') return this.stage < 2 ? this.swimmer : this.shore;
         return null;
@@ -231,6 +234,7 @@ export class Missions {
         if (id === 'retreta') this.retreta.arrive();
         if (id === 'fita') this.tape.start();
         if (id === 'foto') this.foto.start();
+        if (id === 'pesca') this.pesca.start();
         if (id === 'expresso') {
             a.world.arrive(RELEASE.x);
             a.driver.enter(a.driver.traffic.startCar(RELEASE.x));
@@ -274,6 +278,7 @@ export class Missions {
         if (!this.id) return;
         if (this.id === 'fita') this.tape.stop();
         if (this.id === 'foto') this.foto.stop();
+        if (this.id === 'pesca') this.pesca.stop();
         if (this.id === 'resgate') {
             this.rope.visible = this.ring.visible = false;
             this.app.player.pickup = null;
@@ -306,6 +311,7 @@ export class Missions {
         if (this.id === 'placa') return this.placa.action;
         if (this.id === 'fita') return this.tape.action;
         if (this.id === 'foto') return this.foto.action;
+        if (this.id === 'pesca') return this.pesca.action;
         if (this.id === 'resgate' && !this.stage && this.aimed()) return 'Lançar boia';
         return '';
     }
@@ -324,6 +330,7 @@ export class Missions {
         if (this.id === 'placa') return this.placa.act();
         if (this.id === 'fita') return this.tape.act();
         if (this.id === 'foto') return this.foto.act();
+        if (this.id === 'pesca') return this.pesca.act();
         if (this.scripted) return this.enredo.act();
         if (this.id !== 'resgate' || this.stage || !this.aimed()) return;
         this.from.copy(this.ring.position);
@@ -344,6 +351,7 @@ export class Missions {
         if (this.aquatic) return this.app.nautica.task(dt);
         if (this.id === 'fita') return this.tape.update();
         if (this.id === 'foto') return this.foto.update(dt);
+        if (this.id === 'pesca') return this.pesca.update(dt);
         if (this.id === 'expresso') this.express(dt);
         else this.rescue(dt);
     }

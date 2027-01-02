@@ -40,7 +40,7 @@ import { canReach } from './space.js';
 import { openSight } from './ocorrencia.js';
 import { clipOf, locomotion, motionReady, strideLength } from './motion.js';
 import { ZONES, warpZ, worldGroundY } from './config.js';
-import { postoSpots } from './props.js';
+import { nearestPost } from './props.js';
 import { transact } from './caderno.js';
 import { letreiro } from './letreiro.js';
 import { BUS, twoWheels } from './frota.js';
@@ -182,7 +182,7 @@ export class Luta {
         const { player, driver } = app;
         letreiro.hide();
         const x = player.x;
-        const posto = postoSpots().reduce((a, b) => (Math.abs(a.x - x) < Math.abs(b.x - x) ? a : b));
+        const posto = nearestPost(x);
         const failed = app.missions.checkpoint();
         const lost = Math.min(60, Math.floor(driver.cash * 0.1));
         app.cancelTask();
@@ -190,6 +190,12 @@ export class Luta {
         app.patrol.units.reset();
         this.reset();
         app.goTo(posto.x + 14, warpZ(posto.x + 14, (ZONES.promenade[0] + ZONES.promenade[1]) / 2), -Math.PI / 2);
+        // O setor está montado agora. Evite acordar dentro de um carrinho ou banco.
+        const clear = player.space.nearest(player.x, player.z, .55, 6);
+        if (clear && (clear[0] !== player.x || clear[1] !== player.z)) {
+            player.reset(clear[0], clear[1], player.yaw);
+            app.rig.snap(player);
+        }
         this.hp = this.max;
         this.show();
         if (failed) app.missions.failed(failed, 'Você apagou na briga. Recue para defender e coma algo antes de voltar.');
@@ -845,10 +851,22 @@ export class Luta {
         const bike = twoWheels(car);
         const r = world.parts.traffic.hit(car, ux, uz, from, dir);
         if (r.glass) {
-            effects.glass(r.at.x, r.at.y, r.at.z, r.glass === 'estoura' ? 30 : 9, 0, 0, car);
+            effects.glass(r.at.x, r.at.y, r.at.z, r.glass === 'estoura' ? 30 : 9, ux * .46, uz * .46, car);
+            if (r.exit) effects.glass(r.exit.x, r.exit.y, r.exit.z, 21, ux * .92, uz * .92, car);
             audio.glass(r.glass, r.at.y - (car.y ?? 0));
-        } else if (!bike && !r.open) audio.clank();
+        } else if (r.material === 2) audio.tyre(r.deflated);
+        else if (!r.open) audio.clank();
+        if (r.victim === 1 && car.passenger) {
+            this.app.driver.cancelFare();
+            this.app.ui.toast('Passageiro atingido · corrida interrompida', 2600);
+            return;
+        }
         if (!hit || r.victim !== 0) return;
+        if (!bike && Math.abs(car.v) > 1) {
+            const side = Math.sign(ux * Math.cos(car.yaw) - uz * Math.sin(car.yaw)) || 1;
+            car.stun = Math.max(car.stun || 0, .45);
+            car.spin = (car.spin || 0) + side * Math.min(.38, Math.abs(car.v) * .024);
+        }
         this.hurt(bike ? 11 : r.hurt === 'dead' ? 10 : 5, ux * 0.4, uz * 0.4);
         if (bike && !this.out && this.hp < 55 && Math.random() < 0.5 && boarding.bail(car.vx * 0.9 + ux * 2, car.vz * 0.9 + uz * 2)) this.app.driver.left();
     }

@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#0a1620">
     <title>Santos Orla 3D — missões e direção na orla | Diogo Paulino</title>
     <meta name="description"
-        content="Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.">
+        content="Recupere o quiosque do avô em 12 capítulos. Dirija por 7,5 km da orla de Santos, despiste a patrulha, pesque no Deck e ganhe prêmios ao explorar a cidade.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/santos-orla-3d/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow, max-image-preview:large">
@@ -20,7 +20,7 @@
     <meta property="og:url" content="https://diogopaulino.com.br/labs/santos-orla-3d/">
     <meta property="og:title" content="Santos Orla 3D — missões e direção na orla | Diogo Paulino">
     <meta property="og:description"
-        content="Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.">
+        content="Recupere o quiosque do avô em 12 capítulos. Dirija por 7,5 km da orla de Santos, despiste a patrulha, pesque no Deck e ganhe prêmios ao explorar a cidade.">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
     <meta property="og:image:alt" content="Táxi prata de faixa verde na avenida da praia em Santos, com ciclista, palmeiras e jardins ao pôr do sol">
     <meta property="og:image:width" content="1280">
@@ -30,7 +30,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Santos Orla 3D — missões e direção na orla | Diogo Paulino">
     <meta name="twitter:description"
-        content="Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.">
+        content="Recupere o quiosque do avô em 12 capítulos. Dirija por 7,5 km da orla de Santos, despiste a patrulha, pesque no Deck e ganhe prêmios ao explorar a cidade.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
     <meta name="twitter:image:alt" content="Táxi prata de faixa verde na avenida da praia em Santos, com ciclista, palmeiras e jardins ao pôr do sol">
 
@@ -39,13 +39,13 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=35">
+    <link rel="stylesheet" href="style.css?v=36">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="radar.css?v=12">
     <link rel="stylesheet" href="mapa.css?v=9">
     <link rel="stylesheet" href="foto.css">
     <link rel="stylesheet" href="acao.css?v=5">
-    <link rel="stylesheet" href="missoes.css?v=4">
+    <link rel="stylesheet" href="missoes.css?v=5">
     <link rel="stylesheet" href="salvos.css">
     <link rel="stylesheet" href="toque.css?v=19">
     <link rel="stylesheet" href="hud.css?v=2">
@@ -68,7 +68,7 @@
           "@type": "WebApplication",
           "name": "Santos Orla 3D",
           "url": "https://diogopaulino.com.br/labs/santos-orla-3d/",
-          "description": "Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.",
+          "description": "Recupere o quiosque do avô em 12 capítulos. Dirija por 7,5 km da orla de Santos, despiste a patrulha, pesque no Deck e ganhe prêmios ao explorar a cidade.",
           "datePublished": "2026-10-01",
           "dateModified": "2027-01-01",
           "applicationCategory": "EntertainmentApplication",
@@ -340,11 +340,14 @@
         </dialog>
         <dialog id="wallet" aria-labelledby="walletTitle">
             <div class="wallet-head">
-                <div><h2 id="walletTitle">Minha carteira</h2><b id="walletCash"></b></div>
+                <div><h2 id="walletTitle">Minha carteira</h2><b id="walletCash" aria-live="polite"></b></div>
                 <button id="walletClose" type="button" aria-label="Fechar carteira">×</button>
             </div>
+            <h3>Passaporte da orla</h3>
+            <p>Visite os pontos de cada roteiro e volte aqui para receber.</p>
+            <div id="trails"></div>
             <h3>Como ganhar dinheiro</h3>
-            <ul class="wallet-ways"><li><b>História</b> cada capítulo paga de R$ 80 a R$ 500</li><li><b>Corridas</b> num táxi, toque em Táxi; em outro carro, toque em Uber</li><li><b>Pedal dos canais</b> R$ 15 por arco certo</li><li><b>Olhar do surfe</b> três fotos, R$ 90</li></ul>
+            <ul class="wallet-ways"><li><b>História</b> cada capítulo paga de R$ 80 a R$ 500</li><li><b>Corridas</b> num táxi, toque em Táxi; em outro carro, toque em Uber</li><li><b>Pedal dos canais</b> R$ 15 por arco certo</li><li><b>Linha no Estuário</b> três tainhas, até R$ 120</li></ul>
             <button id="walletJobs" type="button">Escolher trabalho no mapa</button>
             <h3>Últimas movimentações</h3>
             <ul id="walletList"></ul>
@@ -616,7 +619,7 @@
     </main>
 
     <script src="/labs/shared.js?v=22" defer></script>
-    <script type="module" src="src/main.js?v=41"></script>
+    <script type="module" src="src/main.js?v=42"></script>
 </body>
 
 </html>

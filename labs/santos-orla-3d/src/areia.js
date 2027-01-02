@@ -393,3 +393,61 @@ export function menuBoard(P, batch, title, lines, key) {
         face.rotateX(-0.16).translate(0, 0.555, 0.117)
     ];
 }
+
+/** Gazebo dobrável de família, de 3 m de lado. Lona tensionada entre os
+ * quatro cantos com uma dobra nas bordas e respiradouro no cume. */
+export function familyTent(P, quads, twoSided, hue) {
+    const color = HUES[hue].shade;
+    const panels = [], parts = [];
+    for (let side = 0; side < 4; side++) {
+        const c = Math.cos(side * Math.PI / 2), s = Math.sin(side * Math.PI / 2);
+        const point = (x, y, z) => [x * c + z * s, y, z * c - x * s];
+        const roof = (u, r) => point(1.5 * r * u, 3.04 - .79 * r - .11 * (1 - u * u) * Math.sin(Math.PI * r), r * 1.5);
+        for (let j = 0; j < 4; j++) {
+            const l = j * .5 - 1, h = l + .5;
+            const tint = j === 0 || j === 3 ? color : hue % 3 === 0 ? 0xeee9da : color;
+            panels.push([[roof(l, 1), roof(h, 1), roof(h, .54), roof(l, .54)], tint],
+                [[roof(l, .54), roof(h, .54), roof(h, .17), roof(l, .17)], tint]);
+            const hem = u => point(1.5 * u, 2.045 + .037 * u * u, 1.507);
+            panels.push([[hem(l), hem(h), roof(h, 1), roof(l, 1)], color]);
+        }
+        panels.push([[roof(-1, .245), roof(1, .245), point(0, 3.11, 0)], 0xedece7]);
+        const [x, , z] = point(-1.45, 0, 1.45);
+        // A base enterrada acompanha até a areia mais inclinada sem
+        // deixar o lastro suspenso no canto voltado ao mar.
+        parts.push(steel(P.cyl(.022, .024, 2.38, x, 1.06, z, 0xc1c4c9, 6), .35),
+            cloth(P.cyl(.09, .14, .36, x, .035, z, 0xc3b49c, 6)));
+        const [bx, , bz] = point(0, 0, 1.45);
+        parts.push(steel(P.box(2.9, .028, .026, bx, 2.145, bz, 0x898c8e, side * Math.PI / 2)));
+    }
+    return [...twoSided(cloth(quads(panels)), .72), ...parts];
+}
+
+/** Caixa térmica soprada. Corpo afunilado e cantos chanfrados, tampa
+ * com aba e alça de três segmentos que fica deitada sobre a tampa. */
+export function coolerBox(P, quads) {
+    const rim = (w, d, y, c) => [
+        [-w+c, y, d], [w-c, y, d], [w, y, d-c], [w, y, c-d],
+        [w-c, y, -d], [c-w, y, -d], [-w, y, c-d], [-w, y, d-c]
+    ];
+    const shell = (base, top, tint) => {
+        const panels = [];
+        for (let i = 0; i < base.length; i++) {
+            const k = (i + 1) % base.length;
+            panels.push([[base[i], base[k], top[k], top[i]], tint]);
+            if (i > 0 && k !== 0) {
+                panels.push([[base[0], base[k], base[i]], tint]);
+                panels.push([[top[0], top[i], top[k]], tint]);
+            }
+        }
+        return surf(quads(panels), .59);
+    };
+    const body = shell(rim(.23, .15, 0, .024), rim(.25, .17, .32, .03), 0xffffff);
+    const lid = [
+        shell(rim(.266, .186, .31, .033), rim(.257, .177, .38, .03), 0xf5f3e7),
+        P.box(.36, .025, .033, 0, .398, 0, 0x495057),
+        P.box(.096, .066, .014, 0, .307, .182, 0xdbdce1)
+    ];
+    for (const side of [-1, 1]) lid.push(P.box(.03, .032, .033, .168 * side, .39, 0, 0xf7f6ee));
+    return { body, lid };
+}

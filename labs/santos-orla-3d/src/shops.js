@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { S0, X_WEST, X_EAST, ZONES, LAND_Y, warpZ, unwarpZ, mapX, mapZ } from './config.js';
 import { BUILDINGS, buildingFrame } from './city.js';
 import { BRANDS } from './fachadas.js';
-import { surf, steel, glass, lit, cloth } from './batch.js';
+import { surf, steel, glass, lit, cloth, fragile } from './batch.js';
 import { S } from './ground.js';
 import { P } from './props.js';
 import { WHITE, dressed, frame, boxGeo, hipRoofGeo } from './masonry.js';
@@ -40,6 +40,76 @@ function fascia(batch, name, [bg, fg], w, h, x, y, z, glow = 3) {
         do g.font = `700 ${size}px Arial, sans-serif`; while (g.measureText(name).width > sw - 14 && --size > 8);
         g.fillText(name, sw / 2, sh / 2 + 1);
     }, { glow, key: `loja:${name}` }), 0.5, 0, glow).translate(x, y, z);
+}
+
+/** Recortes de interior no atlas compartilhado. Os planos ficam atrás
+ * das esquadrias e continuam no lugar quando o vidro se desprende. */
+function interior(batch, type, segment, w) {
+    const key = type + '-' + segment;
+    return batch.sign(144, 192, w, 2.11, (g, W, H) => {
+        const warm = type === 'cafe' || type === 'hotel';
+        const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x,y,w,h); };
+        const shade = (a,b) => {
+            const grad = g.createLinearGradient(0,0,0,H);
+            grad.addColorStop(0,a);
+            grad.addColorStop(1,b);
+            return grad;
+        };
+        box(0,0,W,H,shade(warm ? '#262120' : '#192630', warm ? '#977560' : '#72899a'));
+        box(0,29,W,113,shade(warm ? '#996345' : '#456173', '#161d21'));
+        box(0,29,W,3,'#ecb976');
+        box(0,34,W,1,'#231c1e');
+        // Piso, rodapé e luz rasante da sanca.
+        box(0,143,W,49,shade('#18191b', warm ? '#e2ac79' : '#687682'));
+        for (let i = 0; i < 9; i++) box(0,143+i*i,W,1,'#171b2238');
+        for (let i = 0; i < 2; i++) {
+            const cx = 28 + i*85;
+            const glow = g.createRadialGradient(cx,32,1,cx,32,61);
+            glow.addColorStop(0,'#ffe1a396'); glow.addColorStop(1,'#ffcb7000');
+            box(0,0,W,H,glow);
+            box(cx-6,17,12,2,'#ffe7af');
+        }
+        if (type === 'hotel') {
+            for (let i=0;i<36;i++) box(4*i,36,1.4,100,'#28191694');
+            if (segment) {
+                box(14,49,116,47,'#3e3937'); box(17,52,110,41,shade('#345869','#ecdeab'));
+                box(17,76,110,17,'#375e65');
+                for (let i=0;i<22;i++) box(18+5*i,79+Math.sin(12*i)*2,4,.8,'#edede262');
+            }
+            box(0,111,W,43,'#664332'); box(0,115,W,4,'#f6bc74'); box(0,108,W,7,'#cab59c');
+            box(0,151,W,5,'#2c2120');
+            if (!segment) {
+                box(42,88,37,19,'#172027'); box(57,105,7,7,'#2e343b');
+                box(103,101,17,10,'#b88a4a');
+            }
+        } else {
+            // Prateleiras com embalagens, garrafas e pequenos expositores.
+            for (let j=0;j<4;j++) {
+                const y = 64 + j*20;
+                box(0,y-3,W,7,'#342924'); box(0,y+3,W,1,'#ffd795');
+                for (let i=0;i<15;i++) {
+                    const id = i*13 + j*7 + segment*17, x = 6 + i*9, h = 6 + id%8;
+                    const color = ['#254736','#774129','#998569','#282c3c','#a68152','#685853','#d4b48d'][id%7];
+                    box(x,y-h,6,h,color);
+                    if (type === 'cafe') box(x+2,y-h-3,2,4,color);
+                    box(x,y-h*.7,6,h*.4,'#e9debead');
+                    box(x+1,y-h,1,h,'#ffe9b742');
+                }
+            }
+            if (segment || warm) {
+                box(0,121,W,37,'#30241f');
+                for (let i=0;i<24;i++) box(6*i,123,4,28,'#6e4631');
+                box(0,116,W,6,'#c2a783');
+            }
+        }
+        if (warm) {
+            const x = segment ? 38 : 101;
+            box(x,0,1,23,'#141c26');
+            g.fillStyle='#201e20'; g.beginPath(); g.arc(x,33,11,Math.PI,2*Math.PI); g.fill();
+            box(x-9,33,18,2,'#fff1b3');
+        }
+        box(0,0,4,H,'#1c202959');
+    }, { glow: 1.15, key: 'interior-' + key });
 }
 
 /** Mesa de calçada com duas cadeiras. */
@@ -97,10 +167,25 @@ function storefront(site, b) {
             P.box(w + 0.1, 0.98, 0.16, cx, 3.25, F + 0.05, tone), steel(P.box(w, 0.06, 0.08, cx, 2.3, F + 0.06, 0x2c3236)));
         const m2 = Math.max(2, Math.round(w / 1.6));
         for (let i = 0; i <= m2; i++) parts.push(steel(P.box(0.07, 2.6, 0.1, cx - w / 2 + (w * i) / m2, 1.42, F + 0.06, 0x2c3236)));
-        const sw = Math.min(w * 0.94, 5.6);
-        parts.push(fascia(batch, shop.name, colors, sw, sw * 34 / 208, cx, 3.25, F + 0.15));
-        // o que se vê pelo vidro: balcão, prateleiras ou recepção
-        for (let i = 0; i < 4; i++) parts.push(P.box(w * 0.2, 0.5 + ((i * 7) % 3) * 0.25, 0.03, cx + (i - 1.5) * w * 0.24, 0.75, F + 0.05, [0xc48b4d, 0xd9d2c1, 0x8c4a34, 0x3f6470][i % 4]));
+        const canopy = o.toldo !== undefined;
+        const sw = Math.min(w * .94, canopy ? 3.12 : 5.6);
+        // Na frente de uma marquise baixa o nome precisa ficar na testeira.
+        if (canopy) parts.push(P.box(sw + .14, .55, .07, cx, 2.55, F + 2.028, tone));
+        parts.push(fascia(batch, shop.name, colors, sw, sw * 34 / 208, cx, canopy ? 2.55 : 3.25, F + (canopy ? 2.075 : .15)));
+        const type = shop.type === 'hotel' ? 'hotel' : eats ? 'cafe' : 'loja';
+        for (let i=0;i<m2;i++) {
+            const x = cx - w/2 + w * (i+.5) / m2;
+            const pane = interior(batch, type, (i+k)%2, w/m2-.066);
+            const backing = pane.clone().translate(x,1.216,F+.048);
+            const color = backing.attributes.color;
+            for (let j=0;j<color.count;j++) color.setXYZ(j,.68,.65,.63);
+            // A película tem metalicidade própria para a reflexão rasante.
+            parts.push(backing, fragile(surf(pane.translate(x,1.216,F+.084), .05, 60 / 255, 1.25),'pane'));
+            if (i === Math.floor(m2/2)) {
+                parts.push(steel(P.cyl(.017,.017,.42,x-w/m2*.36,1.09,F+.178,0xb7b0a4,8)));
+                for (const y of [.905,1.275]) parts.push(steel(P.cyl(.019,.019,.083,x-w/m2*.36,y,F+.137,0x958876,8,Math.PI/2)));
+            }
+        }
         if (eats) {
             // toldo listrado e mesas na calçada
             const stripes = o.toldo !== undefined || o.marquise ? 0 : Math.max(4, Math.round(w / 0.55));
@@ -110,7 +195,7 @@ function storefront(site, b) {
             }
             const gap = free - out;
             if (gap > 1.4) for (let i = 0; i < Math.min(4, Math.floor(w / 2.3)); i++) parts.push(...table(cx + (i - (Math.min(4, Math.floor(w / 2.3)) - 1) / 2) * 2.3, F + Math.min(gap - 0.5, 1.5), shop.type === 'bar' ? 0xd9a514 : 0x7a4a26));
-        } else if (shop.type === 'hotel') {
+        } else if (shop.type === 'hotel' && !canopy) {
             parts.push(P.box(Math.min(w, 5), 0.2, 2.2, cx, 2.75, F + 1.1, tone));
             for (const s of [-1, 1]) parts.push(steel(P.cyl(0.07, 0.07, 2.7, cx + s * Math.min(w, 5) * 0.44, 1.35, F + 2.0, 0xc9ccce, 8)));
         }

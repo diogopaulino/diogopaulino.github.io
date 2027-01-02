@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './santos-three.mjs';
-const { FRONT, REAR, crack, crashGlass, doorGlass, packFront, packRear, scars, seats, sidePane, trace } = await import('../labs/santos-orla-3d/src/tiros.js');
+const { FRONT, REAR, PUNCTURES, occupant, places, puncture, validPunctures, crack, crashGlass, doorGlass, packFront, packRear, scars, seats, sidePane, trace } = await import('../labs/santos-orla-3d/src/tiros.js');
 const { carBody, carTop } = await import('../labs/santos-orla-3d/src/cars.js');
 
 const body = { L: 4.5, W: 1.78, belt: 0.88, roof: 1.45, ground: 0.19 };
@@ -173,4 +173,80 @@ test('a patrulha usa a trajetória da traçante até a cabine na frente do ônib
     const end = tracer.position.clone().addScaledVector(shot.dir, .5 * tracer.scale.y);
     assert.ok(start.distanceTo(shot.from) < 1e-6);
     assert.ok(end.z - bus.z > 3.3 && end.y > 1.6);
+});
+
+test('o banco mais perto bloqueia o seguinte, salvo se vazio ou já desocupado', () => {
+    const c = car();
+    const through = [-2, .87, .166], d = [1, 0, 0];
+    assert.equal(occupant(c, body, through, d, 1).victim, 1);
+    assert.equal(occupant(c, body, through, d, 0).victim, 0);
+    assert.equal(occupant(c, body, through, d, 1, 1.2), null);
+    assert.equal(occupant(c, body, [-2, 1.18, .206], d, 1).head, true);
+    assert.equal(occupant(c, body, [-2, 1.18, .5], d, 1), null);
+    for (const kind of [5, 6]) assert.ok(seats(car({ kind })) < 2);
+});
+
+test('as 24 posições do salão do ônibus usam a mesma máscara de lugares da renderização', () => {
+    const c = car({ kind: 3, crew: .42 });
+    const bus = carBody('bus');
+    const spots = places(bus, 'bus');
+    const passengers = seats(c);
+    assert.equal(spots.length, 25);
+    assert.ok(passengers > 0xffff);
+    for (let id = 1; id <= 24; id++) {
+        const [x, y, z] = spots[id];
+        const hit = occupant(c, bus, [1.6 * Math.sign(x), y, z], [-Math.sign(x), 0, 0], passengers, 1);
+        assert.equal(hit?.victim, passengers & 1 << (id - 1) ? id : undefined);
+    }
+    c.left = passengers;
+    assert.equal(seats(c), 0);
+    assert.equal(occupant(c, bus, [1.6, 1.71, 4.87], [-1, 0, 0], 0)?.victim, 0);
+    assert.equal(packFront(c, 0xffffff), packFront(c, 7));
+});
+
+test('os danos dos pneus e das luzes persistem além da fila de perfurações', () => {
+    const c = car();
+    assert.equal(puncture(c, [.84,.19,1.22], 2), true);
+    assert.equal(puncture(c, [.84,.19,1.221], 2), false);
+    assert.equal(c.faults, 1);
+    puncture(c, [-.6,.65,-2.11], 3);
+    assert.equal(c.faults, 129);
+    const old = c.punctures;
+    for (let i = 0; i < 28; i++) puncture(c, [.85,.54,.02 * i]);
+    assert.equal(old.length, 8);
+    assert.equal(c.punctures.length, 4 * PUNCTURES);
+    assert.deepEqual(c.punctures.slice(0, 4), [.85,.54,.02 * 27,1]);
+    const next = scars(c, {});
+    assert.equal(next.faults, 129);
+    assert.ok(validPunctures(next.punctures));
+    assert.ok(validPunctures(undefined));
+    for (const bad of [null, [0,1,2], [1,2,3,0], [NaN,1,2,3], [1,2,99,1], new Array(4 * PUNCTURES + 4).fill(1)]) assert.ok(!validPunctures(bad));
+    scars({}, next);
+    assert.equal(next.punctures, null);
+    assert.equal(next.faults, 0);
+    const bike = car({ kind: 8 });
+    puncture(bike, [-.04,.3,-.63], 2);
+    assert.equal(bike.faults, 12);
+});
+
+test('malha do piloto separa braço, capacete e os espaços vazios, sem incluir a mochila', async () => {
+    const { BufferGeometry, Float32BufferAttribute, Ray, Vector3 } = await import('three');
+    const { Motociclistas } = await import('../labs/santos-orla-3d/src/piloto.js');
+    const gear = new BufferGeometry(), body = new BufferGeometry();
+    const face = y => [0,y,-.12, 0,y+.21,0, 0,y,.12];
+    body.setAttribute('position', new Float32BufferAttribute(face(1.1), 3));
+    body.setAttribute('skinIndex', new Float32BufferAttribute([6,6,6], 1));
+    body.userData.rider = { avatar: 'h2', shell: 123 };
+    gear.setAttribute('position', new Float32BufferAttribute([...face(1.4), ...face(.9)], 3));
+    gear.userData.helmetCount = 3;
+    const riders = new Motociclistas(null, 1);
+    riders.lots = { 8: [[[{ geometry: body }, { geometry: gear }]]] };
+    const pilot = { kind: 8, plateId: 1, v: 5, lane: {} };
+    const hit = (y, limit = 6) => riders.contact(pilot, new Ray(new Vector3(4,y,0), new Vector3(-1,0,0)), limit);
+    assert.equal(hit(1.22)?.part, 'arm');
+    assert.equal(hit(1.51)?.part, 'head');
+    assert.equal(hit(1.51)?.avatar, 'h2');
+    assert.equal(hit(.99), null);
+    assert.equal(hit(1.34), null);
+    assert.equal(hit(1.51, 3.5), null);
 });

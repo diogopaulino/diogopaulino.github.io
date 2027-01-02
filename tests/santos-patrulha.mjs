@@ -247,3 +247,19 @@ test('uma parede fora do ponto médio também impede a abordagem a pé', () => {
     p.space = null;
     assert.equal(s.contact(p), true);
 });
+
+test('um veículo vazio não avista nem intercepta o jogador e quem caiu não denuncia', () => {
+    const s = new Ocorrencia(), p = player(), w = street();
+    const car = { x: -2, z: 0, dir: 1, v: 0, crew: 1 };
+    s.patrols = [car];
+    assert.ok(s.sight(p, 0) && s.contact(p));
+    for (const missing of [{ deployed: true }, { dead: 1 }, { wound: 1 }, { crew: 0 }]) {
+        s.patrols = [{ ...car, ...missing }];
+        assert.ok(!s.sight(p, 0) && !s.contact(p));
+    }
+    w.walkers.push({ h: { object: { visible: true, position: { x: 1, z: 0 } } }, fall: { age: .2 } });
+    w.cars.push({ ...car, dead: 1 });
+    assert.equal(s.witness(p, w), '');
+    w.walkers[0].fall = null;
+    assert.equal(s.witness(p, w), 'Pedestre');
+});

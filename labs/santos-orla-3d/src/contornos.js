@@ -91,5 +91,5 @@ export function contornos(list, material, buildingFrame, bay) {
         g.index.addUpdateRange(from, to - from);
         g.index.needsUpdate = true;
     };
-    return { mesh, cover };
+    return { mesh, cover, cuts };
 }

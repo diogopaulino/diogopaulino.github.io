@@ -273,6 +273,25 @@ const TONES = { h1: 0xcd997a, h2: 0xd09c7c, h3: 0x50342a, h4: 0xc68e76, h5: 0xd1
 const SLEEVES = ['h3', 'h4', 'c2', 'c3'];
 const TROUSERS = ['h1', 'h2', 'h3', 'h4', 'c1', 'c2', 'c3', 'm1', 'm2', 'm3', 'm6'];
 
+// Os modelos e roupas básicas estão descritos em assets/gente/CREDITOS.md.
+// Só o miolo de peças conhecidas, com folga para a gola, a manga e a barra.
+// Nos trajes de banho e nas saias a cobertura é incerta.
+const SHIRTS = ['h1', 'h2', 'h3', 'h4', 'h6', 'h7', 'm1', 'm2', 'm3', 'm6', 'm7'];
+export const CLOTH_TEXEL = BODY_TEXEL + 7;
+export function coveredByCloth(kind, look, part, { x, y }) {
+    if (!look || look.kid || !SHIRTS.includes(kind)) return false;
+    if (part === 'body') return Math.abs(x) < .128 && y > 1.04 && y < 1.302;
+    return part === 'leg' && TROUSERS.includes(kind) && y > Math.max(.27, look.hem + .041) && y < .845;
+}
+
+/** O marcador usa o quarto canal do matiz, zerado por Crowd.dress na troca
+ * de ocupante. A posição fica no primeiro texel livre da linha do avatar. */
+export function stampCloth(h, mark) {
+    if (!h.palette || !mark) return;
+    h.palette.set(mark, CLOTH_TEXEL * 4);
+    h.palette[(BODY_TEXEL - 1) * 4 + 3] = 1;
+}
+
 /**
  * Proporção de criança pela altura real, em metros: 0,88 m (2 anos) → 1; 1,44 m (10 anos) → 0,15.
  * Devolve a largura do corpo: a criança pequena é mais larga para a altura (ombro ≈ 27% contra 24%).
@@ -327,6 +346,13 @@ export function bodyOf(who, info, place = 'rua', out = {}) {
     out.kid = child ? 0.4 : 0;
     styleOf(out, r, info, fit ? 'treino' : place, woman, child);
     inkOf(out, r, child);
+    // O motociclista ejetado ainda veste a roupa original do avatar.
+    if (place === 'moto') {
+        out.foot = out.skin = out.grey = out.stoop = out.fat = out.muscle = 0;
+        out.hat = out.style = null;
+        out.height = 1;
+        return out;
+    }
     if (fit) {
         const shade = (salt) => FIT[Math.floor(r(salt) * FIT.length)];
         if (TROUSERS.includes(info.id)) out.dress = 1;

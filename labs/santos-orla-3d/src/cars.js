@@ -35,7 +35,7 @@ import { clamp, lerp, smoothstep } from '../../shared/gfx/core.js';
 import { night } from './lights.js';
 import { badge } from './giroflex.js';
 import { FROTA, TAXI_PAINT } from './frota.js';
-import { FRONT, REAR, sidePane } from './tiros.js';
+import { FRONT, REAR, PUNCTURES, sidePane } from './tiros.js';
 import { MOTOS, motoGeometry } from './motos.js';
 
 // Amostras do mesmo céu da cena. O reflexo de baixa frequência não precisa
@@ -662,35 +662,102 @@ export function carBody(kind) {
 // com a janela. A redoma do conversível cobre os bancos, mas nunca vira vidro.
 const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
 const point = new THREE.Vector3(), bary = new THREE.Vector3();
-export function carSurface(body, kind, ray, limit) {
+// Mesmos vértices deformados do shader. O impacto fica em coordenadas
+// baricêntricas da chapa original, acompanhando futuros amassados.
+function dentVertex(p, part, i, car) {
+    const piece = part.getW(i), role = piece % 10;
+    if (role === 4 || role === 5 || (p.z > 0 && piece > 9)) return;
+    const front = p.z > 0;
+    const amount = Math.min(.97, (front ? car.frontDent : car.rearDent) || 0);
+    if (amount < .008 || p.y >= 1.6) return;
+    const axle = front ? part.getX(i) : part.getY(i);
+    if (Math.abs(p.z) <= Math.abs(axle) + .28) return;
+    const dent = amount * smoothstep(.28, .8, Math.abs(p.z) - Math.abs(axle)) * (1 - smoothstep(.9, 1.6, p.y));
+    p.z -= Math.sign(p.z) * dent * (.24 - .08 * Math.abs(p.x));
+    p.y += dent * (.1 * p.x + .06);
+}
+
+// As peças de uma moto têm até 24 mil triângulos. Vizinhos no índice
+// costumam ser do mesmo tubo ou painel. Uma caixa por trecho da malha
+// compartilhada dispensa a deformação e o teste das peças fora da reta.
+const SECTION = 64 * 3;
+const sections = new WeakMap();
+function ranges(g, damaged) {
+    if (g.index.count < 8192) return null;
+    let bounds = sections.get(g);
+    if (!bounds) {
+        const { position } = g.attributes;
+        bounds = { whole: [], dented: [] };
+        const margin = new THREE.Vector3(.001, .18, .24);
+        for (let start = 0; start < g.index.count; start += SECTION) {
+            const box = new THREE.Box3();
+            const end = Math.min(start + SECTION, g.index.count);
+            for (let i = start; i < end; i++) box.expandByPoint(va.fromBufferAttribute(position, g.index.array[i]));
+            bounds.whole.push(box);
+            bounds.dented.push(box.clone().expandByVector(margin));
+        }
+        sections.set(g, bounds);
+    }
+    return damaged ? bounds.dented : bounds.whole;
+}
+
+export function carSurface(body, kind, ray, limit, car = {}) {
     const { index, attributes: { position, uv, aCar } } = body.geometry;
-    let face = -1;
+    let result = null;
+    const damaged = car.frontDent || car.rearDent;
+    const bounds = ranges(body.geometry, damaged);
     for (let i = 0; i < index.count; i += 3) {
+        if (bounds && i % SECTION === 0 && !ray.intersectsBox(bounds[i / SECTION])) {
+            i += SECTION - 3;
+            continue;
+        }
         const a = index.array[i], b = index.array[i + 1], c = index.array[i + 2];
+        const part = aCar.getW(a);
+        if (part === 1 || (part === 22 && (car.crew || car.lying))) continue;
         va.fromBufferAttribute(position, a);
         vb.fromBufferAttribute(position, b);
         vc.fromBufferAttribute(position, c);
+        if (damaged) {
+            dentVertex(va, aCar, a, car);
+            dentVertex(vb, aCar, b, car);
+            dentVertex(vc, aCar, c, car);
+        }
         if (!ray.intersectTriangle(va, vb, vc, false, point)) continue;
         const dist = point.distanceTo(ray.origin);
         if (dist > limit) continue;
-        limit = dist;
-        face = i;
+        const at = point.toArray();
         THREE.Triangle.getBarycoord(point, va, vb, vc, bary);
+        const mix = (array, axis) => bary.x * array[axis](a) + bary.y * array[axis](b) + bary.z * array[axis](c);
+        const coat = damaged ? [mix(position, 'getX'), mix(position, 'getY'), mix(position, 'getZ')] : at.slice();
+        const role = part > 10 ? part - 10 : part;
+        let pane = 0, material = role === 4 ? 2 : role === 7 || role === 8 ? 3 : role === 11 ? 4 : 1;
+        if (role === 4 || role === 5) {
+            // Inverter o giro para a marca continuar presa à borracha.
+            const radius = aCar.getZ(a) - (aCar.getZ(a) > .9 ? 1.055 : body.L > 9 ? .08 : .055);
+            const axle = coat[2] > 0 ? aCar.getX(a) : aCar.getY(a);
+            const turn = (car.odo != null ? car.odo % 1000 : (car.x || 0) * Math.sign(Math.sin(car.yaw || 0))) / radius;
+            const cs = Math.cos(turn), sn = Math.sin(turn), y = coat[1] - radius, z = coat[2] - axle;
+            coat[1] = radius + z * sn + y * cs;
+            coat[2] = axle + z * cs - y * sn;
+        }
+        if (part === 0) {
+            const [x, y, z] = coat;
+            if (Math.hypot(z - (z > 0 ? aCar.getX(a) : aCar.getY(a)), y - body.r) < aCar.getZ(a)) continue;
+            const { width, height, data } = atlas().image;
+            const u = mix(uv, 'getX'), v = mix(uv, 'getY');
+            const pixel = 4 * (Math.floor(v * height) * width + Math.floor(u * width));
+            // A janela junto ao motorista do ônibus substitui a porta do atlas.
+            const driver = body.L > 9 && x > 1.15 && y > 1.59 && y < 2.52 && z > 4.37 && z < 5.75;
+            if (driver || data[pixel + 1] > 76) {
+                pane = u * AW < 575 ? sidePane(x, z, kind) : z > 0 ? FRONT : REAR;
+                // Se o temperado já caiu, procurar no habitáculo e na outra face.
+                if (pane !== FRONT && car.panes & pane) continue;
+            } else if (y < 2 && data[pixel + 2] > 128 && data[pixel] < 128) material = 3;
+        }
+        limit = dist;
+        result = { distance: limit, at, coat, pane, material };
     }
-    if (face < 0) return null;
-    const a = index.array[face], b = index.array[face + 1], c = index.array[face + 2];
-    const at = ray.at(limit, point).toArray();
-    let pane = 0;
-    if (aCar.getW(a) === 0) {
-        const { width, height, data } = atlas().image;
-        const u = bary.x * uv.getX(a) + bary.y * uv.getX(b) + bary.z * uv.getX(c);
-        const v = bary.x * uv.getY(a) + bary.y * uv.getY(b) + bary.z * uv.getY(c);
-        const glass = data[4 * (Math.floor(v * height) * width + Math.floor(u * width)) + 1] > 76;
-        // O shader substitui o vão da porta junto ao motorista por uma janela.
-        const driver = body.L > 9 && at[0] > 1.15 && at[1] > 1.59 && at[1] < 2.52 && at[2] > 4.37 && at[2] < 5.75;
-        if (driver || glass) pane = u * AW < 575 ? sidePane(at[0], at[2], kind) : at[2] > 0 ? FRONT : REAR;
-    }
-    return { distance: limit, at, pane, open: aCar.getW(a) === 1 };
+    return result;
 }
 
 /** Pintura, vidro, borracha e luzes no mesmo material (Standard, sem a camada extra do Physical). */
@@ -700,6 +767,8 @@ flat varying float vCrew;
 // Vidros quebrados, lugares ocupados e quem já não reage; furos do para-brisa (tiros.js).
 flat varying vec2 vShot;
 flat varying vec4 vGlass;
+flat varying vec4 vDamage;
+uniform sampler2D uDamage;
 uniform sampler2D uCrewMap;
 uniform float uCrewCell;
 // Radianos por pixel do raio: escolhe o nível da textura sem derivada dentro do laço.
@@ -799,6 +868,7 @@ vec3 cabin(vec3 o, vec3 d, bool bus) {
         vec3 at;
         float id = float(i) * 3.0;
         bool here = vCrew > 0.0;
+        bool limp = (int(vShot.x + 0.5) & (512 << i)) != 0;
         if (bus) {
             if (i == 0) {
                 at = vec3(0.64,1.67,4.87);
@@ -811,7 +881,9 @@ vec3 cabin(vec3 o, vec3 d, bool bus) {
                 float row = floor(p.z / 0.8);
                 id = row + side * 40.0;
                 at = vec3(side * 0.86,1.49,(row + 0.5) * 0.8);
-                here = here && draw1(id) < 0.64;
+                int bit = 1 << (int(row) + (side > 0.0 ? 7 : 19));
+                here = here && (int(vDamage.y) & bit) != 0;
+                limp = (int(vDamage.z) & bit) != 0;
                 if (t < hit.w && p.y > 2.27 && p.y < 2.30) hit = vec4(0.68,0.46,0.035,t);
             }
         } else {
@@ -820,7 +892,8 @@ vec3 cabin(vec3 o, vec3 d, bool bus) {
             at = vec3(side*0.355,0.818+lift,i<2 ? 0.166 : -0.79);
             if (i > 0) here = (int(vShot.x + 0.5) & (32 << i)) != 0;
         }
-        seat(hit,o-at,d,vEye-at,id,here,i==0,bus,(!bus || i == 0) && (int(vShot.x + 0.5) & (512 << i)) != 0);
+        if (!limp && (!bus || i == 0) && (int(vDamage.w) & (512 << i)) != 0) at.yz += vec2(-0.08,0.07);
+        seat(hit,o-at,d,vEye-at,id,here,i==0,bus,limp);
     }
     if (bus && o.z > 4.1 && abs(d.z) > 0.02) {
         // Painel sob o volante e coluna de direção.
@@ -836,7 +909,24 @@ vec3 cabin(vec3 o, vec3 d, bool bus) {
 `;
 
 // Para-brisa laminado: o furo, o miolo esfarelado, os raios e os anéis da trinca, em metros.
+// Mesmo retângulo lateral do atlas nos dois lados do carro.
+const SIDE_SIZE = BODIES.map((kind) => `vec2(${SPECS[kind].L.toFixed(3)}, ${(SPECS[kind].roof + .12).toFixed(3)})`).join(', ');
 const CRACKS = `
+bool daylight(sampler2D atlas, int broken, float divider, float uvY) {
+    vec3 ray = vBody - vEye;
+    if (abs(ray.x) < 0.1) return false;
+    vec2 shift = ray.zy * (-2.0 * vBody.x / ray.x);
+    vec2 farSide = vBody.zy + shift;
+    int pane = (vBody.x < 0.0 ? 4 : 16) * (farSide.x > divider ? 1 : 2);
+    if ((broken & pane) == 0) return false;
+    vec2 size[8] = vec2[8](${SIDE_SIZE});
+    int row = int(clamp(floor((1.0 - uvY) * 8.0), 0.0, 7.0));
+    vec2 uv = farSide / size[row] + vec2(0.5, 0.0);
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return false;
+    vec2 texel = vec2(2.0, 1794.0 - 256.0 * float(row)) + uv * vec2(572.0, 252.0);
+    return textureLod(atlas, texel / vec2(1024.0, 2048.0), 0.0).g > 0.5;
+}
+
 vec2 web(vec2 p, float seed) {
     float r = length(p);
     if (r > 0.48) return vec2(0.0);
@@ -856,11 +946,16 @@ vec2 web(vec2 p, float seed) {
     float q = (r - abs(offset) * 0.46) * 23.0 + seed + 0.4 * h;
     float ring = abs(fract(q) - 0.5) / 23.0;
     ink = max(ink, (1.0 - smoothstep(0.0003, width, ring)) * (1.0 - smoothstep(0.05, 0.19, r)) * 0.7);
-    ink = max(ink, 1.0 - smoothstep(0.009, 0.03, r));
-    return vec2(ink, 1.0 - smoothstep(0.009, 0.013, r));
+    // Fragmentos da primeira lâmina, retidos pelo filme plástico.
+    float grain = fract(sin(dot(floor(p * 427.0), vec2(8.33,31.11)) + seed) * 1735.0);
+    float core = r + (grain - 0.5) * 0.009 + (h - 0.5) * 0.008;
+    float frost = (0.53 + grain * 0.47) * (1.0 - smoothstep(0.013, 0.052, core));
+    ink = max(ink, frost);
+    return vec2(ink, 1.0 - smoothstep(0.006, 0.011, core));
 }
 vec2 cracks(float belt, bool bus) {
     vec2 sum = vec2(0.0);
+    vec2 previous = vec2(0.0);
     for (int i = 0; i < 4; i++) {
         int code = int((i < 2 ? vShot.y : vGlass.x) + 0.5);
         int hole = (i & 1) == 0 ? code & 255 : code >> 8;
@@ -873,6 +968,20 @@ vec2 cracks(float belt, bool bus) {
         vec2 p = (vBody.xy - at) * vec2(1.0, bus ? 1.0 : 1.5);
         vec2 mark = web(p * (pierced ? 1.0 : 0.62), float(hole) * 0.37);
         if (!pierced) mark.y = 0.0;
+        // Sob tensão, as fissuras alcançam o centro de um impacto vizinho.
+        if (i > 0) {
+            vec2 axis = p - previous;
+            float len2 = dot(axis, axis);
+            if (len2 > 0.001 && len2 < 0.55) {
+                float t = clamp(dot(p, axis) / len2, 0.0, 1.0);
+                vec2 v = p - axis * t;
+                float zig = (abs(fract(t * 7.0) - 0.5) - 0.25) * 0.023 +
+                            (abs(fract(t * 19.0) - 0.5) - 0.25) * 0.006;
+                float link = abs(dot(v,vec2(-axis.y,axis.x)) * inversesqrt(len2) + zig);
+                if (t > 0.0 && t < 1.0) mark.x = max(mark.x, 1.0 - smoothstep(0.0006, 0.0033, link));
+            }
+        }
+        previous = p;
         sum = max(sum, mark);
     }
     return sum;
@@ -1010,9 +1119,10 @@ vec3 taxiPaint(vec3 paint, sampler2D atlas) {
 /** Faróis e lanternas acesos, de 0 a 1: um valor só para toda a frota. */
 export const lamps = { value: 0 };
 
-export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value: 0 }, odo = { value: 0 }, door = { value: new THREE.Vector4() }) {
+export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value: 0 }, odo = { value: 0 }, door = { value: new THREE.Vector4() }, damage = null) {
     const material = new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.24, metalness: 0.3, envMapIntensity: 1.25 });
     material.name = 'orlaCars';
+    material.defaultAttributeValues = { aDamage: [0, 0, 0, 0] };
     const hub = '(vCar.z - (vCar.z > 0.5 ? 0.08 : 0.055))';
     material.onBeforeCompile = (sh) => {
         sh.uniforms.uNight = night;
@@ -1024,18 +1134,20 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
         // a suspensão (arfagem e rolagem) e o estado das lanternas de freio e ré.
         sh.uniforms.uDrive = { value: drive };
         sh.uniforms.uOdo = odo;
+        sh.uniforms.uDamage = { value: damage };
         sh.uniforms.uCrewMap = crewSheet.map;
         sh.uniforms.uCrewCell = crewSheet.cell;
         // Centro do carro com a porta aberta e o lado do vão (porta.js).
         sh.uniforms.uDoor = door;
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nuniform vec4 uDrive;\nuniform float uOdo;\nuniform vec4 uDoor;\nflat varying float vGap;\nattribute vec4 aCar;\nattribute vec4 aCrew;\nattribute vec4 aGlass;\nflat varying vec4 vGlass;\nvarying vec3 vEye;\nflat varying float vCrew;\nflat varying vec2 vShot;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec3 vDent;')
+            .replace('#include <common>', '#include <common>\nuniform vec4 uDrive;\nuniform float uOdo;\nuniform vec4 uDoor;\nflat varying float vGap;\nattribute vec4 aCar;\nattribute vec4 aCrew;\nattribute vec4 aGlass;\nattribute vec4 aDamage;\nflat varying vec4 vDamage;\nflat varying vec4 vGlass;\nvarying vec3 vEye;\nflat varying float vCrew;\nflat varying vec2 vShot;\nvarying vec4 vCar;\nvarying vec3 vBody;\nvarying vec3 vDent;')
             .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
                 vCar = aCar;
                 vBody = position;
                 vCrew = aCrew.x;
                 vShot = floor(aCrew.yz + 0.004);
                 vGlass = aGlass;
+                vDamage = aDamage;
                 vGap = uDoor.w != 0.0 && distance(instanceMatrix[3].xyz, uDoor.xyz) < 0.06 ? uDoor.w : 0.0;
                 // Nos carros da balsa aCrew tem um único canal (w = 1).
                 float plate = aCrew.w < 4.0 ? 8000.0 + floor(aCrew.x * 999.0) : floor(aCrew.w / 4.0) - 1.0;
@@ -1061,7 +1173,14 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                 }`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 if (role > 3.5 && role < 5.5 || turns) {
-                    if (role < 5.5 && role > 3.5) transformed.zy = vec2(axle, radius) + spin * (transformed.zy - vec2(axle, radius));
+                    if (role < 5.5 && role > 3.5) {
+                        transformed.zy = vec2(axle, radius) + spin * (transformed.zy - vec2(axle, radius));
+                        int tyre = (position.x > 0.0 ? 1 : 2) * (position.z > 0.0 ? 1 : 4);
+                        if ((int(aDamage.w) & tyre) != 0) {
+                            transformed.y = max(0.004, transformed.y - radius * 0.165);
+                            if (role < 4.5) transformed.x += sign(position.x) * 0.02 * (1.0 - smoothstep(0.0,0.09,transformed.y));
+                        }
+                    }
                     if (turns && aCrew.x >= 2.0) {
                         vec2 pivot = aCar.z < 0.36 || aCar.z > 0.9 ? vec2(0.0, axle - min(aCar.z, 0.355) * 0.7) : vec2(sign(position.x) * (aCar.z > 0.5 ? 1.12 : 0.76), axle);
                         transformed.xz = pivot + steering * (transformed.xz - pivot);
@@ -1088,7 +1207,8 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                     paint *= vColor.rgb;
                 #endif
                 // 12 a 19 são as peças 2 a 9 que viram com o guidão da moto.
-                float piece = vCar.w > 10.5 ? vCar.w - 10.0 : vCar.w;
+                if (vCar.w == 22.0 && (vCrew > 0.0 || vDamage.w > 255.5)) discard;
+                float piece = vCar.w == 22.0 ? 9.0 : vCar.w > 10.5 ? vCar.w - 10.0 : vCar.w;
                 bool patrol = (vCrew > 1.0 && vCrew < 2.0) || vCrew > 3.0 || vCrew < 0.0;
                 if (abs(piece - 1.0) < 0.5) {
                     // redoma do conversível: só existe onde o raio encontra banco ou gente
@@ -1152,6 +1272,9 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                                 float h = fract(sin(floor(strip) * 31.1 + sign(vBody.x)) * 215.4);
                                 float jag = h * h * 0.033 + h * 0.012 - abs(fract(strip) - 0.46) * 0.015;
                                 open = vBody.y > sill + jag;
+                                // Aberto dos dois lados: preservar bancos e pessoas,
+                                // deixar o cenário passar onde o raio não tocou nada.
+                                if (open && flank && !busSide && !cabinHit && daylight(map, broken, divider, vMapUv.y)) discard;
                                 web.x = open ? 0.0 : 0.19 + 0.49 * fract(3.5 * h) + 0.31 * step(jag - 0.004, vBody.y - sill);
                             }
                         }
@@ -1204,6 +1327,40 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                         carGloss = 0.8;
                         carMask.b = vBody.z > 0.0 ? 0.0 : 1.0;
                     } else { diffuseColor.rgb = vec3(0.021); carGloss = 0.22; }
+                }
+                if (carMask.b > 0.5 && vDamage.w > 0.5 && vBody.y < 2.0) {
+                    int lamp = (vBody.x > 0.0 ? 16 : 32) * (vBody.z > 0.0 ? 1 : 4);
+                    if ((int(vDamage.w) & lamp) != 0) {
+                        carMask.b = 0.0;
+                        carGloss *= 0.28;
+                        diffuseColor.rgb *= 0.17;
+                    }
+                }
+                // Só as instâncias perfuradas por perto consultam a textura.
+                // A tinta lascada em volta expõe metal, a borracha permanece fosca.
+                if (vDamage.x > 0.5 && carMask.g < 0.3) {
+                    for (int i = 0; i < ${PUNCTURES}; i++) {
+                        vec4 mark = texelFetch(uDamage, ivec2(i, int(vDamage.x) - 1), 0);
+                        if (mark.w == 0.0) break;
+                        vec3 dp = vBody - mark.xyz;
+                        float d2 = dot(dp,dp);
+                        if (d2 > 0.0016) continue;
+                        float r = sqrt(d2);
+                        vec3 v = dp / max(0.001,r);
+                        float grain = fract(sin(dot(floor(vBody*485.0),vec3(41.5,19.7,32.8))) * 1945.0);
+                        float curl = sin(dot(v,vec3(8.1,10.7,12.3)) + dot(mark.xyz,vec3(24.0,15.0,42.0)));
+                        float edge = r + 0.0016 * curl + 0.002 * (grain - 0.5);
+                        float shade = clamp(0.48 - v.y*.37 + v.z*.21,0.13,1.0);
+                        float lip = 1.0 - smoothstep(0.012,0.017,edge);
+                        float raw = mark.w == 2.0 ? 0.046 : mark.w >= 3.0 ? 0.97 : 0.69;
+                        vec3 steel = vec3(0.87,0.91,0.96) * raw * shade * (0.42 + grain);
+                        float chip = 1.0 - smoothstep(0.014,0.036,r);
+                        diffuseColor.rgb *= 1.0 + (shade - 0.92) * chip;
+                        diffuseColor.rgb = mix(diffuseColor.rgb,steel,lip);
+                        diffuseColor.rgb *= smoothstep(0.007,0.011,edge);
+                        carGloss *= 1.0 - chip;
+                        carMask *= 1.0 - chip;
+                    }
                 }`)
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.85, mix(roughness, 0.05, carMask.g), carGloss);')
             .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mod(vCar.w, 10.0) > 4.5 && mod(vCar.w, 10.0) < 6.5 ? 0.8 * carGloss : metalness * carMask.r;')

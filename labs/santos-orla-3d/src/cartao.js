@@ -105,8 +105,9 @@ export class Cartao {
         const mission = this.m.list.find((m) => m.id === id), info = BRIEF[id];
         const list = el('ol');
         list.append(...info.todo.map((t) => el('li', '', t)));
+        const best = id === 'pesca' && this.app.settings.fishingBest;
         const prize = el('p', 'mission-prize');
-        prize.append(el('span', '', 'Prêmio'), el('b', '', info.prize));
+        prize.append(el('span', '', best ? 'Recorde de ' + real(best) : 'Prêmio'), el('b', '', info.prize));
         this.show({
             tone: 'brief', eyebrow: this.label(id) + (mission.done ? ' · já cumprida' : ''), title: mission.name, symbol: id,
             body: [el('p', 'mission-why', info.why), list, el('p', 'mission-tip', info.tip[coarse() ? 'touch' : 'keys']), prize],
@@ -126,10 +127,12 @@ export class Cartao {
             up.append(el('small', '', 'Sua fama subiu'), el('b', '', RANKS[rank].name), el('span', '', RANKS[rank].perk));
         }
         const name = next && this.m.list.find((m) => m.id === next).name;
+        const result = mission.id === 'pesca' && el('p', 'mission-why', 'Três tainhas devolvidas ao mar. ' +
+            (reward === 120 ? 'Nenhuma isca perdida!' : 'Seu melhor prêmio foi de ' + real(this.app.settings.fishingBest) + '.'));
         const act = rank > before && rank < ACTS.length ? el('p', 'mission-why', `Ato ${rank + 1} aberto: ${ACTS[rank].name}.`) : null;
         this.show({
             tone: 'done', eyebrow: 'Missão cumprida', title: mission.name, symbol: mission.id,
-            body: [sum, up, act, this.goal(), next ? null : el('p', 'mission-why', 'Você fechou a história. Os bicos e a orla inteira continuam abertos, e qualquer capítulo pode ser repetido.')],
+            body: [sum, result, up, act, this.goal(), next ? null : el('p', 'mission-why', 'Você fechou a história. Os bicos e a orla inteira continuam abertos, e qualquer capítulo pode ser repetido.')],
             options: next ? [['Próximo: ' + name, () => this.m.brief(next)], ['Explorar a orla']] : [['Explorar a orla']]
         });
     }

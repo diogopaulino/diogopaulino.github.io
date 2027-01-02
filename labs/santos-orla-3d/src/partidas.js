@@ -9,6 +9,7 @@ import { validVehicle } from './direcao.js';
 import { FROTA } from './frota.js';
 import { STORAGE_KEY, BEACHES, DAY_STOPS, WALK, BIKE } from './config.js';
 import { beachAt } from './utils.js';
+import { trailStop } from './passaporte.js';
 import { spotById } from './catalogo.js';
 import { LAST } from './retreta.js';
 import { stepsOf } from './enredo.js';
@@ -19,7 +20,7 @@ const title = i => i ? 'Partida ' + i : 'Automático';
 const date = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const finite = Number.isFinite;
 const point = p => !!p && finite(p.x) && finite(p.z) && Math.abs(p.x) < 10000 && Math.abs(p.z) < 15000;
-const campaign = ['cash', 'ledger', 'completed', 'tape', 'mare', 'retreta', 'baia', 'acerto', 'rides', 'stops', 'escapes', 'pedalBest', 'skateBest', 'surfBest', 'strength'];
+const campaign = ['cash', 'ledger', 'stamps', 'completed', 'tape', 'mare', 'retreta', 'baia', 'acerto', 'rides', 'stops', 'escapes', 'pedalBest', 'skateBest', 'surfBest', 'fishingBest', 'strength'];
 const record = (o, fields) => Object.fromEntries(fields.map(f => [f, o[f]]));
 // O passageiro em cena pendura o próprio corpo na parada: só o endereço vai para o arquivo.
 const stop = p => record(p, ['x', 'dir', 'name', 'z', 'sidewalk']);
@@ -40,13 +41,14 @@ export function snapshot(a) {
     }
     if (id === 'mare') task.take = m.mare.take;
     if (id === 'retreta') task.elapsed = m.elapsed;
+    if (id === 'pesca') task.misses = m.pesca.misses;
     if (id === 'foto') task.photos = m.foto.archive();
     return {
         version: 1, at: Date.now(), task, day: a.world.dayIndex, climate: a.world.climate?.archive(),
         ...(p.sea?.on ? a.nautica.shore : p.seat ? { x: p.from.x, z: p.from.z } : { x: p.x, z: p.z }), yaw: p.look, pitch: a.rig.pitch,
         riding: p.riding && !p.skate.on && !p.sea?.on, skating: p.skate.on, hp: Math.round(a.brawl.hp), car: a.driver.traffic.saveVehicle(), rounds: a.actionKit.rounds,
         state: { ...record(a.settings, campaign), cash: a.driver.cash }, visited: [...a.visited],
-        target: target && { x: target.x, z: target.z, name: target.name },
+        target: target && { x: target.x, z: target.z, name: target.name, trail: target.trail },
         broken: [...(a.world.sectors?.broken ?? [])],
         damage: [...(a.world.sectors?.damage ?? [])],
         used: [...a.robbery.used], shown: [...a.caderno.shown],
@@ -59,6 +61,9 @@ export function validSave(data, tasks) {
         !finite(data.yaw) || !finite(data.pitch) || !Number.isInteger(data.day) || !DAY_STOPS[data.day] ||
         !Array.isArray(data.broken) || !data.broken.every(key => typeof key === 'string') ||
         !Array.isArray(data.visited) || !Array.isArray(data.used) || !Array.isArray(data.shown) ||
+        (data.state?.stamps != null && (typeof data.state.stamps !== 'object' || Array.isArray(data.state.stamps) ||
+            !Object.values(data.state.stamps).every(v => typeof v === 'boolean'))) ||
+        (data.state?.fishingBest != null && ![75, 90, 105, 120].includes(data.state.fishingBest)) ||
         (data.state?.ledger != null && !Array.isArray(data.state.ledger)) ||
         !Number.isSafeInteger(data.state?.cash) || data.state.cash < 0 || !data.task) return false;
     // Partidas anteriores só registravam a ausência do móvel.
@@ -84,6 +89,8 @@ export function validSave(data, tasks) {
         Number.isInteger(t.stage) && [0, 1, 2, 3].includes(t.stage) &&
         (t.stage === 2 ? t.count === 1 || t.count === 2 : t.count === (t.stage === 1 ? 1 : 0)) &&
         finite(t.heading) && finite(t.elapsed) && t.elapsed >= 0 && finite(t.delay) && t.delay >= 0;
+    if (t.id === 'pesca') return !car && !data.riding && !data.skating && Number.isInteger(t.stage) &&
+        t.stage >= 0 && t.stage < 3 && Number.isSafeInteger(t.misses) && t.misses >= 0;
     if (t.id === 'pedal') return Number.isInteger(t.next) && t.next >= 0 && t.next < 5 && finite(t.elapsed) && finite(t.faults);
     if (t.id === 'taxi') return !!car && point(t.pickup) && point(t.drop);
     if (t.id === 'retreta' && !finite(t.elapsed)) return false;
@@ -138,6 +145,10 @@ function activity(a, d, image) {
         m.mare.go(t.stage);
         m.mare.take = !!t.take;
     }
+    if (id === 'pesca') {
+        m.stage = t.stage;
+        m.pesca.misses = t.misses;
+    }
     if (id === 'placa') m.stage = t.stage;
     if (id === 'retreta') m.retreta.restore(t.stage, t.elapsed);
     if (id === 'resgate') {
@@ -152,7 +163,7 @@ function activity(a, d, image) {
     a.rig.pitch = d.pitch;
     a.rig.snap(p);
     a.syncBikeUi();
-    if (point(d.target) && !id) a.target = a.pinned = d.target;
+    if (point(d.target) && !id) a.target = a.pinned = d.target.trail ? trailStop(a, d.target.trail) : d.target;
 }
 
 export class Partidas {

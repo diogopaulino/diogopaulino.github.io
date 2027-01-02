@@ -29,6 +29,10 @@ const TICKET = 8;            // R$ do sinal vermelho flagrado só pela câmera
 const APPROACH = [0, 3.6, 3.3, 3, 2.7, 2.5];
 const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
+// Quem desembarcou conta como agente a pé, sem deixar um segundo
+// observador na viatura. A mesma regra vale para carros sem condutor.
+const watching = c => !c.off && !c.deployed && c.crew !== 0 && !((c.dead | c.wound) & 1);
+
 // A malha de ocupação também contém bancos, canteiros e postes baixos.
 // Só uma barreira contínua por dois metros interrompe a linha de visão.
 export function openSight(a, b, space, distance) {
@@ -105,7 +109,7 @@ export class Ocorrencia {
     sight(p, night) {
         const car = p.vehicle;
         for (const u of this.patrols) {
-            if (u.off) continue;
+            if (!watching(u)) continue;
             const ahead = u.hunt ? (p.x - u.x) * Math.sin(u.yaw) + (p.z - u.z) * Math.cos(u.yaw) >= 0 : (p.x - u.x) * u.dir >= 0;
             const range = car ? (ahead ? 84 : 32) : (ahead ? 44 : 24) - 8 * night;
             const d = d2(u, p);
@@ -124,11 +128,11 @@ export class Ocorrencia {
     witness(p, world) {
         if (this.seen || this.sight(p, world.night)) return 'Patrulha';
         for (const c of world.cars) {
-            if (!c.off && !c.police && d2(c, p) < 36 * 36) return 'Motorista';
+            if (watching(c) && !c.police && d2(c, p) < 36 * 36) return 'Motorista';
         }
         for (const w of world.walkers) {
             const pos = w.h?.object?.position;
-            if (pos && w.h.object.visible && d2(pos, p) < 24 * 24) return 'Pedestre';
+            if (pos && !w.fall && !w.gone && w.h.object.visible && d2(pos, p) < 24 * 24) return 'Pedestre';
         }
         return '';
     }
@@ -171,7 +175,7 @@ export class Ocorrencia {
         if (p.vehicle) {
             if (Math.abs(p.vehicle.v) > 1.2) return false;
             return this.officers.some(u => u.ready && d2(p, u) < 3.2 ** 2 && canReach(p.space, u.x, u.z, p.x, p.z)) ||
-                this.patrols.some(u => !u.off && Math.abs(u.v) < 4 && (u.hunt ? d2(p, u) < 9 ** 2 && canReach(p.space, u.x, u.z, p.x, p.z) :
+                this.patrols.some(u => watching(u) && Math.abs(u.v) < 4 && (u.hunt ? d2(p, u) < 9 ** 2 && canReach(p.space, u.x, u.z, p.x, p.z) :
                 u.dir === p.vehicle.dir && d2(p, u) < 13 ** 2 && Math.abs(u.z - p.z) < 6.5));
         }
         return this.officers.some(u => u.ready && d2(u, p) < 2.25 ** 2 &&

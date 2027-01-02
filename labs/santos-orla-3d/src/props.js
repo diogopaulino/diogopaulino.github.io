@@ -29,7 +29,7 @@ import * as THREE from 'three';
 import { installLifebuoys } from '../../shared/gfx/lifebuoy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, paint, seeded } from '../../shared/gfx/core.js';
-import { surf, timber, steel, glass, lit, cloth, joint } from './batch.js';
+import { surf, timber, steel, glass, lit, cloth, fragile, joint } from './batch.js';
 import { LAMPS, beachRowAt, floodAt } from './lights.js';
 import {
     WALK_EAST, WALK_WEST, ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
@@ -38,9 +38,11 @@ import {
 import { GYM, GYMS, gymParts } from './ginastica.js';
 import { FITNESS, PLAYGROUNDS, SHOWERS } from './pontos.js';
 import { YARD, yardParts } from './parquinho.js';
-import { CANVAS, HUES, clubBanner, clubTables, clubTent, drinkCart, foodCart, menuBoard, plasticSet } from './areia.js';
+import { CANVAS, HUES, clubBanner, clubTables, clubTent, coolerBox, drinkCart, familyTent, foodCart, menuBoard, plasticSet } from './areia.js';
+import { summerCamps } from './veraneio.js';
 import { MENUS } from './cardapio.js';
 import { REAL } from './orla-real.js';
+import { culturalEntrance, culturalSign } from './postos-culturais.js';
 import { gardenPathA, openingsIn, crossPathsIn, CROSSINGS } from './terrain.js';
 import { CANGA_HUES, groupParts, makeGroup } from './turma.js';
 import { KIOSK_GROUPS, KIOSK_TABLES, KIOSK_BAY, kioskNames, kioskParts, kioskSign, kioskTint } from './kiosks.js';
@@ -197,6 +199,19 @@ const POSTOS = [
     const at = fromMap(s, n);
     return { ...at, id: i + 1, w, d, ry: -rot, hx: w / 2 + 0.4, hz: (d / 2 + 0.4) / Math.max(0.5, bandScale(at.x, at.z)) };
 });
+/** Prisão e resgate podem ocorrer entre duas fatias de montagem, quando
+ * X_WEST/X_EAST ainda são a janela de um setor distante. Consulte os sete. */
+export function nearestPost(x, skip = 0) {
+    let nearest, best = Infinity;
+    for (const p of POSTOS) {
+        const d = Math.abs(p.x - x);
+        if ((skip && d <= skip) || d >= best) continue;
+        nearest = p;
+        best = d;
+    }
+    return nearest;
+}
+
 export function postoSpots(margin = 30) {
     return inRange(POSTOS, margin);
 }
@@ -394,7 +409,9 @@ export function quads(list) {
  * altura e ficam térreos). Frente = +Z (areia), fundos = −Z (jardim). O ritmo das janelas é
  * do modelo: o mapa só traz a pegada.
  */
-function postoParts(w, d, upper, WHITE, DARK) {
+function postoParts(q, WHITE, DARK) {
+    const { w, d, id } = q, upper = id === 7;
+    const culture = id === 4 || id === 5;
     const RED = 0xc23a2e;
     const TRIM = 0xe9e6dd;
     const PANE = 0x1b2c38;
@@ -472,14 +489,17 @@ function postoParts(w, d, upper, WHITE, DARK) {
             if (upper && z < zFront2 - 1.4) pane(side * (hw - 0.24), F1 + 1.6, z - 0.12, Math.min(2.1, d / bays - 1), 1.0, 'x');
         }
     }
-    pane(-hw * 0.45, 2.0, -hd - 0.01, Math.min(2.1, w * 0.28), 0.7, 'z');
     // portas: enrolar (garagem dos equipamentos) na frente, comum nos fundos sob marquise
     const gx = hw * 0.42;
     parts.push(steel(P.box(2.6, 2.4, 0.06, gx, F0 + 1.2, hd + 0.02, 0x9fb0bd), 0.5));
     for (let k = 0; k < 10; k++) parts.push(steel(P.box(2.58, 0.03, 0.05, gx, F0 + 0.14 + k * 0.23, hd + 0.055, 0x7e909e), 0.5));
     parts.push(P.box(3.0, 0.1, 1.0, gx, F0 + 2.62, hd + 0.5, RED));
-    parts.push(P.box(0.95, 2.1, 0.06, gx, F0 + 1.05, -hd - 0.02, 0x8f2a22), steel(P.sphere(0.035, gx - 0.36, F0 + 1.05, -hd - 0.07, 0xd0d4d8)));
-    parts.push(P.box(2.2, 0.1, 1.1, gx, F0 + 2.4, -hd - 0.55, RED));
+    if (culture) parts.push(...culturalEntrance(P, q));
+    else {
+        pane(-hw * 0.45, 2.0, -hd - 0.01, Math.min(2.1, w * 0.28), 0.7, 'z');
+        parts.push(P.box(0.95, 2.1, 0.06, gx, F0 + 1.05, -hd - 0.02, 0x8f2a22), steel(P.sphere(0.035, gx - 0.36, F0 + 1.05, -hd - 0.07, 0xd0d4d8)));
+        parts.push(P.box(2.2, 0.1, 1.1, gx, F0 + 2.4, -hd - 0.55, RED));
+    }
     // guarda-corpo de tubo vermelho no terraço: a laje inteira no posto térreo, só a parte da
     // frente quando há pavimento superior
     const rail = (x0, z0, x1, z1) => {
@@ -587,7 +607,7 @@ function templates(batch) {
             surf(P.cyl(0.012, 0.012, 4.45, 0, 11.42, s * 1.68, 0x7c8283, 4, s * -0.858), 0.5, 0.3)
         );
         for (const [z, y, rx] of [[2.35, 9.63, 0.24], [3.3, 9.92, 0.3]]) {
-            T.avenuePole.push(surf(P.box(0.3, 0.1, 0.78, 0, y, s * z, 0x5b6164, 0, s * -rx), 0.45, 0.2), lit(P.box(0.22, 0.03, 0.58, 0, y - 0.062, s * (z + 0.02), 0xfff3dc, 0, s * -rx), 13));
+            T.avenuePole.push(surf(P.cyl(.091, .15, .105, 0, 0, 0, 0x5b6164, 12).scale(1,1,2.6).rotateX(-s*rx).translate(0,y,s*z), 0.45, 0.2), fragile(lit(P.cyl(.12,.095,.044,0,0,0,0xfff3dc,12).scale(1,1,2.52).rotateX(-s*rx).translate(0,y-.069,s*(z+.02)), 13), 'lamp'));
         }
     }
     // Calçadão: poste preto de 4,5 m com dois refletores em asa, virados para baixo
@@ -600,8 +620,8 @@ function templates(batch) {
         T.walkPole.push(
             steel(P.tube([[s * 0.04, 4.28, 0], [s * 0.36, 4.24, 0], [s * 0.72, 4.42, 0]], 0.026, DARK, 6), 0.55),
             steel(P.tube([[s * 0.04, 3.96, 0], [s * 0.2, 4.0, 0], [s * 0.38, 4.23, 0]], 0.018, DARK, 5), 0.55),
-            steel(P.box(0.62, 0.045, 0.3, s * 0.72, 4.47, 0, DARK, 0, 0, s * 0.3), 0.5),
-            lit(P.box(0.5, 0.02, 0.22, s * 0.725, 4.437, 0, 0xfbf6ea, 0, 0, s * 0.3), 10, 0.22)
+            steel(P.cyl(.086,.15,.083,0,0,0,DARK,14).scale(2.1,1,1).rotateZ(s*.3).translate(s*.72,4.47,0), 0.5),
+            fragile(lit(P.cyl(.131,.114,.036,0,0,0,0xfbf6ea,14).scale(2.1,1,1).rotateZ(s*.3).translate(s*.738,4.417,0), 10, .22), 'lamp')
         );
     }
     // Praia: mastro de concreto de 19 m com oito projetores em duas fileiras
@@ -734,7 +754,7 @@ function templates(batch) {
     T.kioskFace = [P.box(4.3, 0.66, 0.1, 0, 2.72, 2.62, 0xffffff), P.box(4.3, 0.1, 0.9, 0, 2.42, 2.22, 0xffffff)];
 
     // ---------- postos de salvamento (1–7) ----------
-    T.posto = POSTOS.map((q) => postoParts(q.w, q.d, q.id === 7, WHITE, DARK));
+    T.posto = POSTOS.map((q) => postoParts(q, WHITE, DARK));
     T.postoSign = POSTOS.map(({ id, w: pw, d: pd }) => {
         const face = batch.sign(256, 96, 2.3, 0.86, (g, w, h) => {
             g.fillStyle = '#b3261d';
@@ -751,7 +771,9 @@ function templates(batch) {
         // frente (mar), fundos (jardim) e lateral oeste, na altura da platibanda do térreo
         return [
             face.clone().translate(-pw * 0.2, 2.86, pd / 2 + 0.04),
-            face.clone().rotateY(Math.PI).translate(-pw * 0.2, 2.86, -pd / 2 - 0.04),
+            id === 4 || id === 5
+                ? face.clone().scale(.54, .54, 1).rotateY(Math.PI).translate(pw * .15, 5.22, pd / 2 - 2.06)
+                : face.clone().rotateY(Math.PI).translate(-pw * 0.2, 2.86, -pd / 2 - 0.08),
             face.rotateY(-Math.PI / 2).translate(-pw / 2 - 0.04, 2.86, -pd * 0.22)
         ];
     });
@@ -836,6 +858,7 @@ function templates(batch) {
     // ---------- tendas de clube, carrinhos e mesas de plástico: montados sob demanda ----------
     const kept = new Map();
     const once = (key, make) => kept.get(key) || kept.set(key, batch.pin(make)).get(key);
+    T.gazebo = k => once(`gazebo:${k}`, () => familyTent(P, quads, twoSided, k));
     T.tent = (k, len) => once(`tenda:${k}:${len}`, () => clubTent(P, quads, twoSided, k, len));
     T.tentSign = (name, k, len) => once(`faixa:${name}`, () => {
         const face = clubBanner(batch, name, k);
@@ -898,37 +921,51 @@ function templates(batch) {
         const list = k % 2 ? whites : gores;
         list.push([[[0, 2.3, 0], rim(k, 0.72, 2.11), rim(k + 1, 0.72, 2.11)], 0xffffff]);
         list.push([[rim(k, 0.72, 2.11), rim(k, 1.3, 1.82), rim(k + 1, 1.3, 1.82), rim(k + 1, 0.72, 2.11)], 0xffffff]);
-        list.push([[rim(k, 1.3, 1.82), rim(k, 1.31, 1.68), rim(k + 1, 1.31, 1.68), rim(k + 1, 1.3, 1.82)], 0xe6e6e6]);
+        // A bainha cede entre as duas varetas. Um vértice a mais por
+        // painel basta para quebrar a linha reta da borda.
+        const edge = [rim(k, 1.3, 1.82), rim(k, 1.31, 1.71), rim(k + .5, 1.225, 1.625), rim(k + 1, 1.31, 1.71), rim(k + 1, 1.3, 1.82)];
+        const hem = (panels, tint) => panels.push([edge.slice(0, 3), tint], [[edge[0], ...edge.slice(2)], tint]);
+        hem(list, 0xe6e6e6);
         // o guarda-sol de aluguel das fotos: gomos vermelhos, amarelos e azuis, com faixa clara no meio
         const [a, b] = [[0xd32f26, 0xf0c224], [0xf0c224, 0x1f56a8], [0x1f56a8, 0xf4f1ea], [0xf4f1ea, 0xd32f26]][k % 4];
         rainbow.push([[[0, 2.3, 0], rim(k, 0.72, 2.11), rim(k + 1, 0.72, 2.11)], a]);
         rainbow.push([[rim(k, 0.72, 2.11), rim(k, 0.92, 2.02), rim(k + 1, 0.92, 2.02), rim(k + 1, 0.72, 2.11)], b]);
         rainbow.push([[rim(k, 0.92, 2.02), rim(k, 1.3, 1.82), rim(k + 1, 1.3, 1.82), rim(k + 1, 0.92, 2.02)], a]);
-        rainbow.push([[rim(k, 1.3, 1.82), rim(k, 1.31, 1.68), rim(k + 1, 1.31, 1.68), rim(k + 1, 1.3, 1.82)], b]);
+        hem(rainbow, b);
     }
     const goreParts = twoSided(cloth(quads(gores)), 0.66);
     // guarda-sol de uma cor só, o das fileiras dos carrinhos: a lona recebe a cor, a haste não
     const plainParts = twoSided(cloth(quads([...gores, ...whites])), 0.72);
-    const poleParts = [steel(P.cyl(0.019, 0.019, 2.34, 0, 1.15, 0, 0xe4e6e8, 5)), P.cyl(0.02, 0.03, 0.09, 0, 2.33, 0, WHITE, 5)];
-    const rainbowParts = [...twoSided(cloth(quads(rainbow)), 0.66), steel(P.cyl(0.019, 0.019, 2.34, 0, 1.15, 0, 0xe4e6e8, 5)), P.cyl(0.02, 0.03, 0.09, 0, 2.33, 0, WHITE, 5)];
-    const whiteParts = [...twoSided(cloth(quads(whites)), 0.66), steel(P.cyl(0.019, 0.019, 2.34, 0, 1.15, 0, 0xe4e6e8, 5)), P.cyl(0.02, 0.03, 0.09, 0, 2.33, 0, WHITE, 5)];
+    // Tubos de alumínio ocos. Não há tampas internas nos cruzamentos.
+    const tube = (r, h, x, y, z, angle, tint) => steel(P.geo(new THREE.CylinderGeometry(r, r, h, 4, 1, true)
+        .rotateX(angle).translate(x, y, z), tint));
+    const poleParts = [tube(.02, 2.34, 0, 1.15, 0, 0, 0xe4e6e8), P.cyl(.016, .033, .074, 0, 2.318, 0, WHITE, 4)];
+    const rainbowParts = [...twoSided(cloth(quads(rainbow)), 0.66), ...poleParts];
+    const whiteParts = [...twoSided(cloth(quads(whites)), 0.66), ...poleParts];
     // cadeira de alumínio com lona listrada
     const chairCloth = [];
     const chairFrame = [];
     for (let k = 0; k < 4; k++) {
         const c = k % 2 ? 0xf2f2ee : 0xffffff;
-        (k % 2 ? chairFrame : chairCloth).push(cloth(P.box(0.115, 0.015, 0.46, -0.18 + k * 0.12, 0.27, 0.02, c, 0, -0.12)), cloth(P.box(0.115, 0.62, 0.015, -0.18 + k * 0.12, 0.57, -0.33, c, 0, -0.42)));
+        // Listras são faixas contínuas de tecido, sem faces internas entre
+        // uma e outra. A dobra no meio assenta a lona no quadro de alumínio.
+        const l = -.24 + k * .12, r = l + .12;
+        const strip = (y, z, y2, z2) => [[[l, y, z], [r, y, z], [r, y2, z2], [l, y2, z2]], c];
+        const canvas = quads([strip(.3, .25, .25, .035), strip(.25, .035, .248, -.193),
+            strip(.248, -.193, .56, -.359), strip(.56, -.359, .86, -.46)]);
+        (k % 2 ? chairFrame : chairCloth).push(...twoSided(cloth(canvas), .74));
     }
     for (const s of [-0.26, 0.26]) {
-        chairFrame.push(steel(P.box(0.022, 0.022, 0.62, s, 0.27, 0, 0xc9ced2, 0, -0.12)), steel(P.box(0.022, 0.72, 0.022, s, 0.56, -0.34, 0xc9ced2, 0, -0.42)),
-            steel(P.box(0.022, 0.5, 0.022, s, 0.24, 0.1, 0xc9ced2, 0, 0.42)), steel(P.box(0.022, 0.5, 0.022, s, 0.2, -0.12, 0xc9ced2, 0, -0.5)), P.box(0.04, 0.025, 0.4, s, 0.48, -0.02, 0xf0eee8));
+        const bar = (h, y, z, tilt) => tube(.014, h, s, y, z, tilt, 0xc9ced2);
+        chairFrame.push(bar(.62, .27, 0, Math.PI / 2 - .12), bar(.72, .56, -.34, -.42),
+            bar(.55, .24, .1, -.42), bar(.5, .2, -.12, .5), P.box(.04, .025, .4, s, .48, -.02, 0xf0eee8));
     }
     const towelGeo = [
         cloth(P.box(0.86, 0.014, 1.62, 0, 0.015, 0, 0xffffff)),
         cloth(P.box(0.865, 0.016, 0.1, 0, 0.016, 0.62, 0xf6f3ec)), cloth(P.box(0.865, 0.016, 0.1, 0, 0.016, 0.38, 0x3a3f46)),
         cloth(P.box(0.865, 0.016, 0.1, 0, 0.016, -0.62, 0xf6f3ec)), cloth(P.box(0.865, 0.016, 0.1, 0, 0.016, -0.38, 0x3a3f46))
     ];
-    const cooler = [P.box(0.5, 0.32, 0.34, 0, 0.16, 0, 0xffffff), P.box(0.53, 0.07, 0.37, 0, 0.35, 0, 0xf4f4f0), P.box(0.4, 0.025, 0.03, 0, 0.42, 0, 0xf4f4f0)];
+    const cooler = coolerBox(P, quads);
     const bucket = [P.cyl(0.11, 0.08, 0.16, 0, 0.08, 0, 0xffffff, 8), P.box(0.03, 0.015, 0.26, 0.22, 0.02, 0.05, 0xf2c230, 0.5)];
 
     Object.assign(T, { plainParts, poleParts, goreParts, whiteParts, rainbowParts, chairCloth, chairFrame, towelGeo, cooler, bucket });
@@ -1169,7 +1206,14 @@ export function createProps(quality, terrain, batch) {
     });
 
     // ---------- postos de salvamento (1–7) ----------
-    for (const p of postos) batch.add(T.posto[p.id - 1], [p]);
+    for (const p of postos) {
+        // A pegada já está em metros reais. Deformar peça por peça pelo
+        // estreitamento do jardim colocava as portas dentro das paredes.
+        const at = { ...p, z: warpZ(p.x, p.z) };
+        batch.add(T.posto[p.id - 1], [at], { real: true });
+        batch.add(T.postoSign[p.id - 1], [at], { real: true });
+        if (p.id === 4 || p.id === 5) batch.add(culturalSign(batch, p), [at], { real: true });
+    }
     if (postos.length) {
         const buoys = new THREE.Group();
         // boia na fachada do mar, entre a janela e a garagem (ponto local girado pelo rumo do posto)
@@ -1180,7 +1224,6 @@ export function createProps(quality, terrain, batch) {
         buoys.traverse((o) => { o.userData.keep = true; });
         root.add(buoys);
     }
-    for (const p of postos) batch.add(T.postoSign[p.id - 1], [p]);
     batch.add(T.chairTower, postos.filter((p) => hasSand(p.x + 9)).map((p) => {
         const x = p.x + 9;
         const z = onSand(x, Math.min(31, sandWidth(x) * 0.55));
@@ -1410,6 +1453,32 @@ export function createProps(quality, terrain, batch) {
         if (g.shade) umbrellas.push(put(rnd() < 0.5 ? -0.95 : 0.95, -0.75, { ry: rnd() * 6, rz: (rnd() - 0.5) * 0.2, s: 0.95 + rnd() * 0.2, color: rnd.pick(UMB) }));
         groups.push({ x, z, zr: warpZ(x, z), seats: g.seats });
     }
+    // As vagas temporárias usam as mesmas peças removíveis dos conjuntos
+    // originais, com as mesmas colisões e sem criar um lote por grupo.
+    const gazebos = [];
+    for (const camp of summerCamps(X_WEST, X_EAST, room4, beachSpots, carts, quality.id)) {
+        const { x, y, z, ry, radius, tent, hue, style } = camp;
+        const k = Math.floor(hue * HUES.length);
+        beachSpots.push({ x, z, r: radius });
+        if (tent) {
+            const gazebo = { x, y, z, ry, day: true, hue: k };
+            gazebos.push(gazebo);
+            batch.add(T.gazebo(k), [{ ...gazebo, z: warpZ(x, z) }], { day: true, real: true });
+        } else {
+            const color = UMB[Math.floor(hue * UMB.length)];
+            const shade = { x, y, z, ry: ry + style * 2, s: .9 + .15 * hue };
+            if (style < .25) rentals.push(shade);
+            else if (style < .52) solids.push({ ...shade, color });
+            else umbrellas.push({ ...shade, color });
+        }
+        for (const c of camp.chairs) {
+            c.color = HUES[k].chair;
+            c.summer = true;
+            c.host = hash(x, z);
+            chairs.push(c);
+        }
+        if (camp.box) coolers.push({ ...camp.box, color: style < .4 ? WHITE_BOX : 0x356eac });
+    }
     const plain = (list) => list.map(({ color, ...it }) => it);
     // cada peça e a cópia sem cor dela quebram juntas (quebra.js)
     const twin = (list) => {
@@ -1469,7 +1538,8 @@ export function createProps(quality, terrain, batch) {
         batch.add(T.group.canga[i], plain(list), { ...small, cast: false });
     });
     for (const [name, list] of Object.entries(things)) batch.add(T.group[name], list, small);
-    batch.add(T.cooler, coolers, loose);
+    batch.add(T.cooler.body, coolers, loose);
+    batch.add(T.cooler.lid, twin(coolers), loose);
     batch.add(T.bucket, buckets, small);
 
     // ---------- traves e redes de vôlei/futevôlei (redes numa malha só) ----------
@@ -1524,7 +1594,7 @@ export function createProps(quality, terrain, batch) {
         showers,
         coolers,
         bins,
-        tents,
+        tents, gazebos,
         courts: nets,
         gyms,
         carts, boards,

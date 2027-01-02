@@ -2337,3 +2337,29 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     .wallet-ways { grid-template-columns: 1fr 1fr; gap: .3rem 1rem; }
     #wallet h3 { margin-top: .5rem; }
 }
+
+#trails { display: grid; gap: .4rem; margin-top: .6rem; }
+#trails button {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: .08rem .6rem;
+    padding: .5rem .8rem;
+    font: inherit;
+    text-align: left;
+    color: #f7faff;
+    background: #193141;
+    border: 1px solid #a5e7fb29;
+    cursor: pointer;
+}
+#trails small { color: #add0df; font-size: .84rem; }
+#trails span {
+    grid-area: 1 / 2 / span 2;
+    color: #8af6ce;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+}
+#trails [data-state="ready"] { background: #16443c; border-color: #82f6c2; }
+#trails [data-state="ready"] small { color: #a2ffdb; font-weight: 700; }
+#trails button:disabled { cursor: auto; background: #ffffff08; }
+#trails button:enabled:hover, #trails button:focus-visible { outline: 2px solid #82f6c2; }

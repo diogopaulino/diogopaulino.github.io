@@ -6,7 +6,7 @@
  * `aCar` = (z do eixo dianteiro, z do traseiro, raio do pneu + 0,055, peça). As peças:
  *   2 preto fosco · 3 pintura · 4 pneu · 5 roda do atlas · 6 cromado · 7 farol · 8 lanterna
  *   9 borracha e couro · 10 placa · 12 a 19 = as mesmas, presas ao garfo, que vira com o guidão
- *   21 acrílico do para-brisa, também no garfo
+ *   21 acrílico do para-brisa, também no garfo · 22 descanso retrátil
  *
  * O garfo gira em volta do eixo da coluna, atrás da roda da frente (`column`).
  */
@@ -506,7 +506,7 @@ export function motoGeometry(kind, { wheel, plate, size }) {
 
     SHAPES[kind](s, { box, tube, cyl, blob, both, add, panel, strip });
     // descanso lateral e placa
-    if (!s.stand) tube([[0.09, 0.3, 0.02], [0.17, 0.1, 0.0], [0.19, 0.035, 0.03]], 0.009, 9, 6);
+    if (!s.stand) tube([[0.09, 0.3, 0.02], [0.17, 0.1, 0.0], [0.19, 0.035, 0.03]], 0.009, 22, 6);
     const back = s.tail;
     if (back) add(new THREE.PlaneGeometry(0.235, 0.15).rotateY(Math.PI).translate(0, s.plate, back), 10, () => plate);
     if (back) box(0.245, 0.16, 0.008, 0, s.plate, back + 0.014, 2);

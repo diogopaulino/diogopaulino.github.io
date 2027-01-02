@@ -25,7 +25,7 @@
  * (visitante), ou `addCrowdKind` para entrar na multidão instanciada do crowd.js.
  */
 import * as THREE from 'three';
-import { BODY_FRAGMENT, BODY_TEXEL, BODY_VERTEX } from './corpo.js';
+import { BODY_FRAGMENT, BODY_TEXEL, BODY_VERTEX, CLOTH_TEXEL } from './corpo.js';
 import { bareOf } from './pernas.js';
 import { tattooAtlas } from './visual.js';
 
@@ -177,6 +177,28 @@ export function setAvatarLod(human, lod) {
     if (human.object.geometry !== geometry) human.object.geometry = geometry;
 }
 
+// As ilhas de UV duplicam alguns vértices. Quando o shader desloca o
+// tecido e a pele por normais diferentes a manga se abre na costura.
+// Só a multidão usa a versão soldada, feita uma vez por avatar e nível.
+function seamNormals(out) {
+    const { position: p, normal, aBareN } = out.attributes;
+    const n = normal.clone();
+    const same = new Map();
+    for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i);
+        if (y < .1 || y > 1.46) continue;
+        // Chave compacta das três coordenadas com tolerância de 0,05 mm.
+        const key = Math.round(p.getX(i) * 20000) * 65536 ** 2 + Math.round(y * 20000) * 65536 + Math.round(p.getZ(i) * 20000);
+        const first = same.get(key);
+        if (first === undefined) same.set(key, i);
+        else {
+            n.copyAt(i, n, first);
+            aBareN.copyAt(i, aBareN, first);
+        }
+    }
+    out.setAttribute('normal', n);
+}
+
 /**
  * Geometria para a multidão instanciada (crowd.js): mesmos atributos que o shader de lá lê —
  * aBody = (peça, osso a, osso b, luz·200) e aMix = peso do osso a — mais normal e uv do atlas.
@@ -197,7 +219,10 @@ export function crowdGeometry(geometry, info) {
     out.setAttribute('uv', uv);
     out.setAttribute('aBody', new THREE.BufferAttribute(body, 4));
     out.setAttribute('aMix', new THREE.BufferAttribute(mix, 1, true));
-    if (info?.sexo) for (const [name, attribute] of Object.entries(bareOf(geometry, info.sexo, info.faixa === 'criança'))) out.setAttribute(name, attribute);
+    if (info?.sexo) {
+        for (const [name, attribute] of Object.entries(bareOf(geometry, info.sexo, info.faixa === 'criança'))) out.setAttribute(name, attribute);
+        seamNormals(out);
+    }
     out.setIndex(geometry.index);
     return out;
 }
@@ -230,11 +255,11 @@ vec3 transformed = vec3(dot(crowd0, crowdRest), dot(crowd1, crowdRest), dot(crow
  * quentes (R ≥ G ≥ B) e ficam como estão:
  *   frio = smoothstep(0,08; 0,30; max(B − G, G − R) / (max(R, G, B) + 0,02))
  *   cor' = brilho · mix(cor, girarMatiz(cor, θ), frio)      giro no plano IQ do espaço YIQ
- * (cos θ, sen θ, brilho) vêm do texel 51 da linha da pessoa na textura de ossos.
+ * (cos θ, sen θ, brilho, tecido marcado) vêm do texel 51 da linha da pessoa na textura de ossos.
  */
 const CROWD_TINT_TEXEL = BODY_TEXEL - 1;
 const CROWD_TINT = /* glsl */ `
-varying vec3 vAvatarTint;
+varying vec4 vAvatarTint;
 vec3 avatarHue(vec3 c, vec2 cs) {
     const mat3 toYIQ = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);
     const mat3 toRGB = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);
@@ -256,10 +281,10 @@ export function crowdAvatarMaterials(avatar, uniform) {
         sh.uniforms.uCrowd = uniform;
         sh.uniforms.uInk = { value: ink ||= tattooAtlas() };
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', `#include <common>\n${CROWD_PARS}\n${BODY_VERTEX}\nvarying vec3 vAvatarTint;`)
+            .replace('#include <common>', `#include <common>\n${CROWD_PARS}\n${BODY_VERTEX}\nvarying vec4 vAvatarTint;`)
             .replace('#include <beginnormal_vertex>', CROWD_NORMAL)
             .replace('#include <begin_vertex>', `${CROWD_POSITION}
-                vAvatarTint = texelFetch(uCrowd, ivec2(${CROWD_TINT_TEXEL}, int(aRow + 0.5)), 0).xyz;`);
+                vAvatarTint = texelFetch(uCrowd, ivec2(${CROWD_TINT_TEXEL}, int(aRow + 0.5)), 0);`);
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', `#include <common>\n${CROWD_TINT}\n${BODY_FRAGMENT}`)
             .replace('#include <map_fragment>', `#include <map_fragment>
@@ -272,6 +297,19 @@ export function crowdAvatarMaterials(avatar, uniform) {
                     vec3 c = dressBody(diffuseColor.rgb);
                     float cool = smoothstep(0.08, 0.3, max(c.b - c.g, c.g - c.r) / (max(c.r, max(c.g, c.b)) + 0.02));
                     diffuseColor.rgb = mix(c, avatarHue(c, vAvatarTint.xy), cool * step(texelFetch(uCrowd, ivec2(${BODY_TEXEL + 1}, int(vRow + 0.5)), 0).a, 0.01)) * vAvatarTint.z;
+                    // Sem marca não há leitura adicional. A pequena ruptura é
+                    // parte do pano, acompanha as dobras e não paira entre LODs.
+                    if (vAvatarTint.w > 0.5) {
+                        vec4 mark = texelFetch(uCrowd, ivec2(${CLOTH_TEXEL}, int(vRow + 0.5)), 0);
+                        vec3 offset = vRest - mark.xyz;
+                        float d2 = dot(offset, offset);
+                        if (d2 < 0.0004 && (mark.w < 1.5 ? vPart.x : vPart.w) > 0.6) {
+                            float d = sqrt(d2) + 0.0014 * sin(dot(offset, vec3(851.0, 906.0, 449.0)));
+                            float hole = 1.0 - smoothstep(0.005, 0.01, d);
+                            float edge = 1.0 - smoothstep(0.009, 0.015, d);
+                            diffuseColor.rgb = mix(diffuseColor.rgb + edge * vec3(0.15, 0.13, 0.1), vec3(0.012), hole);
+                        }
+                    }
                 }`);
     };
     material.customProgramCacheKey = () => 'avatarCrowd';

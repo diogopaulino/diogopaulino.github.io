@@ -12,7 +12,7 @@
  */
 import { BEACHES, ZONES, warpZ } from './config.js';
 import { beachAt } from './utils.js';
-import { postoSpots } from './props.js';
+import { nearestPost } from './props.js';
 import { transact } from './caderno.js';
 import { letreiro } from './letreiro.js';
 import { grab, render } from './golpes.js';
@@ -164,7 +164,7 @@ export class Prisao {
         const { player, rig } = app;
         const x = player.x, name = beachAt(x, BEACHES).name;
         // O ponto de soltura é o posto mais próximo a mais de 40 m de onde a cena acabou.
-        const at = postoSpots().filter((p) => Math.abs(p.x - x) > 40).reduce((a, b) => (Math.abs(a.x - x) < Math.abs(b.x - x) ? a : b));
+        const at = nearestPost(x, 40);
         this.reset();
         rig.zoom = c.zoom;
         app.cancelTask();

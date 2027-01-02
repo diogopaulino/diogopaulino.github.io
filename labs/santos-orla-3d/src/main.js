@@ -70,6 +70,7 @@ import { UI } from './ui.js';
 import { bindTaps, toSegment } from './toque.js';
 import { CityGuide, viewOf } from './guia.js';
 import { DUSK } from './batch.js';
+import { trailStop } from './passaporte.js';
 import { SPOTS, spotById, spotDistance } from './catalogo.js';
 
 const MAX_DT = 1 / 20;
@@ -446,7 +447,7 @@ class App {
     }
 
     bikeAvailable() {
-        return !this.player.sea.on && this.missions.id !== 'resgate' && !this.player.vehicle &&
+        return !this.player.sea.on && this.missions.id !== 'resgate' && this.missions.id !== 'pesca' && !this.player.vehicle &&
             this.state === 'playing' && this.rig.phase === 'walk' && !this.training.active;
     }
 
@@ -1282,6 +1283,19 @@ class App {
         if (this.discoverT <= 0) {
             const found = SPOTS.find((s) => !this.visited.has(s.id) && spotDistance(s, px, pz) <= DISCOVER_RADIUS);
             if (found) this.discover(found);
+        }
+        // O passaporte só avança depois do carimbo. Se dois lugares ficam
+        // juntos, não apague a seta no intervalo entre os avisos do guia.
+        if (this.pinned?.trail) {
+            if (this.visited.has(this.pinned.id)) {
+                this.pinned = trailStop(this, this.pinned.trail);
+                if (!this.pinned) {
+                    this.ui.toast('Roteiro completo! Receba o prêmio na carteira.', 4400);
+                    this.audio.chime(true);
+                }
+            }
+            this.target = this.pinned;
+            return;
         }
         // Sem destino escolhido, a seta leva ao próximo capítulo da história.
         const chapter = !onIsland(pz) && !this.pinned && this.missions.next;

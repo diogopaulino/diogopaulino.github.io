@@ -126,6 +126,7 @@ export function furniture(group, props, space, broken = new Set(), damage = new 
         piece.kind = kind;
         piece.impact = impact;
         piece.mesh.userData.ghost = true;
+        piece.mesh.userData.fallen = true;
         piece.mesh.userData.day = !!kind.day;
         piece.mesh.visible = !kind.day || !space.dark;
         group.add(piece.mesh);
@@ -190,6 +191,7 @@ export function furniture(group, props, space, broken = new Set(), damage = new 
         const sign = new THREE.Mesh(g, material);
         sign.name = kind === SIGN ? 'placa caída' : 'peça caída';
         sign.userData.day = kind.day;
+        sign.userData.fallen = true;
         sign.position.set(b.x, b.y, z);
         sign.castShadow = sign.receiveShadow = true;
         group.add(sign);
@@ -311,6 +313,15 @@ export function furniture(group, props, space, broken = new Set(), damage = new 
                 } else ranges.forEach((r, i) => topple(b, z, r.geometry, saved[i], speed, dx, dz, kind));
                 onHit?.(kind.type ?? (kind === SIGN ? 'placa' : 'leve'), b.x, z, speed);
             }, kind.day);
+            for (const range of ranges) {
+                range.strike = (x, z, dx, dz) => {
+                    const norm = Math.hypot(dx, dz);
+                    if (item.broken || kind.force > 1.6 || norm < .001 || (space.dark && kind.day)) return false;
+                    space.setBroken(item, true);
+                    item.smash(1.6, dx / norm, dz / norm, x, z);
+                    return true;
+                };
+            }
             let saved;
             function dirty(range) {
                 range.index.addUpdateRange(range.start, range.end - range.start);
