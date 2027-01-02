@@ -382,7 +382,7 @@ function release(o) {
 
 function dismiss(o) {
     release(o);
-    o.active = o.ready = o.door.visible = o.h.object.visible = false;
+    o.active = o.ready = o.holding = o.door.visible = o.h.object.visible = false;
     o.fall = null;
 }
 
@@ -423,7 +423,7 @@ export class Reforcos {
         o.yaw = Math.atan2(-dx, -dz);
         o.active = o.ready = o.h.object.visible = true;
         o.returning = false;
-        o.fall = o.stagger = null;
+        o.fall = o.stagger = o.blow = null;
         o.hp = 120;
         o.age = 1;
         o.phase = o.pace = o.nextPlan = o.withdraw = o.board = 0;
@@ -479,7 +479,7 @@ export class Reforcos {
         o.yaw = Math.atan2(cs * o.side, -sn * o.side);
         o.active = car.deployed = o.h.object.visible = true;
         o.returning = o.ready = false;
-        o.stagger = null;
+        o.stagger = o.blow = null;
         o.hp = 120;
         o.age = o.phase = o.pace = o.nextPlan = o.withdraw = o.board = 0;
         o.route.length = 0;
@@ -558,6 +558,16 @@ export class Reforcos {
                 dismiss(o);
                 continue;
             }
+            if (o.holding && !o.fall) {
+                o.ready = true;
+                o.returning = false;
+                o.age = Math.max(o.age, 1);
+                this.officers.push(o);
+                pose(o, 0, dt, this.t, 0);
+                this.app.patrol.prison.escort(o, dt);
+                continue;
+            }
+            o.grip = 0;
             const home = o.returning && sameCar;
             tickFall(o, dt);
             o.ready = !o.fall && !o.stagger && !o.returning && o.age >= 0.76;
@@ -585,7 +595,7 @@ export class Reforcos {
                 const z = home ? o.homeZ : o.returning ? warpZ(o.x, 0) : state.z;
                 const d = Math.hypot(x - o.x, z - o.z);
                 if (o.stagger) moved = 0;
-                else if (d > (o.returning ? 0.18 : 0.95)) {
+                else if (!o.blow && d > (o.returning ? 0.18 : 0.95)) {
                     const speed = o.returning ? (home ? 3.3 : 1.65) : state.seen ? 4.2 + state.level * 0.18 : 2.1;
                     moved = advance(this.app, o, x, z, speed, dt);
                 }
@@ -593,6 +603,7 @@ export class Reforcos {
             }
             pose(o, moved, dt, this.t, seated);
             if (o.stagger) this.app.brawl.flinch(o, dt);
+            else this.app.brawl.baton(o, dt);
         }
     }
 }

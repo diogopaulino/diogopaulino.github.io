@@ -5,70 +5,43 @@
  *   reação     esbarrão, briga, assalto, tiro e abordagem falam na hora e passam na frente do ambiente
  *   conversa   "Trocar ideia" com quem está a até 1,9 m: cumprimento e resposta com dica de missão ou
  *              curiosidade do ponto mais próximo do catálogo, sem repetir até a lista acabar
+ *   corrida    o passageiro do táxi ou do aplicativo puxa assunto e reclama da direção
+ *
+ * Os textos estão em conversas.js e saem de um baralho: nada se repete antes de a lista acabar.
  *
  * Duração na tela = 1,3 s + 0,055 s por letra. No máximo três balões. A voz é a do próprio aparelho, só
  * na conversa e nas reações, e desliga em Ajustes.
  */
 import { SPOTS, spotDistance } from './catalogo.js';
+import { CORRIDA, DICAS, DUETOS, FALAS, SABIDAS, SEM_ASSUNTO } from './conversas.js';
+import { BEACHES, CANALS } from './config.js';
+import { beachAt } from './utils.js';
 import { canReach } from './space.js';
 
-const LINES = {
-    calcada: ['Suave, mano?', 'Que calor é esse, meu!', 'Bora tomar um coco?', 'Tô indo no Canal 3, já volto.', 'Hoje a praia tá lotada, hein.', 'Mó lua, passa protetor aí.', 'Vou ali buscar uma média.', 'Domingo é orla, não tem jeito.', 'Desci a serra só pra isso.', 'Firmeza, parça?', 'Olha que dia, brother.', 'Marca lá no Canal 4, umas seis.'],
-    corrida: ['Só mais um canal!', 'Bora, bora, ritmo!', 'Do 1 ao 6, sem parar!', 'Cinco e meia por quilômetro, tá bom demais.', 'Faltam dois canais!', 'Hoje o vento tá contra, mano.'],
-    areia: ['Essa água tá uma delícia!', 'Quem quer raspadinha?', 'Cuidado que a areia tá pelando!', 'Alguém trouxe protetor?', 'Bora cair na água?', 'A maré tá enchendo, puxa a canga.', 'Vê se não entra areia no pastel.', 'Fica de olho nas coisas aí.', 'Mais uma e a gente vai embora.', 'Mó paz isso aqui.'],
-    rua: ['Esse farol não abre nunca.', 'Você viu o preço do estacionamento?', 'É ali, passando o canal.', 'Tô atrasado, mano!', 'Hoje tem jogo, a Vila vai ferver.', 'Deixa que eu pego o pão.'],
-    noite: ['Que ventinho bom.', 'A orla de noite é outra coisa.', 'Bora comer um lanche?', 'Ó a lua em cima do mar.'],
-    crianca: ['Mãe, olha!', 'Quero sorvete!', 'Me espera!', 'Vamos no balanço?', 'Fiz um castelo!', 'De novo, de novo!'],
-    celular: ['Alô? Tô na praia, mano.', 'Tô aqui no Gonzaga, cadê você?', 'Manda a localização.', 'Peraí que o sinal tá ruim.'],
-    fuga: ['Corre, mano!', 'É tiro! É tiro!', 'Pro chão! Pro chão!', 'Sai daí, sai daí!', 'Meu Deus do céu!', 'Vaza, vaza!', 'Tá loco, mano!!'],
-    esbarrao: ['Ô, olha por onde anda, meu!', 'Tá loco, mano!!', 'Que isso, brother?', 'Presta atenção, parça!', 'Pô, me derrubou!'],
-    revida: ['Tá maluco, meu?', 'Agora você vai ver!', 'Folgado! Vem então!', 'Mexeu com o cara errado, truta!'],
-    junta: ['Ô, larga ele!', 'Mexeu com um, mexeu com todos!', 'Covardia, não!', 'Chega junto, rapaziada!'],
-    segura: ['Segura ele! Segura!', 'Peguei! Chama a polícia!', 'Daqui você não sai, não!', 'Fica quieto aí que a viatura tá vindo!'],
-    filma: ['Grava, grava!', 'Vou chamar a polícia!', 'Que é isso, gente!', 'Carai, brother, olha isso!'],
-    assalto: ['Calma, calma, leva!', 'Tá bom, mano, só não atira!', 'Leva tudo, por favor!'],
-    policia: ['Parado! Polícia!', 'Mão na cabeça!', 'Encosta aí, cidadão!', 'Não corre que é pior!'],
-    milho: ['Olha o milho! Milho verde quentinho!', 'Milho na espiga, milho no prato!'],
-    sorvete: ['Olha o picolé! Olha o sorvete!', 'Sorvete pra refrescar, freguesia!'],
-    mate: ['Olha o mate! Mate gelado, limão!', 'Suco de abacaxi, olha o mate!'],
-    ola: ['E aí, suave?', 'Opa, firmeza?', 'Fala, brother! Beleza?', 'Salve! Tudo certo?'],
-    tchau: ['Valeu, é nóis.', 'Tamo junto!', 'Pode crê. Falou!', 'Aproveita a praia aí!']
-};
-const DUETS = [
-    ['Carai, brother, num sabe o que rolou.', 'Fala logo, mano!', 'Depois do coco eu conto.'],
-    ['Bora tomar um coco?', 'Só se for no quiosque do canal.', 'Fechou!'],
-    ['Você viu o jogo ontem?', 'Nem me fala, mano.'],
-    ['Tô pensando em mudar pra Ponta da Praia.', 'E largar o Gonzaga? Tá loco!'],
-    ['Quanto tempo você corre?', 'Do Canal 2 ao 5, tá ligado?', 'Mó disposição!'],
-    ['Ontem deu pra ver navio até umas horas.', 'Da ponta é bonito demais.'],
-    ['Pega duas médias na volta.', 'Média é pão, né? Desculpa, sou de São Paulo.', 'Relaxa, já te adoto!'],
-    ['Aquele prédio ali é torto ou sou eu?', 'É torto mesmo. É o solo daqui.'],
-    ['Amanhã tem pelada na areia, cola lá.', 'Que horas?', 'Quando a maré baixar.'],
-    ['Meu, esqueci o protetor.', 'Vai virar camarão, então.']
-];
-/** Quem mora aqui sabe do serviço: uma dica por missão ainda não feita. */
-const TIPS = {
-    retreta: ['Tem uma moça atrás de uma partitura antiga, do tempo da banda no canal.', 'Abre o mapa em Missões e procura a Nair.'],
-    fita: ['O pessoal da rádio perdeu uma fita de show. Tão pagando pra achar.', 'Fala com a Dani, tá no mapa.'],
-    placa: ['Clonaram a placa de um carro aí. Um inocente levou a culpa.', 'A Dani tá juntando as pistas. Vê em Missões.'],
-    resgate: ['Ó, perto do Posto 3 sempre tem banhista em apuro.', 'Se você nada bem, tem serviço lá.'],
-    expresso: ['Precisam de alguém bom de roda pra levar uma câmera até a balsa.', 'Mas sem bater, hein!'],
-    foto: ['O Jô tá montando exposição de surfe e precisa de foto.', 'Paga direitinho, viu?'],
-    taxi: ['Tá sem grana? Pega um carro e faz corrida, turista não falta.', 'Só não fura o farol.'],
-    pedal: ['Tem uma prova de bike na ciclovia, até o Canal 6.', 'Cada arco paga uma graninha.']
-};
-const KNOWN = [
-    'Aqui ninguém fala o nome da rua. É “perto do Canal 3” e pronto.',
-    'Pão francês aqui é média. Pede uma média na padaria, confia.',
-    'O jardim da praia tá no livro dos recordes, sabia? Mais de cinco quilômetros.',
-    'Os canais são de 1907 pra cá. Obra do Saturnino de Brito.',
-    'Quem nasce aqui é santista, torcendo pro Santos ou não.'
-];
-const pick = (list, not) => {
-    let i = Math.floor(Math.random() * list.length);
-    if (list.length > 1 && list[i] === not) i = (i + 1) % list.length;
-    return list[i];
-};
+/**
+ * Baralho: cada lista sai inteira, embaralhada, antes de repetir, e a última carta nunca abre a
+ * rodada seguinte. O que já saiu fica no aparelho, para a próxima visita não começar pelo mesmo.
+ */
+export class Baralho {
+    constructor(saved = {}) {
+        this.seen = saved && typeof saved === 'object' ? saved : {};
+    }
+
+    draw(key, list) {
+        let used = (Array.isArray(this.seen[key]) ? this.seen[key] : []).filter((i) => i < list.length);
+        if (used.length >= list.length) used = list.length > 2 ? used.slice(-Math.ceil(list.length / 3)) : used.slice(-1);
+        if (list.length === 1) used = [];
+        const left = list.map((_, i) => i).filter((i) => !used.includes(i));
+        const i = left[Math.floor(Math.random() * left.length)];
+        used.push(i);
+        this.seen[key] = used;
+        return list[i];
+    }
+}
+const STORE = 'santos-orla-falas';
+const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
+// Só vozes que soam como gente. As sintéticas antigas ficam para quem ligar a opção em Ajustes.
+const NATURAL = /natural|neural|premium|enhanced|aprimorad|online|siri/i;
 const SHOW = 3;
 
 export class Falas {
@@ -84,13 +57,12 @@ export class Falas {
         });
         this.queue = [];
         this.next = 6;
-        this.last = '';
         this.told = new Set();
-        this.duet = Math.floor(Math.random() * DUETS.length);
+        this.deck = new Baralho(load());
         this.cop = 0;
         this.synth = window.speechSynthesis;
         const box = document.getElementById('voicesEnabled');
-        box.checked = this.voices;
+        box.checked = app.settings.voices === true;
         box.onchange = () => {
             app.settings.voices = box.checked;
             if (!box.checked) this.synth?.cancel?.();
@@ -99,6 +71,17 @@ export class Falas {
     }
 
     get voices() { return this.app.settings.voices !== false; }
+
+    /** Uma fala da lista, com o canal e a praia de quem fala. */
+    line(kind, p) {
+        const at = p?.h?.object?.position ?? p ?? this.app.player;
+        const canal = CANALS.reduce((a, b) => (Math.abs(a.x - at.x) < Math.abs(b.x - at.x) ? a : b));
+        return this.deck.draw(kind, FALAS[kind]).replace('{canal}', canal.name).replace('{praia}', beachAt(at.x, BEACHES).name);
+    }
+
+    save() {
+        try { localStorage.setItem(STORE, JSON.stringify(this.deck.seen)); } catch { /* sem armazenamento, o baralho vale só nesta visita */ }
+    }
 
     reset() {
         this.queue.length = 0;
@@ -120,7 +103,6 @@ export class Falas {
         Object.assign(b, { p, urgent, t: 1.3 + text.length * 0.055, id: p.who });
         b.el.textContent = text;
         b.el.classList.toggle('is-loud', urgent);
-        this.last = text;
         if (voice) this.speak(p, text, urgent);
         return true;
     }
@@ -128,19 +110,20 @@ export class Falas {
     speak(p, text, urgent) {
         const s = this.synth;
         if (!s || !this.voices || !this.app.audio.live || (s.speaking && !urgent)) return;
-        const voice = s.getVoices().filter((v) => /^pt([-_]BR)?$/i.test(v.lang));
+        const any = s.getVoices().filter((v) => /^pt([-_]BR)?$/i.test(v.lang)), good = any.filter((v) => NATURAL.test(v.name + v.voiceURI));
+        const voice = good.length || this.app.settings.voices !== true ? good : any;
         if (!voice.length) return;
-        const u = new SpeechSynthesisUtterance(text), r = ((p.who || 0) * 0.618) % 1;
+        const u = new SpeechSynthesisUtterance(text.replace(/[“”]/g, '')), r = ((p.who || 0) * 0.618) % 1;
         u.lang = 'pt-BR';
         u.voice = voice[Math.floor(r * voice.length)];
-        u.pitch = p.child ? 1.7 : p.sex === 'f' ? 1.12 + r * 0.25 : 0.72 + r * 0.25;
-        u.rate = urgent ? 1.3 : 1.08;
+        u.pitch = p.child ? 1.45 : p.sex === 'f' ? 1 + r * 0.16 : 0.86 + r * 0.18;
+        u.rate = urgent ? 1.2 : 1 + r * 0.1;
         u.volume = 0.85;
         s.cancel();
         s.speak(u);
     }
 
-    react(kind, p) { return this.say(p, pick(LINES[kind], this.last), { urgent: true }); }
+    react(kind, p) { return this.say(p, this.line(kind, p), { urgent: true }); }
 
     /** Depois do tiro: até duas pessoas por perto gritam. */
     scare(people) {
@@ -149,7 +132,7 @@ export class Falas {
         this.queue.length = 0;
         const list = people.slice().sort(() => Math.random() - 0.5);
         this.react('fuga', list[0]);
-        if (list[1]) this.queue.push({ in: 0.7, p: list[1], text: pick(LINES.fuga, this.last), urgent: true });
+        if (list[1]) this.queue.push({ in: 0.7, p: list[1], text: this.line('fuga', list[1]), urgent: true });
     }
 
     // ---------- trocar ideia ----------
@@ -175,10 +158,10 @@ export class Falas {
         if (!o) return false;
         this.reset();
         const p = this.app.player;
-        this.say({ h: p.mesh?.h ?? { object: p.root }, who: 7, sex: 'm', me: true }, pick(LINES.ola, this.last), { voice: true });
-        const said = o.child ? [pick(LINES.crianca, '')] : this.advice(p);
+        this.say({ h: p.mesh?.h ?? { object: p.root }, who: 7, sex: 'm', me: true }, this.line('ola', p), { voice: true });
+        const said = o.child ? [this.line('crianca', o)] : this.advice(p);
         let at = 1.5;
-        for (const text of [...said, o.child ? '' : pick(LINES.tchau, '')].filter(Boolean)) {
+        for (const text of [...said, o.child ? '' : this.line('tchau', o)].filter(Boolean)) {
             this.queue.push({ in: at, p: o, text, voice: true });
             at += 1.1 + text.length * 0.058;
         }
@@ -192,27 +175,27 @@ export class Falas {
 
     /** Dica de missão e curiosidade em rodízio; cada uma sai uma vez antes de repetir. */
     advice(player) {
-        const open = this.app.missions.list.filter((m) => !m.done && TIPS[m.id] && !this.told.has(m.id));
+        const open = this.app.missions.list.filter((m) => !m.done && DICAS[m.id] && !this.told.has(m.id));
         let spot = null, near = 140;
         for (const s of SPOTS) {
             const d = spotDistance(s, player.x, player.z);
             if (d < near && s.fact && !this.told.has(s.id)) { near = d; spot = s; }
         }
-        const known = KNOWN.filter((k) => !this.told.has(k));
+        const known = SABIDAS.filter((k) => !this.told.has(k));
         if (spot && (this.turn = !this.turn)) {
             this.told.add(spot.id);
             return [`Tá vendo ali? ${spot.name}.`, spot.fact];
         }
         if (open.length && (this.job = !this.job || !known.length)) {
             this.told.add(open[0].id);
-            return TIPS[open[0].id];
+            return DICAS[open[0].id];
         }
         if (known.length) {
             this.told.add(known[0]);
             return [known[0]];
         }
         this.told.clear();
-        return ['Mó dia bonito, né? Aproveita.'];
+        return [this.deck.draw('sem', SEM_ASSUNTO)];
     }
 
     // ---------- conversa solta na rua ----------
@@ -228,7 +211,7 @@ export class Falas {
         if (!o) return;
         const mate = o.mate && !o.mate.child && list.includes(o.mate) ? o.mate : null;
         if (mate && !o.child) {
-            const lines = DUETS[this.duet++ % DUETS.length];
+            const lines = this.deck.draw('duetos', DUETOS);
             let at = 0;
             lines.forEach((text, i) => {
                 this.queue.push({ in: at, p: i % 2 ? mate : o, text });
@@ -237,13 +220,60 @@ export class Falas {
             this.next += at;
             return;
         }
-        const kind = o.hawk || (o.child ? 'crianca' : o.item === 'celular' ? 'celular' : o.run ? 'corrida' : a.world.sky.night > 0.6 ? 'noite' : LINES[o.place] ? o.place : 'calcada');
-        this.say(o, pick(LINES[kind], this.last), { voice: !!o.hawk });
+        const kind = o.hawk || this.topic(o);
+        this.say(o, this.line(kind, o), { voice: !!o.hawk });
+    }
+
+    /** O assunto de cada um: primeiro o que o jogador está aprontando, depois o tempo, o lugar e a idade. */
+    topic(o) {
+        const a = this.app, { climate, sky } = a.world, r = Math.random();
+        if (o.child) return 'crianca';
+        if (a.actionKit.armed && r < 0.85) return 'armado';
+        if (a.patrol.state.level && r < 0.7) return 'procurado';
+        if (a.brawl.hp < 45 && r < 0.6) return 'ferido';
+        if (o.item === 'celular') return 'celular';
+        if (o.run) return 'corrida';
+        if (climate.rain > 0.3 && r < 0.75) return 'chuva';
+        if (o.body?.old && r < 0.65) return 'velho';
+        if (sky.night > 0.6 && r < 0.6) return 'noite';
+        if (climate.rain < 0.05 && sky.night < 0.3 && r < 0.12) return 'noroeste';
+        return FALAS[o.place] ? o.place : 'calcada';
+    }
+
+    /** Alguém por perto comenta o que acabou de acontecer em (x, z). No máximo um a cada 3,5 s. */
+    comment(kind, x, z) {
+        if (this.remark > 0) return;
+        let who = null, near = 15;
+        this.app.world.parts.life.forEachTarget((o, type) => {
+            if (type !== 'person' || o.child || o.fall || o.threat || o.water) return;
+            const q = o.h.object.position, d = Math.hypot(q.x - x, q.z - z);
+            if (d > 1.5 && d < near) { near = d; who = o; }
+        });
+        if (!who) return;
+        this.remark = 3.5;
+        this.say(who, this.line(kind, who), { urgent: true });
+    }
+
+    /** O passageiro conversa com o motorista. `event`: pickup, red, impact ou paid. */
+    ride(car, service, event, seed) {
+        if (!car) return;
+        const spot = { get x() { return car.x; }, get y() { return (car.y ?? 0) - 0.15; }, get z() { return car.z; } };
+        const p = this.rider = event === 'pickup' || !this.rider ? { who: seed * 7 + 3, sex: seed % 2 ? 'f' : 'm', h: { object: { position: spot, visible: true } } } : this.rider;
+        if (event !== 'pickup') return this.say(p, this.deck.draw(event, CORRIDA[event]), { urgent: true });
+        const kind = service === 'Táxi' ? 'taxi' : 'app';
+        let at = 0.5;
+        for (const text of this.deck.draw(kind, CORRIDA[kind])) {
+            this.queue.push({ in: at, p, text, voice: true });
+            at += 3.2 + text.length * 0.06;
+        }
+        this.queue.sort((a, b) => a.in - b.in);
     }
 
     update(dt) {
         const a = this.app, on = a.rig.phase === 'walk' && !a.race.active && a.mode !== 'map';
         this.scared = Math.max(0, (this.scared || 0) - dt);
+        this.remark = Math.max(0, (this.remark || 0) - dt);
+        if ((this.keep = (this.keep ?? 20) - dt) < 0) { this.keep = 20; this.save(); }
         this.host.hidden = !on;
         if (!on) return;
         for (const q of this.queue) q.in -= dt;

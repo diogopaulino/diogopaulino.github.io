@@ -138,6 +138,7 @@ export class Driver {
         this.app.audio.honk(0);
         this.app.world.parts.life.honk(this.car.x, this.car.z);
         this.traffic.honk();
+        if (Math.random() < 0.4) this.app.talk.comment('buzina', this.car.x, this.car.z);
     }
 
     restoreFare({ pickup, drop, passenger, bonus }) {
@@ -229,7 +230,10 @@ export class Driver {
             } else if (event) {
                 ui.toast((event === 'red' ? 'Sinal vermelho' : 'Batida') + ' · perdeu o bônus de R$ 4', 2200);
             }
-            if (event) this.clock = 0;
+            if (event) {
+                this.clock = 0;
+                this.app.talk.ride(car, this.service(car), event, this.rides);
+            }
         }
         this.clock -= dt;
         if (this.clock <= 0) this.refresh();

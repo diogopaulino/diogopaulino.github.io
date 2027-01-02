@@ -2285,11 +2285,10 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     .driving .task-panel strong { display: none; }
 }
 
-/* Extrato da abordagem. O diálogo segura o mundo até a escolha do jogador. */
 #policeHistory { font-size: .8rem; color: #b9ccd6; }
 #pauseOverlay button:disabled { opacity: .48; cursor: default; }
-.game-shell:has(#incident[open], #wallet[open]) #pauseOverlay { display: none; }
-#wallet, #incident {
+.game-shell:has(#wallet[open]) #pauseOverlay { display: none; }
+#wallet {
     margin: auto;
     padding: clamp(16px, 3.2vw, 30px);
     width: min(490px, 94vw);
@@ -2302,43 +2301,7 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     overflow-y: auto;
     font: 500 1rem/1.4 'Outfit', sans-serif;
 }
-#wallet::backdrop, #incident::backdrop { background: #07141dab; backdrop-filter: blur(4px); }
-#incident header {
-    position: static;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: .78rem;
-    font-weight: 750;
-    letter-spacing: .1em;
-    text-transform: uppercase;
-    color: #ffae98;
-}
-#incidentStars { font-size: 1rem; color: var(--sun); }
-#incident h2 { margin: .5rem 0; font-size: clamp(1.65rem, 5vw, 2rem); letter-spacing: -.035em; line-height: 1.05; }
-#incident p { margin: 0; color: #d9e6ee; }
-#incident dl {
-    display: flex;
-    justify-content: space-between;
-    margin: 1.2rem 0;
-    padding: .95rem 0;
-    border-block: 1px solid #ffffff23;
-}
-#incident dt { color: #b6c7d1; font-size: .82rem; }
-#incident dd { margin: 0; font-size: clamp(.94rem, 3.8vw, 1.25rem); font-weight: 700; font-variant-numeric: tabular-nums; }
-#incidentFee { color: #ffae98; }
-#incidentBalance { color: #82f6c2; }
-.incident-actions { margin-top: 1.25rem; display: flex; gap: 8px; }
-.incident-actions button { flex: 1; background: #82f6c2; min-height: 46px; border-radius: 7px; font-weight: 700; color: #051d23; }
-#incidentRetry { background: #253947; color: white; }
-#incidentRetry[hidden] { display: none; }
-@media (max-height: 520px) {
-    #incident { padding: 12px 16px; font-size: .9rem; }
-    #incident dl { margin: .65rem 0; padding: .5rem 0; }
-    #incident h2 { margin: .25rem 0; font-size: 1.55rem; }
-    .incident-actions { margin-top: .75rem; }
-}
-
+#wallet::backdrop { background: #07141dab; backdrop-filter: blur(4px); }
 /* A carteira reaproveita a pausa e mantém o tempo de jogo congelado. */
 #walletButton {
     display: flex;

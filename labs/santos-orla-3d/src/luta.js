@@ -42,6 +42,7 @@ import { clipOf, locomotion, motionReady, strideLength } from './motion.js';
 import { ZONES, warpZ, worldGroundY } from './config.js';
 import { postoSpots } from './props.js';
 import { transact } from './caderno.js';
+import { letreiro } from './letreiro.js';
 import { GOLPES, caught, damage, fight, film, grab, height, outcome, pick, recoil, unclench } from './golpes.js';
 
 const FIGHTERS = 5;
@@ -161,6 +162,7 @@ export class Luta {
         this.out = { t: 0 };
         this.blow = this.next = null;
         this.app.actionKit.reset();
+        letreiro.show('Apagado', 'O SAMU já foi chamado', 'out');
         if (player.vehicle) return;
         player.tumble(dx * 2 || 0.01, dz * 2);
         if (player.down) Object.assign(player.down.body.fall, { duration: 1e9, dead: true });
@@ -170,6 +172,7 @@ export class Luta {
     wake() {
         const { app } = this;
         const { player, driver } = app;
+        letreiro.hide();
         const x = player.x;
         const posto = postoSpots().reduce((a, b) => (Math.abs(a.x - x) < Math.abs(b.x - x) ? a : b));
         const failed = app.missions.checkpoint();
@@ -322,6 +325,7 @@ export class Luta {
             if (was !== 'out') {
                 if (!p.thug) this.tell(pos, 2);
                 life.panic(pos.x, pos.z, 12);
+                this.app.talk?.comment('corpo', pos.x, pos.z);
             }
         } else if (!was && life.engage(p)) {
             const brave = p.thug ? 1 : courage(p);
@@ -446,11 +450,36 @@ export class Luta {
         this.say('segura', p);
     }
 
+    /** O agente agarra por trás: mesma força para se soltar, contra o relógio da algema (prisao.js). */
+    arrest(o) {
+        if (this.held) this.letGo(false);
+        this.held = { by: new Set([o]), effort: 0, t: 0, police: true, cuff: 0 };
+        this.blow = this.next = null;
+        o.holding = true;
+        o.blow = null;
+        this.grip.hidden = false;
+        this.grip.classList.add('is-police');
+        this.app.canvas.closest('.game-shell').classList.add('is-held');
+        this.app.ui.setHint('');
+        this.app.player.vx = this.app.player.vz = 0;
+        this.app.audio.bump(5);
+        this.app.talk?.react('algema', o);
+    }
+
+    /** Algemado: acabou a disputa e ninguém mais bate. */
+    cuffed() {
+        this.disperse('anda');
+        this.letGo(false);
+        this.blow = this.next = this.struck = null;
+        this.busy = this.call = 0;
+    }
+
     struggle() {
         const h = this.held;
         if (!h || h.t < 0.25) return;
         h.effort += 0.15 * (1 + 0.5 * (this.app.player.power || 0)) / Math.sqrt(h.by.size);
         h.jerk = 1;
+        if (!this.app.rig.reducedMotion) this.app.rig.tilt((Math.random() - 0.5) * 0.012);
         this.app.audio.effort?.(0.5);
         if (h.effort >= 1) this.letGo(true);
     }
@@ -461,9 +490,17 @@ export class Luta {
         if (!h) return;
         this.held = null;
         this.grip.hidden = true;
+        this.grip.classList.remove('is-police');
         this.app.canvas.closest('.game-shell').classList.remove('is-held');
         this.loose = this.app.time + 6;
         for (const p of h.by) {
+            if (h.police) {
+                const dx = p.x - this.app.player.x, dz = p.z - this.app.player.z, d = Math.hypot(dx, dz) || 1;
+                const { prison } = this.app.patrol;
+                if (free) prison.escaped(p, dx / d, dz / d);
+                else prison.drop(p);
+                continue;
+            }
             const a = p.flee?.foe;
             if (!a) continue;
             a.wait = 5 + 2 * Math.random();
@@ -479,7 +516,7 @@ export class Luta {
 
     /** Comandos que chegam ao corpo: preso ou no meio de um golpe não se anda. */
     drive(input) {
-        return this.held || this.blow || this.out ? { ...input, forward: 0, strafe: 0, turn: input.turn, jump: false } : input;
+        return this.held || this.blow || this.out || this.app.patrol.prison.active ? { ...input, forward: 0, strafe: 0, turn: input.turn, jump: false } : input;
     }
 
     // ---------- cada pessoa na briga ----------
@@ -619,6 +656,7 @@ export class Luta {
     /** Depois de o jogador ser posado: guarda, golpe, agarrão e reação à dor. */
     body(dt) {
         const { player, actionKit, time } = this.app;
+        if (this.app.patrol.prison.active) { this.stance = 0; return this.app.patrol.prison.pose(player.human); }
         if (player.vehicle || player.down || player.riding || player.seat) { this.stance = 0; return; }
         let near = null, best = 5;
         for (const p of this.foes) {
@@ -682,7 +720,8 @@ export class Luta {
             const h = this.held;
             h.effort = Math.max(0, h.effort - 0.28 * dt);
             this.grip.style.setProperty('--effort', Math.min(1, h.effort));
-            for (const p of h.by) if (p.fall || p.gone || !p.flee?.foe) h.by.delete(p);
+            this.grip.style.setProperty('--cuff', h.cuff || 0);
+            for (const p of h.by) if (p.fall || p.gone || !(p.holding || p.flee?.foe)) h.by.delete(p);
             if (!h.by.size || player.down || player.vehicle) this.letGo(false);
         }
         this.calm += dt;
@@ -716,13 +755,40 @@ export class Luta {
         for (const o of this.app.patrol.units.pool) if (o.active) mark(o);
     }
 
+    /** Quem bateu num agente leva de volta: de perto ele revida em vez de só algemar. */
+    baton(o, dt) {
+        const { player, patrol, audio } = this.app;
+        const d = Math.hypot(player.x - o.x, player.z - o.z) || 1;
+        const fits = o.ready && !o.returning && !this.held && !this.out && !patrol.prison.active && !player.vehicle && !player.down;
+        const w = o.blow;
+        if (!w) {
+            if (!fits || this.busy < 3 || d > 1.35 || (o.cool = (o.cool ?? 0.5) - dt) > 0) return;
+            const r = Math.random();
+            o.blow = { kind: r < 0.45 ? 'direto' : r < 0.75 ? 'cruzado' : 'frontal', t: 0, done: false };
+            return;
+        }
+        const g = GOLPES[w.kind];
+        w.t += dt / SLOW;
+        const ux = (player.x - o.x) / d, uz = (player.z - o.z) / d;
+        fight(o.h, { k: smoothstep(0, 0.1, w.t), t: this.app.time * 5, blow: w.kind, u: Math.min(1, w.t / g.dur), reach: clamp(d - 0.12, 0.35, g.reach), high: height(w.kind) });
+        if (!w.done && w.t > g.at * g.dur) {
+            w.done = true;
+            if (fits && d < g.reach + 0.2 && !player.air) this.land(o, w.kind, ux, uz);
+            else audio.whiff?.(!!g.foot);
+        }
+        if (w.t > g.dur) {
+            o.blow = null;
+            o.cool = 0.7 + Math.random();
+        }
+    }
+
     /** Com três estrelas a polícia atira de 4 a 30 m, com linha livre. Correr atrapalha a mira. */
     police(dt) {
         const { player, patrol, effects, audio } = this.app;
         const { state } = patrol;
         for (const o of state.officers) {
             const d = Math.hypot(o.x - player.x, o.z - player.z);
-            const free = state.level >= 3 && state.seen && o.ready && d > 4 && d < 30 && !player.down;
+            const free = state.level >= 3 && state.seen && o.ready && d > 4 && d < 30 && !player.down && !this.held?.police && !patrol.prison.active;
             o.aim = damp(o.aim || 0, free ? 1 : 0, 7, dt);
             if (!free) { o.trigger = 1.2 + Math.random(); continue; }
             if ((o.trigger -= dt) > 0) continue;

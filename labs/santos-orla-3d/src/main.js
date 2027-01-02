@@ -712,7 +712,7 @@ class App {
             this.backToMenu();
         });
         $('respawnButton')?.addEventListener('click', () => {
-            if (this.patrol.active) return this.patrol.settle(true);
+            if (this.patrol.active) return this.patrol.surrender();
             this.setPaused(false);
             this.goTo(SPAWN.x, SPAWN.z, SPAWN.yaw);
         });
@@ -802,7 +802,7 @@ class App {
         window.addEventListener('keydown', (e) => {
             const tag = e.target?.tagName;
             if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.repeat) return;
-            if ($('saves').open || $('wallet').open || this.patrol.dialog.open || this.missions.busy || this.mapa.isOpen || this.city.open || settings.open || e.metaKey || e.ctrlKey) return;
+            if ($('saves').open || $('wallet').open || this.patrol.prison.active || this.missions.busy || this.mapa.isOpen || this.city.open || settings.open || e.metaKey || e.ctrlKey) return;
             if (e.code === 'KeyN' && !this.paused) return this.openMap();
             if (this.state !== 'playing') {
                 if (e.code === 'KeyM') this.toggleMute();
@@ -1126,7 +1126,7 @@ class App {
     /** Ação do momento: sentar, levantar ou conhecer o lugar. */
     act() {
         if (this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.race.active) return;
-        if (this.boarding.active || this.player.down || this.player.climb || this.brawl.held) return;
+        if (this.boarding.active || this.player.down || this.player.climb || this.brawl.held || this.patrol.prison.active) return;
         if (this.driver.car) return this.driver.exit();
         if (this.training.active) return this.training.stop();
         if (this.swing.active) return this.swing.stop();
@@ -1355,7 +1355,7 @@ class App {
             this.onResize();
         }
         const frozen = this.state === 'playing' && (this.paused || this.missions.busy);
-        const step = frozen ? 0 : dt;
+        const step = frozen ? 0 : dt * this.patrol.prison.pace;
         this.stalls.update();
         this.time += step;
 
@@ -1379,7 +1379,7 @@ class App {
                 if (!locked) this.training.update(step, input);
             } else if (this.driver.car) {
                 this.driver.car.wetness = this.world.climate.wet;
-                if (!locked) this.driver.update(step, this.brawl.out ? { ...input, forward: 0, strafe: 0, jump: true } : input);
+                if (!locked) this.driver.update(step, this.brawl.out || this.patrol.prison.active ? { ...input, forward: 0, strafe: 0, jump: true } : input);
             } else {
                 if (!locked) this.bumps.before(step);
                 this.player.update(step, this.brawl.drive(input), locked);

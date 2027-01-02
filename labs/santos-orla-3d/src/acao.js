@@ -319,7 +319,7 @@ export class Acao {
         const a = this.app;
         const p = a.player;
         return a.state === 'playing' && !a.paused && a.rig.phase === 'walk' &&
-            !p.vehicle && !p.riding && !p.seat && !p.seated && !p.down && !a.brawl?.out && !a.race.active &&
+            !p.vehicle && !p.riding && !p.seat && !p.seated && !p.down && !a.brawl?.out && !a.patrol.prison.active && !a.race.active &&
             !a.missions.foto.active && !a.missions.tape.el.open;
     }
 

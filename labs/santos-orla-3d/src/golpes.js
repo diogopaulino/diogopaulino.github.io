@@ -292,6 +292,16 @@ export function caught(h, k, t, effort) {
     for (const s of [1, -1]) reachTo(h, s, s * 0.15, 1.14, 0.24, k, 1);
 }
 
+/** Algemado: punhos juntos nas costas, peito aberto e cabeça baixa. */
+export function render(h, k, t) {
+    const b = h.bones, breath = 0.03 * Math.sin(t * 2.1);
+    b.spine.rotation.x += (0.16 + breath - b.spine.rotation.x) * k;
+    b.neck.rotation.x += 0.2 * k;
+    b.head.rotation.x += 0.28 * k;
+    trunkOf(b);
+    for (const s of [1, -1]) reachTo(h, s, s * 0.035, 0.98, -0.2, k, 1.3);
+}
+
 /** Celular na altura dos olhos, com as duas mãos. */
 export function film(h, k, t) {
     const b = h.bones, drift = 0.02 * Math.sin(t * 1.3);
