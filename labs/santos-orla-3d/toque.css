@@ -1,21 +1,11 @@
 /* Comandos de polegar, no arranjo dos jogos de mundo aberto no celular:
-     alto à esquerda   radar, pausa e câmera, nome do lugar
-     alto à direita    arma, munição, dinheiro e estrelas
      baixo à esquerda  analógico (a pé) ou setas de direção (no carro)
      baixo à direita   soco ou tiro, corrida, pulo e a ação do momento; no carro, os pedais
-   Só ícones: o nome de cada botão continua no aria-label. */
+   Só ícones: o nome de cada botão continua no aria-label. As informações ficam em hud.css. */
 .is-touch .hud {
-    --pad: clamp(50px, 15vw, 64px);
-    --dial: clamp(88px, 26vw, 112px);
-    --l: max(12px, var(--safe-left));
-    --r: max(12px, var(--safe-right));
-    --t: calc(max(8px, var(--safe-top)));
-    --b: calc(max(14px, var(--safe-bottom)));
     --glass: radial-gradient(circle at 50% 34%, #26343e9e, #0a131ab8);
     --rim: 2px solid #ffffff73;
-    --ink-line: 0 0 2px #000c, 0 1px 3px #000c, 0 0 6px #0006;
 }
-.is-touch .game-shell.is-playing:has(.hud:not([inert], [hidden])) > header { visibility: hidden; }
 
 .is-touch .pad-icon::before {
     content: '';
@@ -28,137 +18,6 @@
     mask: var(--pad-icon) center / contain no-repeat;
     -webkit-mask: var(--pad-icon) center / contain no-repeat;
 }
-
-/* ---------- alto à esquerda ---------- */
-.is-touch .hud .radar { --dial: inherit; left: var(--l); top: var(--t); bottom: auto; visibility: visible; border: 2px solid #0b141ae6; }
-.is-touch .hud .hud-actions { display: contents; }
-.is-touch .hud .hud-actions > * { position: absolute; }
-.is-touch .hud .hud-actions > :is(#mapButton, #cityButton, #soundButton, #dayButton, #bikeButton, #speedPill, #fpsCounter) { display: none; }
-.is-touch .hud:not(.driving) #radioNow { display: none; }
-.is-touch .hud.driving #radioNow { left: calc(var(--l) + var(--dial) + 54px); top: var(--t); }
-.is-touch .hud .hud-actions .icon-button {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    border: 0;
-    background: #0a141b8f;
-    color: #fff;
-    opacity: 1;
-    backdrop-filter: none;
-}
-.is-touch .hud #pauseButton { left: calc(var(--l) + var(--dial) + 6px); top: var(--t); }
-.is-touch .hud #viewButton { left: calc(var(--l) + var(--dial) + 6px); top: calc(var(--t) + 48px); }
-
-.is-touch .hud :is(.hud-top, .drive-nav) {
-    position: absolute;
-    left: var(--l);
-    right: auto;
-    top: calc(var(--t) + var(--dial) + 6px);
-    margin: 0;
-    padding: 0;
-    width: auto;
-    min-width: 0;
-    max-width: min(46vw, 240px);
-    border: 0;
-    background: none;
-    box-shadow: none;
-    text-shadow: var(--ink-line);
-    pointer-events: auto;
-}
-.is-touch .hud .place-panel {
-    min-height: 44px;
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    backdrop-filter: none;
-}
-.is-touch .hud .place-panel :is(.meta, #beachMeta), .is-touch .hud .place-info span, .is-touch .hud .guide,
-.is-touch .hud .hud-label > :not(#clockValue, #beachName) { display: none; }
-.is-touch .hud .hud-label { font-size: .68rem; white-space: nowrap; overflow: hidden; max-width: 100%; }
-.is-touch .hud :is(#placeName, #driveGoal) {
-    font-size: .92rem;
-    line-height: 1.1;
-    font-weight: 700;
-    text-wrap: balance;
-}
-.is-touch .hud .drive-nav small { font-size: .72rem; margin: 0; }
-.is-touch .hud #drivePlace { display: none; }
-.is-touch .hud .radar-nav {
-    top: calc(100% + 80px);
-    bottom: auto;
-    left: 0;
-    max-width: 46vw;
-    grid-template-columns: 19px auto;
-    padding: 5px 9px;
-    background: #0a141ba8;
-    box-shadow: none;
-}
-
-/* O fôlego de vida passa rente ao aro de baixo do radar. */
-.is-touch .hud .vital { --dial: inherit; left: var(--l); top: calc(var(--t) + var(--dial) + 3px); bottom: auto; }
-.is-touch .hud :is(.hud-top, .drive-nav) { margin-top: 8px !important; }
-
-/* ---------- alto à direita ---------- */
-.purse { display: none; }
-.is-touch .hud:not([data-mode="map"], [data-mode="cinematic"], .flying) .purse {
-    display: block;
-    position: absolute;
-    right: calc(var(--r) + 60px);
-    top: var(--t);
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-}
-.is-touch .hud.driving .purse { right: var(--r); }
-.purse b { color: #a4f7cf; font-size: 1.32rem; line-height: 1; font-weight: 800; letter-spacing: -.01em; text-shadow: var(--ink-line); }
-.purse i { position: absolute; right: 0; top: 60px; white-space: nowrap; font-style: normal; font-weight: 700; font-size: .84rem; color: #ffe08f; text-shadow: var(--ink-line); opacity: 0; }
-.purse i.out { color: #ff9b90; }
-.purse i.on { animation: change 1.8s var(--ease) both; }
-@keyframes change {
-    from { opacity: 0; transform: translateY(18px); }
-    18%, 70% { opacity: 1; transform: translateY(1px); }
-    to { opacity: 0; transform: translateY(-4px); }
-}
-.is-touch .hud .wanted {
-    display: block;
-    left: auto;
-    right: calc(var(--r) + 60px);
-    top: calc(var(--t) + 25px);
-    translate: none;
-    width: auto;
-    height: auto;
-    padding: 0 0 5px;
-    border-radius: 0;
-    background: none;
-    box-shadow: none;
-    text-align: right;
-}
-.is-touch .hud.driving .wanted { right: var(--r); }
-.is-touch .hud .wanted:is([hidden], [data-alert="idle"]) { display: none; }
-.is-touch .hud .wanted svg { width: 17px; height: 17px; stroke: #0c151bd9; fill: #ffffff45; stroke-width: 2; }
-.is-touch .hud .wanted svg.lit { fill: #ffd36b; }
-.is-touch .hud .wanted[data-alert="search"] svg.lit { animation: star .9s steps(2) infinite; }
-@keyframes star { to { fill: #ffffff70; } }
-.is-touch .hud .wanted > div { justify-content: flex-end; gap: 1px; }
-.is-touch .hud .wanted b { display: block; font-size: .72rem; text-shadow: var(--ink-line); }
-.is-touch .hud .wanted span { display: none; }
-.is-touch .hud .hud-actions .equip { right: var(--r); top: var(--t); width: 54px; height: 54px; border-radius: 14px; }
-.is-touch .hud .equip svg { width: 32px; height: 32px; }
-.is-touch .hud .equip[aria-pressed=true] { background: #0a141ba8; color: white; }
-.is-touch .hud .hud-actions .ammo {
-    right: var(--r);
-    top: calc(var(--t) + 58px);
-    width: 54px;
-    border-radius: 12px;
-    display: flex;
-    align-items: baseline;
-    justify-content: center;
-    align-content: center;
-    padding-top: 13px;
-    gap: 3px;
-}
-.is-touch .hud .ammo[hidden] { display: none; }
 
 /* ---------- baixo à esquerda ---------- */
 .is-touch .hud .stick {
@@ -307,105 +166,18 @@
 .is-touch .hud #meterCash { display: none; }
 .is-touch .hud:has(#taxiButton[aria-pressed=true]) #meterCash { display: block; }
 
-/* ---------- textos ---------- */
-.is-touch .hud:is([data-mode="tourist"], [data-mode="resident"]) .hud-modes { display: none; }
-.is-touch .hud :is(.toast, .hint-bar) {
-    position: absolute;
-    left: var(--l);
-    right: auto;
-    top: calc(var(--t) + var(--dial) + 80px);
-    bottom: auto;
-    translate: none;
-    transform: none;
-    width: max-content;
-    max-width: min(72vw, 330px);
-    padding: 7px 11px;
-    border: 0;
-    border-radius: 6px;
-    background: #050b0fc4;
-    color: #fff;
-    font-size: .82rem;
-    line-height: 1.25;
-    text-align: left;
-    animation: none;
-}
-.is-touch .hud .toast:not([hidden]) ~ .hint-bar, .is-touch .hud:has(:is(.toast, .hint-bar):not([hidden], .is-faded)) .radar-nav { display: none; }
-.is-touch .hud .hint-bar { display: block; }
-.is-touch .hud .hint-bar:is([hidden], .is-faded), .is-touch .hud .toast[hidden] { display: none; }
-.is-touch .hud .task-panel:not([hidden]) {
-    left: var(--l);
-    top: calc(var(--t) + var(--dial) + 14px);
-    translate: none;
-    width: auto;
-    max-width: calc(100% - var(--l) - var(--r));
-    padding: 6px 11px;
-    border-radius: 6px;
-    background: #050b0fc4;
-    box-shadow: none;
-}
-.is-touch .hud .drive-nav { padding: 5px 10px; border-radius: 6px; background: #050b0f99; }
-/* Corrida e fotos usam o mesmo lugar da missão, abaixo do radar. */
-.is-touch .hud :is(#racePanel:not([hidden]), .photo-info) {
-    position: absolute;
-    left: var(--l);
-    top: calc(var(--t) + var(--dial) + 14px);
-    transform: none;
-    width: max-content;
-    max-width: calc(100% - var(--l) - var(--r));
-    margin: 0;
-    padding: 9px 11px;
-    border: 0;
-    border-radius: 6px;
-    background: #050b0fc4;
-    box-shadow: none;
-}
 /* A instrução aparece uma vez só: no painel da etapa ou, sem ele, na navegação do carro. */
 .is-touch .hud[data-mission]:has(.task-panel:not([hidden])).driving:not([data-mission=baia], [data-mission=placa], [data-mission=fita]) .drive-nav { display: none; }
-.is-touch .hud:is(:has(.photo-kit), [data-mission=baia], :has(#taxiButton[aria-pressed=true])) .radar-nav:not([hidden]) { display: none; }
 /* No bote não há buzina nem táxi: o rádio fica no lugar deles. */
 .is-touch .hud.driving[data-mission=baia] .drive-keys { display: none; }
 .is-touch .hud.driving[data-mission=baia] #radioBoat { left: var(--l); bottom: calc(var(--b) + 1.5 * var(--pad)); transform: none; border: var(--rim); background: var(--glass); }
-.is-touch .hud.driving[data-mission=baia] .toast { top: calc(var(--t) + var(--dial) + 80px); }
 
 @media (max-height: 520px) and (orientation: landscape) {
-    .is-touch .hud {
-        --pad: clamp(48px, 15.4dvh, 64px);
-        --dial: clamp(80px, 27dvh, 116px);
-        --b: calc(max(10px, var(--safe-bottom)));
-    }
-    /* Largura sobra: missão e avisos vão para o vão central do alto. */
-    .is-touch .hud .task-panel:not([hidden]) {
-        left: calc(var(--l) + var(--dial) + 58px);
-        top: var(--t);
-        max-width: calc(100% - var(--l) - var(--r) - var(--dial) - 238px);
-    }
-    .is-touch .hud :is(#racePanel:not([hidden]), .photo-info) { left: calc(var(--l) + var(--dial) + 58px); top: var(--t); max-width: calc(100% - var(--l) - var(--r) - var(--dial) - 238px); }
-    .is-touch .hud.driving .task-panel:not([hidden]) { left: calc(var(--l) + var(--dial) + 108px); }
-    .is-touch .hud :is(.toast, .hint-bar) {
-        left: calc(var(--l) + var(--dial) + 58px);
-        top: var(--t);
-        max-width: calc(100% - var(--l) - var(--r) - var(--dial) - 238px);
-    }
-    .is-touch .hud:has(.task-panel:not([hidden])) :is(.toast, .hint-bar) { top: calc(var(--t) + 58px); }
-    /* no carro o botão de música ocupa o começo dessa linha */
-    .is-touch .hud.driving :is(.toast, .hint-bar) { left: calc(var(--l) + var(--dial) + 108px); max-width: min(46vw, 340px); transform: none; }
-    .is-touch .hud.driving[data-mission=baia] .toast { top: var(--t); }
-    .is-touch .hud:has(:is(.toast, .hint-bar):not([hidden], .is-faded)) .radar-nav:not([hidden]) { display: grid; }
-    .is-touch .hud :is(.hud-top, .drive-nav) { max-width: 30vw; }
-    .is-touch .hud .drive-nav { padding: 3px 9px; }
-    .is-touch .hud .radar-nav { top: calc(100% + 72px); }
     .is-touch .hud .dashboard, .is-touch .hud.driving:not([data-mode="map"], [data-mode="cinematic"]) .dashboard { right: auto; left: 50%; translate: -50% 0; bottom: var(--b); text-align: center; }
     .is-touch .hud .drive-keys #hornButton { bottom: calc(var(--b) + 1.46 * var(--pad)); }
     .is-touch .hud .drive-keys #exitCar { bottom: calc(var(--b) + 1.76 * var(--pad)); }
     .is-touch .hud #actionButton { bottom: calc(var(--b) + 1.46 * var(--pad)); }
 }
-@media (max-width: 345px) {
-    .is-touch .hud { --pad: 46px; --dial: 84px; }
-}
-@media (prefers-reduced-motion: reduce) {
-    .purse i.on, .is-touch .hud .wanted svg.lit { animation: none; }
-}
-
 /* No mar: o botão que importa agora ocupa o lugar principal. */
 .hud[data-ride=mar] :is(#bikeButton, #skateButton, .equip, #bikeTouchButton, #skateTouchButton) { display: none; }
 .is-touch .hud[data-ride=mar] .touch-actions :is(#bikeTouchButton, #skateTouchButton, .trigger) { display: none; }

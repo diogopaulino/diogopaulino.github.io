@@ -282,10 +282,9 @@ export class Acao {
         this.bit = new THREE.Object3D();
         app.scene.add(this.item.model, this.item.jabHand, this.tracer, this.spark);
         const hud = app.ui.els.hud;
-        const keys = hud.querySelector('.hud-actions');
+        const keys = hud.querySelector('.hud-arms');
         this.toggleButton = button(keys, 'icon-button equip', 'Sacar ou guardar (Q)', glyph('pistol'), () => this.toggle());
         this.ammo = button(keys, 'icon-button ammo', 'Recarregar (K)', '<b></b><small></small>', () => this.reload());
-        keys.querySelector('.speed-pill').before(this.toggleButton, this.ammo);
         this.touch = button(hud.querySelector('.touch-actions'), 'round-button trigger', 'Atirar (J)', glyph('aim'), () => {});
         this.reticle = document.createElement('div');
         this.reticle.className = 'reticle';

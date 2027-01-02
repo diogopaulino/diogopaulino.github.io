@@ -305,7 +305,7 @@ export class UI {
         const w = window.innerWidth;
         const h = window.innerHeight;
         const cp = camera.position;
-        // a faixa do topo é do HUD (local, seta do objetivo): rótulos não passam por baixo dele
+        // O topo é dos avisos e o canto de baixo, do radar: rótulos não passam por baixo deles.
         const map = host.classList.contains('is-map');
         const portrait = h > w;
         if (map && player) {
@@ -320,7 +320,7 @@ export class UI {
             marker(this.pin, player.x, player.z);
             CANALS.forEach((c, i) => marker(this.canalNodes[i], c.x, portrait ? -201 : -146));
         }
-        const topCut = map ? 0 : Math.min(h * 0.3, 230);
+        const topCut = map ? 0 : Math.min(h * 0.3, 230) + 44;
         // no passeio só concorrem os mais próximos; o mais perto fica no lugar e os outros sobem
         const order = this._order ||= spots.map((spot, i) => ({ spot, i, d: 0 }));
         for (const item of order) item.d = map ? 0 : spotDistance(item.spot, cp.x, cp.z);
@@ -346,8 +346,10 @@ export class UI {
                         if (portrait) x = Math.min(w - 64, x + side * Math.min(64, w * 0.16));
                         else y = Math.min(h - 44, y + side * Math.min(64, h * 0.14));
                     }
+                    // a placa inteira cabe na tela, mesmo com o ponto perto da borda
+                    if (!map && x > 0 && x < w) x = Math.max(100, Math.min(w - 100, x));
                     if (!map) for (const [px, py] of placed) if (Math.abs(px - x) < 170 && Math.abs(py - y) < 46) y = py - 46;
-                    o = x > 0 && x < w && y > topCut && y < h - 40 ? 1 : 0;
+                    o = x > 0 && x < w && y > topCut && y < h - (map ? 40 : portrait || h <= 520 ? 200 : x < 340 || x > w - 400 ? 290 : 90) ? 1 : 0;
                     if (o && !map) placed.push([x, y]);
                 }
             }

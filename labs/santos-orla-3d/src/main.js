@@ -500,7 +500,7 @@ class App {
         if (cash === this.shownCash) return;
         const [total, change, aim] = document.getElementById('purse').children;
         total.textContent = 'R$ ' + cash.toLocaleString('pt-BR');
-        aim.textContent = this.settings.completed?.acerto ? '' : 'meta R$ ' + DEBT.toLocaleString('pt-BR');
+        aim.textContent = this.settings.completed?.acerto || cash >= DEBT ? '' : 'meta R$ ' + DEBT.toLocaleString('pt-BR');
         const diff = cash - (this.shownCash ?? cash);
         this.shownCash = cash;
         change.classList.remove('on');
