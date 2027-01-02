@@ -6,7 +6,7 @@ import { Fare, requestFare, STOP_RADIUS } from './taxi.js';
 import { metric } from './rotas.js';
 import { BEACHES, ZONES } from './config.js';
 import { beachAt } from './utils.js';
-import { twoWheels } from './frota.js';
+import { carriesFare, twoWheels } from './frota.js';
 
 const $ = (id) => document.getElementById(id);
 const set = (el, value) => {
@@ -42,6 +42,10 @@ export class Driver {
 
     get car() { return this.traffic.vehicle; }
 
+    /** Hatch, sedã e SUV levam passageiro: o táxi pelo ponto, qualquer outro pelo aplicativo. */
+    fareable(car = this.car) { return !!car && !car.police && carriesFare(car.kind); }
+    service(car = this.car) { return this.traffic.isTaxi(car) ? 'Táxi' : 'Uber'; }
+
     start(destination) {
         const a = this.app;
         if (a.patrol.locked) return;
@@ -69,7 +73,8 @@ export class Driver {
             return;
         }
         this.app.actionKit.reset();
-        $('taxiButton').hidden = car.kind === 3 || !!car.police || twoWheels(car);
+        $('taxiButton').hidden = !this.fareable(car);
+        set($('taxiLabel'), this.service(car));
         input.clear();
         aim.clear();
         player.riding = false;
@@ -133,12 +138,12 @@ export class Driver {
         this.app.audio.honk(0);
         this.app.world.parts.life.honk(this.car.x, this.car.z);
         this.traffic.honk();
+        if (Math.random() < 0.4) this.app.talk.comment('buzina', this.car.x, this.car.z);
     }
 
     restoreFare({ pickup, drop, passenger, bonus }) {
         this.fare = new Fare(pickup, drop);
         this.fare.bonus = bonus ? 4 : 0;
-        this.car.taxi = true;
         this.car.passenger = passenger;
         this.app.player.pickup = passenger ? null : pickup;
         this.fare.target = passenger ? drop : pickup;
@@ -151,13 +156,13 @@ export class Driver {
         if (!this.fare) return;
         this.fare = null;
         this.app.player.pickup = null;
-        if (this.car) this.car.taxi = this.car.passenger = false;
+        if (this.car) this.car.passenger = false;
         $('taxiButton').setAttribute('aria-pressed', 'false');
-        set($('taxiLabel'), 'Táxi');
+        if (this.car) set($('taxiLabel'), this.service());
     }
 
     taxi() {
-        if (!this.car || this.app.missions.id || this.car.kind === 3 || this.car.police || twoWheels(this.car)) return;
+        if (!this.fareable() || this.app.missions.id) return;
         const { player, ui } = this.app;
         if (this.fare) {
             this.cancelFare();
@@ -168,7 +173,6 @@ export class Driver {
                 ui.toast('Sem chamadas à frente. Dê meia-volta para buscar passageiros.');
                 return;
             }
-            this.car.taxi = true;
             player.pickup = this.fare.pickup;
             $('taxiButton').setAttribute('aria-pressed', 'true');
             set($('taxiLabel'), 'Cancelar');
@@ -218,7 +222,7 @@ export class Driver {
             } else if (event === 'paid') {
                 const value = this.fare.fare + this.fare.bonus;
                 settings.rides = ++this.rides;
-                transact(this.app, 'Táxi · ' + this.fare.drop.name, value);
+                transact(this.app, this.service() + ' · ' + this.fare.drop.name, value);
                 this.app.missions.list.find(m => m.id === 'taxi').done = true;
                 ui.toast(`+ R$ ${value}${this.fare.bonus ? ' com bônus' : ''} · Total R$ ${this.cash}`, 3800);
                 audio.chime(true);
@@ -226,7 +230,10 @@ export class Driver {
             } else if (event) {
                 ui.toast((event === 'red' ? 'Sinal vermelho' : 'Batida') + ' · perdeu o bônus de R$ 4', 2200);
             }
-            if (event) this.clock = 0;
+            if (event) {
+                this.clock = 0;
+                this.app.talk.ride(car, this.service(car), event, this.rides);
+            }
         }
         this.clock -= dt;
         if (this.clock <= 0) this.refresh();

@@ -1,0 +1,226 @@
+/* Informações do jogo, no arranjo clássico dos mundos abertos. Quatro regiões, cada uma em fluxo:
+   o que entra empurra o que vem depois, então um texto nunca cai em cima do outro.
+     .radar + .vital   mapa e saúde: embaixo à esquerda com mouse, no alto à esquerda no toque
+     .hud-notes        tarefa, manobra, dicas e avisos, um abaixo do outro
+     .hud-score        dinheiro, meta e estrelas, no alto à direita
+     .hud-arms         arma e munição, no canto
+   Os botões de polegar ficam em toque.css. */
+.hud {
+    --dial: clamp(132px, min(16vw, 23dvh), 184px);
+    --l: max(16px, var(--safe-left));
+    --r: max(16px, var(--safe-right));
+    --t: max(14px, var(--safe-top));
+    --b: max(16px, var(--safe-bottom));
+    --ink-line: 0 0 2px #000c, 0 1px 3px #000c, 0 0 6px #0006;
+    --note: #050b0fd1;
+    padding: 0;
+}
+.is-touch .hud {
+    --pad: clamp(50px, 15vw, 64px);
+    --dial: clamp(88px, 26vw, 112px);
+    --l: max(12px, var(--safe-left));
+    --r: max(12px, var(--safe-right));
+    --t: max(8px, var(--safe-top));
+    --b: max(14px, var(--safe-bottom));
+}
+/* Jogando, o cabeçalho do site sai de cena e volta na pausa. */
+.game-shell.is-playing:has(.hud:not([inert], [hidden])) > header { visibility: hidden; }
+
+/* ---------- radar e saúde ---------- */
+.radar { left: var(--l); bottom: calc(var(--b) + 13px); width: var(--dial); height: var(--dial); border: 2px solid #0b141ae6; }
+.vital { left: var(--l); bottom: var(--b); width: var(--dial); }
+.is-touch .radar { top: var(--t); bottom: auto; }
+.is-touch .vital { top: calc(var(--t) + var(--dial) + 4px); bottom: auto; }
+
+/* ---------- dinheiro, estrelas e arma ---------- */
+.hud-score, .hud-arms { position: absolute; top: var(--t); right: var(--r); display: flex; flex-direction: column; align-items: flex-end; pointer-events: none; }
+.hud-score { gap: 5px; text-align: right; }
+.hud:has(.hud-arms .equip:not([hidden])) .hud-score { right: calc(var(--r) + 62px); }
+.hud-arms { gap: 4px; }
+.hud:is([data-mode="map"], [data-mode="cinematic"]) :is(.hud-score, .hud-arms),
+.hud:is(.driving, [data-ride=mar]) .hud-arms { display: none; }
+.hud:is(.driving, [data-ride=mar]) .hud-score { right: var(--r); }
+
+.purse { display: contents; font-variant-numeric: tabular-nums; }
+.purse b { color: #a4f7cf; font-size: 1.36rem; line-height: 1; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; text-shadow: var(--ink-line); }
+.purse small { font-size: .76rem; line-height: 1; font-weight: 600; color: #ffe3ad; white-space: nowrap; text-shadow: var(--ink-line); }
+.purse small:empty, .purse i:not(.on) { display: none; }
+.purse i { order: 3; font-style: normal; font-weight: 700; font-size: .92rem; line-height: 1; color: #ffe08f; white-space: nowrap; text-shadow: var(--ink-line); }
+.purse i.out { color: #ff9b90; }
+.purse i.on { animation: change 1.8s var(--ease) both; }
+@keyframes change {
+    from { opacity: 0; transform: translateY(12px); }
+    18%, 70% { opacity: 1; transform: none; }
+    to { opacity: 0; transform: translateY(-4px); }
+}
+
+/* Acesas: a polícia vê você. Piscando: está procurando. O traço mede a fuga ou a abordagem. */
+.wanted { --signal: #ff9283; --progress: 0; order: 2; display: grid; justify-items: end; gap: 4px; }
+.wanted[data-alert="search"] { --signal: #8ddcff; }
+.wanted[data-alert="stop"] { --signal: #ffc56c; }
+.wanted:is([hidden], [data-alert="idle"]), .hud:has(.radar[hidden]) .wanted { display: none; }
+.wanted > div { display: flex; gap: 1px; }
+.wanted svg { width: 22px; height: 22px; fill: #ffffff45; stroke: #0c151bd9; stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+.wanted svg.lit { fill: #ffd36b; }
+.wanted[data-alert="search"] svg.lit { animation: star .9s steps(2) infinite; }
+@keyframes star { to { fill: #ffffff70; } }
+.wanted b { font-size: .8rem; line-height: 1; font-weight: 700; color: #ffc56c; text-shadow: var(--ink-line); }
+.wanted:not([data-alert="stop"]) b, .wanted span { display: none; }
+.wanted i { width: 100%; height: 4px; border-radius: 2px; background: #050b0f8c; overflow: hidden; }
+.wanted i::before { content: ''; display: block; height: 100%; background: var(--signal); transform-origin: left; transform: scaleX(var(--progress)); }
+
+.hud-arms .icon-button { width: 54px; height: 54px; border: 0; border-radius: 14px; background: #0a141ba8; color: #fff; backdrop-filter: none; pointer-events: auto; }
+.hud-arms .equip svg { width: 32px; height: 32px; }
+.hud-arms .ammo { height: 44px; display: flex; align-items: baseline; justify-content: center; gap: 3px; padding: 13px 0 0; }
+.hud-arms .ammo[hidden] { display: none; }
+
+/* ---------- atalhos do mouse: uma faixa discreta no alto ---------- */
+.hud-actions { top: var(--t); left: 50%; right: auto; translate: -50% 0; flex-direction: row; gap: 2px; max-width: none; }
+.hud-actions .icon-button { position: relative; width: 44px; padding: 0; border: 0; border-radius: 10px; background: #0a141b70; color: #fff; backdrop-filter: none; }
+.hud-actions .icon-button[aria-pressed=true]:is(.bike-button) { background: var(--sun); color: #14202a; }
+.hud-actions .bike-button { display: grid; }
+.hud-actions .bike-button :is(.bike-label, kbd) { display: none; }
+@media (hover: hover) { .hud-actions .icon-button:hover { background: #0a141bd9; color: var(--sun); } }
+.hud-actions .speed-pill, .hud:is([data-mode="tourist"], [data-mode="resident"]) .hud-modes { display: none; }
+.hud-actions .fps { position: absolute; top: calc(100% + 4px); left: 50%; translate: -50% 0; }
+@media (max-width: 920px) {
+    html:not(.is-touch) .hud-actions > :is(#cityButton, #dayButton, #radioNow, #bikeButton, #skateButton) { display: none; }
+}
+.is-touch .hud-actions { display: contents; }
+.is-touch .hud-actions > * { position: absolute; }
+.is-touch .hud-actions > :is(#mapButton, #cityButton, #soundButton, #dayButton, #bikeButton, #skateButton) { display: none; }
+.is-touch .hud:not(.driving) #radioNow { display: none; }
+.is-touch .hud-actions .icon-button { position: absolute; height: 44px; border-radius: 50%; background: #0a141b8f; left: calc(var(--l) + var(--dial) + 6px); top: var(--t); }
+.is-touch .hud:has(.radar[hidden]) .hud-actions .icon-button { left: var(--l); }
+.is-touch .hud-actions #viewButton { top: calc(var(--t) + 48px); }
+.is-touch .hud-actions #radioNow { left: calc(var(--l) + var(--dial) + 54px); }
+
+/* ---------- lugar, tarefa e avisos ---------- */
+.hud-notes {
+    position: absolute;
+    left: var(--l);
+    top: var(--t);
+    width: min(340px, 50vw - 232px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    pointer-events: none;
+}
+#hudNotes > :is(.task-panel, .guide, .toast, .hint-bar, .panel, .train, [id=bulletin], .radar-nav) {
+    position: relative;
+    inset: auto;
+    translate: none;
+    transform: none;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--note);
+    box-shadow: none;
+    backdrop-filter: none;
+    color: #fff;
+    text-align: left;
+    text-wrap: pretty;
+}
+#hudNotes > .task-panel { border-left: 4px solid #82f6c2; }
+#hudNotes > :is(.toast, .hint-bar) { font-size: .92rem; font-weight: 500; line-height: 1.28; opacity: 1; }
+#hudNotes > .toast.is-out { opacity: 0; }
+#hudNotes > #bulletin { border-left: 3px solid #ffd58c; font-size: .9rem; line-height: 1.28; pointer-events: auto; }
+#hudNotes > .train { width: min(320px, 100%); }
+#hudNotes > .guide { padding: 4px 12px 4px 4px; animation: none; }
+#hudNotes > .radar-nav { padding: 6px 11px; }
+#hudNotes > :is([hidden], .hint-bar.is-faded), #hudNotes:has(> .toast:not([hidden])) > :is(.hint-bar, #bulletin),
+.hud:has(.radar[hidden]) .radar-nav,
+/* o destino já aparece no cartão do roteiro ou na navegação do carro */
+.hud:is([data-mission=baia], [data-mission=foto], :has(#taxiButton[aria-pressed=true])) .radar-nav[data-kind="goal"],
+html:not(.is-touch) .hud:is(.driving, :has(.guide:not([hidden]))) .radar-nav[data-kind="goal"] { display: none; }
+
+/* Postais: a ficha da foto ocupa o começo da coluna de avisos. */
+.hud .photo-info { top: var(--t); left: var(--l); transform: none; max-width: min(340px, 50vw - 232px); padding: 9px 12px; border: 0; border-radius: 6px; background: var(--note); box-shadow: none; }
+.is-touch .hud .photo-info { top: calc(var(--t) + var(--dial) + 16px); max-width: calc(100% - var(--l) - var(--r)); }
+
+/* Nome do lugar: só texto, como um letreiro de cena. */
+#hudNotes > :is(.hud-top, .drive-nav) { margin: 0; padding: 0; min-width: 0; width: auto; border: 0; background: none; box-shadow: none; text-shadow: var(--ink-line); }
+.hud .place-panel { padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
+.hud .hud-label { display: flex; flex-wrap: wrap; gap: 0 .5em; margin: 0 0 2px; font-size: .74rem; letter-spacing: .04em; color: #fff; }
+.hud .hud-label #clockValue { order: 2; opacity: .92; }
+.hud .place-panel :is(#beachMeta, #placeBlurb) { display: none; }
+.hud :is(#placeName, #driveGoal) { display: block; font-size: 1.2rem; line-height: 1.12; font-weight: 700; text-wrap: balance; }
+.hud .drive-nav small { margin: 2px 0 0; font-size: .82rem; }
+
+/* Com mouse, o letreiro desce para o canto livre, à direita, e a manobra fica sobre o radar. */
+html:not(.is-touch) #hudNotes > :is(.hud-top, .drive-nav) {
+    position: fixed;
+    top: auto;
+    left: auto;
+    right: var(--r);
+    bottom: var(--b);
+    max-width: min(300px, 50vw - 232px);
+    align-items: flex-end;
+    text-align: right;
+}
+html:not(.is-touch) .hud .hud-label { justify-content: flex-end; }
+html:not(.is-touch) .hud .place-panel.is-spot { padding: 0 2.6rem 0 0; }
+html:not(.is-touch) .hud .place-info { pointer-events: auto; }
+html:not(.is-touch) .hud .place-info span { right: 0; }
+html:not(.is-touch) #hudNotes > .radar-nav { position: fixed; left: var(--l); bottom: calc(var(--b) + var(--dial) + 22px); max-width: 230px; }
+html:not(.is-touch) .hud.driving:not([data-mode="map"], [data-mode="cinematic"]) .dashboard {
+    right: var(--r);
+    bottom: var(--b);
+    min-width: 0;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    text-shadow: var(--ink-line);
+}
+html:not(.is-touch) .hud.driving .dashboard div { justify-content: flex-end; }
+html:not(.is-touch) .hud.driving #gear { margin-right: 4px; }
+html:not(.is-touch) .hud.driving .dashboard > i { width: 150px; }
+html:not(.is-touch) .hud:not(:has(#taxiButton[aria-pressed=true])) #meterCash { display: none; }
+html:not(.is-touch) .hud.driving #hudNotes > .drive-nav { bottom: calc(var(--b) + 84px); }
+
+.is-touch .hud-notes { top: calc(var(--t) + var(--dial) + 16px); width: calc(100% - var(--l) - var(--r)); }
+.is-touch #hudNotes > * { max-width: min(100%, 330px); }
+.is-touch #hudNotes > :is(.toast, .hint-bar, [id=bulletin]) { padding: 7px 11px; font-size: .84rem; }
+.is-touch #hudNotes > :is(.hud-top, .drive-nav) { position: relative; inset: auto; }
+.is-touch .hud :is(#placeName, #driveGoal) { font-size: .98rem; }
+.is-touch .hud #drivePlace, .is-touch .hud .guide, .is-touch .hud .place-info span { display: none; }
+.is-touch .hud .place-info { min-height: 44px; }
+.is-touch .wanted svg { width: 18px; height: 18px; }
+
+@media (max-height: 520px) and (orientation: landscape) {
+    .is-touch .hud { --pad: clamp(48px, 15.4dvh, 64px); --dial: clamp(80px, 27dvh, 116px); --b: max(10px, var(--safe-bottom)); }
+    /* Sobra largura: avisos no vão central do alto; lugar e manobra continuam sob o radar. */
+    .is-touch .hud-notes { top: var(--t); left: calc(var(--l) + var(--dial) + 58px); width: calc(100% - var(--l) - var(--r) - var(--dial) - 244px); }
+    .is-touch .hud.driving .hud-notes { left: calc(var(--l) + var(--dial) + 106px); }
+    .is-touch #hudNotes > :is(.hud-top, .drive-nav, .radar-nav) { position: fixed; left: var(--l); top: calc(var(--t) + var(--dial) + 14px); max-width: 27vw; }
+    .is-touch .hud:not(.driving:has(.task-panel:not([hidden]))) #hudNotes > .radar-nav { top: calc(var(--t) + var(--dial) + 62px); }
+    .is-touch .hud .photo-info { top: var(--t); left: calc(var(--l) + var(--dial) + 58px); max-width: calc(100% - var(--l) - var(--r) - var(--dial) - 190px); }
+}
+@media (max-width: 345px) {
+    .is-touch .hud { --pad: 46px; --dial: 84px; }
+}
+/* Monitor grande: o essencial cresce junto. */
+@media (min-width: 1600px) and (min-height: 820px) {
+    .hud { --dial: clamp(184px, 21dvh, 250px); --l: 24px; --r: 24px; --b: 24px; --t: 20px; }
+    .hud-notes { width: 420px; }
+    #hudNotes > :is(.toast, .hint-bar, .task-panel, [id=bulletin]) { font-size: 1.08rem; }
+    .task-panel strong { font-size: 1.15rem; }
+    .purse b { font-size: 1.9rem; }
+    .purse small { font-size: .96rem; }
+    .wanted svg { width: 29px; height: 29px; }
+    .hud :is(#placeName, #driveGoal) { font-size: 1.6rem; }
+    .hud :is(.hud-label, .drive-nav small) { font-size: .92rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .purse i.on, .wanted[data-alert] svg.lit { animation: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .wanted i::before { transition: transform .12s linear; }
+}

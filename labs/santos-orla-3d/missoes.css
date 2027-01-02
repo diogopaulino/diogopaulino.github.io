@@ -114,8 +114,6 @@
 /* Cartão da seta: capítulo da história ou ponto do roteiro. */
 .guide .guide-chapter, .guide.is-story .guide-tour { display: none; }
 .guide.is-story .guide-chapter { display: inline; }
-.purse small { display: block; font-size: .74rem; font-weight: 600; color: #ffe3ad; text-shadow: var(--ink-line); }
-.purse small:empty { display: none; }
 
 /* Lista de capítulos no mapa. */
 .map-goal { margin: 0 8px 10px; font-size: .86rem; line-height: 1.35; color: #cfdde2; }

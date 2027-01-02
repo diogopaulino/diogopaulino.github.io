@@ -1,3 +1,4 @@
+import './santos-three.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -34,4 +35,19 @@ test('tiros seguidos não empilham gritos', () => {
     const queued = talk.queue.length;
     talk.scare([person(3), person(4)]);
     assert.equal(talk.queue.length, queued);
+});
+
+test('nenhuma lista repete fala antes de acabar, nem ao emendar a rodada seguinte', async () => {
+    const { Baralho } = await import('../labs/santos-orla-3d/src/falas.js');
+    const { FALAS, DUETOS, CORRIDA } = await import('../labs/santos-orla-3d/src/conversas.js');
+    const lists = { ...FALAS, DUETOS, ...CORRIDA };
+    for (const [key, list] of Object.entries(lists)) {
+        const deck = new Baralho(), out = Array.from({ length: list.length * 3 }, () => deck.draw(key, list));
+        assert.equal(new Set(out.slice(0, list.length)).size, list.length, key);
+        for (let i = 1; i < out.length; i++) assert.notEqual(out[i], out[i - 1], key);
+    }
+    const all = [...Object.values(FALAS).flat(), ...DUETOS.flat()];
+    const twice = Object.values(FALAS).flat().filter((t, i, l) => l.indexOf(t) !== i);
+    assert.deepEqual(twice, [], 'fala duplicada entre listas');
+    assert.ok(all.every((t) => t.length <= 72), all.filter((t) => t.length > 72).join(' | '));
 });

@@ -410,7 +410,7 @@ class Wanted {
         this.stars = this.el.querySelectorAll('svg');
         this.status = this.el.querySelector('b');
         this.reason = this.el.querySelector('span');
-        button.after(this.el);
+        document.getElementById('hudScore').append(this.el);
     }
 
     update(state) {
@@ -455,7 +455,7 @@ export class Radar {
         this.nav.className = 'radar-nav';
         this.nav.hidden = true;
         this.nav.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><b></b><small></small>';
-        button.append(this.nav);
+        document.getElementById('taskPanel').before(this.nav);
         const canvas = button.querySelector('canvas');
         canvas.width = canvas.height = R * 4;
         this.g = canvas.getContext('2d');

@@ -173,7 +173,7 @@ export class Partidas {
     }
 
     auto() {
-        if (this.loading || this.app.state !== 'playing' || this.app.rig.phase !== 'walk' || this.app.patrol.dialog.open) return;
+        if (this.loading || this.app.state !== 'playing' || this.app.rig.phase !== 'walk' || this.app.patrol.prison.active) return;
         this.time = 0;
         if (!this.write(0) && !this.warned) {
             this.warned = true;

@@ -8,7 +8,7 @@ const DESTINATIONS = [
     { x: PLACES.concha.x, name: 'Concha Acústica' },
     { x: PLACES.museuPesca.x, name: 'Museu de Pesca' },
     { x: PLACES.perdigao.x, name: 'Ponte Edgard Perdigão' },
-    { x: PLACES.balsa.x, name: 'Balsa de Guarujá' },
+    { x: PLACES.balsa.x, name: 'Balsa para o Guarujá' },
     ...CANALS
 ];
 

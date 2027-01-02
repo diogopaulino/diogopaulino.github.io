@@ -84,6 +84,8 @@ Um avatar só: `python3 -I converte.py <pasta do avatar> <id> <saída> [--heroi]
    sobre a malha decimada.
 6. **Textura.** Atlas 2048² (corpo 62,5 % da largura, cabeça e cabelo empilhados no resto),
    reduzido a 1024² (visitante) ou 512² (multidão), WebP. O alfa só existe onde há cartão de cabelo.
+   Retoque à mão no `h2.webp`: a estampa original do peito e da barra foi apagada, porque a tinta
+   da camisa (corpo.js) a transformava em mancha.
 
 ## Medidas
 

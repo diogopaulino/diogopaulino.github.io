@@ -319,7 +319,7 @@ export class Player {
     settleIn(seat, k) {
         const { bones } = this.human;
         const names = this.joints ??= Object.keys(bones);
-        const from = this.standing ??= names.map(() => new THREE.Quaternion());
+        const from = this.standPose ??= names.map(() => new THREE.Quaternion());
         pose(this.human, 'idle', this.idleT);
         names.forEach((n, i) => from[i].copy(bones[n].quaternion));
         const hips = (this.standHip ??= new THREE.Vector3()).copy(bones.hips.position);

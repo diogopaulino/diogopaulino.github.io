@@ -1,10 +1,12 @@
 /**
  * Duas rodas: medidas e malha de motos, scooter, motoneta, elétrica e patinete, no material da
- * frota (cars.js). Desenhos genéricos, sem marca.
+ * frota (cars.js). Desenhos genéricos, sem marca. A da patrulha segue as fotos das trail de 600 a
+ * 800 cm³ do patrulhamento com motos da PM paulista; a pintura dela está em cars.js.
  *
  * `aCar` = (z do eixo dianteiro, z do traseiro, raio do pneu + 0,055, peça). As peças:
  *   2 preto fosco · 3 pintura · 4 pneu · 5 roda do atlas · 6 cromado · 7 farol · 8 lanterna
  *   9 borracha e couro · 10 placa · 12 a 19 = as mesmas, presas ao garfo, que vira com o guidão
+ *   21 acrílico do para-brisa, também no garfo
  *
  * O garfo gira em volta do eixo da coluna, atrás da roda da frente (`column`).
  */
@@ -37,6 +39,12 @@ export const MOTOS = {
         L: 2.24, W: 0.94, ground: 0.24, belt: 0.88, roof: 1.36, r: 0.3, front: 0.76, back: -0.72, plate: 0.6, tail: -1.0, tyre: 0.054, wide: 1.4,
         top: [[-1, 0.8], [-0.7, 0.96], [-0.1, 0.89], [0.1, 0.98], [0.3, 1.06], [0.45, 1.36], [0.7, 0.95], [1, 0.5]],
         seat: [0.885, -0.2], peg: [0.22, 0.38, -0.02], grip: [0.41, 1.12, 0.26], lean: 0.1, step: 0.33
+    },
+    // aro 21 na frente e 17 atrás: `rim` traz o raio de cada roda e liga os raios de arame
+    rocam: {
+        L: 2.3, W: 0.88, ground: 0.26, belt: 0.88, roof: 1.3, r: 0.3, rim: [0.345, 0.322], front: 0.75, back: -0.73, plate: 0.6, tail: -1.06, tyre: 0.05, wide: 1.35,
+        top: [[-1, 1.0], [-0.95, 1.3], [-0.6, 1.3], [-0.55, 0.96], [-0.1, 0.9], [0.1, 0.97], [0.3, 1.06], [0.45, 1.34], [0.6, 0.9], [1, 0.72]],
+        seat: [0.885, -0.16], peg: [0.2, 0.38, -0.05], grip: [0.4, 1.12, 0.25], lean: 0.1, step: 0.33
     },
     // autopropelidos: rodam na ciclovia, sem placa
     eletrica: {
@@ -256,6 +264,67 @@ const SHAPES = {
         add(new THREE.CylinderGeometry(0.06, 0.05, 0.38, 16).rotateX(Math.PI / 2 + 0.3).translate(-0.2, 0.42, -0.48), 6);
     },
 
+    rocam(s, { box, tube, cyl, blob, both, add, panel, strip }) {
+        const [rf] = s.rim;
+        // para-lama alto em bico, farol oval na máscara, para-brisa transparente com aro
+        strip([[0.36, 0.86, 0.05], [0.5, 0.835, 0.085], [0.68, 0.84, 0.095], [0.86, 0.8, 0.085], [1.0, 0.74, 0.055], [1.07, 0.7, 0.02]], 0.035, 13);
+        blob(0.118, 0.14, 0.07, 0, 1.0, 0.45, 19, { n: 0.72, tilt: -0.3 });
+        add(new THREE.SphereGeometry(0.11, 24, 8, 0, Math.PI * 2, 0, 1.25).rotateX(Math.PI / 2).scale(1.1, 0.78, 0.5).translate(0, 0.945, 0.5), 17);
+        strip([[0.545, 1.03, 0.1], [0.51, 1.1, 0.115], [0.475, 1.165, 0.118]], 0.05, 13);
+        strip([[0.48, 1.155, 0.117], [0.43, 1.25, 0.115], [0.395, 1.33, 0.09], [0.38, 1.38, 0.045]], 0.012, 21);
+        tube([[-0.118, 1.16, 0.45], [-0.115, 1.27, 0.385], [-0.07, 1.36, 0.35], [0, 1.385, 0.35], [0.07, 1.36, 0.35], [0.115, 1.27, 0.385], [0.118, 1.16, 0.45]], 0.0045, 16, 5);
+        both((k) => {
+            tube([[k * 0.1, 1.0, 0.395], [k * 0.1, 0.62, 0.56]], 0.03, 19);
+            tube([[k * 0.1, 0.64, 0.555], [k * 0.1, rf, s.front]], 0.022, 19);
+            blob(0.022, 0.19, 0.035, k * 0.118, 0.5, 0.635, 19, { n: 0.6, tilt: -0.44 });
+            // guidão largo, protetor de mão, manete e retrovisor
+            tube([[0, 1.06, 0.37], [k * 0.13, 1.08, 0.37], [k * 0.24, 1.13, 0.31], [k * 0.43, 1.11, 0.22]], 0.013, 19);
+            tube([[k * 0.3, 1.128, 0.277], [k * 0.44, 1.108, 0.215]], 0.019, 19);
+            tube([[k * 0.24, 1.125, 0.35], [k * 0.4, 1.1, 0.29]], 0.005, 16, 5);
+            blob(0.1, 0.05, 0.02, k * 0.36, 1.13, 0.335, 19, { n: 0.55, tilt: 0.1 });
+            tube([[k * 0.44, 1.11, 0.215], [k * 0.465, 1.12, 0.28], [k * 0.43, 1.13, 0.33]], 0.008, 19, 5);
+            tube([[k * 0.22, 1.13, 0.33], [k * 0.27, 1.26, 0.33], [k * 0.33, 1.33, 0.32]], 0.007, 19, 5);
+            blob(0.066, 0.045, 0.016, k * 0.36, 1.355, 0.32, 19, { n: 0.75 });
+            blob(0.035, 0.017, 0.022, k * 0.19, 0.9, 0.44, 18);
+            // abas do tanque, lateral que desce em faixa e rabeta
+            panel([[0.43, 0.88], [0.34, 0.985], [0.12, 0.99], [-0.06, 0.915], [-0.04, 0.83], [0.1, 0.77], [0.3, 0.585], [0.4, 0.56], [0.47, 0.72]], k * 0.172, k * 0.03, 0.5, 3);
+            panel([[-0.02, 0.9], [-0.3, 0.905], [-0.62, 0.945], [-0.84, 0.985], [-0.9, 0.955], [-0.72, 0.885], [-0.44, 0.79], [-0.3, 0.69], [-0.24, 0.57], [-0.17, 0.58], [-0.1, 0.74]], k * 0.128, k * 0.022, 0.18, 3);
+            // mata-cachorro, balança, pedaleira, escape sob o banco e bagageiro
+            tube([[k * 0.09, 0.72, 0.38], [k * 0.27, 0.66, 0.3], [k * 0.29, 0.48, 0.2], [k * 0.25, 0.36, 0.1], [k * 0.1, 0.3, 0.04]], 0.0145, 9);
+            tube([[k * 0.1, 0.46, -0.16], [k * 0.12, 0.42, -0.42], [k * 0.12, s.rim[1], s.back]], 0.028, 9);
+            tube([[k * 0.1, 0.38, -0.05], [k * 0.25, 0.37, -0.05]], 0.013, 6);
+            box(0.06, 0.012, 0.05, k * 0.22, 0.385, -0.05, 9);
+            tube([[k * 0.1, 0.38, -0.3], [k * 0.22, 0.48, -0.36]], 0.011, 6);
+            add(new THREE.CylinderGeometry(0.064, 0.052, 0.5, 18).scale(0.85, 1, 1.15).rotateX(Math.PI / 2 + 0.3).translate(k * 0.17, 0.775, -0.69), 9);
+            add(new THREE.CylinderGeometry(0.046, 0.046, 0.51, 14).rotateX(Math.PI / 2 + 0.3).translate(k * 0.17, 0.776, -0.692), 6);
+            tube([[k * 0.1, 0.9, -0.5], [k * 0.15, 0.95, -0.72], [k * 0.15, 0.965, -1.0], [0, 0.965, -1.04]], 0.012, 9, 6);
+            blob(0.032, 0.016, 0.02, k * 0.15, 0.84, -1.02, 8);
+            tube([[k * 0.06, 0.84, -0.96], [k * 0.13, 0.84, -1.02]], 0.007, 9, 5);
+            cyl(0.095, 0.03, k * 0.16, 0.46, 0.0 - k * 0.02, 6, 22);
+        });
+        // tanque e banco comprido
+        blob(0.135, 0.09, 0.26, 0, 0.945, 0.17, 3, { n: 0.66, taper: 0.25, tilt: 0.16 });
+        cyl(0.035, 0.014, 0, 1.03, 0.22, 2, 16);
+        blob(0.135, 0.055, 0.46, 0, 0.905, -0.33, 9, { n: 0.55, taper: 0.1, tilt: 0.06 });
+        // baú preto com faixa, placa de apoio, lanterna e para-lama traseiro
+        blob(0.215, 0.165, 0.2, 0, 1.15, -0.86, 9, { n: 0.36 });
+        blob(0.2185, 0.03, 0.2035, 0, 1.12, -0.86, 3, { n: 0.36 });
+        box(0.4, 0.008, 0.008, 0, 1.165, -0.86, 2);
+        box(0.3, 0.02, 0.3, 0, 0.98, -0.86, 9);
+        blob(0.06, 0.028, 0.025, 0, 0.9, -1.03, 8, { n: 0.6 });
+        strip([[-0.82, 0.9, 0.06], [-0.98, 0.84, 0.075], [-1.04, 0.72, 0.08], [-1.045, 0.56, 0.07]], 0.01, 9);
+        // motor de um cilindro com aletas, radiador, protetor de cárter e curva do escape
+        blob(0.13, 0.15, 0.2, 0, 0.47, 0.0, 2, { n: 0.52 });
+        for (let i = 0; i < 7; i++) box(0.18, 0.01, 0.17, 0, 0.6 + i * 0.024, 0.1 + i * 0.006, i % 2 ? 9 : 6, -0.18);
+        box(0.25, 0.19, 0.03, 0, 0.72, 0.33, 9, -0.2);
+        blob(0.13, 0.025, 0.21, 0, 0.28, 0.09, 6, { n: 0.45, tilt: -0.16 });
+        tube([[0, 0.92, 0.36], [0, 0.6, 0.32], [0, 0.32, 0.22]], 0.024, 9);
+        tube([[0, 0.8, -0.2], [0, 0.5, -0.38]], 0.034, 6);
+        tube([[-0.05, 0.64, 0.22], [-0.1, 0.5, 0.33], [-0.13, 0.32, 0.2], [-0.16, 0.36, -0.1], [-0.16, 0.62, -0.42]], 0.02, 6);
+        tube([[0.125, 0.5, -0.1], [0.125, s.rim[1] + 0.085, s.back]], 0.008, 9, 5);
+        tube([[0.125, 0.4, -0.1], [0.125, s.rim[1] - 0.085, s.back]], 0.008, 9, 5);
+    },
+
     eletrica(s, { box, tube, cyl, blob, both, add }) {
         // roda larga com motor no cubo, prancha com a bateria, coluna fina e banco em caixa
         cyl(0.1, 0.1, 0, s.r, s.back, 6, 22);
@@ -317,6 +386,8 @@ const SHAPES = {
 export function motoGeometry(kind, { wheel, plate, size }) {
     const s = MOTOS[kind];
     const pos = [], nor = [], uv = [], car = [], idx = [];
+    // Roda fora da medida comum: o raio vai somado de 1 (o shader só o usa para girar).
+    let hub = s.r;
     const add = (g, part, map = null) => {
         const base = pos.length / 3;
         const { position, normal } = g.attributes;
@@ -325,9 +396,10 @@ export function motoGeometry(kind, { wheel, plate, size }) {
             pos.push(...p);
             nor.push(normal.getX(i), normal.getY(i), normal.getZ(i));
             uv.push(...(map ? map(p) : [0, 0]));
-            car.push(s.front, s.back, s.r + 0.055, part);
+            car.push(s.front, s.back, hub + 0.055, part);
         }
-        for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i));
+        if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i));
+        else for (let i = 0; i < position.count; i++) idx.push(base + i);
         g.dispose();
     };
     const box = (w, h, d, x, y, z, part, rx = 0) => add(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), part);
@@ -347,11 +419,82 @@ export function motoGeometry(kind, { wheel, plate, size }) {
         add(g, part);
     };
     const both = (fn) => { fn(1); fn(-1); };
+    /** Chapa lateral: contorno em (z, y), a `x` m do eixo, com `thick` de espessura e curvatura `bend` (1/m). */
+    const panel = (outline, x, thick, bend, part) => {
+        const shape = new THREE.Shape(new THREE.SplineCurve([...outline, outline[0]].map(([z, y]) => new THREE.Vector2(z, y))).getPoints(54));
+        const g = new THREE.ExtrudeGeometry(shape, { depth: Math.abs(thick), bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.007, bevelSegments: 2, steps: 1 });
+        const a = g.attributes.position, zc = outline.reduce((n, [z]) => n + z, 0) / outline.length, yc = outline.reduce((n, [, y]) => n + y, 0) / outline.length;
+        const k = Math.sign(x);
+        for (let i = 0; i < a.count; i++) {
+            const z = a.getX(i), y = a.getY(i), out = Math.abs(x) + a.getZ(i) - Math.abs(thick) - bend * ((z - zc) ** 2 + 0.7 * (y - yc) ** 2);
+            a.setXYZ(i, k * out, y, z);
+        }
+        // (z, y, x) troca a mão dos triângulos; do outro lado, o espelho destroca.
+        if (k > 0) for (let i = 0; i < a.count; i += 3) {
+            const t = [a.getX(i + 1), a.getY(i + 1), a.getZ(i + 1)];
+            a.setXYZ(i + 1, a.getX(i + 2), a.getY(i + 2), a.getZ(i + 2));
+            a.setXYZ(i + 2, ...t);
+        }
+        g.computeVertexNormals();
+        add(g, part);
+    };
+    /** Folha abaulada ao longo de (z, y, meia largura); `crown` m mais baixa nas bordas. Visível dos dois lados. */
+    const strip = (line, crown, part) => {
+        const n = 8, at = [], tri = [];
+        for (const [z, y, w] of line) for (let i = 0; i <= n; i++) {
+            const u = i / n * 2 - 1;
+            at.push(u * w, y - crown * u * u, z);
+        }
+        for (let j = 0; j < line.length - 1; j++) for (let i = 0; i < n; i++) {
+            const a = j * (n + 1) + i, b = a + n + 1;
+            tri.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+        for (const flip of [false, true]) {
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+            g.setIndex(flip ? tri.map((_, i) => tri[i - i % 3 + [0, 2, 1][i % 3]]) : tri);
+            g.computeVertexNormals();
+            add(g, part);
+        }
+    };
 
     // ---- rodas: pneu, disco do atlas dos dois lados e disco de freio ----
     const { tyre } = s;
+    /** Pneu misto, aro preto, 32 raios cruzados, cubo e discos de freio. */
+    function wire(z, fat) {
+        const r = s.rim[z > 0 ? 0 : 1], t = z > 0 ? tyre * 0.86 : tyre * 1.1;
+        const spin = (g, part, map) => add(g.translate(0, r, z), part, map);
+        const shine = () => [(wheel[0]) / size[0], 1 - wheel[1] / size[1]];
+        hub = r + 1;
+        spin(new THREE.TorusGeometry(r - t, t, 10, 40).scale(1, 1, z > 0 ? 1.05 : fat).rotateY(Math.PI / 2), 4);
+        // gomos do cravo
+        for (let i = 0; i < 34; i++) for (const k of [1, -1]) spin(new THREE.BoxGeometry(t * 0.95, 0.012, 0.03).translate(k * t * 0.55, r - 0.006, 0).rotateX((i + (k > 0 ? 0.5 : 0)) / 34 * Math.PI * 2), 4);
+        const rim = r - t * 1.9;
+        spin(new THREE.TorusGeometry(rim, 0.012, 6, 36).scale(1, 1, 2.2).rotateY(Math.PI / 2), 4);
+        for (let i = 0; i < 32; i++) {
+            const k = i % 2 ? 1 : -1, a = i / 32 * Math.PI * 2, b = a + (i % 4 < 2 ? 0.5 : -0.5);
+            const from = v3([k * 0.045, Math.sin(b) * 0.045, Math.cos(b) * 0.045]), to = v3([k * 0.008, Math.sin(a) * rim, Math.cos(a) * rim]);
+            const way = to.clone().sub(from);
+            spin(new THREE.CylinderGeometry(0.0022, 0.0022, way.length(), 3, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()))
+                .translate(...from.add(to).multiplyScalar(0.5).toArray()), 5, shine);
+        }
+        spin(new THREE.CylinderGeometry(0.046, 0.046, 0.11, 16).rotateZ(Math.PI / 2), 4);
+        hub = s.r;
+        const still = z > 0 ? 16 : 6;
+        for (const k of z > 0 ? [1, -1] : [-1]) {
+            add(new THREE.RingGeometry(0.085, z > 0 ? 0.145 : 0.11, 30).rotateY(k * Math.PI / 2).translate(k * 0.066, r, z), still);
+            add(new THREE.RingGeometry(0.085, z > 0 ? 0.145 : 0.11, 30).rotateY(-k * Math.PI / 2).translate(k * 0.063, r, z), still);
+        }
+        cyl(0.014, 0.25, 0, r, z, z > 0 ? 19 : 9, 10);
+        if (z < 0) cyl(0.085, 0.008, 0.1, r, z, 9, 20);
+        blob(0.02, 0.05, 0.032, z > 0 ? 0.085 : -0.085, r + (z > 0 ? 0.07 : 0.02), z - 0.1, z > 0 ? 19 : 9);
+    }
     for (const z of [s.front, s.back]) {
         const fat = z < 0 ? s.wide ?? 1.35 : Math.min(1.25, s.wide ?? 1.05);
+        if (s.rim) {
+            wire(z, fat);
+            continue;
+        }
         add(new THREE.TorusGeometry(s.r - tyre, tyre, 10, 26).scale(1, 1, fat).rotateY(Math.PI / 2).translate(0, s.r, z), 4);
         const rim = s.r - tyre * 1.45;
         both((k) => add(new THREE.CircleGeometry(rim, 26).rotateY(k * Math.PI / 2).translate(k * 0.024, s.r, z), 5,
@@ -361,7 +504,7 @@ export function motoGeometry(kind, { wheel, plate, size }) {
         cyl(0.022, s.stand ? 0.1 : 0.17, 0, s.r, z, z > 0 ? 16 : 6, 10);
     }
 
-    SHAPES[kind](s, { box, tube, cyl, blob, both, add });
+    SHAPES[kind](s, { box, tube, cyl, blob, both, add, panel, strip });
     // descanso lateral e placa
     if (!s.stand) tube([[0.09, 0.3, 0.02], [0.17, 0.1, 0.0], [0.19, 0.035, 0.03]], 0.009, 9, 6);
     const back = s.tail;

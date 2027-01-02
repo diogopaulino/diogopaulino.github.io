@@ -9,7 +9,7 @@ const NOTES = {
     urubuquecaba: 'Na maré baixa, a areia quase liga a ilha à praia. Benedito Calixto pintou essa paisagem.',
     skatepark: 'A pista do Novo Quebra-Mar tem 2.400 m². Foi inaugurada na final do Brasileiro de Street de 2023.',
     tomie: 'A onda vermelha de 15 metros celebra o centenário da imigração japonesa. Tomie Ohtake deixou a obra sem título.',
-    emissario: 'Sob o parque passa o emissário. A tubulação avança 4,9 km mar adentro.',
+    emissario: 'Sob o parque passa o emissário. A tubulação avança uns 4,5 km mar adentro.',
     museuSurfe: 'Nos anos 1930, Thomas Rittscher surfou no Gonzaga com uma prancha feita a partir de uma revista.',
     japoneses: 'Essa família de bronze quase foi parar numa moeda japonesa do centenário da imigração.',
     saturnino: 'Saturnino de Brito separou a água da chuva do esgoto. Os canais mudaram a saúde e o desenho da cidade.',
@@ -136,7 +136,7 @@ export class Caderno {
         const cost = repairCost(c);
         if (!cost || a.patrol.active || Math.abs(c.v) > 0.5 || a.driver.cash < cost) return;
         transact(a, 'Oficina móvel', -cost);
-        c.damage = c.frontDent = c.rearDent = 0;
+        c.damage = c.frontDent = c.rearDent = c.panes = c.holes = 0;
         a.driver.refresh();
         a.patrol.pauseOptions();
         this.openWallet();
@@ -144,7 +144,11 @@ export class Caderno {
     }
 }
 
-export const repairCost = car => car?.damage > 0 ? 5 + Math.round(35 * Math.min(1, car.damage)) : 0;
+export const repairCost = car => {
+    let glass = 0;
+    for (let bits = car?.panes || 0; bits; bits >>= 1) glass += bits & 1;
+    return car?.damage > 0 || glass ? 5 + Math.round(35 * Math.min(1, car.damage)) + 6 * glass : 0;
+};
 
 export function transact(app, name, amount) {
     const wallet = app.driver;

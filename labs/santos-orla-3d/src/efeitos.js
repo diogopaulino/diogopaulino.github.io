@@ -263,6 +263,7 @@ export class Efeitos {
             if (c.impact > 8) {
                 this.glass(c.hitX, c.y + .75, c.hitZ, 10 + Math.floor(20 * this.power));
                 this.app.audio?.glass?.();
+                this.app.talk?.comment('batida', c.hitX, c.hitZ);
             }
             return;
         }

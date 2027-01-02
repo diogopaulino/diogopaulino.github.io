@@ -22,7 +22,7 @@
     <meta property="og:description"
         content="Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
-    <meta property="og:image:alt" content="Táxi amarelo na avenida da praia em Santos, com ciclistas e pedestres junto aos jardins ao pôr do sol">
+    <meta property="og:image:alt" content="Táxi prata de faixa verde na avenida da praia em Santos, com ciclista, palmeiras e jardins ao pôr do sol">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
@@ -32,22 +32,23 @@
     <meta name="twitter:description"
         content="Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
-    <meta name="twitter:image:alt" content="Táxi amarelo na avenida da praia em Santos, com ciclistas e pedestres junto aos jardins ao pôr do sol">
+    <meta name="twitter:image:alt" content="Táxi prata de faixa verde na avenida da praia em Santos, com ciclista, palmeiras e jardins ao pôr do sol">
 
     <link rel="stylesheet" href="/assets/fonts/dm-sans/font.css">
     <link rel="stylesheet" href="/assets/fonts/fraunces/font.css">
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=33">
+    <link rel="stylesheet" href="style.css?v=34">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
-    <link rel="stylesheet" href="radar.css?v=11">
+    <link rel="stylesheet" href="radar.css?v=12">
     <link rel="stylesheet" href="mapa.css?v=8">
     <link rel="stylesheet" href="foto.css">
     <link rel="stylesheet" href="acao.css?v=5">
-    <link rel="stylesheet" href="missoes.css?v=2">
+    <link rel="stylesheet" href="missoes.css?v=3">
     <link rel="stylesheet" href="salvos.css">
-    <link rel="stylesheet" href="toque.css?v=18">
+    <link rel="stylesheet" href="toque.css?v=19">
+    <link rel="stylesheet" href="hud.css">
 
     <script type="importmap">
     {
@@ -134,42 +135,56 @@
         <div id="falas" class="falas"></div>
 
         <div id="hud" class="hud" hidden>
-            <button id="bulletin" type="button" aria-live="polite" title="Conhecer o lugar" hidden><strong></strong><span></span></button>
-            <div id="taskPanel" class="task-panel" hidden>
-                <i id="taskArrow" aria-hidden="true" hidden></i>
-                <div><small id="taskStep"></small><strong id="taskGoal"></strong></div>
-                <b class="mono" id="taskTime"></b>
-            </div>
-            <div id="racePanel" class="panel" hidden>
-                <strong id="raceTitle"></strong><span id="raceClock" class="mono"></span>
-                <i id="raceMeter"></i>
-            </div>
-            <div class="hud-top">
-                <div class="panel place-panel">
-                    <span class="hud-label"><span id="clockValue" class="mono">--:--</span> · <span id="beachName">Gonzaga</span> · <span id="beachMeta">coração da orla</span></span>
-                    <strong id="placeName">Av. Bartolomeu de Gusmão</strong>
-                    <span id="placeBlurb" class="meta">Orla contínua</span>
-                    <button type="button" id="placeInfo" class="place-info" title="Ver a história (I)" aria-label="Ver a história deste lugar" aria-haspopup="dialog" hidden><span aria-hidden="true">i</span></button>
+            <div class="hud-notes" id="hudNotes">
+                <div class="hud-top">
+                    <div class="panel place-panel">
+                        <span class="hud-label"><span id="beachName">Gonzaga</span><span id="clockValue" class="mono">--:--</span><span id="beachMeta">coração da orla</span></span>
+                        <strong id="placeName">Avenida Presidente Wilson</strong>
+                        <span id="placeBlurb" class="meta">Orla contínua</span>
+                        <button type="button" id="placeInfo" class="place-info" title="Ver a história (I)" aria-label="Ver a história deste lugar" aria-haspopup="dialog" hidden><span aria-hidden="true">i</span></button>
+                    </div>
                 </div>
+                <section class="drive-nav" aria-label="Navegação">
+                    <span id="driveTask"></span>
+                    <strong id="driveGoal"></strong>
+                    <small><b id="drivePlace"></b><span id="driveLight" hidden></span></small>
+                </section>
+                <div id="taskPanel" class="task-panel" hidden>
+                    <i id="taskArrow" aria-hidden="true" hidden></i>
+                    <div><small id="taskStep"></small><strong id="taskGoal"></strong></div>
+                    <b class="mono" id="taskTime"></b>
+                </div>
+                <div id="racePanel" class="panel" hidden>
+                    <strong id="raceTitle"></strong><span id="raceClock" class="mono"></span>
+                    <i id="raceMeter"></i>
+                </div>
+                <button type="button" id="guide" class="guide" aria-haspopup="dialog" title="Ver o próximo objetivo" hidden>
+                    <i data-guide-arrow aria-hidden="true"></i>
+                    <span>
+                        <small class="guide-eyebrow"><span class="guide-tour">Próximo ponto · <b id="tourCount">0/8</b></span><span class="guide-chapter">Próximo capítulo</span></small>
+                        <b data-guide-name></b>
+                        <small data-guide-dist class="mono">0 m</small>
+                    </span>
+                    <span class="guide-link" aria-hidden="true">›</span>
+                </button>
+                <section id="train" class="train" aria-label="Treino" hidden>
+                    <header><b id="trainName"></b><span><b id="trainReps">0</b> rep · força <b id="trainPower">0</b></span></header>
+                    <div class="train-track" aria-hidden="true"><i></i><i id="trainMark"></i></div>
+                    <div class="train-air" aria-hidden="true"><i id="trainAir"></i></div>
+                    <p id="trainNote" aria-live="polite"></p>
+                </section>
+                <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
+                <p id="hintBar" class="hint-bar" hidden></p>
+                <button id="bulletin" type="button" aria-live="polite" title="Conhecer o lugar" hidden><strong></strong><span></span></button>
             </div>
-
-            <button type="button" id="guide" class="guide" aria-haspopup="dialog" title="Ver o próximo objetivo" hidden>
-                <i data-guide-arrow aria-hidden="true"></i>
-                <span>
-                    <small class="guide-eyebrow"><span class="guide-tour">Próximo ponto · <b id="tourCount">0/8</b></span><span class="guide-chapter">Próximo capítulo</span></small>
-                    <b data-guide-name></b>
-                    <small data-guide-dist class="mono">0 m</small>
-                </span>
-                <span class="guide-link" aria-hidden="true">›</span>
-            </button>
-            <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
-
+            <div class="hud-score" id="hudScore">
+                <output id="purse" class="purse" aria-label="Dinheiro"><b></b><i aria-hidden="true"></i><small></small></output>
+            </div>
+            <div class="hud-arms" id="hudArms"></div>
             <div id="introBanner" class="intro-banner" hidden>
                 <span id="introText">Visão aérea da orla de Santos</span>
                 <button id="skipIntroButton" class="skip-button" type="button">Pular <kbd>Espaço</kbd></button>
             </div>
-            <p id="hintBar" class="hint-bar" hidden></p>
-
             <section id="visit" class="visit" hidden aria-live="polite">
                 <i id="visitBar" class="visit-bar"></i>
                 <p class="spot-cat" id="visitCount"></p>
@@ -228,20 +243,8 @@
                 <span id="fpsCounter" class="fps mono" hidden>—</span>
             </div>
 
-            <section id="train" class="train" aria-label="Treino" hidden>
-                <header><b id="trainName"></b><span><b id="trainReps">0</b> rep · força <b id="trainPower">0</b></span></header>
-                <div class="train-track" aria-hidden="true"><i></i><i id="trainMark"></i></div>
-                <div class="train-air" aria-hidden="true"><i id="trainAir"></i></div>
-                <p id="trainNote" aria-live="polite"></p>
-            </section>
             <output id="combo" class="combo" hidden><b></b><span></span></output>
-            <output id="purse" class="purse" aria-label="Dinheiro"><b></b><i aria-hidden="true"></i><small></small></output>
             <button type="button" class="radar" id="radar" title="Mapa e missões (N)" aria-label="Minimapa · Abrir mapa e missões" aria-haspopup="dialog" hidden><canvas aria-hidden="true"></canvas></button>
-            <section class="drive-nav" aria-label="Navegação">
-                <span id="driveTask"></span>
-                <strong id="driveGoal"></strong>
-                <small><b id="drivePlace"></b><span id="driveLight" hidden></span></small>
-            </section>
             <div class="dashboard" aria-label="Velocímetro">
                 <div><b id="gear">D</b><strong id="kmh">0</strong> km/h</div>
                 <i><i id="speedBar"></i></i>
@@ -341,7 +344,7 @@
                 <button id="walletClose" type="button" aria-label="Fechar carteira">×</button>
             </div>
             <h3>Como ganhar dinheiro</h3>
-            <ul class="wallet-ways"><li><b>História</b> cada capítulo paga de R$ 80 a R$ 500</li><li><b>Táxi</b> entre num carro comum e toque em Táxi</li><li><b>Pedal dos canais</b> R$ 15 por arco certo</li><li><b>Olhar do surfe</b> três fotos, R$ 90</li></ul>
+            <ul class="wallet-ways"><li><b>História</b> cada capítulo paga de R$ 80 a R$ 500</li><li><b>Corridas</b> num táxi, toque em Táxi; em outro carro, toque em Uber</li><li><b>Pedal dos canais</b> R$ 15 por arco certo</li><li><b>Olhar do surfe</b> três fotos, R$ 90</li></ul>
             <button id="walletJobs" type="button">Escolher trabalho no mapa</button>
             <h3>Últimas movimentações</h3>
             <ul id="walletList"></ul>
@@ -356,23 +359,6 @@
             </div>
             <p class="balcao-line" data-line aria-live="polite"></p>
             <div class="menu-items" data-items></div>
-        </dialog>
-        <dialog id="incident" aria-labelledby="incidentTitle">
-            <header>
-                <span>Patrulha da orla</span><strong id="incidentStars" aria-label="Nível de procura"></strong>
-            </header>
-            <h2 id="incidentTitle"></h2>
-            <p><b id="incidentDistrict"></b> · <span id="incidentReason"></span></p>
-            <dl>
-                <div><dt>Duração</dt><dd id="incidentDuration"></dd></div>
-                <div><dt>Multa</dt><dd id="incidentFee"></dd></div>
-                <div><dt>Saldo</dt><dd id="incidentBalance"></dd></div>
-            </dl>
-            <p id="incidentNote"></p>
-            <div class="incident-actions">
-                <button type="button" id="incidentContinue">Voltar ao Gonzaga</button>
-                <button type="button" id="incidentRetry">Tentar de novo</button>
-            </div>
         </dialog>
         <dialog class="tape" id="tape" aria-labelledby="tapeHeading">
             <figure>
@@ -630,7 +616,7 @@
     </main>
 
     <script src="/labs/shared.js?v=22" defer></script>
-    <script type="module" src="src/main.js?v=38"></script>
+    <script type="module" src="src/main.js?v=39"></script>
 </body>
 
 </html>

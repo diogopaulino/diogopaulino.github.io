@@ -357,7 +357,6 @@ button {
     border: 1px solid color-mix(in srgb, var(--sun) 40%, transparent);
     box-shadow: 0 10px 28px oklch(0% 0 0 / 0.38);
     pointer-events: none;
-    animation: guide-in 0.4s var(--ease);
 }
 
 .guide[hidden] {
@@ -415,11 +414,6 @@ button {
     color: var(--text-soft);
 }
 
-@keyframes guide-in {
-    from { opacity: 0; translate: -50% -6px; }
-    to { opacity: 1; translate: -50% 0; }
-}
-
 /* ----- Toast de descoberta ----- */
 .toast {
     position: absolute;
@@ -449,13 +443,12 @@ button {
 
 .toast.is-out {
     opacity: 0;
-    translate: -50% -8px;
-    transition: opacity 0.35s var(--ease), translate 0.35s var(--ease);
+    transition: opacity 0.35s var(--ease);
 }
 
 @keyframes toast-in {
-    from { opacity: 0; translate: -50% 10px; scale: 0.96; }
-    to { opacity: 1; translate: -50% 0; scale: 1; }
+    from { opacity: 0; translate: 0 8px; }
+    to { opacity: 1; translate: 0 0; }
 }
 
 .intro-banner {
@@ -1052,42 +1045,12 @@ kbd {
 
 /* ===== Responsive ===== */
 @media (max-width: 768px) {
-    .hud-top {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 0.4rem;
-        max-width: none;
-        margin: 0 3.4rem 0 0;
-    }
-
     .panel {
         padding: 0.5rem 0.7rem;
     }
 
     #placeBlurb {
         display: none !important;
-    }
-
-    .guide {
-        left: max(0.75rem, var(--safe-left));
-        translate: none;
-        top: calc(7rem + var(--safe-top));
-        max-width: calc(100% - 5.2rem);
-        animation: none;
-    }
-
-    .toast {
-        top: calc(10.6rem + var(--safe-top));
-    }
-
-    .hud-actions {
-        top: calc(3.2rem + var(--safe-top));
-    }
-
-    .speed-pill {
-        position: absolute;
-        right: 0;
-        top: calc(100% + 0.2rem);
-        font-size: 0.66rem;
     }
 
     /* linha única de modos no rodapé; stick e botões logo acima, sem sobrepor */
@@ -1103,12 +1066,6 @@ kbd {
         padding: 0.35rem 0.7rem;
         font-size: 0.78rem;
         white-space: nowrap;
-    }
-
-    .hint-bar {
-        bottom: calc(14.6rem + var(--safe-bottom));
-        font-size: 0.72rem;
-        max-width: min(88vw, 320px);
     }
 
     .panel strong {
@@ -1134,16 +1091,6 @@ kbd {
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
-    .hud {
-        padding-top: calc(2.9rem + var(--safe-top));
-    }
-
-    .hud-top {
-        grid-template-columns: minmax(0, 1fr);
-        max-width: min(42vw, 320px);
-        margin: 0;
-    }
-
     #placeBlurb {
         display: none !important;
     }
@@ -1154,25 +1101,6 @@ kbd {
 
     .panel strong {
         -webkit-line-clamp: none;
-    }
-
-    .guide {
-        left: max(0.75rem, var(--safe-left));
-        translate: none;
-        top: calc(6.4rem + var(--safe-top));
-        max-width: min(42vw, 320px);
-        animation: none;
-    }
-
-    .toast {
-        top: calc(6.1rem + var(--safe-top));
-        bottom: auto;
-        left: auto;
-        right: max(0.75rem, var(--safe-right));
-        translate: none;
-        max-width: min(46vw, 290px);
-        padding: 0.42rem 0.85rem;
-        font-size: .74rem;
     }
 
     /* paisagem curta: modos em linha no centro do rodapé, entre o stick e os botões */
@@ -1190,28 +1118,6 @@ kbd {
         padding: 0.3rem 0.6rem;
         font-size: 0.76rem;
         white-space: nowrap;
-    }
-
-    .hud-actions {
-        top: calc(2.9rem + var(--safe-top));
-        flex-direction: row;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        max-width: 50vw;
-    }
-
-    .speed-pill {
-        position: static;
-        flex-basis: 100%;
-        text-align: right;
-        background: none;
-        border: 0;
-        padding: 0;
-    }
-
-    .hint-bar {
-        bottom: calc(3.6rem + var(--safe-bottom));
-        max-width: calc(100vw - 17rem);
     }
 
     .touch-controls { --key: 52px; }
@@ -1457,8 +1363,6 @@ dialog::backdrop { background: #02141f6b; backdrop-filter: blur(6px); }
     padding: 5px 5px 5px 18px;
     animation: none;
 }
-.hud-top { margin-top: 6px; }
-.hud-actions { top: calc(3.6rem + var(--safe-top)); }
 .hud-modes {
     background: #061721b5;
     border-radius: 32px;
@@ -1488,7 +1392,6 @@ dialog::backdrop { background: #02141f6b; backdrop-filter: blur(6px); }
     .welcome-copy { font-size: 1rem; }
     .welcome-actions button { min-height: 48px; }
     .light-picker { padding: 3px; }
-    .hud .guide { top: calc(8.25rem + var(--safe-top)); }
     .game-shell .lab-foot { justify-content: end; padding-right: 4vw; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
@@ -1506,8 +1409,6 @@ dialog::backdrop { background: #02141f6b; backdrop-filter: blur(6px); }
     .light-picker button[aria-pressed=true]::after { display: none; }
     .light-picker button[aria-pressed=true] { padding: 0; }
     .game-shell .lab-foot { justify-content: center; padding: 0; }
-    .hud .guide { top: calc(6.9rem + var(--safe-top)); }
-    .hud .speed-pill, .is-touch .hint-bar { display: none; }
 }
 
 dialog { margin: auto; }
@@ -1539,32 +1440,6 @@ dialog { margin: auto; }
     }
     .world-labels.is-map .world-label:nth-child(even)::after { top: 50%; left: auto; right: 100%; }
 }
-@media (min-width: 769px) and (min-height: 521px) {
-    .hud-top { margin: 6px 0 0; display: flex; max-width: 30vw; }
-    .place-panel { max-width: 100%; }
-    #placeBlurb { white-space: normal; }
-    .hud .guide { top: calc(3.6rem + var(--safe-top)); max-width: 34vw; }
-    .toast { top: calc(7.5rem + var(--safe-top)); }
-}
-@media (max-width: 768px) {
-    .hud .hud-actions { top: calc(3.55rem + var(--safe-top)); }
-}
-
-@media (max-width: 768px) and (min-height: 521px) {
-    .hud .toast, .is-touch .hint-bar {
-        top: calc(12.1rem + var(--safe-top));
-        left: max(.75rem, var(--safe-left));
-        translate: none;
-        transform: none;
-        width: max-content;
-        max-width: calc(100% - 8rem);
-        animation: none;
-    }
-}
-@media (min-height: 521px) {
-    .is-touch .hint-bar { top: calc(11.5rem + var(--safe-top)); bottom: auto; }
-    .hud:has(.toast:not([hidden])) .hint-bar { display: none; }
-}
 
 /* Contra-relógio e posição atual no mapa */
 #raceButton {
@@ -1586,16 +1461,12 @@ dialog { margin: auto; }
     align-items: center;
     justify-content: space-between;
     gap: .75rem;
-    margin-top: 6px;
-    width: min(340px, 100% - 4rem);
-    padding: .85rem;
     pointer-events: none;
 }
 #raceTitle { font-size: .84rem; white-space: normal; }
 #raceClock { color: var(--sun); font-size: 1rem; }
 #raceMeter { position: absolute; bottom: 0; left: 0; height: 3px; width: 100%; transform-origin: left; background: var(--sun); }
 @media (max-height: 520px) and (orientation: landscape) {
-    #racePanel:not([hidden]) { width: min(44vw, 340px); padding: .5rem .7rem; }
     #raceTitle { font-size: .76rem; }
 }
 .map-position, .map-canal { display: none; }
@@ -2033,7 +1904,6 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     .drive-keys { bottom: calc(.45rem + var(--safe-bottom)); }
     .drive-keys button { padding: 0 10px; font-size: .8rem; }
     .drive-keys kbd { display: none; }
-    .drive-nav { padding: .52rem .72rem; left: max(.75rem, var(--safe-left)); }
     .dashboard {
         padding: .5rem .65rem;
         min-width: 110px;
@@ -2043,16 +1913,12 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     }
     #kmh { font-size: 1.7rem; }
     #driveTask, #meterCash { font-size: .64rem; }
-    .driving .toast, .driving .hint-bar { top: calc(9.6rem + var(--safe-top)); bottom: auto; }
-    .driving .hud-actions { gap: 4px; }
 }
 @media (max-width: 768px) and (min-height: 521px) {
     .welcome .welcome-actions button { font-size: .85rem; min-height: 48px; }
     .welcome { width: min(100%, 360px); }
-    .driving .drive-nav { width: calc(100% - 82px); }
     .driving .drive-nav small { font-size: .73rem; }
     .driving #driveGoal { text-wrap: balance; }
-    .driving .hint-bar { max-width: calc(100% - 84px); }
 }
 @media (max-width: 360px) {
     .welcome .welcome-actions button { font-size: .79rem; gap: 4px; }
@@ -2062,22 +1928,9 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     .welcome .welcome-actions button { white-space: nowrap; font-size: .84rem; min-height: 44px; }
     .menu-overlay .location, .menu-overlay .welcome-copy { display: none; }
     .welcome-actions svg { display: none; }
-    .drive-nav { min-width: 0; width: 38vw; max-width: 260px; padding: 6px 10px; }
     #driveGoal { text-wrap: balance; }
     .drive-nav small { font-size: .72rem; }
     .is-touch .dashboard { bottom: calc(5.75rem + var(--safe-bottom)); }
-    .hud.driving .toast, .hud.driving .hint-bar {
-        top: calc(6.7rem + var(--safe-top));
-        width: max-content;
-        max-width: 46vw;
-        right: max(.8rem, var(--safe-right));
-        left: auto;
-        translate: none;
-        transform: none;
-        text-align: right;
-        animation: none;
-    }
-    .hud.driving .toast:not([hidden]) ~ .hint-bar { display: none; }
 }
 
 /* Em missão, só a instrução da etapa ocupa o lugar do cartão do bairro. */
@@ -2087,9 +1940,6 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 .hud[data-mission=expresso] #taxiButton { display: none; }
 .task-panel {
     position: absolute;
-    top: calc(3.65rem + var(--safe-top));
-    left: 50%;
-    translate: -50% 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -2114,28 +1964,14 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 .task-panel b { color: var(--sun); white-space: nowrap; font-size: 1.12rem; }
 @media (max-width: 1040px), (max-height: 520px) {
     .task-panel {
-        left: max(.75rem, var(--safe-left));
-        translate: none;
-        width: min(300px, 100% - 82px);
-        padding: .5rem .72rem;
-        gap: 6px;
+        gap: 10px;
     }
     .task-panel strong { font-size: .9rem; }
-    .driving .task-panel { top: calc(8.75rem + var(--safe-top)); }
-    .driving[data-mission] .toast { top: calc(12.7rem + var(--safe-top)); }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-    /* O guia continua acessível pelo mapa. Reservar espaço para três botões à direita. */
-    .hud.driving[data-mission] #cityButton { display: none; }
-    .driving .task-panel {
-        left: max(41%, 238px);
-        top: calc(3.65rem + var(--safe-top));
-        width: min(260px, 100% - max(41%, 238px) - 168px - var(--safe-right));
-    }
     .driving .task-panel b { font-size: .95rem; }
     .driving .task-panel strong { font-size: .8rem; }
     .driving .task-panel small { font-size: .62rem; }
-    .driving[data-mission] .toast { top: calc(7.5rem + var(--safe-top)); }
 }
 
 /* Gravação do Canal 3. As fotos são as mesmas vistas do guia da cidade. */
@@ -2285,11 +2121,10 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     .driving .task-panel strong { display: none; }
 }
 
-/* Extrato da abordagem. O diálogo segura o mundo até a escolha do jogador. */
 #policeHistory { font-size: .8rem; color: #b9ccd6; }
 #pauseOverlay button:disabled { opacity: .48; cursor: default; }
-.game-shell:has(#incident[open], #wallet[open]) #pauseOverlay { display: none; }
-#wallet, #incident {
+.game-shell:has(#wallet[open]) #pauseOverlay { display: none; }
+#wallet {
     margin: auto;
     padding: clamp(16px, 3.2vw, 30px);
     width: min(490px, 94vw);
@@ -2302,43 +2137,7 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     overflow-y: auto;
     font: 500 1rem/1.4 'Outfit', sans-serif;
 }
-#wallet::backdrop, #incident::backdrop { background: #07141dab; backdrop-filter: blur(4px); }
-#incident header {
-    position: static;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: .78rem;
-    font-weight: 750;
-    letter-spacing: .1em;
-    text-transform: uppercase;
-    color: #ffae98;
-}
-#incidentStars { font-size: 1rem; color: var(--sun); }
-#incident h2 { margin: .5rem 0; font-size: clamp(1.65rem, 5vw, 2rem); letter-spacing: -.035em; line-height: 1.05; }
-#incident p { margin: 0; color: #d9e6ee; }
-#incident dl {
-    display: flex;
-    justify-content: space-between;
-    margin: 1.2rem 0;
-    padding: .95rem 0;
-    border-block: 1px solid #ffffff23;
-}
-#incident dt { color: #b6c7d1; font-size: .82rem; }
-#incident dd { margin: 0; font-size: clamp(.94rem, 3.8vw, 1.25rem); font-weight: 700; font-variant-numeric: tabular-nums; }
-#incidentFee { color: #ffae98; }
-#incidentBalance { color: #82f6c2; }
-.incident-actions { margin-top: 1.25rem; display: flex; gap: 8px; }
-.incident-actions button { flex: 1; background: #82f6c2; min-height: 46px; border-radius: 7px; font-weight: 700; color: #051d23; }
-#incidentRetry { background: #253947; color: white; }
-#incidentRetry[hidden] { display: none; }
-@media (max-height: 520px) {
-    #incident { padding: 12px 16px; font-size: .9rem; }
-    #incident dl { margin: .65rem 0; padding: .5rem 0; }
-    #incident h2 { margin: .25rem 0; font-size: 1.55rem; }
-    .incident-actions { margin-top: .75rem; }
-}
-
+#wallet::backdrop { background: #07141dab; backdrop-filter: blur(4px); }
 /* A carteira reaproveita a pausa e mantém o tempo de jogo congelado. */
 #walletButton {
     display: flex;
@@ -2376,13 +2175,6 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 #wallet label { display: flex; align-items: center; gap: .6rem; font-size: .92rem; min-height: 46px; }
 #factsEnabled { accent-color: #82f6c2; width: 18px; height: 18px; }
 #bulletin {
-    position: absolute;
-    top: calc(var(--safe-top) + 5rem);
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 3;
-    width: min(380px, 46vw);
-    border-radius: 8px;
     border-left: 3px solid #ffd58c;
     padding: .7rem .95rem;
     background: #07151fe6;
@@ -2398,13 +2190,9 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 .hud:has(.hint-bar:not([hidden], .is-faded)) #bulletin,
 .hud:has(#actionButton:not([hidden])) #bulletin,
 #taxiButton[hidden], .hud:is([data-mission=placa], [data-mission=retreta]) #taxiButton { display: none; }
-@media (max-width: 920px) {
-    #bulletin { left: calc(var(--safe-left) + 12px); width: min(370px, calc(100% - 90px)); top: calc(var(--safe-top) + 10.5rem); transform: none; font-size: .88rem; }
-}
 @media (max-height: 520px) and (orientation: landscape) {
     #pauseOverlay :is(h2, .eyebrow) { display: none; }
     #walletButton { margin: .25rem 0; }
-    #bulletin { top: calc(var(--safe-top) + .65rem); left: 37%; width: 40%; font-size: .78rem; padding: .45rem .6rem; transform: none; }
 }
 .tape.plate .cassette, .driving[data-mission=placa] .task-panel { display: none; }
 
@@ -2472,7 +2260,6 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     color: #82f6c2;
     font: 750 1rem 'Outfit', sans-serif;
 }
-.hud.driving[data-mission=baia] .toast { top: calc(9.5rem + var(--safe-top)); }
 .is-touch #radioBoat kbd { display: none; }
 @media (max-width: 430px) {
     .hud.driving[data-mission=baia] #radioBoat { bottom: calc(.42rem + var(--safe-bottom)); }
@@ -2511,20 +2298,11 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 /* Treino: marcador da repetição, faixa do toque perfeito e fôlego. */
 .train[hidden] { display: none; }
 .train {
-    position: absolute;
-    left: 50%;
-    top: calc(5.4rem + var(--safe-top));
-    translate: -50% 0;
-    width: min(320px, 78vw);
-    padding: .6rem .8rem .55rem;
-    border-radius: 9px;
-    background: #071922de;
-    border: 1px solid #ffffff32;
     color: #fff;
     font-size: .8rem;
     pointer-events: none;
 }
-.train header { display: flex; justify-content: space-between; gap: .6rem; }
+.game-shell .train header { display: flex; flex-flow: row nowrap; justify-content: space-between; gap: .6rem; min-height: 0; margin: 0; padding: 0; }
 .train header > b { font-size: .92rem; }
 .train header span b { color: var(--sun); }
 .train-track { position: relative; height: 12px; margin: .5rem 0 .35rem; border-radius: 6px; background: #ffffff24; overflow: hidden; }
@@ -2537,7 +2315,7 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 .train[data-tone=bad] p { color: #ff9b85; }
 .hud:has(.train:not([hidden])) :is(.hud-top, .guide, .hint-bar, #bikeTouchButton, #skateTouchButton, #runButton) { display: none; }
 @media (max-height: 520px) and (orientation: landscape) {
-    .train { top: calc(.6rem + var(--safe-top)); width: min(300px, 40vw); padding: .4rem .7rem; }
+    .train { padding-block: .4rem; }
 }
 
 /* Rádio */
