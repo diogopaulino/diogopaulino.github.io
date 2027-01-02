@@ -19,7 +19,7 @@ const INAUGURACAO = EPOCAS.findIndex(e => e.ano === '80');
 /** Quem aparece junto com a cena principal. */
 const JUNTOS = { prata: ['prata', 'cesar'], cesar: ['prata', 'cesar'], par1: ['par1', 'par2'], par2: ['par1', 'par2'] };
 
-export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, camera, som, defineHora, respira, aoAbrir, aoFechar }) {
+export function criaMuseu({ stage, canvas, arena, aulo, carregaElenco, tempo, camera, som, defineHora, respira, aoAbrir, aoFechar }) {
     const est = { aberto: false, i: INAUGURACAO, corte: 0.5, sujo: true, parado: 9, puxa: null };
     const orb = { alvo: new THREE.Vector3(), raio: 100, alto: 0.3, giro: 0, fov: 40, q: { alvo: new THREE.Vector3(), raio: 100, alto: 0.3, giro: 0 } };
     const antes = $('antes');
@@ -48,15 +48,14 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaAulo, tempo, came
     /* ---------------------------------------------------- montagem, só quando a ficha pede a cena */
 
     async function montaCenarios() {
-        const { criaEpocas } = await import('./ruina.js');
+        const { criaEpocas } = await import('./ruina.js?v=3');
         await criaEpocas(stage, tempo, arena, respira);
     }
 
     async function montaElenco() {
-        const [{ TRIBUNA }, { criaElenco, criaCombate }] = await Promise.all([
-            import('./ruina.js'), import('./luta.js'), carregaAulo()
+        const [{ TRIBUNA }, { criaCombate }, elenco] = await Promise.all([
+            import('./ruina.js?v=3'), import('./luta.js?v=3'), carregaElenco()
         ]);
-        const elenco = await criaElenco(aulo().molde);
         await respira();
         const eventos = {
             clamor: v => { clamor = Math.min(1, clamor + v * 0.5); },

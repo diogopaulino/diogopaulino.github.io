@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#17120b">
-    <title>Gladiador — Roma e o Coliseu em 3D | Diogo Paulino</title>
-    <meta name="description" content="Despeça-se do Coliseu com Aulo Vétio, percorra oito paradas na Via Cássia e explore em 3D a inauguração, o hipogeu e a ruína atual do anfiteatro.">
+    <title>Gladiador — Duelos no Coliseu e a vida de César em 3D | Diogo Paulino</title>
+    <meta name="description" content="Lute no Coliseu, decida a vida de Júlio César e percorra a história de Roma, da fundação a 1453, em mapa, curiosidades e cenas em 3D.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/gladiador/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow">
@@ -15,25 +15,26 @@
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Diogo Paulino · Labs">
     <meta property="og:url" content="https://diogopaulino.com.br/labs/gladiador/">
-    <meta property="og:title" content="Gladiador — Roma e o Coliseu em 3D | Diogo Paulino">
-    <meta property="og:description" content="Despeça-se do Coliseu com Aulo Vétio, percorra oito paradas na Via Cássia e explore em 3D a inauguração, o hipogeu e a ruína atual do anfiteatro.">
+    <meta property="og:title" content="Gladiador — Duelos no Coliseu e a vida de César em 3D | Diogo Paulino">
+    <meta property="og:description" content="Lute no Coliseu, decida a vida de Júlio César e percorra a história de Roma, da fundação a 1453, em mapa, curiosidades e cenas em 3D.">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/gladiador.jpg">
-    <meta property="og:image:alt" content="Aulo Vétio em armadura e manto índigo saúda a plateia do Coliseu, diante das arquibancadas e dos estandartes vermelhos">
+    <meta property="og:image:alt" content="Gladiador murmilo de elmo de bronze e penacho vermelho avança com gládio e escudo na areia do Coliseu, diante da plateia">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="800">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:locale" content="pt_BR">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Gladiador — Roma e o Coliseu em 3D | Diogo Paulino">
-    <meta name="twitter:description" content="Despeça-se do Coliseu com Aulo Vétio, percorra oito paradas na Via Cássia e explore em 3D a inauguração, o hipogeu e a ruína atual do anfiteatro.">
+    <meta name="twitter:title" content="Gladiador — Duelos no Coliseu e a vida de César em 3D | Diogo Paulino">
+    <meta name="twitter:description" content="Lute no Coliseu, decida a vida de Júlio César e percorra a história de Roma, da fundação a 1453, em mapa, curiosidades e cenas em 3D.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/gladiador.jpg">
-    <meta name="twitter:image:alt" content="Aulo Vétio em armadura e manto índigo saúda a plateia do Coliseu, diante das arquibancadas e dos estandartes vermelhos">
+    <meta name="twitter:image:alt" content="Gladiador murmilo de elmo de bronze e penacho vermelho avança com gládio e escudo na areia do Coliseu, diante da plateia">
 
     <link rel="stylesheet" href="/assets/fonts/cinzel/font.css">
     <link rel="stylesheet" href="/assets/fonts/barlow/font.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="stylesheet" href="jogo.css?v=3">
 
     <script type="importmap">
     {
@@ -51,7 +52,7 @@
           "@type": "WebApplication",
           "name": "Gladiador",
           "url": "https://diogopaulino.com.br/labs/gladiador/",
-          "description": "Despeça-se do Coliseu com Aulo Vétio, percorra oito paradas na Via Cássia e explore em 3D a inauguração, o hipogeu e a ruína atual do anfiteatro.",
+          "description": "Lute no Coliseu, decida a vida de Júlio César e percorra a história de Roma, da fundação a 1453, em mapa, curiosidades e cenas em 3D.",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Any",
           "inLanguage": "pt-BR",
@@ -80,7 +81,7 @@
     <main id="app">
         <header class="topo" data-lab-header data-fullscreen data-title="Gladiador" data-back-label="Labs"></header>
 
-        <canvas id="palco" tabindex="0" aria-label="Cena 3D. Aulo se despede do Coliseu e caminha pela estrada romana. Arraste para girar a câmera; use WASD ou as setas para guiar e E para usar a mão."></canvas>
+        <canvas id="palco" tabindex="0" aria-label="Cena 3D de Roma: duelos no Coliseu, a vida de César e a estrada romana. Arraste para girar a câmera; use WASD ou as setas para guiar e E para usar a mão."></canvas>
 
         <div id="capa" aria-hidden="true">
             <picture>
@@ -90,16 +91,21 @@
         </div>
 
         <section id="abertura" aria-labelledby="titulo">
-            <p class="local">Roma, 80 d.C.</p>
+            <p class="local" id="dataRomana" lang="la"></p>
             <h1 id="titulo">Gladiador</h1>
-            <p class="sinopse">O Coliseu acaba de abrir. Na pele de Aulo Vétio, um gladiador fictício que conquistou a liberdade, despeça-se da arena e siga a pé pela estrada romana.</p>
+            <p class="sinopse">Lute na arena, decida no lugar de César e percorra Roma da fundação à queda.</p>
             <div class="entradas" aria-label="Escolha por onde começar">
-                <button id="comeca" class="primario" type="button">Entrar na arena <span aria-hidden="true">→</span></button>
-                <button id="pulaArena" class="secundario" type="button">Seguir pela estrada</button>
-                <button id="abreHistoria" class="secundario" type="button">Explorar a história</button>
+                <button id="jogar" class="primario" type="button"><b>Lutar</b><small></small></button>
+                <button id="jogosDia" class="secundario" type="button"><b>Jogos do dia</b><small></small></button>
+                <button id="vidaBotao" class="secundario" type="button"><b>Vida de César</b><small></small></button>
+                <button id="roma" class="secundario" type="button"><b>História de Roma</b><small></small></button>
+                <div class="passeios" role="group" aria-label="Passeios em 3D">
+                    <button id="comeca" type="button">Coliseu em 80 d.C.</button>
+                    <button id="pulaArena" type="button">Via Cássia</button>
+                    <button id="abreHistoria" type="button">Coliseu no tempo</button>
+                </div>
             </div>
-            <p class="ajuda ajuda-teclado"><kbd>WASD</kbd> para guiar <kbd>E</kbd> para agir. Arraste para olhar.</p>
-            <p class="ajuda ajuda-toque">Aulo anda sozinho. Guie com o polegar esquerdo e arraste a tela para olhar.</p>
+            <p class="ajuda" id="efemeride"></p>
             <div id="preparo" hidden>
                 <p id="estadoEntrada" role="status"></p>
                 <span id="carga" aria-hidden="true"><i id="progresso"></i></span>
@@ -131,6 +137,17 @@
             <button id="corre" type="button" aria-pressed="false">Correr</button>
             <button id="acao" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12.500V6.200a1.300 1.300 0 0 1 2.600 0V11m0-.500V4.300a1.300 1.300 0 0 1 2.600 0V11m0-.500V5a1.300 1.300 0 0 1 2.600 0v7m0-1.500V7.500a1.300 1.300 0 0 1 2.600 0V15c0 3.500-2.400 6-5.600 6-2.600 0-4.100-1.200-5.300-3.200L4.200 13.600a1.350 1.350 0 0 1 2.200-1.500L8 14"/></svg><span id="acaoNome">Saudar</span><kbd>E</kbd></button>
         </div>
+        <section id="folha" role="dialog" aria-modal="true" aria-labelledby="folhaTitulo" hidden>
+            <header>
+                <button id="folhaVolta" type="button" aria-label="Voltar ao menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+                <h2 id="folhaTitulo"></h2>
+                <div id="abas" role="tablist" aria-label="Seções"></div>
+                <p id="bolsa"></p>
+            </header>
+            <div id="folhaCorpo" role="tabpanel"></div>
+        </section>
+        <section id="duelo" aria-label="Duelo" hidden></section>
+        <section id="vidaCesar" aria-label="Vida de César" hidden></section>
         <canvas id="antes" aria-hidden="true" hidden></canvas>
         <canvas id="funde" aria-hidden="true"></canvas>
         <div id="compara" role="slider" tabindex="0" aria-label="Linha entre o século I e hoje" aria-valuemin="2" aria-valuemax="98" aria-valuenow="50" hidden><span>Século I</span><i aria-hidden="true"></i><span>Hoje</span></div>
@@ -168,6 +185,7 @@
             <button id="som" class="icone" type="button" aria-pressed="false" aria-label="Ligar o som"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="ondas" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="corte" d="M16 9.5l5 5m0-5l-5 5"/></svg></button>
             <button id="foto" class="icone" type="button" aria-label="Salvar foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8h4l1.6-2.5h5.8L16.5 8h4v11h-17z"/><circle cx="12" cy="13.2" r="3.4"/></svg><span class="rotulo">Foto</span></button>
             <button id="historiaBarra" type="button">História</button>
+            <button id="inicio" type="button">Menu</button>
         </div>
         <div id="trilha" aria-hidden="true"><b id="feito"></b></div>
         <span id="metros" aria-hidden="true">0 m</span>
@@ -179,7 +197,7 @@
     </main>
 
     <script src="/labs/shared.js?v=22" defer></script>
-    <script src="src/inicio.js?v=6" defer></script>
+    <script type="module" src="src/inicio.js?v=8"></script>
 </body>
 
 </html>

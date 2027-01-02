@@ -22,10 +22,11 @@ import { altura, cobertura, COMPRIMENTO, eixo, leito, MEIA_PISTA, piso, PONTE, R
 import { preparaTexturas } from './texturas.js';
 import { AZ, CENTRO_Z, SAIDA } from './medidas-arena.js';
 import { ALCANCE, criaVida, plantaColheita, RECEITA } from './vida.js';
-import { criaAulo, RITMO } from './aulo.js?v=2';
+import { criaAulo, RITMO } from './aulo.js?v=3';
 import { criaCamera, terrenoArena } from './camera.js?v=3';
-import { criaSom } from './som.js';
+import { criaSom } from './som.js?v=2';
 import { PARADAS } from './historia.js?v=2';
+import { guarda as guardaProgresso } from './progresso.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -100,6 +101,10 @@ export function inicia(avanca = () => {}) {
     let circulos = [];
     let instalaAulo, instalaArena, instalaEstrada;
     let museu = { estado: { aberto: false } };
+    let duelo;
+    let cesar;
+    /** Cena que toma o palco no lugar da caminhada: o duelo ou a vida de César. */
+    let cena = null;
     let emCena = false;
     let luzExterior = stage.scene.environmentIntensity;
 
@@ -115,7 +120,7 @@ export function inicia(avanca = () => {}) {
     function carregaArena() {
         return instalaArena ??= (async () => {
             const [{ criaArena, arvoresDeRoma }, { criaArvores }] = await Promise.all([
-                import('./arena.js'), import('./plantas.js')
+                import('./arena.js?v=2'), import('./plantas.js')
             ]);
             await respira();
             arena = criaArena(stage, tempo);
@@ -162,6 +167,7 @@ export function inicia(avanca = () => {}) {
     const DIR = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [1, 0], ArrowLeft: [1, 0], KeyD: [-1, 0], ArrowRight: [-1, 0] };
     window.addEventListener('keydown', e => {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (cena) return;
         if (e.code === 'KeyH' && !e.repeat && (jogo.iniciado || museu.estado.aberto)) { alternaHistoria(); return; }
         if (!jogo.iniciado || museu.estado.aberto) return;
         if (e.target.closest?.('input, a, summary')) return;
@@ -181,7 +187,7 @@ export function inicia(avanca = () => {}) {
     const limpa = () => { teclas.clear(); jogo.corre = false; $('corre').setAttribute('aria-pressed', 'false'); soltaAlavanca(); };
     window.addEventListener('blur', limpa);
     const pad = createPad({ marcha: 0, acao: 2, cinema: 3, corre: 7 }, (a, d) => {
-        if (museu.estado.aberto || jogo.troca || !emCena) return;
+        if (museu.estado.aberto || jogo.troca || !emCena || cena) return;
         if (a === 'corre') jogo.corre = d;
         else if (d && a === 'marcha') jogo.iniciado ? marcha() : comeca();
         else if (d && a === 'acao') acao();
@@ -357,7 +363,7 @@ export function inicia(avanca = () => {}) {
     let guardada = null;
     function instalaMuseu(criaMuseu) {
         museu = criaMuseu({
-            stage, canvas, arena, aulo: () => aulo, carregaAulo, tempo, camera, som, defineHora, respira,
+            stage, canvas, arena, aulo: () => aulo, carregaElenco, tempo, camera, som, defineHora, respira,
             aoAbrir() {
                 limpa();
                 guardada = jogo.hora;
@@ -377,9 +383,40 @@ export function inicia(avanca = () => {}) {
             }
         });
     }
-    camera.bloqueiaEntrada = () => museu.estado.aberto || jogo.troca;
+    camera.bloqueiaEntrada = () => museu.estado.aberto || jogo.troca || Boolean(cena);
+    /* ---------------- duelo e vida de César: o elenco é montado uma vez e serve às duas cenas */
+    let instalaElenco;
+    const carregaElenco = () => instalaElenco ??= (async () => {
+        const [{ criaElenco }] = await Promise.all([import('./luta.js?v=3'), carregaAulo()]);
+        return criaElenco(aulo.molde);
+    })().catch(erro => { instalaElenco = null; throw erro; });
+    async function preparaForum() {
+        const { montaForum } = await import('./ruina.js?v=3');
+        montaForum(stage, arena);
+    }
+    function largaCena() {
+        cena = null;
+        if (!jogo.iniciado) {
+            stage.stop();
+            emCena = false;
+            document.body.classList.remove('em-cena');
+        }
+    }
+    async function montaDuelo(luta) {
+        const [{ criaCenaDuelo }, elenco] = await Promise.all([import('./duelo.js'), carregaElenco(), carregaArena()]);
+        avanca(0.6);
+        if (luta.lugar === 'forum') await preparaForum();
+        return duelo ??= criaCenaDuelo({ stage, canvas, arena, elenco, camera, som, vida, defineHora, stick, aoSair: largaCena });
+    }
+    async function montaCesar() {
+        const [{ criaCenaCesar }, elenco] = await Promise.all([import('./cesar.js'), carregaElenco(), carregaArena()]);
+        avanca(0.6);
+        await preparaForum();
+        return cesar ??= criaCenaCesar({ stage, canvas, arena, elenco, camera, som, tempo, vida, defineHora, respira, aoSair: largaCena });
+    }
+
     async function abreMuseu(sinal) {
-        const [, { criaMuseu }] = await Promise.all([carregaArena(), import('./museu.js?v=3')]);
+        const [, { criaMuseu }] = await Promise.all([carregaArena(), import('./museu.js?v=4')]);
         if (sinal?.aborted) throw new DOMException('Entrada cancelada', 'AbortError');
         if (!museu.abre) instalaMuseu(criaMuseu);
         return museu.abre();
@@ -532,8 +569,11 @@ export function inicia(avanca = () => {}) {
     };
     function alternaSom() {
         const v = som.alterna();
-        $('som').setAttribute('aria-pressed', String(v));
-        $('som').setAttribute('aria-label', v ? 'Desligar o som' : 'Ligar o som');
+        guardaProgresso({ som: v });
+        for (const b of [$('som'), ...document.querySelectorAll('[data-som]')]) {
+            b.setAttribute('aria-pressed', String(v));
+            b.setAttribute('aria-label', v ? 'Desligar o som' : 'Ligar o som');
+        }
     }
     const arquivoFoto = $('arquivoFoto');
     let urlFoto;
@@ -812,6 +852,12 @@ export function inicia(avanca = () => {}) {
             som.atualiza(dt, { rajada: 0.35, agua: 999, hora: jogo.hora, planta: 0, plateia, mao: 0 });
             return;
         }
+        if (cena) {
+            const plateia = cena.quadro(dt, foco);
+            bosque?.atualiza(stage.camera.position);
+            som.atualiza(dt, { rajada: 0.3, agua: cena.agua ?? 999, hora: jogo.hora, planta: 0, plateia, mao: 0 });
+            return;
+        }
         if (!jogo.iniciado) return;
         const naArena = jogo.ato === 'arena';
         const x0 = p.x;
@@ -932,6 +978,64 @@ export function inicia(avanca = () => {}) {
         $('aviso').hidden = true;
     });
 
+    /** Primeiro quadro atrás da capa; depois o laço. */
+    function estreia() {
+        if (emCena) return;
+        stage.resize();
+        quadro(0, 0);
+        stage.render(0, 0);
+        stage.start(quadro);
+        emCena = true;
+        avanca(1);
+    }
+    function poeTeste() {
+        if (params.has('teste')) window.__cassia = {
+            stage, camera, aulo, p, jogo, quadro, comeca, marcha, defineHora, mostra, acao,
+            get arena() { return arena; }, vida, colheita, cesto, vaiEstrada, vaiArena, uni,
+            get museu() { return museu; }, get duelo() { return duelo; }, get cesar() { return cesar; }, carregaArena, carregaEstrada
+        };
+    }
+    /** Volta ao menu sem recarregar a página. */
+    function sai() {
+        limpa();
+        if (jogo.parada >= 0) esconde();
+        jogo.iniciado = false;
+        camera.define('seguir');
+        camera.pula();
+        pularApresentacao.hidden = true;
+        aulo.objeto.visible = false;
+        document.body.classList.remove('andando', 'arena', 'em-cena', 'cinema');
+        $('objetivo').classList.remove('visivel');
+        $('barra').inert = true;
+        $('abertura').hidden = false;
+        stage.stop();
+        emCena = false;
+        window.dispatchEvent(new CustomEvent('gladiador:menu'));
+    }
+    $('inicio').addEventListener('click', () => { abreAjustes(false); sai(); });
+
+    /**
+     * Abre o duelo ou a vida de César. Devolve { fim }, promessa que se cumpre quando a cena termina;
+     * o objeto em volta evita que `await abrirCena()` espere pela partida inteira.
+     */
+    async function abrirCena(qual, dados, sinal) {
+        const nova = qual === 'duelo' ? await montaDuelo(dados) : await montaCesar();
+        if (sinal?.aborted) throw new DOMException('Entrada cancelada', 'AbortError');
+        limpa();
+        cenario(true);
+        aulo.objeto.visible = false;
+        if (cena && cena !== nova) cena.guarda();
+        cena = nova;
+        const fim = nova.comeca(dados);
+        avanca(0.8);
+        await stage.warmup();
+        if (sinal?.aborted) { nova.termina(); nova.guarda(); throw new DOMException('Entrada cancelada', 'AbortError'); }
+        poeTeste();
+        estreia();
+        document.body.classList.add('em-cena');
+        return { fim };
+    }
+
     async function abrir(modo, sinal) {
         if (modo === 'historia') {
             if (!await abreMuseu(sinal)) throw new Error('Não foi possível abrir a história.');
@@ -946,30 +1050,17 @@ export function inicia(avanca = () => {}) {
             if (sinal?.aborted) throw new DOMException('Entrada cancelada', 'AbortError');
             comeca(false);
         }
-        if (params.has('teste')) window.__cassia = {
-            stage, camera, aulo, p, jogo, quadro, comeca, marcha, defineHora, mostra, acao,
-            get arena() { return arena; }, vida, colheita, cesto, vaiEstrada, vaiArena, uni,
-            get museu() { return museu; }, carregaArena, carregaEstrada
-        };
-        if (!emCena) {
-            // Mantém a capa até o primeiro quadro de verdade, sem esperar texturas opcionais.
-            try {
-                stage.resize();
-                quadro(0, 0);
-                stage.render(0, 0);
-                stage.start(quadro);
-                emCena = true;
-                avanca(1);
-            } catch (erro) {
-                if (museu.estado.aberto) museu.fecha();
-                jogo.iniciado = false;
-                if (aulo) aulo.objeto.visible = false;
-                throw erro;
-            }
+        poeTeste();
+        // Mantém a capa até o primeiro quadro de verdade, sem esperar texturas opcionais.
+        try { estreia(); } catch (erro) {
+            if (museu.estado.aberto) museu.fecha();
+            jogo.iniciado = false;
+            if (aulo) aulo.objeto.visible = false;
+            throw erro;
         }
         if (jogo.iniciado && modo !== 'historia') revelaJogo();
         document.body.classList.add('em-cena');
     }
 
-    return { abrir };
+    return { abrir, abrirCena, sai, guardaCena() { cena?.guarda(); }, elenco: carregaElenco, alternaSom, get som() { return som; } };
 }

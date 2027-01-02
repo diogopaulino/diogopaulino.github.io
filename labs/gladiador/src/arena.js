@@ -194,6 +194,15 @@ const GRAO = `
     float mn = gfxFbm(vec2(lt * 0.7, vAr.y * 0.9));
     diffuseColor.rgb *= (0.74 + 0.46 * mn) * (1.0 - 0.38 * pr);`;
 
+/** Areia peneirada: o mapa entra pela metade, sem as rachaduras, e o grão aparece de perto. */
+export const AREIA_FINA = `
+    vec3 media = vec3(0.400, 0.268, 0.146);
+    diffuseColor.rgb = mix(media, max(diffuseColor.rgb, media * 0.62), 0.48);
+    vec2 graoP = vAr.xz * 240.0;
+    float graoV = 1.0 - smoothstep(0.35, 1.1, max(fwidth(graoP.x), fwidth(graoP.y)));
+    diffuseColor.rgb *= 1.0 + graoV * (0.26 * (gfxNoise(graoP) - 0.5) - 0.30 * smoothstep(0.90, 0.97, gfxHash(floor(graoP * 0.5))));
+    diffuseColor.rgb *= 0.93 + 0.14 * gfxFbm(vAr.xz * 2.7);`;
+
 /* ---------------------------------------------------------------- público */
 
 function pessoa(fina, caminha = false, silhueta = false) {
@@ -771,7 +780,7 @@ function numerosDosArcos(n, largura) {
     }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.35, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
+    const material = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.35, alphaToCoverage: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
     return new THREE.Mesh(mergeGeometries(placas), material);
 }
 
@@ -1460,9 +1469,19 @@ export function criaArena(stage, tempo) {
         // quem senta há décadas escurece a pedra
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.64, 0.54), smoothstep(0.45, 0.75, gfxNoise(vec2(lt * 0.5, vAr.y * 1.4))) * 0.6);
         // o pódio é revestido de mármore, com faixa vermelha embaixo
-        vec3 marmore = mix(vec3(0.36, 0.315, 0.255), vec3(0.50, 0.455, 0.385), smoothstep(0.25, 0.7, veio))
-            * (1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.035, abs(gfxFbm(vec2(lt * 0.55, vAr.y * 0.75) + 3.0) - 0.5))))
-            * (1.0 - 0.30 * smoothstep(0.5, 0.8, gfxNoise(vec2(lt * 1.7, vAr.y * 0.25))));
+        vec3 marmore = vec3(0.47, 0.44, 0.39);
+        if (pe > 0.5) {
+            // cada placa é um corte do bloco: outro trecho, outra inclinação dos veios
+            float placa = floor(atan(vAr.x, vAr.z) * 12.732 + 0.5);
+            vec2 mp = vec2(lt * 0.9, vAr.y * 1.15) + vec2(gfxHash(vec2(placa, 3.0)), gfxHash(vec2(placa, 9.0))) * 37.0;
+            mp = mat2(0.82, -0.57, 0.57, 0.82) * mp;
+            vec2 torce = vec2(gfxFbm(mp * 1.5), gfxFbm(mp * 1.5 + 5.2));
+            float nuvem = gfxFbm(mp * vec2(0.8, 2.3) + torce * 2.6);
+            float veia = gfxFbm(mp * vec2(1.3, 4.2) + torce * 3.4 + 9.0);
+            marmore = mix(vec3(0.33, 0.315, 0.300), vec3(0.58, 0.555, 0.505), smoothstep(0.28, 0.58, nuvem));
+            marmore *= 1.0 - 0.34 * smoothstep(0.56, 0.70, veia) * smoothstep(0.35, 0.6, torce.x);
+            marmore *= mix(vec3(1.0), vec3(0.84, 0.76, 0.65), smoothstep(0.50, 0.80, gfxNoise(vec2(lt * 2.3, vAr.y * 0.3))) * (1.0 - smoothstep(0.9, 3.6, vAr.y)));
+        }
         float junta = smoothstep(0.012, 0.03, abs(fract(atan(vAr.x, vAr.z) * 12.732) - 0.5));
         marmore = mix(vec3(0.23, 0.062, 0.038) * (0.7 + 0.5 * veio), marmore, smoothstep(0.78, 0.80, vAr.y));
         diffuseColor.rgb = mix(diffuseColor.rgb, marmore * mix(0.60, 1.0, junta) * vColor.rgb, pe);
@@ -1490,7 +1509,7 @@ export function criaArena(stage, tempo) {
     /* areia: rastelo em elipses, marcas de pés e alçapões do hipogeu */
     const areiaG = new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2).scale(AX + 0.1, 1, AZ + 0.1);
     applyWorldUV(areiaG, 2.6);
-    const areia = new THREE.Mesh(areiaG, sobToldo(pbrMaterial('sand_01', { color: 0xfbe1ba, normalScale: 0.31 }), sol, 'areia', {
+    const areia = new THREE.Mesh(areiaG, sobToldo(pbrMaterial('sand_01', { color: 0xe9cda6, normalScale: 0.42 }), sol, 'areia', {
         cor: `
             float raio = length(vAr.xz / vec2(24.0, 41.5));
             float grande = gfxFbm(vAr.xz * 0.16);
@@ -1508,6 +1527,7 @@ export function criaArena(stage, tempo) {
             float vestigio = perto * smoothstep(0.73 - 0.24 * atividade, 0.94, gfxHash(ilha + 18.0));
             float pisada = (1.0 - smoothstep(0.59, 0.98, contorno)) * vestigio;
             float borda = smoothstep(0.68, 0.93, contorno) * (1.0 - smoothstep(0.97, 1.16, contorno)) * vestigio;
+            ${AREIA_FINA}
             diffuseColor.rgb *= (0.89 + 0.19 * grande) * (1.0 + 0.025 * rastelo) * (1.0 - 0.12 * pisada + 0.057 * borda);
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.63, 0.56, 0.48), smoothstep(0.93, 1.0, raio) * 0.62);`
     }));

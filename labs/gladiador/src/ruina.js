@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { applyWorldUV, clamp, GLSL_NOISE, lerp, noise2, seeded, smoothstep, TAU } from '../../shared/gfx/core.js';
 import { pbrMaterial } from '../../shared/gfx/assets.js';
-import { angulos, arco, atico, AX, AZ, caixa, criaCasas, criaGente, criaMetaSudans, encaixaVao, FORA, instancia, junta, M4, normalDe, ponto, tom, travertino, vao, varre } from './arena.js';
+import { AREIA_FINA, angulos, arco, atico, AX, AZ, caixa, criaCasas, criaGente, criaMetaSudans, encaixaVao, FORA, instancia, junta, M4, normalDe, ponto, sobToldo, tom, travertino, vao, varre } from './arena.js?v=2';
 import { atlasPlantas, conjunto, repeteTextura } from './texturas.js';
 
 const N = 80;
@@ -574,7 +574,8 @@ function criaForum(uni, tier, sol) {
     const S0 = -9;
     const AREIA = new THREE.CircleGeometry(1, 80).rotateX(-Math.PI / 2).scale(AX + S0, 1, AZ + S0).translate(0, 0.06, 0);
     applyWorldUV(AREIA, 2.6);
-    const areia = new THREE.Mesh(AREIA, pbrMaterial('sand_01', { color: 0xe9cba8, normalScale: 0.7 }));
+    const areia = new THREE.Mesh(AREIA, sobToldo(pbrMaterial('sand_01', { color: 0xe9cda6, normalScale: 0.42 }), { direcao: sol.direcao, velario: { value: 0 } }, 'areia-forum', { cor: `${AREIA_FINA}
+        diffuseColor.rgb *= 0.86 + 0.24 * gfxFbm(vAr.xz * 0.16);` }));
     areia.receiveShadow = true;
     const P = [[S0, 0], [S0, 1.9], [S0 + 0.9, 1.9]];
     const filas = [];
@@ -635,10 +636,19 @@ function criaForum(uni, tier, sol) {
 
 /* ---------------------------------------------------------------- montagem */
 
+/** Só o fórum e a arena de madeira: o duelo não espera pelas outras épocas. */
+export function montaForum(stage, arena) {
+    if (arena.extra.forum) return;
+    const g = criaForum(arena.materiais.uni, stage.tier, arena.materiais.sol);
+    g.visible = false;
+    arena.extra.forum = g;
+    arena.grupo.add(g);
+}
+
 /** Constrói as épocas aos poucos: `respira` devolve o controle ao navegador entre os blocos. */
 export async function criaEpocas(stage, tempo, arena, respira) {
     const leve = stage.tier === 'low';
-    const { uni, escuro, chamaM, sol } = arena.materiais;
+    const { escuro, chamaM } = arena.materiais;
     const E = arena.extra;
     const guarda = (k, g) => { g.visible = false; E[k] = g; arena.grupo.add(g); };
     const { g: ruina, reforcos } = criaRuina(leve, escuro);
@@ -667,5 +677,5 @@ export async function criaEpocas(stage, tempo, arena, respira) {
     guarda('obra', criaObra());
     guarda('fogo', criaFogo(chamaM, tempo));
     await respira();
-    guarda('forum', criaForum(uni, stage.tier, sol));
+    montaForum(stage, arena);
 }

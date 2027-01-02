@@ -145,13 +145,13 @@ function materiais(tier) {
                     reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.85, 0.20, 0.09) * franja * 0.07 * oc;
                 #endif`
         }),
-        cabelo: veste(new THREE.MeshPhysicalMaterial({ map: liso(tier === 'low' ? 'fios_512.webp' : 'fios.webp'), alphaTest: 0.48, side: THREE.DoubleSide, roughness: 0.72, specularIntensity: 0.19, envMapIntensity: 0.52 }), 'cabelo', {
+        cabelo: veste(new THREE.MeshPhysicalMaterial({ map: liso(tier === 'low' ? 'fios_512.webp' : 'fios.webp'), alphaTest: 0.48, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.72, specularIntensity: 0.19, envMapIntensity: 0.52 }), 'cabelo', {
             cor: `
                 float fio = texture2D(map, vMapUv).r;
                 float raiz = smoothstep(0.04, 0.78, vCru.y);
                 diffuseColor.rgb = vec3(fio * mix(1.03, 0.81, raiz)) * vec3(1.05, 1.0, 0.94);`
         }),
-        cilios: new THREE.MeshStandardMaterial({ map: liso('cilios.webp', true), alphaTest: 0.55, side: THREE.DoubleSide, roughness: 0.86, color: 0xbaa89c }),
+        cilios: new THREE.MeshStandardMaterial({ map: liso('cilios.webp', true), alphaTest: 0.55, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.86, color: 0xbaa89c }),
         // O atlas reserva uma região transparente à córnea da malha MakeHuman. O verniz substitui essa camada.
         olhos: new THREE.MeshPhysicalMaterial({ map: liso('olho.webp', true), alphaTest: 0.45, roughness: 0.18, clearcoat: 0.83, clearcoatRoughness: 0.035, color: 0xd8cbc0, specularIntensity: 0.7 })
     };
@@ -471,7 +471,7 @@ export async function criaAulo(stage) {
     // Skeleton.pose() não serve: na malha comprimida a matriz inversa inclui a escala da quantização
     for (const [o, t, q] of repouso) { o.position.copy(t); o.quaternion.copy(q); }
     corpo.updateMatrixWorld(true);
-    const molde = moldeDe(corpo, quadril, M);
+    const molde = Object.assign(moldeDe(corpo, quadril, M), { tier: stage.tier });
     // matriz que leva um ponto do repouso à pose atual, por osso
     const doRepouso = new Map();
     for (const nome of ['Spine1', 'Spine', 'LowerBack', 'Hips']) {

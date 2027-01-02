@@ -53,8 +53,7 @@ header.topo :is(.back-link, .lab-icon-btn) { min-width: 44px; min-height: 44px; 
 #abertura .local::before { content: ''; width: 24px; height: 1px; background: currentColor; }
 #abertura h1 { margin: 0; font: 500 clamp(3.3rem, 7.4vw, 7.4rem)/.96 Cinzel, Georgia, serif; letter-spacing: -.057em; }
 #abertura .sinopse { margin: 1.35rem 0 1.6rem; max-width: 35ch; font-size: clamp(1.02rem, 1.6vw, 1.24rem); line-height: 1.5; color: var(--tinta-2); }
-#abertura .ajuda { margin: 1rem 0 0; color: var(--tinta-2); font-size: .9rem; line-height: 1.4; }
-.ajuda-toque { display: none; }
+#abertura .ajuda { margin: .7rem 0 0; max-width: 44ch; color: var(--tinta-2); font-size: .96rem; line-height: 1.4; }
 kbd { display: inline-block; margin: 0 .25em 0 .7em; padding: .1em .5em; border: 1px solid var(--fio); border-radius: 5px; font: 500 .8rem/1.5 Barlow, sans-serif; color: var(--tinta); }
 kbd:first-child { margin-left: 0; }
 
@@ -232,8 +231,7 @@ kbd:first-child { margin-left: 0; }
 .andando .rodape { opacity: 0; pointer-events: none; visibility: hidden; }
 
 @media (pointer: coarse) {
-    .ajuda-teclado, #acao kbd { display: none; }
-    .ajuda-toque { display: block; }
+    #acao kbd { display: none; }
     :is(#barra, #cartao, #ficha) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
@@ -294,14 +292,14 @@ kbd:first-child { margin-left: 0; }
 }
 
 @media (max-width: 768px) {
-    #abertura { left: max(20px, var(--safe-left)); width: auto; bottom: max(56px, calc(var(--safe-bottom) + 52px)); }
+    #abertura { left: max(20px, var(--safe-left)); width: auto; bottom: max(64px, calc(var(--safe-bottom) + 62px)); }
     #abertura h1 { font-size: clamp(3.1rem, 12vw, 5rem); }
     #abertura .sinopse { margin: .85rem 0 1.08rem; }
     #abertura .ajuda { margin-top: .75rem; }
     .entradas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 23rem; }
     .entradas .primario { grid-column: 1 / -1; justify-content: space-between; }
     #capa img { object-position: 64% 35%; }
-    #capa::after { background: linear-gradient(0deg, #100c0a 0%, rgba(15, 11, 9, .88) 22%, rgba(15, 11, 9, .46) 52%, transparent 78%), linear-gradient(90deg, rgba(15, 11, 9, .28), transparent 70%); }
+    #capa::after { background: linear-gradient(0deg, #100c0a 0%, rgba(15, 11, 9, .9) 30%, rgba(15, 11, 9, .74) 62%, transparent 88%), linear-gradient(90deg, rgba(15, 11, 9, .28), transparent 70%); }
     #metros { display: none; }
     #cartao { left: 12px; right: 12px; bottom: calc(max(12px, var(--safe-bottom)) + 14px); width: auto; max-height: 46dvh; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: .8rem .8rem .95rem 1.1rem; border-radius: 16px; background: rgba(26, 20, 12, .88); }
     #cartao h2 { font-size: 1.12rem; }
