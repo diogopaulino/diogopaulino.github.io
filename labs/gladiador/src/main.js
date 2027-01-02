@@ -26,6 +26,7 @@ import { criaAulo, RITMO } from './aulo.js?v=2';
 import { criaCamera, terrenoArena } from './camera.js?v=3';
 import { criaSom } from './som.js';
 import { PARADAS } from './historia.js?v=2';
+import { guarda as guardaProgresso } from './progresso.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -568,8 +569,11 @@ export function inicia(avanca = () => {}) {
     };
     function alternaSom() {
         const v = som.alterna();
-        $('som').setAttribute('aria-pressed', String(v));
-        $('som').setAttribute('aria-label', v ? 'Desligar o som' : 'Ligar o som');
+        guardaProgresso({ som: v });
+        for (const b of [$('som'), ...document.querySelectorAll('[data-som]')]) {
+            b.setAttribute('aria-pressed', String(v));
+            b.setAttribute('aria-label', v ? 'Desligar o som' : 'Ligar o som');
+        }
     }
     const arquivoFoto = $('arquivoFoto');
     let urlFoto;
@@ -1058,5 +1062,5 @@ export function inicia(avanca = () => {}) {
         document.body.classList.add('em-cena');
     }
 
-    return { abrir, abrirCena, sai, guardaCena() { cena?.guarda(); }, elenco: carregaElenco, get som() { return som; } };
+    return { abrir, abrirCena, sai, guardaCena() { cena?.guarda(); }, elenco: carregaElenco, alternaSom, get som() { return som; } };
 }

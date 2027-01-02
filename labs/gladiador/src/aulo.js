@@ -471,7 +471,7 @@ export async function criaAulo(stage) {
     // Skeleton.pose() não serve: na malha comprimida a matriz inversa inclui a escala da quantização
     for (const [o, t, q] of repouso) { o.position.copy(t); o.quaternion.copy(q); }
     corpo.updateMatrixWorld(true);
-    const molde = moldeDe(corpo, quadril, M);
+    const molde = Object.assign(moldeDe(corpo, quadril, M), { tier: stage.tier });
     // matriz que leva um ponto do repouso à pose atual, por osso
     const doRepouso = new Map();
     for (const nome of ['Spine1', 'Spine', 'LowerBack', 'Hips']) {

@@ -16,7 +16,7 @@
  * Os motivos pintados e a combinação de tecidos são escolhas da reconstituição.
  */
 import * as THREE from 'three';
-import { applyWorldUV, clamp, damp, GLSL_NOISE, lerp, seeded, smoothstep, TAU } from '../../shared/gfx/core.js';
+import { applyWorldUV, clamp, damp, fbm2, GLSL_NOISE, lerp, seeded, smoothstep, TAU } from '../../shared/gfx/core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { repeteTextura, url } from './texturas.js';
 import { criaPiscada, preparaPalpebras } from './rosto.js';
@@ -70,10 +70,11 @@ function inteira(pele, tronco) {
         c.setIndex([...o.index.array]);
         return c;
     }));
-    // a oclusão assada contava com a armadura: longe do rosto ela sai
+    // a oclusão assada contava com a armadura: some no corpo e, no rosto, fica só a das dobras próprias
     const c = g.attributes.color;
     const p = g.attributes.position;
-    for (let i = 0; i < c.count; i++) c.setW(i, lerp(1, c.getW(i), smoothstep(1.57, 1.66, p.getY(i))));
+    // a cor dos vértices guardava a barba e o cabelo do Aulo: aqui cada um tem os seus
+    for (let i = 0; i < c.count; i++) c.setXYZW(i, 1, 1, 1, lerp(1, c.getW(i), smoothstep(1.57, 1.66, p.getY(i)) * lerp(0.30, 0.85, smoothstep(1.70, 1.76, p.getY(i)))));
     return g;
 }
 
@@ -81,8 +82,32 @@ function inteira(pele, tronco) {
  * Faces do corpo em que `dentro(x, y, z)` é positivo, afastadas `folga(x, y, z)` metros da pele.
  * O valor vai para o shader, que descarta o que é negativo: a borda sai lisa, não serrilhada na malha.
  */
+/** Vértices repetidos na mesma posição (emenda entre rosto e tronco, costura do atlas) viram um só, com a normal média. */
+const unicos = new WeakMap();
+function solda(corpo) {
+    if (unicos.has(corpo)) return unicos.get(corpo);
+    const { position: p, normal: n } = corpo.attributes;
+    const primeiro = new Map();
+    const dono = new Uint32Array(p.count);
+    const normal = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+        const k = `${Math.round(p.getX(i) * 4000)},${Math.round(p.getY(i) * 4000)},${Math.round(p.getZ(i) * 4000)}`;
+        if (!primeiro.has(k)) primeiro.set(k, i);
+        const d = dono[i] = primeiro.get(k);
+        normal[d * 3] += n.getX(i); normal[d * 3 + 1] += n.getY(i); normal[d * 3 + 2] += n.getZ(i);
+    }
+    for (let i = 0; i < p.count; i++) {
+        const l = Math.hypot(normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2]) || 1;
+        for (let k = 0; k < 3; k++) normal[i * 3 + k] /= l;
+    }
+    const r = { dono, n: new THREE.BufferAttribute(normal, 3) };
+    unicos.set(corpo, r);
+    return r;
+}
+
 function casca(corpo, dentro, folga, faixa) {
-    const { position: p, normal: n, skinIndex: si, skinWeight: sw } = corpo.attributes;
+    const { position: p, skinIndex: si, skinWeight: sw } = corpo.attributes;
+    const { dono, n } = solda(corpo);
     const idx = corpo.index.array;
     const mapa = new Map();
     const pos = [];
@@ -110,8 +135,8 @@ function casca(corpo, dentro, folga, faixa) {
         return k;
     };
     for (let i = 0; i < idx.length; i += 3) {
-        const t = [idx[i], idx[i + 1], idx[i + 2]];
-        if (t.some(k => v[k] > 0)) I.push(...t.map(vert));
+        const t = [dono[idx[i]], dono[idx[i + 1]], dono[idx[i + 2]]];
+        if (t[0] !== t[1] && t[1] !== t[2] && t[0] !== t[2] && t.some(k => v[k] > 0)) I.push(...t.map(vert));
     }
     return pele(pos, nor, fx, J, W, I, D);
 }
@@ -250,9 +275,9 @@ function pano(cor, { asp = 0.95, trama = 1, faixa = '', chave = 'pano', env = 0.
     m.alphaToCoverage = true;
     m.defines = { USE_UV: '' };
     m.onBeforeCompile = s => {
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCorte;\nvarying float vCorte;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCorte = aCorte;');
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCorte;\nvarying float vCorte;\nvarying vec3 vPos;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCorte = aCorte;\nvPos = position;');
         s.fragmentShader = s.fragmentShader
-            .replace('#include <common>', `#include <common>\nvarying float vCorte;\n${GLSL_NOISE}`)
+            .replace('#include <common>', `#include <common>\nvarying float vCorte;\nvarying vec3 vPos;\n${GLSL_NOISE}`)
             .replace('#include <color_fragment>', `#include <color_fragment>
                 ${RECORTE}
                 float mg = gfxFbm(vUv * vec2(3.0, 9.0));
@@ -1288,21 +1313,32 @@ export async function criaElenco(molde) {
             M.pele.onBeforeCompile(s);
             s.uniforms.uPessoa = { value: fase };
             s.uniforms.uIdade = { value: idade };
+            s.uniforms.uTomPele = { value: new THREE.Color(...tom) };
             s.fragmentShader = s.fragmentShader
-                .replace('#include <common>', `#include <common>\nuniform float uPessoa;\nuniform float uIdade;\n${MUSCULO}${RUGAS}`)
+                .replace('#include <common>', `#include <common>\nuniform float uPessoa;\nuniform float uIdade;\nuniform vec3 uTomPele;\n${MUSCULO}${RUGAS}`)
+                .replace('float razao(', `${RUIDO_3D}\nfloat razao(`)
                 .replace('#include <alphamap_fragment>', `
                     float peleFrente = smoothstep(0.045, 0.135, vRep.z);
                     float rubor = exp(-length((vec2(abs(vRep.x), vRep.y) - vec2(0.074, 1.694)) * vec2(27.0, 42.0)));
-                    float frio = gfxNoise(vRep.xy * vec2(28.0, 21.0) + vRep.z * 27.0 + uPessoa * 13.0);
+                    float frio = ruido3(vRep * 26.0 + uPessoa * 13.0);
                     float pertoDetalhe = 1.0 - smoothstep(2.7, 6.5, length(vViewPosition));
                     diffuseColor.rgb *= mix(vec3(0.89, 0.89, 0.88), vec3(1.07, 1.05, 1.02), frio);
-                    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.08, 0.94, 0.91), (0.22 + 0.78 * pertoDetalhe) * rubor * peleFrente);
-                    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11))), diffuseColor.rgb, 0.80) * vec3(1.12, 1.15, 1.19);
+                    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 0.98, 0.96), (0.22 + 0.78 * pertoDetalhe) * rubor * peleFrente);
+                    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11))), diffuseColor.rgb, 0.80) * vec3(1.16, 1.13, 1.08);
+                    // o atlas traz o cabelo raspado pintado na pele: no couro cabeludo ele volta ao tom da testa
+                    float orelhaP = step(0.0785, abs(vRep.x)) * step(vRep.y, 1.768) * step(0.012, vRep.z);
+                    float regiaoC = max(smoothstep(1.760, 1.772, vRep.y), smoothstep(0.100, 0.075, vRep.z) * smoothstep(1.615, 1.650, vRep.y)) * (1.0 - orelhaP);
+                    vec3 testaP = uTomPele * vec3(0.47, 0.275, 0.178);
+                    float raspado = 1.0 - smoothstep(0.62, 0.92, dot(diffuseColor.rgb, vec3(0.33)) / dot(testaP, vec3(0.33)));
+                    diffuseColor.rgb = mix(diffuseColor.rgb, testaP * (0.90 + 0.18 * frio), raspado * regiaoC);
+                    // barba feita: sombra fria e leve no maxilar e no buço
+                    float maxilar = smoothstep(1.700, 1.668, vRep.y) * smoothstep(1.615, 1.635, vRep.y) * smoothstep(0.045, 0.085, vRep.z);
+                    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.90, 0.92, 0.95), maxilar * (0.6 + 0.4 * gfxNoise(vRep.xy * 900.0)));
                     // veias e sardas do sol, só de perto
-                    float sol = smoothstep(0.66, 0.80, gfxNoise(vRep.xy * 260.0 + vRep.z * 190.0)) * smoothstep(1.20, 1.45, vRep.y);
-                    diffuseColor.rgb *= 1.0 - 0.13 * sol * pertoDetalhe;
+                    float sol = smoothstep(0.66, 0.80, ruido3(vRep * 250.0)) * smoothstep(1.20, 1.45, vRep.y);
+                    diffuseColor.rgb *= 1.0 - 0.06 * sol * pertoDetalhe;
                     diffuseColor.rgb *= 1.0 - 0.20 * clamp(-musculo(vRep), 0.0, 1.0);
-                    diffuseColor.rgb *= 1.0 - 0.34 * uIdade * clamp(-rugas(vRep), 0.0, 1.0);
+                    diffuseColor.rgb *= 1.0 - 0.20 * uIdade * clamp(-rugas(vRep), 0.0, 1.0);
                     #include <alphamap_fragment>`)
                 .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
                     {
@@ -1315,7 +1351,7 @@ export async function criaElenco(molde) {
                 .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
                     // óleo e suor: brilho em manchas no peito, ombros e testa, com gotas finas
                     float suor = smoothstep(0.34, 0.66, gfxFbm(vRep.xy * 11.0 + vRep.z * 9.0 + uPessoa)) * smoothstep(0.35, 1.25, vRep.y);
-                    float gota = smoothstep(0.70, 0.86, gfxNoise(vRep.xy * 410.0 + vRep.z * 330.0)) * suor * pertoDetalhe;
+                    float gota = smoothstep(0.70, 0.86, ruido3(vRep * 410.0)) * suor * pertoDetalhe;
                     roughnessFactor = clamp(roughnessFactor + (frio - 0.50) * 0.12 - 0.17 * suor - 0.14 * gota, 0.27, 0.81);`)
                 .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
                     {
@@ -1344,28 +1380,6 @@ export async function criaElenco(molde) {
     cilios.alphaToCoverage = true;
     cilios.userData.semSombra = true;
 
-    const fiosAulo = molde.malhas.cabelo;
-    const pFios = fiosAulo.attributes.position;
-    const uvFios = fiosAulo.attributes.uv;
-    const iFios = fiosAulo.index.array;
-    const penteado = (entrada, nobre) => {
-        const indices = [];
-        for (let i = 0; i < iFios.length; i += 3) {
-            const a = iFios[i], b = iFios[i + 1], c = iFios[i + 2];
-            const x = (pFios.getX(a) + pFios.getX(b) + pFios.getX(c)) / 3;
-            const y = (pFios.getY(a) + pFios.getY(b) + pFios.getY(c)) / 3;
-            const z = (pFios.getZ(a) + pFios.getZ(b) + pFios.getZ(c)) / 3;
-            const linha = z > 0.050 ? 1.755 + entrada * (1 - smoothstep(0.018, 0.078, Math.abs(x))) : 1.682;
-            if (y < linha || nobre && z > 0.105 && Math.abs(x) < 0.06) continue;
-            // O atlas exportado para glTF põe a raiz do cartão no V alto.
-            if (!nobre && Math.max(uvFios.getY(a), uvFios.getY(b), uvFios.getY(c)) <= 0.44) continue;
-            indices.push(a, b, c);
-        }
-        const g = new THREE.BufferGeometry();
-        for (const [nome, at] of Object.entries(fiosAulo.attributes)) g.setAttribute(nome, at);
-        g.setIndex(indices);
-        return g;
-    };
     /**
      * Fisionomia e porte: desloca a malha em repouso em torno dos pontos medidos no rosto (olhos y 1,752 · ponta do
      * nariz 1,710 · boca 1,668 · queixo 1,640). Vale igual para pele, olhos, cabelo e roupa, que continuam casados.
@@ -1430,20 +1444,110 @@ export async function criaElenco(molde) {
         if (cabelo) malhas.push(cabelo);
         return malhas;
     };
-    const corteCurto = M.cabelo.clone();
-    corteCurto.map = repeteTextura(M.cabelo.map, 1);
-    corteCurto.map.wrapS = corteCurto.map.wrapT = THREE.ClampToEdgeWrapping;
-    corteCurto.map.repeat.y = -1;
-    corteCurto.map.offset.y = 1;
-    corteCurto.onBeforeCompile = s => {
-        M.cabelo.onBeforeCompile(s);
-        s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', `
-            diffuseColor.a *= smoothstep(0.44, 0.58, vCru.y);
-            #include <alphatest_fragment>`);
-    };
-    corteCurto.customProgramCacheKey = () => 'gladiador-cabelo-curto';
-    const cabeloRetiario = [penteado(0.008, false), corteCurto];
-    const cabeloArbitro = [penteado(0.020, false), corteCurto];
+    /**
+     * Cabelo curto em camadas: a pele da cabeça é repetida K vezes, cada cópia mais afastada e mais penteada.
+     * O shader corta cada camada em fios (células de 1,2 mm com altura sorteada); longe, a célula vira densidade.
+     *   deslocamento(t) = normal · c · 0,8t + pente · c · 0,95t^1,6       t de 0 (raiz) a 1 (ponta), c = comprimento
+     * O pente segue o corte do fim da República: do alto da cabeça para a testa, nos lados para baixo.
+     */
+    const CAMADAS = { low: 7, medium: 12, high: 18 }[molde.tier] || 12;
+    const cortes = {};
+    const corteRomano = (calvo = false) => cortes[calvo] ??= (() => {
+        const recuo = calvo ? 0.016 : 0;
+        const linha = (x, y, z) => {
+            const ax = Math.abs(x);
+            const Y = y - recuo * (0.6 + 0.8 * smoothstep(0.015, 0.050, ax));
+            const testa = 0.044 + 0.022 * smoothstep(1.70, 1.77, y) + 0.066 * smoothstep(1.772, 1.820, Y) + 0.12 * smoothstep(1.814, 1.836, Y);
+            const frente = testa - z;
+            const orelha = (Math.hypot((ax - 0.086) / 0.017, (y - 1.733) / 0.038, (z - 0.040) / 0.030) - 1) * 0.018;
+            const nuca = y - lerp(1.652, 1.712, smoothstep(0.000, 0.040, z));
+            return Math.min(frente, orelha, nuca);
+        };
+        const base = casca(corpo, linha, () => 0, () => [0, 0]);
+        const { position: p, normal: n, skinIndex: si, skinWeight: sw, aCorte } = base.attributes;
+        const V = p.count;
+        const pos = new Float32Array(V * CAMADAS * 3), nor = new Float32Array(V * CAMADAS * 3), raiz = new Float32Array(V * CAMADAS * 4), pente = new Float32Array(V * CAMADAS * 3);
+        const J = [], W = [], D = [], fx = [], I = [];
+        const c = V3(), m = V3();
+        for (let k = 0; k < CAMADAS; k++) {
+            const t = k / (CAMADAS - 1);
+            for (let i = 0; i < V; i++) {
+                const q = k * V + i;
+                const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+                m.fromBufferAttribute(n, i);
+                const topo = smoothstep(1.77, 1.83, y);
+                c.set(x * 1.2, lerp(-1, -0.25, topo), lerp(0.25, 1, topo));
+                c.addScaledVector(m, -c.dot(m)).normalize();
+                const comp = (0.72 + 0.5 * fbm2(x * 60 + 7, z * 60 + y * 47, 2)) * lerp(lerp(0.0065, 0.013, smoothstep(1.67, 1.77, y)), calvo ? 0.016 : 0.026, topo) * smoothstep(-0.002, 0.016, aCorte.getX(i) + 0.004);
+                const a = comp * 0.8 * t + 0.0006, b = comp * 0.95 * t ** 1.6;
+                pos.set([x + m.x * a + c.x * b, y + m.y * a + c.y * b, z + m.z * a + c.z * b], q * 3);
+                nor.set([m.x, m.y, m.z], q * 3);
+                pente.set([c.x, c.y, c.z], q * 3);
+                raiz.set([x, y, z, t], q * 4);
+                for (let u = 0; u < 4; u++) { J.push(si.getComponent(i, u)); W.push(sw.getComponent(i, u)); }
+                D.push(aCorte.getX(i));
+                fx.push(0, t);
+            }
+            for (const i of base.index.array) I.push(i + k * V);
+        }
+        const g = pele(pos, nor, fx, J, W, I, D);
+        g.setAttribute('aRaiz', new THREE.BufferAttribute(raiz, 4));
+        g.setAttribute('aPente', new THREE.BufferAttribute(pente, 3));
+        return g;
+    })();
+    const fiosM = {};
+    const tinta = ([cor, brilho]) => fiosM[cor.join()] ??= (() => {
+        const m = new THREE.MeshStandardMaterial({ roughness: 0.74, envMapIntensity: 0.30 });
+        m.color.setRGB(...cor);
+        m.alphaToCoverage = true;
+        m.userData.semSombra = true;
+        m.onBeforeCompile = s => {
+            s.vertexShader = s.vertexShader
+                .replace('#include <common>', '#include <common>\nattribute vec4 aRaiz;\nattribute vec3 aPente;\nattribute float aCorte;\nvarying vec4 vRaiz;\nvarying vec3 vPente;\nvarying float vCorte;')
+                .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+                    vRaiz = aRaiz;
+                    vCorte = aCorte;
+                    vec3 pt = aPente;
+                    #ifdef USE_SKINNING
+                        pt = (skinMatrix * vec4(pt, 0.0)).xyz;
+                    #endif
+                    vPente = normalize(normalMatrix * pt + transformedNormal * 0.25);`);
+            s.fragmentShader = s.fragmentShader
+                .replace('#include <common>', `#include <common>\nvarying vec4 vRaiz;\nvarying vec3 vPente;\nvarying float vCorte;\n${GLSL_NOISE}${RUIDO_3D}`)
+                .replace('#include <color_fragment>', `#include <color_fragment>
+                    float t = vRaiz.w;
+                    vec3 mecha = vec3(ruido3(vRaiz.xyz * 95.0), ruido3(vRaiz.xyz * 95.0 + 31.0), ruido3(vRaiz.xyz * 95.0 + 67.0)) - 0.5;
+                    vec3 c = (vRaiz.xyz + mecha * 0.0085 * t) / 0.0012;
+                    vec3 cel = floor(c);
+                    float sorte = gfxHash(cel.xy + cel.z * 37.0);
+                    float alto = 0.42 + 0.58 * gfxHash(cel.yz + cel.x * 17.0) * (0.55 + 0.9 * ruido3(vRaiz.xyz * 70.0));
+                    float d = length(fract(c) - 0.5 - 0.22 * (vec3(sorte, fract(sorte * 7.3), fract(sorte * 13.7)) - 0.5));
+                    float raio = mix(0.66, 0.26, t);
+                    float aa = clamp(length(fwidth(c)) * 0.5, 0.05, 1.0);
+                    float perto = (1.0 - smoothstep(raio - aa, raio + aa, d)) * smoothstep(-0.06, 0.02, alto - t);
+                    float longe = pow(1.0 - t, 1.9);
+                    float cobre = mix(perto, longe, smoothstep(1.1, 2.8, length(fwidth(c))));
+                    cobre = t < 0.02 ? 0.93 : cobre;
+                    float falha = ruido3(vRaiz.xyz * 260.0) * 0.6 + gfxHash(cel.xz + cel.y * 11.0) * 0.5;
+                    cobre *= smoothstep(falha * 0.011, falha * 0.011 + 0.0025, vCorte + 0.002 * t);
+                    if (cobre < 0.28) discard;
+                    diffuseColor.a = clamp(cobre * 1.25, 0.0, 1.0);
+                    diffuseColor.rgb *= mix(0.30, 1.25, pow(t, 0.8)) * (0.62 + 0.76 * sorte);`)
+                .replace('#include <aomap_fragment>', `
+                    reflectedLight.indirectDiffuse *= mix(0.35, 1.0, t);
+                    reflectedLight.indirectSpecular *= 0.5 * t;
+                    reflectedLight.directSpecular *= 0.25 * t;
+                    #if NUM_DIR_LIGHTS > 0
+                        // brilho do fio (Kajiya-Kay): máximo onde o fio é perpendicular ao meio-vetor
+                        vec3 meio = normalize(directionalLights[0].direction + normalize(vViewPosition));
+                        float th = dot(normalize(vPente), meio);
+                        reflectedLight.directSpecular += directionalLights[0].color * (diffuseColor.rgb * 0.7 + 0.012) * ${brilho.toFixed(2)} * pow(max(1.0 - th * th, 0.0), 38.0) * t * max(dot(normal, directionalLights[0].direction) + 0.2, 0.0);
+                    #endif`);
+        };
+        m.customProgramCacheKey = () => `gladiador-fios-${brilho}`;
+        return m;
+    })();
+    const CABELO = { preto: [[0.030, 0.021, 0.015], 0.5], castanho: [[0.066, 0.040, 0.023], 0.5], grisalho: [[0.150, 0.125, 0.105], 0.4], branco: [[0.40, 0.375, 0.34], 0.3], ruivo: [[0.17, 0.078, 0.030], 0.5] };
 
     /**
      * Contorno do tronco e das pernas sem os braços: para cada altura e ângulo, a maior projeção do corpo naquela
@@ -1545,13 +1649,13 @@ export async function criaElenco(molde) {
         tunicaT(manga),
         tubo({
             canela: longa, L: longa ? 52 : 40,
-            topo: a => soSaia ? 1.03 : lerp(1.512, 1.462, smoothstep(0.5, 0.95, Math.abs(Math.sin(a)))), barra: a => barra + 0.008 * Math.sin(a * 5),
+            topo: a => soSaia ? 1.03 : 1.425, barra: a => barra + 0.008 * Math.sin(a * 5),
             folga: (a, y) => {
                 const saiaV = smoothstep(1.02, barra, y);
-                const peito = smoothstep(1.04, 1.12, y) * (1 - smoothstep(1.34, 1.43, y));
+                const peito = smoothstep(1.04, 1.12, y) * (1 - smoothstep(1.23, 1.37, y));
                 const bolsa = Math.exp(-(((y - 1.105) / 0.040) ** 2));
                 const dobra = pregas(a, 11, 0.4);
-                return 0.017 + 0.018 * peito + 0.026 * bolsa + 0.055 * saiaV ** 0.8
+                return 0.017 - 0.050 * smoothstep(1.345, 1.425, y) + 0.018 * peito + 0.026 * bolsa + 0.055 * saiaV ** 0.8
                     + dobra * (0.006 * peito + 0.005 * bolsa + 0.021 * smoothstep(0, 0.35, saiaV))
                     + 0.006 * Math.sin(a * 23 + y * 4) * saiaV + 0.016 * peito * Math.abs(Math.sin(a));
             }
@@ -1606,11 +1710,11 @@ export async function criaElenco(molde) {
             const [t, d] = sup(x, y, z);
             const [u, e] = inf(x, y, z);
             const noBraco = Math.abs(x) > 0.15 && (d < 0.085 || e < 0.085 && u > 0);
-            const gola = y > 1.42 ? Math.hypot(x, (z - 0.034) * 0.9) - 0.084 : 0.1;
-            const ombro = Math.min(y - 1.42 + 0.5 * smoothstep(0.15, 0.20, Math.abs(x)), 1.62 - y, gola);
+            const gola = y > 1.42 ? Math.hypot(x * 0.84, (z - 0.026) * 0.98) - 0.060 : 0.1;
+            const ombro = Math.min(y - 1.345 + 0.5 * smoothstep(0.15, 0.20, Math.abs(x)), 1.62 - y, gola);
             if (Math.abs(x) > 0.20) return Math.min(ombro, d < 0.11 ? manga - t : -0.1);
             return Math.min(ombro, noBraco ? (e < d && u > 0 ? -0.1 : manga - t) : 0.1);
-        }, (x, y, z) => 0.012 + 0.020 * smoothstep(0.22, 0.36, Math.abs(x)) * smoothstep(1.46, 1.30, y));
+        }, (x, y, z) => 0.012 - 0.034 * smoothstep(1.405, 1.350, y) * smoothstep(0.185, 0.150, Math.abs(x)) + 0.020 * smoothstep(0.22, 0.36, Math.abs(x)) * smoothstep(1.46, 1.30, y));
         return drapeja(tunica);
     };
     // Galerus: chapa curva presa ao ombro esquerdo do reciário, com a borda de cima aberta para longe do pescoço.
@@ -1697,17 +1801,12 @@ export async function criaElenco(molde) {
             alcance = 1.36;
         }
         if (tipo !== 'reciario') objetos.elmo = elmo(tipo, metal);
-        return new Lutador(molde, cabeca(tom, rosto, tipo === 'reciario' ? cabeloRetiario : null), { guarda, altura: sorteia.range(0.965, 1.03), objetos, roupas, alcance, materiais: {} });
+        return new Lutador(molde, cabeca(tom, rosto, tipo === 'reciario' ? [corteRomano(), tinta(CABELO.castanho)] : null), { guarda, altura: sorteia.range(0.965, 1.03), objetos, roupas, alcance, materiais: {} });
     }
 
     function arbitro() {
-        const m = pano(0xb3a68c, { chave: 'clavo', faixa: `
-            float angulo = atan(sin(vUv.x), cos(vUv.x));
-            float cl = 1.0 - smoothstep(0.055, 0.074, abs(abs(angulo) - 0.42));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.037, 0.047), cl * 0.77);
-            float barra = smoothstep(0.502, 0.507, vUv.y) * (1.0 - smoothstep(0.517, 0.525, vUv.y));
-            diffuseColor.rgb *= 1.0 - 0.15 * barra;` });
-        return new Lutador(molde, cabeca([0.90, 0.80, 0.72], 4, cabeloArbitro, sobRoupa(0.60, 1.41)), { guarda: 'arbitro', roupas: [...tunicaSolta(0.80, 0.50).map(g => [g, m]), [cintoPano, couro]], objetos: { arma: vara() }, materiais: {} });
+        const m = la('branca', 0.034);
+        return new Lutador(molde, cabeca([0.90, 0.80, 0.72], 4, [corteRomano(true), tinta(CABELO.grisalho)], sobRoupa(0.60, 1.41)), { guarda: 'arbitro', roupas: [...tunicaSolta(0.80, 0.50).map(g => [g, m]), [cintoPano, couro]], objetos: { arma: vara() }, materiais: {} });
     }
 
     /* ---- trajes militares */
@@ -1823,23 +1922,20 @@ export async function criaElenco(molde) {
     }
 
     /** Cabelo tingido por pessoa. `claro` multiplica a cor do fio; `geada` soma o branco. */
-    const tinge = (claro, geada = 0, curto = false) => {
-        const origem = curto ? corteCurto : M.cabelo;
-        const m = origem.clone();
-        m.onBeforeCompile = s => {
-            origem.onBeforeCompile(s);
-            s.fragmentShader = s.fragmentShader.replace('vec3(1.05, 1.0, 0.94)', `vec3(${claro.map(v => v.toFixed(3)).join(', ')}) + ${geada.toFixed(3)}`);
-        };
-        m.customProgramCacheKey = () => `gladiador-fios-${curto}-${claro.join()}-${geada}`;
-        return m;
-    };
     const LA = { branca: 0xb9ad98, crua: 0xa3937a, rubra: 0x7a2a20, parda: 0x6d5a43 };
     const lanas = {};
     /** Lã com a faixa (clavus) opcional de púrpura descendo dos ombros. */
-    const la = (cor, clavo = 0) => lanas[`${cor}${clavo}`] ??= pano(LA[cor] ?? cor, { chave: `la${clavo}`, faixa: clavo ? `
-        float angulo = atan(sin(vUv.x), cos(vUv.x));
-        float cl = 1.0 - smoothstep(${(clavo * 0.5).toFixed(3)}, ${(clavo * 0.5 + 0.018).toFixed(3)}, abs(abs(angulo) - 0.36));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.020, 0.032), cl * 0.86);` : '' });
+    const la = (cor, clavo = 0) => lanas[`${cor}${clavo}`] ??= pano(LA[cor] ?? cor, { chave: `la${clavo}`, faixa: `
+        // decote em barco, cortado na posição exata, com bainha costurada
+        float decote = length(vec2(vPos.x * 0.84, (vPos.z - 0.026) * 0.98)) - 0.0815;
+        if (vPos.y > 1.545 && abs(vPos.x) < 0.065) decote = min(decote, 0.072 - vPos.z);
+        if (vPos.y > 1.40) {
+            diffuseColor.a *= clamp(0.5 + decote / max(fwidth(decote), 1e-5), 0.0, 1.0);
+            if (diffuseColor.a < 0.05) discard;
+            diffuseColor.rgb *= 1.0 - 0.30 * (1.0 - smoothstep(0.0006, 0.0016, abs(decote - 0.0095))) - 0.10 * (1.0 - smoothstep(0.0, 0.004, decote));
+        }
+        ${clavo ? `float cl = 1.0 - smoothstep(${(clavo * 0.5).toFixed(4)}, ${(clavo * 0.5 + 0.0016).toFixed(4)}, abs(abs(vPos.x) - 0.092 + 0.0014 * sin(vPos.y * 41.0)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.020, 0.032), cl * 0.86);` : ''}` });
     const longa = tunicaSolta(0.95, 0.17, { canela: true });
     const curta = tunicaSolta(0.72, 0.55);
     const sobArmadura = tunicaSolta(0.72, 0.55, { soSaia: true });
@@ -1863,13 +1959,15 @@ export async function criaElenco(molde) {
             const t = i / N;
             const o = via.getPoint(t);
             const tg = via.getTangent(t);
-            const fora = V3(o.x, 0, o.z).normalize();
+            const ombro = smoothstep(1.40, 1.55, o.y);
+            const fora = V3(o.x, 0, o.z).normalize().multiplyScalar(1 - ombro).add(V3(0.25 * ombro, ombro, 0)).normalize();
             const larg = V3().crossVectors(tg, fora).normalize();
-            const largura = lerp(0.13, 0.20, smoothstep(0.1, 0.45, t)) * lerp(1, 0.75, smoothstep(0.75, 1, t));
+            const largura = lerp(0.13, 0.20, smoothstep(0.1, 0.45, t)) * lerp(1, 0.75, smoothstep(0.75, 1, t)) * lerp(1, 0.56, ombro);
             for (let k = 0; k <= K; k++) {
                 const u = k / K;
                 const prega = Math.sin(u * 23 + t * 5) * 0.013 + Math.sin(u * 9 + t * 11) * 0.008;
                 const q = o.clone().addScaledVector(larg, (u - 0.5) * largura * 2).addScaledVector(fora, 0.028 + prega + 0.03 * Math.sin(u * Math.PI));
+                q.y -= 3.4 * ombro * Math.max(0, q.x - 0.165) ** 2;
                 pos.push(q.x, q.y, q.z);
                 uv.push(t * 6, u);
                 const alto = smoothstep(1.0, 1.25, q.y);
@@ -1911,18 +2009,17 @@ export async function criaElenco(molde) {
         { queixo: 0.5, cava: 0.5, nariz: -0.5, testa: 0.6 }
     ];
     const TONS = [[1, 0.95, 0.90], [0.95, 0.87, 0.80], [0.86, 0.76, 0.68], [1.02, 0.97, 0.93], [0.78, 0.67, 0.58]];
-    const FIOS = [[[1.05, 1.0, 0.94], 0], [[2.2, 1.6, 1.1], 0], [[3.6, 3.3, 3.0], 0.05], [[6.5, 6.2, 5.8], 0.16]];
+    const FIOS = [CABELO.preto, CABELO.castanho, CABELO.grisalho, CABELO.branco, CABELO.ruivo];
 
     /** Monta alguém que não luta. `traje`: toga, pretexta, tunica, laticlavo ou legionario. */
     function figura({ traje = 'toga', rosto = 0, tom = 0, fios = 0, calvo = false, idade = 0, louro = false, guarda = 'cesar', altura = 1, cor = 'branca', semblante = null, elmoNa = true } = {}) {
         const f = semblante || ROSTOS[rosto % ROSTOS.length];
-        const [claro, geada] = FIOS[fios];
         const togado = traje === 'toga' || traje === 'pretexta';
         const roupas = [];
         const objetos = {};
         if (louro) objetos.coroa = coroaDeLouro();
-        if (togado) roupas.push(...longa.map(g => [g, la('branca', 0.16)]), [toga, togaM(traje === 'pretexta')]);
-        else if (traje === 'laticlavo' || traje === 'tunica') roupas.push(...curta.map(g => [g, la(cor, traje === 'laticlavo' ? 0.16 : 0)]), [cintoPano, couro]);
+        if (togado) roupas.push(...longa.map(g => [g, la('branca', 0.034)]), [toga, togaM(traje === 'pretexta')]);
+        else if (traje === 'laticlavo' || traje === 'tunica') roupas.push(...curta.map(g => [g, la(cor, traje === 'laticlavo' ? 0.034 : 0)]), [cintoPano, couro]);
         else {
             const general = traje === 'general';
             roupas.push(...sobArmadura.map(g => [g, la('rubra')]), [general ? couraca : malhaAnel, general ? chapa(0xc79a5c, 0x4a351d, { sujo: 0.3, martelo: 0.5, chave: 'couraca' }) : anel], [pteruges, couroTiras], [cinturao, couro]);
@@ -1934,7 +2031,7 @@ export async function criaElenco(molde) {
             }
         }
         roupas.push([sapato, traje === 'legionario' || traje === 'general' ? caliga : calcado]);
-        const cabelo = objetos.elmo ? null : [penteado(calvo ? 0.014 : 0.006, calvo), tinge(claro, geada)];
+        const cabelo = objetos.elmo ? null : [corteRomano(calvo), tinta(FIOS[fios])];
         const malhas = cabeca(TONS[tom % TONS.length], rosto + 5, cabelo, togado ? corpoTogado : corpoCurto, idade);
         return new Lutador(molde, comSemblante(malhas, f), { guarda, altura, objetos, materiais: {}, roupas: comSemblante(roupas, f) });
     }

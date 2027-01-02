@@ -270,6 +270,7 @@ export function criaCenaDuelo({ stage, canvas, arena, elenco, camera, som, tempo
         <p id="fala" aria-live="off"></p>
         <div id="licao" role="status" hidden><span></span><p></p><kbd></kbd><button type="button" id="pulaLicao">Pular treino</button></div>
         <button type="button" id="pausaLuta" aria-label="Pausar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 6v12M15.500 6v12"/></svg></button>
+        <button type="button" data-som aria-pressed="false" aria-label="Ligar o som"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="ondas" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="corte" d="M16 9.5l5 5m0-5l-5 5"/></svg></button>
         <div id="golpes">
             <button type="button" data-g="esquiva"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16c3-8 9-10 15-8M15 3.500L19.500 8 15 12.500M5 20h6"/></svg><span>Esquivar</span></button>
             <button type="button" data-g="especial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M8 7c4 0 6 2 6 5s-2 5-6 5zM17 8l4 4-4 4"/></svg><span>Empurrar</span></button>
