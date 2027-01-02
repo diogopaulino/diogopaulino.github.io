@@ -28,7 +28,8 @@ export const FROTA = [
     { id: 'superbike', name: 'superesportiva', mass: 0.29, power: 12.5, top: 58, brake: 11, grip: 1.24, sink: 3.6, lock: 0.5, high: 0, share: 2, two: true, voice: 1.45 },
     { id: 'bigtrail', name: 'big trail', mass: 0.36, power: 9.6, top: 46, brake: 9.6, grip: 1.08, dirt: 0.4, lock: 0.6, high: 0.08, share: 2, two: true, voice: 1.05 },
     { id: 'eletrica', name: 'moto elétrica', mass: 0.15, power: 4.6, top: 13, brake: 7, grip: 0.98, sink: 2.4, lock: 0.75, high: 0, share: 1, two: true, voice: 6, electric: true },
-    { id: 'patinete', name: 'patinete', mass: 0.1, power: 3.4, top: 7.2, brake: 5.5, grip: 0.92, sink: 3.1, lock: 0.8, high: 0.1, share: 0, two: true, voice: 9, electric: true }
+    { id: 'patinete', name: 'patinete', mass: 0.1, power: 3.4, top: 7.2, brake: 5.5, grip: 0.92, sink: 3.1, lock: 0.8, high: 0.1, share: 0, two: true, voice: 9, electric: true },
+    { id: 'rocam', name: 'moto da patrulha', mass: 0.3, power: 10.4, top: 48, brake: 9.8, grip: 1.1, dirt: 0.35, lock: 0.64, high: 0.06, share: 0, two: true, voice: 1.2 }
 ];
 
 export const BUS = 3;
@@ -39,12 +40,12 @@ export const BUS = 3;
 export const TAXI_PAINT = 0xbdc2c4;
 /** Hatch, sedã e SUV: os portes que fazem táxi e corrida de aplicativo. */
 export const carriesFare = (kind) => kind < BUS;
-/** Tipos usados pela patrulha: o SUV e a big trail. */
-export const PATROL_CAR = 2, PATROL_BIKE = FROTA.findIndex((k) => k.id === 'bigtrail');
+/** Tipos usados pela patrulha: o SUV e a trail de uso exclusivo. */
+export const PATROL_CAR = 2, PATROL_BIKE = FROTA.findIndex((k) => k.id === 'rocam');
 /** Moto ou scooter: sem cabine, sem porta, com o piloto à vista. */
 export const twoWheels = (c) => !!FROTA[c?.kind]?.two;
 
-const FEMININE = ['suv', 'picape', 'moto', 'scooter', 'motoneta', 'superbike', 'bigtrail', 'eletrica'];
+const FEMININE = ['suv', 'picape', 'moto', 'scooter', 'motoneta', 'superbike', 'bigtrail', 'eletrica', 'rocam'];
 /** "o sedã", "a picape". */
 export const article = ({ id, name }) => `${FEMININE.includes(id) ? 'a' : 'o'} ${name}`;
 

@@ -19,7 +19,8 @@ import {
     platformAt, seaDepth, unwarpZ, warpZ, worldGroundY
 } from './config.js';
 
-const BLUE = 0x203451, INK = 0x111c29, WHITE = 0xe8eaeb, RED = 0xc52638, GOLD = 0xffb744;
+// Cinza da farda e as cores da pintura: branco, preto e vermelho.
+const BLUE = 0x2b2e33, INK = 0x14161a, WHITE = 0xe8eaeb, RED = 0xb4101c, GOLD = 0xffb744;
 const TAU = Math.PI * 2;
 const radius = 0.29;
 const BIKE_SIDE = 0.95;      // m do eixo da moto até quem acabou de descer
@@ -61,7 +62,7 @@ function kitOfficer(index) {
     const h = person({
         height: TALL[index], skin: [0xb67e56, 0xe0b48c, 0x865235, 0xc38d6e][index],
         female: index % 2 === 1, hairStyle: index % 2 ? 'bun' : 'short',
-        hat: 'cap', hatColor: BLUE, top: 'tee', topColor: 0x587086,
+        hat: 'cap', hatColor: BLUE, top: 'tee', topColor: 0x8a8f95,
         bottom: 'pants', bottomColor: BLUE, shoes: 'boot', shoeColor: INK
     });
     // A primeira pessoa desliga a escrita de cor no material do visitante.
@@ -98,7 +99,7 @@ function kitOfficer(index) {
 function door(root) {
     const frame = part(root, [
         P.box(1.07, 0.77, 0.065, -0.535, 0.635, 0, WHITE),
-        P.box(1.07, 0.085, 0.075, -0.535, 0.36, 0, GOLD),
+        P.box(1.07, 0.085, 0.075, -0.535, 0.36, 0, INK),
         P.box(0.19, 0.035, 0.09, -0.88, 0.98, 0, INK),
         P.box(0.81, 0.04, 0.04, -0.65, 1.51, 0, INK),
         P.box(0.05, 0.46, 0.04, -1.035, 1.285, 0, INK),

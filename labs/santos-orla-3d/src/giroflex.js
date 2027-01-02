@@ -1,5 +1,5 @@
-/** Pintura fictícia da Patrulha da Orla. A mesma marca vai nas duas portas
- * e no capô. Os prefixos de teto vêm do resto da metade de cima deste atlas de 512 × 512;
+/** Letreiro da patrulha: a mesma marca vai nas portas, no capô, na tampa e nas motos, sem o brasão
+ * oficial. Os prefixos de teto vêm do resto da metade de cima deste atlas de 512 × 512 unidades;
  * a de baixo guarda o letreiro das portas e do capô dos táxis. */
 import * as THREE from 'three';
 import { FLEET } from './viaturas.js';
@@ -9,35 +9,30 @@ let decal;
 export function badge() {
     if (decal) return decal;
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 512;
+    c.width = c.height = 1024;
     const g = c.getContext('2d');
-    g.fillStyle = '#e8eaeb';
+    g.scale(2, 2);
+    // Faixa de cima: r = preto do letreiro, g = vermelho da marca. Quadros em degrau e "Polícia".
+    g.fillStyle = '#000';
     g.fillRect(0, 0, 512, 128);
-    g.fillStyle = '#102641';
-    g.beginPath();
-    g.moveTo(54, 6);
-    g.lineTo(98, 21);
-    g.quadraticCurveTo(99, 94, 54, 118);
-    g.quadraticCurveTo(9, 94, 10, 21);
-    g.fill();
-    g.fillStyle = '#fcbd37';
-    g.beginPath();
-    g.arc(54, 46, 19, 0, 2 * Math.PI);
-    g.fill();
-    g.strokeStyle = '#e8eaeb';
-    g.lineWidth = 6;
-    for (const y of [64, 77]) {
+    const tile = (x, y, color) => {
+        g.fillStyle = color;
         g.beginPath();
-        g.moveTo(28, y);
-        g.bezierCurveTo(44, y + 10, 63, y - 12, 80, y);
-        g.stroke();
-    }
-    g.fillStyle = '#102641';
-    g.font = '900 74px sans-serif';
-    g.fillText('PATRULHA', 106, 73, 393);
-    g.font = 'bold 32px sans-serif';
-    g.fillText('ORLA DE SANTOS', 137, 111, 351);
+        g.moveTo(x + 9, y);
+        g.lineTo(x + 47, y);
+        g.lineTo(x + 38, y + 30);
+        g.lineTo(x, y + 30);
+        g.fill();
+    };
+    tile(50, 14, '#0f0');
+    tile(4, 44, '#0f0');
+    tile(40, 46, '#f00');
+    tile(28, 78, '#0f0');
+    tile(66, 78, '#f00');
+    g.fillStyle = '#f00';
+    g.font = '900 104px Arial, sans-serif';
+    g.fillText('Polícia', 124, 102, 380);
+    g.clearRect(0, 128, 512, 384);
     g.fillStyle = '#e8eaeb';
     g.textAlign = 'center';
     g.font = 'bold 50px sans-serif';
@@ -90,9 +85,9 @@ export function lightBars(root, glow, ground) {
             if (p.off || !frustum.containsPoint(at.set(p.x, ground + 1.8, p.z))) continue;
             const bike = twoWheels(p);
             if (bike) {
-                // Giroflex no mastro atrás do baú e dois faróis de emergência no protetor da frente.
+                // Estrobos de LED: um par acima do farol e outro sob o baú.
                 q.copy(p.attitude);
-                box(p, 0, 1.14, -1.0, 0.03, 0.44, 0.03, metal);
+                box(p, 0, 0.965, -1.075, 0.34, 0.045, 0.02, metal);
             } else {
                 q.setFromAxisAngle(up, p.yaw);
                 box(p, 0, 1.73, 0.04, 1.38, 0.058, 0.29, metal);
@@ -102,12 +97,12 @@ export function lightBars(root, glow, ground) {
             const cycle = still || !p.responding ? 0 : Math.sin(t * 10.5 + p.unit);
             for (let side = -1; side <= 1; side += 2) {
                 const power = p.responding ? Math.pow(0.5 + 0.5 * cycle * side, 2) : 0;
-                if (side > 0) lamp.setRGB(1, 0.012, 0.008);
+                if (side > 0 || bike) lamp.setRGB(1, 0.012, 0.008);
                 else lamp.setRGB(0.015, 0.21, 1);
                 lamp.multiplyScalar(0.52 + 6 * power);
                 if (bike) {
-                    box(p, 0.25 * side, 0.74, 0.36, 0.09, 0.07, 0.05, lamp);
-                    box(p, 0.055 * side, 1.41, -1.0, 0.105, 0.11, 0.12, lamp);
+                    box(p, 0.175 * side, 0.975, 0.47, 0.075, 0.04, 0.035, lamp);
+                    box(p, 0.1 * side, 0.965, -1.09, 0.11, 0.035, 0.02, lamp);
                 } else {
                     box(p, 0.48 * side, 0.71, 2.235, 0.16, 0.062, 0.035, lamp);
                     box(p, 0.42 * side, 1.82, 0.04, 0.49, 0.125, 0.26, lamp);

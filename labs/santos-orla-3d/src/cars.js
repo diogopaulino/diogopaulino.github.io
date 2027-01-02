@@ -849,34 +849,72 @@ float plateInk(sampler2D atlas) {
         i == 3 ? 26 + serial / 2600 % 10 : i == 4 ? serial / 100 % 26 : i == 5 ? 26 + serial / 10 % 10 : 26 + serial % 10;
     return glyph(atlas, g, vec2(fract(x), y), d2) * 0.93;
 }
-vec3 patrolPaint(vec3 paint) {
-    vec3 white = vec3(0.806, 0.823, 0.831);
-    vec3 gold = vec3(0.98, 0.54, 0.038);
+// Branco, com três faixas inclinadas (vermelha, cinza e preta) e "Polícia" em preto.
+vec3 stripes(vec3 base, float s, float w) {
+    return s < 0.0 ? base : s < w ? vec3(0.62, 0.008, 0.016) : s < 2.0 * w ? vec3(0.34, 0.35, 0.36) : s < 3.4 * w ? vec3(0.012) : base;
+}
+// Letreiro do atlas: r = preto, g = vermelho.
+vec3 letters(vec3 base, vec2 uv, vec3 ink) {
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return base;
+    vec2 m = texture2D(uBadge, vec2(uv.x, 0.75 + 0.25 * uv.y)).rg;
+    return mix(mix(base, ink, m.r), vec3(0.62, 0.008, 0.016), m.g);
+}
+// Prefixo no formato I-06112-13.
+float prefix(sampler2D atlas, vec2 uv, float d2) {
+    if (d2 > 200.0 || uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) return 0.0;
+    float x = uv.x * 10.0;
+    int i = int(x), n = int(vDent.z + 0.5) * 37 % 90 + 10;
+    if (i == 1 || i == 7) return step(0.2, fract(x)) * step(fract(x), 0.8) * step(abs(uv.y - 0.5), 0.07);
+    int g = i == 0 ? 8 : 26 + (i == 2 ? 0 : i == 3 ? 6 : i == 4 ? 1 : i == 5 ? n / 10 : i == 6 ? n % 10 : i == 8 ? 1 : n % 7);
+    return 1.0 - glyph(atlas, g, vec2(fract(x), uv.y), d2);
+}
+vec3 patrolPaint(vec3 paint, sampler2D atlas) {
+    vec3 ink = vec3(0.012);
     vec3 p = vBody;
+    float d2 = dot(vEye, vEye);
+    float side = sign(p.x);
     if (vCar.z < 0.36) {
-        // moto: tanque e carenagem brancos sobre azul, com o friso dourado entre eles
-        float line = p.y - 0.84 - 0.12 * p.z;
-        return line > 0.02 ? white : line > -0.01 ? gold : paint;
+        if (p.z < -0.6 && p.y > 1.06) {
+            // faixa do baú: vermelha na ponta, cinza no resto, letreiro branco atrás e dos lados
+            vec3 band = (abs(p.x) > 0.19 ? p.z > -0.8 : abs(p.x) > 0.12) ? vec3(0.62, 0.008, 0.016) : vec3(0.34, 0.35, 0.36);
+            vec2 uv = abs(p.x) > 0.19 ? vec2(0.5 - side * (p.z + 0.86) / 0.26, (p.y - 1.1) / 0.04) : vec2(sign(p.z + 0.86) * p.x / 0.26 + 0.5, (p.y - 1.1) / 0.04);
+            return uv.y > 0.0 && uv.y < 1.0 && uv.x > 0.0 && uv.x < 1.0 ? mix(band, vec3(0.9), texture2D(uBadge, vec2(0.235 + 0.765 * uv.x, 0.8 + 0.16 * uv.y)).r) : band;
+        }
+        if (p.z > 0.43 && p.y > 0.96) {
+            // base do para-brisa: preta, com o letreiro branco
+            vec2 uv = vec2(p.x / 0.2 + 0.5, (p.y - 1.055) / 0.065);
+            return uv.y > 0.0 && uv.y < 1.0 && uv.x > 0.0 && uv.x < 1.0 ? mix(ink, vec3(0.9), texture2D(uBadge, vec2(0.235 + 0.765 * uv.x, 0.8 + 0.16 * uv.y)).r) : ink;
+        }
+        if (p.z > 0.4 && p.y > 0.7 && abs(p.x) < 0.1) return paint;
+        if (abs(p.x) > 0.09 && p.z > -0.1 && p.y > 0.5) {
+            // aba do tanque: marca, letreiro e o filete preto embaixo
+            float slope = p.y - 0.12 * (p.z - 0.2);
+            if (slope < 0.795 && slope > 0.765 - 0.06 * (p.z - 0.1) && p.z > -0.02 && p.z < 0.42) return ink;
+            return letters(paint, vec2(0.5 - side * (p.z - 0.19) / 0.4, (slope - 0.812) / 0.1), ink);
+        }
+        if (abs(p.x) > 0.07 && p.z < 0.0 && p.z > -0.95) {
+            float s = -0.155 - p.z + (p.y - 0.74) * 0.42;
+            vec3 c = stripes(paint, s, 0.036);
+            return mix(c, ink, prefix(atlas, vec2(0.5 - side * (p.z + 0.53) / 0.3, (p.y - 0.865 + 0.13 * (p.z + 0.53)) / 0.036), d2));
+        }
+        return paint;
     }
     if (p.y > 1.64 && abs(p.x) < 0.53 && abs(p.z + 0.65) < 0.32) {
         float id = vCrew > 3.0 || vCrew < 0.0 ? 7.0 : floor(vCrew * 10.0 + 0.5) - 11.0;
         vec2 uv = vec2(-p.x / 1.06, (p.z + 0.65) / 0.64) + 0.5;
         uv += vec2(mod(id, 4.0), 1.0 - floor(id / 4.0));
-        return mix(paint, white, texture2D(uBadge, vec2(uv.x * 0.25, 0.5 + uv.y * 0.125)).a);
+        return mix(paint, ink, texture2D(uBadge, vec2(uv.x * 0.25, 0.5 + uv.y * 0.125)).a);
     }
-    if (abs(p.x) > 0.8) {
-        float line = p.y - 0.24 * max(0.0, -p.z - 0.75);
-        if (abs(line - 0.412) < 0.035) return gold;
-        if (line > 0.46 && abs(p.z + (p.y - 0.75) * 0.37) < 1.03 && p.y < 1.03) {
-            vec2 uv = vec2(0.5 - sign(p.x) * p.z / 1.77, (p.y - 0.47) / 0.45);
-            if (all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0))))
-                return texture2D(uBadge, vec2(uv.x, 0.75 + 0.25 * uv.y)).rgb;
-            return white;
-        }
+    if (abs(p.x) > 0.74) {
+        // lateral: letreiro nas portas da frente, faixas subindo para a coluna traseira
+        float s = -0.62 - p.z + (p.y - 0.7) * 0.55;
+        vec3 c = p.y > 0.36 && p.y < 1.0 ? stripes(paint, s, 0.13) : paint;
+        c = mix(c, ink, prefix(atlas, vec2(0.5 - side * (p.z - 1.0) / 0.44, (p.y - 0.855) / 0.05), d2));
+        return letters(c, vec2(0.5 - side * (p.z - 0.07) / 1.1, (p.y - 0.6) / 0.275), ink);
     } else if (p.z > 1.26 && p.z < 1.75 && abs(p.x) < 0.71 && p.y > 0.8) {
-        return texture2D(uBadge, vec2(p.x / 1.42 + 0.5, 0.75 + (1.75 - p.z) / 1.96)).rgb;
-    } else if (p.z < -2.1 && abs(p.y - 0.55) < 0.092) {
-        return mod(floor(8.0 * (abs(p.x) - p.y)), 2.0) < 1.0 ? gold : paint;
+        return letters(paint, vec2(p.x / 1.3 + 0.5, 0.06 + (1.72 - p.z) / 0.44), ink);
+    } else if (p.z < -2.0 && p.y > 0.9 && p.y < 1.08) {
+        return letters(paint, vec2(0.5 - p.x / 0.74, (p.y - 0.91) / 0.16), ink);
     }
     return paint;
 }
@@ -944,7 +982,8 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                 vDent = vec3(0.0, mod(aCrew.w, 4.0) - 1.0, plate);
                 vEye = transpose(mat3(instanceMatrix)) * (cameraPosition - instanceMatrix[3].xyz);
                 float axle = position.z > 0.0 ? aCar.x : aCar.y;
-                float radius = ${hub};
+                // Roda com raio próprio (motos.js) vem somada de 1.
+                float radius = aCar.z > 0.9 ? aCar.z - 1.055 : ${hub};
                 mat2 spin = mat2(1.0);
                 mat2 steering = mat2(1.0);
                 float role = mod(aCar.w, 10.0);
@@ -964,7 +1003,7 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                 if (role > 3.5 && role < 5.5 || turns) {
                     if (role < 5.5 && role > 3.5) transformed.zy = vec2(axle, radius) + spin * (transformed.zy - vec2(axle, radius));
                     if (turns && aCrew.x >= 2.0) {
-                        vec2 pivot = aCar.z < 0.36 ? vec2(0.0, axle - aCar.z * 0.7) : vec2(sign(position.x) * (aCar.z > 0.5 ? 1.12 : 0.76), axle);
+                        vec2 pivot = aCar.z < 0.36 || aCar.z > 0.9 ? vec2(0.0, axle - min(aCar.z, 0.355) * 0.7) : vec2(sign(position.x) * (aCar.z > 0.5 ? 1.12 : 0.76), axle);
                         transformed.xz = pivot + steering * (transformed.xz - pivot);
                     }
                 } else {
@@ -1004,7 +1043,7 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                     if (arch < 0.0) discard;
                     // faixa azul da frota municipal
                     if (vCar.z > 0.5) paint = mix(paint, vec3(0.012, 0.13, 0.34), step(0.72, vBody.y) * step(vBody.y, 1.28));
-                    if (patrol) paint = patrolPaint(paint);
+                    if (patrol) paint = patrolPaint(paint, map);
                     else if (isTaxi(paint)) paint = taxiPaint(paint, map);
                     // O motorista fica à esquerda. As portas do ônibus são só à direita.
                     if (vCar.z > 0.5 && vBody.x > 1.15 && vBody.y > 1.59 && vBody.y < 2.52 && vBody.z > 4.37 && vBody.z < 5.75)
@@ -1053,11 +1092,18 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.11, 0.1), scuff);
                         carGloss *= 1.0 - scuff;
                     }
+                } else if (piece > 10.5) {
+                    // acrílico do para-brisa da moto: trama de pixels, mais fechada na incidência rasante
+                    float rim = 1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal)));
+                    if (mod(floor(gl_FragCoord.x) + 2.0 * mod(floor(gl_FragCoord.y), 2.0), 4.0) > 0.5 + 2.4 * rim * rim) discard;
+                    diffuseColor.rgb = vec3(0.5, 0.56, 0.6);
+                    carGloss = 0.9;
+                    carMask = vec4(0.0);
                 } else if (piece < 2.5) {
                     diffuseColor.rgb = vec3(0.006);
                     carMask = vec4(0.0);
                 } else if (piece < 3.5) {
-                    if (patrol && vCar.z < 0.36) paint = patrolPaint(paint);
+                    if (patrol && vCar.z < 0.36) paint = patrolPaint(paint, map);
                     diffuseColor.rgb = paint;
                     carGloss = 1.0;
                     carMask = vec4(1.0, 0.0, 0.0, 1.0);

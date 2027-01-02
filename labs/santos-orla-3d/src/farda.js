@@ -15,7 +15,7 @@ import { litByLamps } from './lights.js';
 
 const BRIM = 1.705;
 const CHEST = 1.26, HEAD = [1.55, 0.012];
-const INK = 0x111c29, GOLD = 0xffb744, WHITE = 0xe8eaeb;
+const INK = 0x14161a, GOLD = 0xffb744, WHITE = 0xe8eaeb;
 
 function cloth(avatar, shirt, trousers, vest) {
     const material = new THREE.MeshStandardMaterial({ map: avatar.map, roughness: 0.84, envMapIntensity: 0.85, alphaTest: avatar.meta.alfa ? 0.42 : 0 });
@@ -160,7 +160,7 @@ function cap(color, { x, back, front, top }) {
 }
 
 /** Agente de farda, colete e boné, no mesmo formato de createAvatarHuman. */
-export function fardado(avatar, { height, shirt = 0x3f5a78, trousers = 0x18253a, vest = 0x141f31, hat = 0x1b2b45 } = {}) {
+export function fardado(avatar, { height, shirt = 0x8a8f95, trousers = 0x2b2e33, vest = 0x15171a, hat = 0x2a2d32 } = {}) {
     const material = cloth(avatar, shirt, trousers, vest);
     litByLamps(material);
     const h = createAvatarHuman(avatar, { height, lod: 0, material });

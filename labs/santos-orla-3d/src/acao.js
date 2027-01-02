@@ -24,7 +24,7 @@ const LOCK = 5 * DEG;
 const LOCK_RANGE = 38;
 const STREAK = 5;
 const coarse = () => matchMedia('(pointer: coarse)').matches;
-const HEIGHTS = [1.47, 1.45, 1.66, 3.08, 1.68, 1.25, 1.3, 1.84, 1.1, 1.1, 1.1, 1.1, 1.3, 1.1, 1.1];
+const HEIGHTS = [1.47, 1.45, 1.66, 3.08, 1.68, 1.25, 1.3, 1.84, 1.1, 1.1, 1.1, 1.1, 1.3, 1.1, 1.1, 1.3];
 const vec = () => new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
 

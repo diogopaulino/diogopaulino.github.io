@@ -194,7 +194,7 @@ export function createTraffic(quality) {
     const dispatch = createDispatch(cars, lanes, R, (unit) => {
         const kind = isBike(unit) ? PATROL_BIKE : PATROL_CAR;
         return {
-            tint: new THREE.Color(0x102641), kind, len: kinds[kind].L, wid: kinds[kind].W, plateId: nextPlate++,
+            tint: new THREE.Color(0xe6e8e9), kind, len: kinds[kind].L, wid: kinds[kind].W, plateId: nextPlate++,
             pace: 1, reaction: 0.32,
             rect: { x0: 1e9, x1: 1e9, z0: 1e9, z1: 1e9 }
         };
