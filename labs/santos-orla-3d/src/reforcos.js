@@ -409,7 +409,7 @@ export class Reforcos {
     }
 
     /** O agente foi puxado para fora da viatura ou caiu da moto. */
-    eject(car, x, z, dx, dz, speed = 3) {
+    eject(car, x, z, dx, dz, speed = 3, how) {
         let o = this.pool.find((a) => !a.active);
         if (!o) {
             if (this.pool.length >= 8) return;
@@ -430,7 +430,7 @@ export class Reforcos {
         o.route.length = 0;
         o.h.object.position.set(x, worldGroundY(x, z), z);
         o.h.object.rotation.y = o.yaw;
-        this.hit(o, 'officer', dx, dz, speed);
+        this.hit(o, 'officer', dx, dz, speed, how);
     }
 
     recruit() {

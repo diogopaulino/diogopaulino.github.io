@@ -42,7 +42,7 @@ export class Patrulha {
         const a = this.app;
         a.audio.shot();
         const police = hit?.type === 'officer' || hit?.type === 'police';
-        const victim = hit?.type === 'person' || hit?.type === 'bike';
+        const victim = hit?.type === 'person' || hit?.type === 'bike' || !!hit?.car?.hurt;
         const source = this.state.witness(a.player, this.world);
         this.state.report(a.player, police ? 'Disparo contra a patrulha' : victim ? 'Pessoa atingida' : 'Disparo na orla',
             police ? 3 : victim ? 2 : 1, police ? 'Patrulha' : source || 'Central');

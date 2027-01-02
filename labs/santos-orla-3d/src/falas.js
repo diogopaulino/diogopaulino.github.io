@@ -254,6 +254,14 @@ export class Falas {
         this.say(who, this.line(kind, who), { urgent: true });
     }
 
+    /** Quem está dentro do carro grita. */
+    shout(kind, car) {
+        if (!car.crew || this.remark > 0) return;
+        this.remark = 1.6;
+        const spot = { get x() { return car.x; }, get y() { return (car.y ?? 0) - 0.15; }, get z() { return car.z; } };
+        this.say({ who: car.plateId, h: { object: { position: spot, visible: true } } }, this.line(kind, car), { urgent: true });
+    }
+
     /** O passageiro conversa com o motorista. `event`: pickup, red, impact ou paid. */
     ride(car, service, event, seed) {
         if (!car) return;

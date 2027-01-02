@@ -43,6 +43,7 @@ import { ZONES, warpZ, worldGroundY } from './config.js';
 import { postoSpots } from './props.js';
 import { transact } from './caderno.js';
 import { letreiro } from './letreiro.js';
+import { twoWheels } from './frota.js';
 import { GOLPES, caught, damage, fight, film, grab, height, outcome, pick, recoil, unclench } from './golpes.js';
 
 const FIGHTERS = 5;
@@ -782,6 +783,26 @@ export class Luta {
         }
     }
 
+    /** Tiro em quem dirige: o vidro quebra de verdade e a porta segura parte do dano. Na moto não há lataria. */
+    struckCar(car, dir, y, hit, ux, uz) {
+        const { world, effects, audio, boarding } = this.app;
+        const bike = twoWheels(car);
+        const aim = bike ? y + 0.1 : (car.y ?? 0) + (car.kind === 3 ? 1.9 : 0.8 + 0.45 * Math.random());
+        const side = hit ? 0.35 : 1.3;
+        const sn = Math.sin(car.yaw), cs = Math.cos(car.yaw);
+        // Recua a origem até fora do carro, na linha do banco do motorista.
+        const u = bike ? 0 : 0.17, w = bike ? 0 : 0.355, off = (Math.random() - 0.5) * side;
+        const from = { x: car.x + sn * u + cs * w + uz * off - ux * 3, y: aim - dir.y * 3, z: car.z + cs * u - sn * w - ux * off - uz * 3 };
+        const r = world.parts.traffic.hit(car, ux, uz, from, { x: ux, y: dir.y, z: uz });
+        if (r.glass) {
+            effects.glass(r.at.x, r.at.y, r.at.z, r.glass === 'estoura' ? 30 : 9);
+            audio.glass();
+        } else if (!bike) audio.clank();
+        if (!hit || r.victim !== 0) return;
+        this.hurt(bike ? 11 : r.hurt === 'dead' ? 10 : 5, ux * 0.4, uz * 0.4);
+        if (bike && !this.out && this.hp < 55 && Math.random() < 0.5 && boarding.bail(car.vx * 0.9 + ux * 2, car.vz * 0.9 + uz * 2)) this.app.driver.left();
+    }
+
     /** Com três estrelas a polícia atira de 4 a 30 m, com linha livre. Correr atrapalha a mira. */
     police(dt) {
         const { player, patrol, effects, audio } = this.app;
@@ -809,8 +830,8 @@ export class Luta {
             this.tracer.quaternion.setFromUnitVectors(UP, this.line.normalize());
             this.tracer.visible = true;
             this.tracerT = 0.045;
-            if (hit) this.hurt(player.vehicle ? 5 : 11, ux * 0.4, uz * 0.4);
-            else if (player.vehicle) audio.clank();
+            if (player.vehicle) this.struckCar(player.vehicle, this.line, ty, hit, ux, uz);
+            else if (hit) this.hurt(11, ux * 0.4, uz * 0.4);
         }
     }
 }

@@ -14,7 +14,8 @@ function setup() {
     const app = {
         scene: new Scene(), world: { sky: { night: 0 } },
         driver: { car: null, traffic: { patrols: [car] } },
-        player: { x: state.x, z: state.z, space: { solid: () => false } }
+        player: { x: state.x, z: state.z, space: { solid: () => false } },
+        brawl: { baton() {}, flinch() {} }
     };
     const team = new Reforcos(app);
     const tick = (n = 1) => {

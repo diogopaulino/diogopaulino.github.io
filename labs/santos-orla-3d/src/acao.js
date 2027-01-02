@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GOLPES, swing } from './golpes.js';
+import { twoWheels } from './frota.js';
 import { CITY_NORTH, ZONES, onIsland, unwarpZ, worldGroundY } from './config.js';
 
 const MAG = 12;
@@ -135,7 +136,7 @@ export class Impact {
             if (c.off || (c.x - this.ray.origin.x) ** 2 + (c.z - this.ray.origin.z) ** 2 > (this.distance + 7) ** 2) return;
             const y = c.y ?? worldGroundY(c.x, c.z);
             this.test(c, c.police ? 'police' : 'car', c.x, y, c.z, (c.wid || 1.82) / 2,
-                HEIGHTS[c.kind] || 1.5, (c.len || 4.4) / 2, c.yaw ?? Math.PI / 2);
+                twoWheels(c) && c.crew && !c.deployed ? 1.72 : HEIGHTS[c.kind] || 1.5, (c.len || 4.4) / 2, c.yaw ?? Math.PI / 2);
         };
     }
 
@@ -381,7 +382,7 @@ export class Acao {
     }
 
     /** `blow`: o golpe em curso (luta.js); sem ele, foi tiro. */
-    react(hit, blow) {
+    react(hit, blow, course) {
         if (!hit) return;
         const { type, entity, point } = hit;
         const { player, patrol, world } = this.app;
@@ -396,7 +397,7 @@ export class Acao {
             if (blow) this.app.brawl.strike(entity, type, dx * k, dz * k, blow);
             else patrol.hitOfficer(entity, dx * k, dz * k, 8, 'shot');
         }
-        else if (type === 'police' || type === 'car') world.parts.traffic.hit(entity, dx * k, dz * k, point);
+        else if (type === 'police' || type === 'car') hit.car = world.parts.traffic.hit(entity, dx * k, dz * k, point, course);
     }
 
     shoot() {
@@ -416,7 +417,7 @@ export class Acao {
         direction.subVectors(this.aim, start);
         const reach = direction.length();
         const hit = this.cast.trace(start, direction.normalize(), reach + .12);
-        this.react(hit, null);
+        this.react(hit, null, direction);
         const { near, yell } = this.app.world.parts.life.gunfire(player.x, player.z);
         this.app.audio.screams(near);
         this.app.talk?.scare(yell);
@@ -465,6 +466,25 @@ export class Acao {
             found = o;
             this.tall.copy(this.side);
         });
+        if (!found) {
+            // Ninguém a pé na mira: quem dirige ou pilota, a até 3° e 30 m.
+            best = LOCK * .6;
+            const seat = (c) => {
+                if (c.off || !c.crew || c.deployed || c.dead & 1 || (c.x - player.x) ** 2 + (c.z - player.z) ** 2 > 900) return;
+                const bike = twoWheels(c), bus = c.kind === 3;
+                const u = bike ? 0 : bus ? 4.87 : .18, w = bike ? 0 : bus ? .64 : .355;
+                const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+                this.side.set(c.x + sn * u + cs * w, (c.y ?? worldGroundY(c.x, c.z)) + (bike ? 1.25 : bus ? 2.05 : 1.16), c.z + cs * u - sn * w).sub(origin).normalize();
+                const angle = this.side.angleTo(direction);
+                if (angle >= best) return;
+                best = angle;
+                found = c;
+                this.tall.copy(this.side);
+            };
+            const { traffic } = this.app.world.parts;
+            for (const c of traffic.cars) seat(c);
+            traffic.forEachParked(seat);
+        }
         if (!found) return false;
         const free = this.cast.trace(origin, this.tall, RANGE);
         if (free?.entity !== found) return false;
@@ -480,11 +500,15 @@ export class Acao {
         effects.casing(muzzle.x - course.x * .16, muzzle.y + .02, muzzle.z - course.z * .16, -course.z * 1.4 + player.vx, course.x * 1.4 + player.vz);
         if (!hit) return;
         if (hit.type === 'car' || hit.type === 'police') {
-            const high = aim.y - (hit.entity.y ?? worldGroundY(aim.x, aim.z));
-            if (high > .92 && high < 1.36) {
-                effects.glass(aim.x, aim.y, aim.z, 18);
+            const { glass, hurt, victim, alarm, at } = hit.car;
+            if (glass) {
+                effects.glass(at.x, at.y, at.z, glass === 'estoura' ? 34 : 9);
                 audio.glass();
-            } else audio.clank();
+            } else if (!hurt) audio.clank();
+            if (hurt) effects.blood(at.x + course.x * .3, at.y, at.z + course.z * .3, course.x, course.z, glass === 'trinca' ? .6 : 1.2);
+            if (alarm) audio.alarm();
+            if (hit.type === 'car' && (glass || hurt) && hurt !== 'dead') this.app.talk?.shout?.('vidro', hit.entity);
+            else if (victim === 0 && hurt === 'dead') this.app.talk?.comment?.('corpo', at.x, at.z);
             return;
         }
         const cloth = hit.type !== 'object';
