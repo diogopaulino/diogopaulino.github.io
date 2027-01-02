@@ -1,7 +1,7 @@
 /** Menu em HTML. A pintura da capa, o ludus e a crônica não dependem do WebGL. */
 import { dataRomana, numeroDoDia } from './calculo.js';
 import { LUTAS } from './carreira.js';
-import { criaCronica } from './cronica.js';
+import { criaCronica } from './cronica.js?v=2';
 import { criaFolha } from './folha.js';
 import { CURIOSIDADES, efemeride } from './historia-roma.js';
 import { criaLudus } from './ludus.js';

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { dataRomana, numeroDoDia, sorteio } from '../labs/gladiador/src/calculo.js';
 import { ATRIBUTOS, cura, custo, jogosDoDia, LIBERA, LUTAS, multiplica, NIVEIS, pontos, sequencia, TRAJES } from '../labs/gladiador/src/carreira.js';
 import { aplica, CAPITULOS, INICIO, LEGADOS } from '../labs/gladiador/src/cesar-vida.js';
-import { CURIOSIDADES, EFEMERIDES, efemeride, ERAS, EVENTOS, governo, GOVERNOS, PERGUNTAS, PROVINCIAS, sobRoma } from '../labs/gladiador/src/historia-roma.js';
+import { CURIOSIDADES, EFEMERIDES, efemeride, ERAS, EVENTOS, governo, GOVERNOS, PROVINCIAS, sobRoma } from '../labs/gladiador/src/historia-roma.js';
 import { ALTO, LARGO, projeta } from '../labs/gladiador/src/mapa-roma.js';
 import { CLASSES, criaDuelo, palmas, premio } from '../labs/gladiador/src/regras.js';
 
@@ -115,9 +115,8 @@ test('a linha do tempo está em ordem, dentro do mapa e com governante em cada a
     assert.ok(EVENTOS.every(e => regioes(e.a) <= regioes(117)), 'o auge é 117');
     assert.ok(regioes(476) < regioes(395) && regioes(1453) === 0);
 });
-test('curiosidades, perguntas e efemérides estão completas', () => {
+test('curiosidades e efemérides estão completas', () => {
     assert.equal(new Set(CURIOSIDADES.map(c => c.id)).size, CURIOSIDADES.length);
-    for (const q of PERGUNTAS) assert.ok(q.o.length === 3 && new Set(q.o).size === 3 && q.x && q.p.includes('?'), q.p);
     for (const [m, d] of EFEMERIDES) assert.equal(new Date(2027, m - 1, d).getMonth(), m - 1);
     for (let i = 0; i < 366; i++) assert.ok(efemeride(new Date(2027, 0, 1 + i)).falta < 90);
 });

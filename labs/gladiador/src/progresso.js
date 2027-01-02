@@ -9,7 +9,6 @@ const VAZIO = () => ({
     traje: 'azul',
     compras: ['azul'],
     dia: { numero: 0, pontos: 0, sequencia: 0, recorde: 0, melhorSequencia: 0 },
-    quiz: { numero: 0, acertos: 0, jogou: 0 },
     cesar: null,
     legados: [],
     curiosidades: ['imperador', 'polegar', 'concreto'],

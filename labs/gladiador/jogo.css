@@ -258,20 +258,13 @@
 .pinos i { width: 9px; height: 20px; border-radius: 2px; background: rgba(246, 237, 220, .18); }
 .pinos .cheio { background: var(--ocre); }
 .amostra { width: 24px; height: 24px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(246, 237, 220, .4); }
-.v-fim, .v-perguntas { display: grid; align-content: safe center; }
-.resultado, .pergunta { display: grid; gap: 18px; width: min(100%, 42rem); margin: 0 auto; }
+.v-fim { display: grid; align-content: safe center; }
+.resultado { display: grid; gap: 18px; width: min(100%, 42rem); margin: 0 auto; }
 .resultado .palmas { gap: 12px; }
 .resultado .palmas i { width: 20px; height: 20px; }
 #folha .resultado > h3 { font-size: clamp(2.2rem, 6vw, 3.6rem); }
 .achado { display: grid; gap: 6px; padding: 16px 18px; border-radius: 10px; background: rgba(237, 183, 101, .13); }
 .acoesFim { display: flex; flex-wrap: wrap; gap: 8px; }
-.pergunta .primario, .respostas + .conta { justify-self: start; }
-.respostas { display: grid; gap: 8px; }
-.respostas button { min-height: 52px; padding: .6rem 1rem; border: 1px solid rgba(246, 237, 220, .3); border-radius: 8px; background: rgba(246, 237, 220, .04); color: var(--tinta); font: 500 1.08rem/1.25 Barlow, sans-serif; text-align: left; cursor: pointer; }
-.respostas button:hover:not(:disabled) { border-color: var(--ocre); }
-#folha .respostas .certa { opacity: 1; border-color: #a9cf7c; background: rgba(120, 160, 80, .28); }
-#folha .respostas .errada { opacity: 1; border-color: #e5836a; background: rgba(170, 70, 50, .26); }
-.respostas + .conta { min-height: 4.5em; }
 .v-album { display: grid; gap: 30px; align-content: start; }
 .v-album section { display: grid; gap: 12px; }
 .album { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 22px 32px; }

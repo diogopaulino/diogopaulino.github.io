@@ -4,7 +4,7 @@
  * EVENTOS        a ano · t título · x texto · l [longitude, latitude, nome] · c true quando envolve César
  * PROVINCIAS     de cada região, os períodos [de, até) em que esteve sob Roma (ou Constantinopla depois de 476).
  *                Os contornos são esquemáticos: o mapa recorta cada polígono no litoral.
- * CURIOSIDADES   liberadas jogando. PERGUNTAS usam os mesmos fatos; a resposta certa é sempre a primeira.
+ * CURIOSIDADES   liberadas jogando.
  *
  * Fontes gerais: Tito Lívio, Políbio, Suetônio, Plutarco, Tácito, Dião Cássio, Plínio, o Velho, Amiano Marcelino.
  */
@@ -183,49 +183,6 @@ export const CURIOSIDADES = [
     { id: 'hora', g: 'Tempo', t: 'Hora elástica', x: 'O dia claro era dividido em doze horas, e a noite também. Em Roma, uma hora de verão durava uns 75 minutos e uma de inverno, uns 45.' },
     { id: 'setembro', g: 'Tempo', t: 'Setembro é o nono', x: 'Setembro, outubro, novembro e dezembro querem dizer sétimo, oitavo, nono e décimo. O ano romano antigo começava em março.' },
     { id: 'planeta', g: 'Tempo', t: 'Os planetas', x: 'Mercúrio, Vênus, Marte, Júpiter e Saturno levam nomes de deuses romanos. Netuno, descoberto em 1846, seguiu a tradição.' }
-];
-
-export const PERGUNTAS = [
-    { p: 'César foi o primeiro imperador de Roma?', o: ['Não, foi Augusto', 'Sim, a partir de 49 a.C.', 'Não, foi Nero'], x: 'César foi ditador. Otávio, seu herdeiro, recebeu o nome de Augusto em 27 a.C.' },
-    { p: 'O que César fez quando os piratas pediram 20 talentos por ele?', o: ['Mandou pedir 50', 'Fugiu a nado', 'Pagou e agradeceu'], x: 'Achou o preço ofensivo. Depois de solto, voltou e prendeu os piratas.' },
-    { p: 'Que limite César cruzou para começar a guerra civil?', o: ['O rio Rubicão', 'O rio Reno', 'Os Alpes'], x: 'O Rubicão separava sua província da Itália. Um general não podia atravessá-lo com tropas.' },
-    { p: 'Quantos golpes César recebeu nos Idos de Março, segundo Suetônio?', o: ['23', '3', '60'], x: 'Um médico, Antístio, concluiu que só um deles foi mortal.' },
-    { p: 'Os Idos de Março correspondem a que dia?', o: ['15', '1º', '31'], x: 'Em março, maio, julho e outubro os idos caem no dia 15. Nos outros meses, no dia 13.' },
-    { p: 'Quanto durou o ano de 46 a.C.?', o: ['445 dias', '365 dias', '304 dias'], x: 'César acrescentou meses para realinhar o calendário com as estações.' },
-    { p: 'Qual mês tem o nome de César?', o: ['Julho', 'Agosto', 'Março'], x: 'Antes se chamava Quintilis. Agosto homenageia Augusto.' },
-    { p: 'Que autor tornou famosa a frase “até tu, Brutus?”', o: ['Shakespeare', 'Suetônio', 'Cícero'], x: 'Suetônio registra outra versão, em grego, e com ressalva.' },
-    { p: 'Onde César foi morto?', o: ['No salão do teatro de Pompeu', 'No Coliseu', 'No Capitólio'], x: 'O Senado se reunia ali por causa de uma reforma. O Coliseu só existiria mais de um século depois.' },
-    { p: '“Vim, vi, venci” fala de qual campanha?', o: ['Zela, na Ásia Menor', 'Alésia, na Gália', 'Canas, na Itália'], x: 'Foi a vitória rápida sobre Fárnaces, em 47 a.C.' },
-    { p: 'Quem César cercou em Alésia?', o: ['Vercingetórix', 'Aníbal', 'Armínio'], x: 'O chefe gaulês se entregou em 52 a.C.' },
-    { p: 'Quem eram os parceiros de César na aliança de 60 a.C.?', o: ['Pompeu e Crasso', 'Antônio e Lépido', 'Bruto e Cássio'], x: 'A aliança ficou conhecida como primeiro triunvirato.' },
-    { p: 'Como César cifrava suas cartas?', o: ['Trocando cada letra pela terceira seguinte', 'Escrevendo de trás para a frente', 'Com tinta invisível'], x: 'É a cifra de César, ainda usada para ensinar criptografia.' },
-    { p: 'Em que ano o Coliseu foi inaugurado?', o: ['80 d.C.', '44 a.C.', '313 d.C.'], x: 'Tito abriu o Anfiteatro Flávio com cem dias de jogos.' },
-    { p: 'O que um gladiador recebia ao ganhar a liberdade?', o: ['Uma espada de madeira', 'Uma coroa de ouro', 'Um cavalo'], x: 'A rudis marcava o fim da obrigação de lutar.' },
-    { p: 'Como terminou o combate entre Prisco e Vero?', o: ['Os dois venceram', 'Os dois morreram', 'Um deles fugiu'], x: 'Tito declarou ambos vencedores e deu a liberdade aos dois.' },
-    { p: 'Qual gladiador lutava com rede e tridente?', o: ['Reciário', 'Murmilo', 'Trácio'], x: 'Lutava sem elmo, ao contrário da maioria. O secutor costumava ser o seu rival.' },
-    { p: 'O que gladiadores comiam em grande quantidade?', o: ['Cevada e feijão', 'Carne de leão', 'Peixe cru'], x: 'Daí o apelido hordearii, comedores de cevada.' },
-    { p: 'Que imperador lutou na arena?', o: ['Cômodo', 'Trajano', 'Marco Aurélio'], x: 'Cômodo, filho de Marco Aurélio, ainda cobrava cachê do Tesouro.' },
-    { p: 'De onde Espártaco fugiu em 73 a.C.?', o: ['Cápua', 'Pompeia', 'Alexandria'], x: 'Cerca de setenta homens escaparam de uma escola de gladiadores.' },
-    { p: 'O que era um vomitorium?', o: ['Uma saída do anfiteatro', 'Uma sala de banquete', 'Um remédio'], x: 'Por ele a multidão era “despejada” para fora em poucos minutos.' },
-    { p: 'Que general cruzou os Alpes com elefantes?', o: ['Aníbal', 'Pirro', 'Cipião'], x: 'Em 218 a.C., na Segunda Guerra Púnica.' },
-    { p: 'De onde vem “vitória de Pirro”?', o: ['De um rei que venceu com perdas demais', 'De uma batalha naval', 'De um poema de Virgílio'], x: 'Pirro, rei do Epiro, venceu Roma, mas perdeu boa parte do exército que tinha trazido.' },
-    { p: 'Com qual imperador Roma chegou ao maior tamanho?', o: ['Trajano', 'Augusto', 'Constantino'], x: 'Em 117 d.C., do norte da atual Inglaterra à Mesopotâmia.' },
-    { p: 'O que Nero fazia quando Roma começou a queimar?', o: ['Estava em Âncio, fora da cidade', 'Tocava lira no Coliseu', 'Dormia no Palatino'], x: 'Tácito diz que ele voltou e abriu os jardins aos desabrigados.' },
-    { p: 'Quem foi Plínio, o Velho?', o: ['Um estudioso morto na erupção do Vesúvio', 'Um imperador', 'Um gladiador famoso'], x: 'Comandava a frota em Miseno e foi socorrer gente em 79 d.C.' },
-    { p: 'O que Caracala deu a quase todos em 212?', o: ['Cidadania romana', 'Terras na Gália', 'Um ano sem impostos'], x: 'A medida valeu para quase todos os homens e mulheres livres do Império.' },
-    { p: 'Que cidade Constantino transformou em capital?', o: ['Bizâncio', 'Cartago', 'Atenas'], x: 'Rebatizada de Constantinopla, hoje é Istambul.' },
-    { p: 'Quem depôs Rômulo Augusto, em 476?', o: ['Odoacro', 'Átila', 'Alarico'], x: 'O último imperador em Ravena tinha o nome do fundador de Roma e o do primeiro imperador.' },
-    { p: 'Até quando durou o Império Romano do Oriente?', o: ['1453', '476', '800'], x: 'Caiu com a tomada de Constantinopla pelos otomanos.' },
-    { p: 'Que alimento os romanos antigos não conheciam?', o: ['Tomate', 'Azeitona', 'Pão'], x: 'Tomate, milho e batata vieram da América.' },
-    { p: 'O que era o garum?', o: ['Molho de peixe fermentado', 'Um tipo de pão', 'Vinho com mel'], x: 'Temperava quase todos os pratos.' },
-    { p: 'O que Vespasiano resolveu taxar?', o: ['A urina das latrinas', 'As janelas', 'As barbas'], x: 'Ela servia a lavanderias e curtumes. Daí “dinheiro não tem cheiro”.' },
-    { p: 'Como era a hora romana?', o: ['Variava com a estação', 'Tinha sempre 60 minutos', 'Tinha cem minutos'], x: 'O dia claro era dividido em doze partes, mais longas no verão.' },
-    { p: 'O que queria dizer dizimar uma tropa?', o: ['Matar um em cada dez', 'Destruir tudo', 'Pagar dez moedas'], x: 'Era um castigo, decidido por sorteio.' },
-    { p: 'Por que dezembro tem “dez” no nome?', o: ['Era o décimo mês', 'Tem dez feriados', 'Homenageia Décimo Bruto'], x: 'O ano romano antigo começava em março.' },
-    { p: 'Que fontes antigas dizem para que lado ia o polegar da morte?', o: ['Nenhuma', 'Suetônio e Tácito', 'O próprio César'], x: 'O gesto para baixo se firmou com uma pintura de 1872.' },
-    { p: 'Qual guerra destruiu Cartago?', o: ['A Terceira Guerra Púnica', 'A Guerra da Gália', 'A guerra contra Pirro'], x: 'Em 146 a.C., o mesmo ano em que Corinto foi arrasada.' },
-    { p: 'O que foram as Doze Tábuas?', o: ['A primeira lei escrita de Roma', 'Um jogo de tabuleiro', 'Um calendário'], x: 'De cerca de 450 a.C., puseram as regras à vista de todos.' },
-    { p: 'Quem herdou o nome e a fortuna de César?', o: ['Otávio', 'Marco Antônio', 'Cesarião'], x: 'Era sobrinho-neto de César e tinha 18 anos.' }
 ];
 
 /** Efemérides [mês, dia, texto]. Datas romanas convertidas ao nosso dia do mês, sem corrigir o calendário. */

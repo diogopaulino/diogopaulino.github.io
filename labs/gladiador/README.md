@@ -8,7 +8,7 @@ Jogo de gladiadores e história de Roma em 3D. Aulo Vétio é um personagem fict
 - **Jogos do dia.** Três lutas iguais para todos, sorteadas pela data, com uma regra especial, pontos e sequência de dias.
 - **Arena livre.** Classe, rival, nível e lugar à escolha.
 - **Vida de César.** Catorze capítulos, de 82 a 44 a.C. Cada decisão mexe com Povo, Senado, Legiões e Ouro, mostra o que as fontes registram e leva a um de seis legados.
-- **Roma, de 753 a.C. a 1453.** Mapa das regiões sob domínio romano, linha do tempo, álbum de curiosidades liberado jogando e perguntas.
+- **Roma, de 753 a.C. a 1453.** Mapa das regiões sob domínio romano, linha do tempo e álbum de curiosidades liberado jogando.
 - **Passeios.** Despedida no Coliseu, caminhada pela Via Cássia e linha do tempo do anfiteatro, com o hipogeu em corte e a comparação com hoje.
 
 No duelo, WASD move, J ataca, K defende, L empurra e Espaço esquiva. Defender no instante do golpe apara e abre o rival. Vencer não basta: o favor da plateia define o prêmio. As fórmulas estão em `src/regras.js`, a progressão em `src/carreira.js` e o progresso fica só no navegador, na chave `gladiador:v1`.
