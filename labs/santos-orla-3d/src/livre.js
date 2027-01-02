@@ -455,14 +455,19 @@ function step(c, input, cars, people, dt, space) {
     const floor = c.surface === SAND && type.sink ? bog(type.sink) : c.surface.mu < 1 && type.dirt ? soften(c.surface, type.dirt) : c.surface;
     const speed = Math.abs(c.v);
     const wet = 1 - 0.22 * clamp(c.wetness || 0, 0, 1);
-    const mu = floor.mu * wet * type.grip;
+    // Pneu vazio tem mais arrasto, menos aderência e puxa o volante
+    // para o flanco comprometido. Em marcha a ré o desvio inverte.
+    const flat = c.faults & 15;
+    const left = (flat & 1) + ((flat >> 2) & 1), right = ((flat >> 1) & 1) + ((flat >> 3) & 1);
+    const loss = two ? (left + right) * .5 : left + right;
+    const mu = floor.mu * wet * type.grip / (1 + loss * .29);
     const grip = mu * G * 0.92;
 
     // ---- pedais: freia até parar e só então engata a ré ----
     const braking = jump || c.v * forward < 0;
     if (forward >= 0 || jump || c.v > 0.05) c.reverseT = 0;
     else c.reverseT += dt;
-    const rolling = floor.roll + floor.drag * speed * speed;
+    const rolling = floor.roll + floor.drag * speed * speed + loss * (.42 + .065 * speed);
     if (braking || !forward || (forward < 0 && c.reverseT < 0.16)) {
         const decel = jump ? (bus ? 6 : 7.5) * mu : braking ? type.brake * Math.abs(forward) * mu : 0.85 + 0.002 * speed * speed;
         c.v = Math.sign(c.v) * Math.max(0, speed - (decel + rolling) * dt);
@@ -480,7 +485,8 @@ function step(c, input, cars, people, dt, space) {
     const lock = type.lock / (1 + speed * 0.045);
     c.lock = lock;
     const limit = grip * (jump ? 1.5 : 1) / Math.max(2.5, speed);
-    let turn = clamp(c.v * Math.tan(c.steer * lock) / base, -limit, limit);
+    const drift = (right - left) * .012;
+    let turn = clamp(c.v * Math.tan(c.steer * lock + drift) / base, -limit, limit);
     // Volante solto na avenida: o carro acompanha a curva suave da pista.
     if (!strafe && !jump && c.onRoad && c.v > 5) {
         const off = wrap(Math.atan2(c.dir, c.dir * warpSlope(c.x, c.cz)) - c.yaw);
@@ -668,13 +674,12 @@ export function driveFree(c, dt, input, obstacles, space = null) {
 }
 
 /** Vaga ao lado de um carro parado em qualquer pose para quem desce: porta do motorista primeiro. */
-export function besideCar(c, space, taken) {
+export function besideCar(c, space, taken, first = c.kind === 3 ? -1 : 1) {
     const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
     const r = 0.28;
     const free = (x, z) => !space?.solid(x, z, r) && !terrainStops(x, z, r) && !(seaDepth(unwarpZ(x, z), x) > 0.26) && !taken?.(x, z, r);
     const door = c.kind === 3 ? 4.9 : 0.35;
     // Esquerda do carro = (cos, −sen). O ônibus abre as portas do lado direito.
-    const first = c.kind === 3 ? -1 : 1;
     for (const w of [first, -first]) for (const gap of [0.55, 0.9, 1.4]) for (const u of [door, door - 0.8, door + 0.8, -door]) {
         const off = w * (c.wid / 2 + gap);
         const x = c.x + sn * u + cs * off, z = c.z + cs * u - sn * off;

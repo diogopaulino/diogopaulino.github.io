@@ -6,11 +6,14 @@
  * um para cada par de avatar e pose, na mesma matriz da moto.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { avatarMaterial, createAvatarHuman } from './avatars.js';
 import { MOTOS, column } from './motos.js';
 import { FROTA } from './frota.js';
+import { worldGroundY } from './config.js';
 import { HOLD, limb } from './bike.js';
 import { P } from './props.js';
+import { nearest } from './alvos.js';
 
 const AXIS = new THREE.Vector3(0, 1, 0);
 const X = new THREE.Vector3(1, 0, 0);
@@ -93,6 +96,7 @@ export function wearHelmet(human, on, shell = 0x1c2024, striped = false) {
 
 const p = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3(), mat = new THREE.Matrix4(), one = new THREE.Matrix4();
 
+const originals = new WeakMap();
 /** Congela a pose atual do esqueleto numa malha comum. */
 function freeze(h) {
     const mesh = h.object;
@@ -116,15 +120,31 @@ function freeze(h) {
     g.setAttribute('position', new THREE.BufferAttribute(at, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(to, 3));
     g.setAttribute('uv', uv);
+    originals.set(g, mesh.geometry);
     g.setIndex(mesh.geometry.index);
     return g;
 }
 
-/** Mochila térmica de entrega: caixa mole, sem marca, com alça e faixa refletiva. */
-const bag = (color) => [
-    P.box(0.42, 0.42, 0.36, 0, 0.1, -0.33, color), P.box(0.43, 0.035, 0.37, 0, 0.21, -0.33, 0xe8e6dc),
-    P.box(0.4, 0.02, 0.34, 0, 0.32, -0.33, 0x1b1d20), P.box(0.05, 0.36, 0.02, 0.13, 0.1, -0.14, 0x1b1d20), P.box(0.05, 0.36, 0.02, -0.13, 0.1, -0.14, 0x1b1d20)
-];
+/** Mochila de entrega. A tampa, o vivo refletivo e o bolso usam a
+ * mesma geometria tanto nas costas quanto quando escorregam pelo chão. */
+function bag(color) {
+    const trim = 0x1b1d20;
+    const soft = (w, h, d, y, z, r, tone) => P.geo(new RoundedBoxGeometry(w, h, d, 1, r).translate(0, y, z), tone);
+    const parts = [
+        soft(.42,.41,.36,.095,-.33,.036,color),
+        soft(.428,.039,.367,.209,-.33,.018,0xe0dfd2),
+        soft(.429,.049,.37,.298,-.33,.021,trim),
+        soft(.326,.18,.047,.033,-.508,.02,color),
+        P.box(.303,.008,.005,0,.092,-.533,trim),
+        P.box(.012,.031,.008,-.133,.08,-.538,0xc7cace),
+        P.tube([[-.056,.321,-.33],[-.042,.347,-.33],[.042,.347,-.33],[.056,.321,-.33]], .008, trim)
+    ];
+    for (const s of [-1, 1]) {
+        parts.push(P.box(.043,.354,.021,s*.125,.1,-.143,trim));
+        parts.push(P.box(.009,.216,.033,s*.209,.04,-.401,trim));
+    }
+    return parts;
+}
 const PEOPLE = {
     moto: ['h4', 'h2', 'm3'], scooter: ['m2', 'h3'], motoneta: ['h3', 'm3'], superbike: ['h2'], bigtrail: ['h4'], eletrica: ['m2']
 };
@@ -144,7 +164,7 @@ export class Motociclistas {
         const lots = {};
         for (const kind of Object.keys(PEOPLE)) {
             const ids = PEOPLE[kind].filter((id) => cast.has(id));
-            if (!ids.length) ids.push([...cast.keys()].find((id) => /^[hm]\d/.test(id)) ?? [...cast.keys()][0]);
+            if (!ids.length) ids.push([...cast.keys()].sort().find((id) => /^[hm]\d/.test(id)) ?? [...cast.keys()][0]);
             lots[FROTA.findIndex((k) => k.id === kind)] = ids.map((id, i) => {
                 const avatar = cast.get(id);
                 const material = avatarMaterial(avatar);
@@ -152,11 +172,16 @@ export class Motociclistas {
                     const h = createAvatarHuman(avatar, { lod, material });
                     pilot(h, kind, { foot, lean: foot ? 0.06 : 0, gaze: foot ? 0.3 : 0 });
                     const body = new THREE.InstancedMesh(freeze(h), material, this.max);
-                    const cap = helmet(SHELLS[(i * 2 + kind.length) % SHELLS.length]);
+                    const shell = SHELLS[(i * 2 + kind.length) % SHELLS.length];
+                    const pack = kind === 'moto' && i !== 1 ? (i ? 0xb8341f : 0x1f6b3a) : 0;
+                    body.geometry.userData.rider = { avatar: id, shell, pack };
+                    const cap = helmet(shell);
                     cap.applyMatrix4(h.bones.head.matrixWorld);
                     const extras = [cap];
-                    if (kind === 'moto' && i !== 1) extras.push(P.merge(bag(i ? 0xb8341f : 0x1f6b3a)).applyMatrix4(h.bones.chest.matrixWorld));
+                    if (pack) extras.push(P.merge(bag(pack)).applyMatrix4(h.bones.chest.matrixWorld));
+                    const helmetCount = cap.index?.count ?? cap.attributes.position.count;
                     const gear = new THREE.InstancedMesh(P.merge(extras), gloss(), this.max);
+                    gear.geometry.userData.helmetCount = helmetCount;
                     for (const mesh of [body, gear]) {
                         mesh.count = 0;
                         mesh.visible = false;
@@ -176,6 +201,28 @@ export class Motociclistas {
         if (this.lots) for (const people of Object.values(this.lots)) for (const poses of people) for (const pair of poses) for (const mesh of pair) mesh.count = 0;
     }
 
+    rider(c) {
+        const people = this.lots?.[c.kind];
+        return people?.[c.plateId % people.length][0][0].geometry.userData.rider;
+    }
+
+    /** Mesmo corpo e capacete exibidos na moto, já posados no referencial dela.
+     * A mochila de entrega não aumenta artificialmente o volume do piloto. */
+    contact(c, ray, limit) {
+        const people = this.lots?.[c.kind];
+        if (!people || !c.lane) return undefined;
+        const [{ geometry: body }, { geometry: gear }] = people[c.plateId % people.length][c.v < .4 ? 1 : 0];
+        // A pose congelada e a original têm a mesma topologia. O ponto
+        // de contato volta ao tecido, acompanhando a pose depois da queda.
+        const clothing = { kind: body.userData.rider.avatar, h: { look: { hem: 0 } } };
+        const person = nearest(originals.get(body) ?? body, body.attributes.position.array, ray, limit, false, clothing);
+        const cap = { index: gear.index, drawRange: { start: 0, count: gear.userData.helmetCount } };
+        const helmet = nearest(cap, gear.attributes.position.array, ray, person?.distance ?? limit, true);
+        if (!person && !helmet) return null;
+        const part = helmet ? 'head' : person.part;
+        return { victim: 0, head: part === 'head', part, cloth: helmet ? null : person.cloth, ...body.userData.rider, distance: (helmet || person).distance };
+    }
+
     put(kind, seed, stopped, matrix) {
         const people = this.lots?.[kind];
         if (!people) return;
@@ -184,6 +231,52 @@ export class Motociclistas {
 
     end() {
         if (this.lots) for (const people of Object.values(this.lots)) for (const poses of people) for (const pair of poses) for (const mesh of pair) {
+            mesh.visible = mesh.count > 0;
+            if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
+        }
+    }
+}
+
+/** Equipamentos continuam nos ossos certos durante a queda e a fuga.
+ * Criar só as cores usadas nas quatro vagas para quem saltou do veículo. */
+export class RiderGear {
+    constructor(root, max) {
+        this.root = root;
+        this.max = max;
+        this.lots = new Map();
+        this.center = new THREE.Matrix4().makeTranslation(0,-.1,.33);
+        this.tilt = new THREE.Euler();
+    }
+    cargo(color, from, age) {
+        const t = Math.max(0, age), a = 1 - Math.max(0, 1 - t / .89) ** 2;
+        const x = from.x + from.dx * a, z = from.z + from.dz * a;
+        const airborne = Math.max(0, 1.03 - 4.905 * t * t);
+        const bounce = Math.max(0, .051 - 4.905 * (t - .56) ** 2);
+        const y = worldGroundY(x,z) + .215 + airborne + bounce;
+        const rock = .25 * Math.sin(12 * t) * Math.exp(-4 * t);
+        this.tilt.set(.29 * Math.exp(-7 * t), from.yaw + a * 1.45, rock, 'YXZ');
+        mat.makeRotationFromEuler(this.tilt).setPosition(x,y,z).multiply(this.center);
+        this.put(color, mat, true);
+    }
+    put(color, bone, pack = false) {
+        if (!color) return;
+        let mesh = this.lots.get(color);
+        if (!mesh) {
+            const geometry = pack ? P.merge(bag(color)) : helmet(color);
+            mesh = new THREE.InstancedMesh(geometry, gloss(), this.max);
+            mesh.count = 0;
+            mesh.frustumCulled = false;
+            mesh.castShadow = mesh.receiveShadow = true;
+            this.lots.set(color, mesh);
+            this.root.add(mesh);
+        }
+        mesh.setMatrixAt(mesh.count++, bone);
+    }
+    begin() {
+        for (const mesh of this.lots.values()) mesh.count = 0;
+    }
+    end() {
+        for (const mesh of this.lots.values()) {
             mesh.visible = mesh.count > 0;
             if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
         }

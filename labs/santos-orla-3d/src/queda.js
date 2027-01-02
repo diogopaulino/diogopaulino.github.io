@@ -4,7 +4,9 @@
  * sem teletransporte nem alteração dos trilhos de travessia ou do eixo da bicicleta.
  *
  * A causa decide o desfecho:
- *   'shot'  tiro: os joelhos cedem e o corpo desaba quase no lugar. Não levanta mais.
+ *   'shot'  tiro: o local do impacto afeta o tempo e o desfecho da queda.
+ *   'rider' piloto atingido conserva o impulso que tinha na moto.
+ *   'frame' atingiu o veículo na ciclovia. O condutor cai, mas pode se recuperar.
  *   'car'   veículo a v m/s: arremesso de 0,045·v² m, com voo e giro acima de 8 m/s.
  *           A partir de 9 m/s (32 km/h) não levanta mais.
  *   demais  soco, chute, empurrão ou esbarrão: cai, espera e levanta, a menos que `luta.js` decida que
@@ -22,7 +24,34 @@ const e = new THREE.Euler();
 const LETHAL = 9;
 const FOREVER = 1e9;
 
-export function knockDown(p, type, dx, dz, speed = 8, space, how) {
+// O quadro e o corpo conservam a velocidade da ciclovia. No chão, cada um
+// desacelera a uma taxa diferente. Integração em função do tempo, independente do FPS.
+function slideDistance(speed, decel, time) {
+    const t = Math.min(speed / decel, time);
+    return t * (speed - .5 * decel * t);
+}
+
+function skid(p, space, side) {
+    const { position: o, rotation } = p.h.object;
+    const speed = clamp(p.cur || 0, 0, 8);
+    const fx = Math.sin(rotation.y), fz = Math.cos(rotation.y);
+    // Para no primeiro obstáculo da ciclovia, incluindo a largura do guidão.
+    let max = slideDistance(speed, 5, Infinity);
+    for (let d = .1; d < max; d += .1) {
+        if (space?.solid(o.x + fx * d, o.z + fz * d, .36)) {
+            max = d - .1;
+            break;
+        }
+    }
+    let spread = .58;
+    for (const sign of [-1, 1]) {
+        const x = o.x + fx * max + fz * spread * sign, z = o.z + fz * max - fx * spread * sign;
+        if (space?.solid(x, z, .25)) spread = .16;
+    }
+    return { speed, fx, fz, max, side: side * spread, x: p.x ?? o.x, distance: 0 };
+}
+
+export function knockDown(p, type, dx, dz, speed = 8, space, how, part) {
     if (p.fall) return false;
     const len = Math.hypot(dx, dz) || 1;
     dx /= len;
@@ -32,16 +61,21 @@ export function knockDown(p, type, dx, dz, speed = 8, space, how) {
     // Não projeta o quadril para dentro de um muro ou de um poste.
     let slide = 0;
     const v = Math.abs(speed);
-    const reach = how === 'shot' ? 0.32 : how === 'car' ? Math.min(13, 0.5 + 0.045 * v * v) : 0.55 + 1.2 * strength;
+    const moving = how === 'car' || how === 'rider';
+    const reach = how === 'shot' ? 0.32 : moving ? Math.min(13, 0.5 + 0.045 * v * v) : 0.55 + 1.2 * strength;
     for (let d = 0.12; d < reach; d += 0.12) {
         if (space?.solid(position.x + d * dx, position.z + d * dz, 0.25)) break;
         slide = d;
     }
     const side = dx * Math.cos(rotation.y) - dz * Math.sin(rotation.y) > 0 ? 1 : -1;
-    const dead = how === 'shot' || (how === 'car' && v >= LETHAL);
-    const fly = how === 'car' ? clamp((v - 8) / 12, 0, 1) : 0;
+    const limb = part === 'arm' || part === 'leg';
+    const wound = how === 'shot' || how === 'rider';
+    const dead = (wound && !limb) || (moving && v >= LETHAL);
+    const fly = moving ? clamp((v - 8) / 12, 0, 1) : 0;
+    const motion = type === 'bike' && (how === 'shot' || how === 'frame') ? skid(p, space, side) : null;
+    const duration = dead ? FOREVER : wound ? (part === 'leg' ? 12 : 8) : 2.9 + 2.3 * strength;
     p.fall = {
-        age: 0, duration: dead ? FOREVER : 2.9 + 2.3 * strength, strength, slide, dx, dz, side, bike: type === 'bike',
+        age: 0, duration, strength, slide, dx, dz, side, bike: type === 'bike', motion, part,
         dead, fly, shot: how === 'shot', turn: Math.sin(position.x * 12.7 + position.z * 7.3)
     };
     return true;
@@ -68,11 +102,19 @@ export function carry(p) {
     const last = p.fall.at;
     // Quem não teve a posição reescrita neste quadro volta antes à origem.
     if (last && last.x === position.x && last.z === position.z) position.copy(last.from);
-    const d = p.fall.slide * travel(p.fall);
     const from = (last?.from ?? new THREE.Vector3()).copy(position);
     const before = groundY(position.x, unwarpZ(position.x, position.z));
-    position.x += p.fall.dx * d;
-    position.z += p.fall.dz * d;
+    const f = p.fall, m = f.motion;
+    if (m) {
+        const along = Math.min(m.max, slideDistance(m.speed, 7.4, f.age)) - m.distance;
+        const across = m.side * smoothstep(0, .5, f.age);
+        position.x += (m.fx * along - m.fz * across) * (1 - rising(f));
+        position.z += (m.fz * along + m.fx * across) * (1 - rising(f));
+    } else {
+        const d = f.slide * travel(f);
+        position.x += f.dx * d;
+        position.z += f.dz * d;
+    }
     position.y += (groundY(position.x, unwarpZ(position.x, position.z)) - before) * smoothstep(0, 0.6, p.fall.age);
     p.fall.at = { x: position.x, z: position.z, from };
 }
@@ -80,6 +122,12 @@ export function carry(p) {
 export function tickFall(p, dt) {
     if (!p.fall) return false;
     p.fall.age += dt;
+    const m = p.fall.motion;
+    if (m) {
+        m.distance = Math.min(m.max, slideDistance(m.speed, 5, p.fall.age));
+        // A simulação da ciclovia volta a partir do ponto onde o veículo parou.
+        p.x = m.x + m.fx * m.distance;
+    }
     if (p.fall.age >= p.fall.duration) {
         const { at } = p.fall;
         const { position } = p.h.object;
@@ -91,16 +139,18 @@ export function tickFall(p, dt) {
 
 /** Mistura com o passo, a postura no selim ou a pose em repouso antes de gravar os ossos. */
 export function fallPose(p) {
-    const { age, duration, strength, dx, dz, side, fly = 0, shot, dead, out, jolt, turn = 0 } = p.fall;
+    const { age, duration, strength, dx, dz, side, fly = 0, dead, out, jolt, turn = 0 } = p.fall;
+    const shot = p.fall.shot && !p.fall.motion;
     const b = p.h.bones;
     const { rotation } = p.h.object;
     const spin = Math.sin(rotation.y), c = Math.cos(rotation.y);
-    const u = dx * c - dz * spin, v = dx * spin + dz * c;
+    const u = p.fall.motion ? -side * .95 : dx * c - dz * spin;
+    const v = p.fall.motion ? Math.min(1, p.fall.motion.speed / 4) : dx * spin + dz * c;
     const rise = rising(p.fall);
     const brace = Math.sin(Math.PI * rise);
     // No tiro os joelhos dobram antes de o tronco tombar.
-    const air = 0.49 + 0.42 * fly;
-    const buckle = shot ? smoothstep(0, 0.3, age) * (1 - smoothstep(0.3, 0.78, age)) : 0;
+    const air = p.fall.motion ? .59 : 0.49 + 0.42 * fly;
+    const buckle = shot ? smoothstep(0, p.fall.part === 'leg' ? .16 : .3, age) * (1 - smoothstep(0.3, 0.78, age)) : 0;
     const angle = shot ? smoothstep(0.16, 0.78, age) : smoothstep(0, air, age);
     const weight = smoothstep(0, 0.15, age) * (1 - smoothstep(duration - 0.58, duration, age));
     const bump = Math.max(0, 1 - Math.abs(age - air - (shot ? 0.26 : 0)) / 0.075) * 0.048 * strength;
@@ -153,8 +203,31 @@ export function fallPose(p) {
 export function fallenBike(c, m, v, one) {
     const f = c.fall;
     const { position, rotation } = c.h.object;
-    const thrown = f.slide * travel(f);
     const tilt = smoothstep(0.04, 0.57, f.age) * (1 - smoothstep(f.duration - 1.28, f.duration - 0.2, f.age));
+    if (f.motion) {
+        const sk = f.motion;
+        v.copy(f.at?.from ?? position);
+        v.x += sk.fz * sk.side * tilt;
+        v.z -= sk.fx * sk.side * tilt;
+        const bounce = Math.max(0, 1 - Math.abs(f.age - .64) / .09);
+        const roll = -(1.44 - .12 * bounce) * tilt * f.side;
+        // O contato passa do pneu ao pedal/manopla conforme a peça gira.
+        // A geometria só é varrida enquanto o ângulo estiver mudando.
+        if (sk.roll !== roll) {
+            sk.roll = roll;
+            const a = c.cycle?.attributes.position;
+            let low = 0;
+            if (a) {
+                const sin = Math.sin(roll), cos = Math.cos(roll);
+                low = Infinity;
+                for (let i = 0; i < a.count; i++) low = Math.min(low, a.getX(i) * sin + a.getY(i) * cos);
+            }
+            sk.support = -low;
+        }
+        v.y += sk.support;
+        return m.compose(v, q.setFromEuler(e.set(0, rotation.y + .38 * f.side * tilt, roll, 'YXZ')), one);
+    }
+    const thrown = f.slide * travel(f);
     const slide = tilt * (0.34 + f.strength * 0.55);
     v.copy(position);
     // O corpo voa mais longe que o quadro.
@@ -162,6 +235,35 @@ export function fallenBike(c, m, v, one) {
     v.z += f.dz * (slide - 0.6 * thrown);
     v.y += 0.19 * tilt;
     return m.compose(v, q.setFromEuler(e.set(0, rotation.y + 0.32 * f.side * tilt, 1.42 * tilt * f.side, 'YXZ')), one);
+}
+
+/** Sem disparo nem assalto. O corpo se protege, as mãos tremem e relaxam ao tirar a mira. */
+function fearPose(p) {
+    const { x, z, age, left, kind } = p.aimFear;
+    const { bones: b, object: { position, rotation } } = p.h;
+    const k = smoothstep(0, .34, age) * (1 - smoothstep(0, .54, -left));
+    const turn = Math.atan2(x - position.x, z - position.z) - rotation.y;
+    rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
+    const duck = kind === 'duck';
+    const tremor = Math.sin(age * 13 + (p.who || 0)) * .046;
+    b.head.rotation.x += (duck ? .37 : .12 + tremor) * k;
+    b.spine.rotation.x += (duck ? .4 : .08) * k;
+    b.chest.rotation.x += (duck ? .26 : 0) * k;
+    if (duck) b.hips.position.y -= .21 * k;
+    const bend = (bone, x, z) => bone.quaternion.slerp(q.setFromEuler(e.set(x, 0, z, 'XYZ')), k);
+    for (const s of [-1, 1]) {
+        const arm = s > 0 ? b.armL : b.armR, fore = s > 0 ? b.foreL : b.foreR;
+        if (duck) {
+            bend(s > 0 ? b.thighL : b.thighR, -.72, s * .13);
+            bend(s > 0 ? b.shinL : b.shinR, 1.44, 0);
+            bend(s > 0 ? b.footL : b.footR, -.72, 0);
+            bend(arm, -1.58, s * .22);
+            bend(fore, -2.24, -s * .33);
+        } else {
+            bend(arm, -1.65 + s * tremor, s * .98);
+            bend(fore, -1.56 - s * tremor, s * .16);
+        }
+    }
 }
 
 /** A pessoa para, se vira e ergue as mãos. Na entrega, a mão direita desce ao bolso e se estende. */
@@ -216,12 +318,23 @@ export class Reacoes {
                 p.alarm.age += dt;
                 if (p.alarm.age > 2.1) p.alarm = null;
             }
-            if (!tickFall(p, dt) && !p.alarm) this.active.delete(p);
+            const fear = p.aimFear;
+            if (fear) {
+                fear.age += dt;
+                fear.left -= dt;
+                if (fear.left < -.54 || p.fall || p.threat || p.flee || p.alarm || p.panic > 0 || p.danger) p.aimFear = null;
+                else if (fear.kind === 'run' && fear.age >= .12) {
+                    p.aimFear = null;
+                    this.onEscape?.(p, fear.x, fear.z, 0);
+                }
+            }
+            if (!tickFall(p, dt) && !p.alarm && !p.aimFear) this.active.delete(p);
         }
     }
 
     register(p, type = 'person') {
         p.targetType = type;
+        if (p.h.palette) p.h.shape = null; // só show() confirma a pose deste quadro
         p.targetFrame = this.frame;
         carry(p);
         this.targets.push(p);
@@ -241,20 +354,48 @@ export class Reacoes {
         for (const p of this.active) if (p.fall?.dead) fn(p);
     }
 
+    /** Acionada somente se há linha de visão até o peito. */
+    pointed(p, x, z) {
+        if (p.targetFrame !== this.frame || p.targetType !== 'person' || !p.pedestrian || p.child ||
+            p.fall || p.threat || p.stagger || p.alarm || p.flee || p.panic > 0 || p.danger ||
+            p.dog || p.baby || p.hawk || p.angler || p.game || p.opening > 0) return false;
+        const { position, rotation } = p.h.object;
+        const dx = x - position.x, dz = z - position.z, d = Math.hypot(dx, dz);
+        if (d > 17 || (d > 3 && dx * Math.sin(rotation.y) + dz * Math.cos(rotation.y) < -.12 * d)) return false;
+        const caution = p.caution ?? .5;
+        const kind = caution < .27 ? 'run' : caution < .65 ? 'hands' : 'duck';
+        p.aimFear ??= { age: -.1 - (1 - caution) * .19, kind };
+        Object.assign(p.aimFear, { x, z, left: .39 });
+        this.active.add(p);
+        if (p.aimFear.age > .9 && !p.aimFear.seen) {
+            p.aimFear.seen = true;
+            // Quem está ao lado percebe o perigo, com tempo de reação próprio.
+            for (const other of this.targets) {
+                if (other === p || other.targetType !== 'person' || !other.pedestrian || other.fall ||
+                    other.threat || other.aimFear || other.flee || other.child || other.panic > 0) continue;
+                const at = other.h.object.position;
+                if (at.distanceToSquared(position) > 3.5 ** 2 || !canReach(this.space, at.x, at.z, x, z, .1)) continue;
+                this.onEscape?.(other, x, z, .15 + .35 * (other.caution ?? .5));
+            }
+        }
+        return true;
+    }
+
     startle(x, z) {
         for (const p of this.targets) {
             if (p.fall) continue;
             const pos = p.h.object.position;
             const d = Math.hypot(pos.x - x, pos.z - z);
             if (d > 25) continue;
+            p.aimFear = null;
             p.alarm = { x, z, age: -0.08 - d * 0.018, strength: 1 - d / 32 };
             this.active.add(p);
         }
     }
 
-    hit(p, type, dx, dz, speed, how) {
-        if (!p || p.targetFrame !== this.frame || p.targetType !== type || !knockDown(p, type, dx, dz, speed, this.space, how)) return false;
-        p.alarm = null;
+    hit(p, type, dx, dz, speed, how, part) {
+        if (!p || p.targetFrame !== this.frame || p.targetType !== type || !knockDown(p, type, dx, dz, speed, this.space, how, part)) return false;
+        p.aimFear = p.alarm = null;
         this.active.add(p);
         this.startle(p.h.object.position.x, p.h.object.position.z);
         return true;
@@ -294,6 +435,7 @@ export class Reacoes {
     pose(p) {
         if (p.fall) return fallPose(p);
         if (p.threat) return threatPose(p);
+        if (p.aimFear) return fearPose(p);
         if (!p.alarm) return;
         const { age, strength, x, z } = p.alarm;
         const k = strength * smoothstep(0, 0.19, age) * (1 - smoothstep(1.05, 2.1, age));

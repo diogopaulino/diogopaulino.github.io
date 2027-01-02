@@ -202,6 +202,9 @@ export class Crowd {
         const row = this.rows++;
         if (row >= this.max) throw new Error('Multidão cheia');
         const h = { object: new THREE.Object3D(), bones: this.bones, hipsRest: 0.96, height: 0, row, bins: null, visible: false };
+        // Vista da linha já reservada, sem copiar vértices por quadro.
+        h.palette = this.data.subarray(row * ROW * 4, (row + 1) * ROW * 4);
+        h.poseVersion = 0;
         return look ? this.dress(h, look) : h;
     }
 
@@ -258,6 +261,7 @@ export class Crowd {
 
     /** Grava a pose atual do esqueleto na linha da pessoa. */
     write(h) {
+        h.poseVersion++;
         h.object.updateMatrix();
         const { data } = this;
         let o = h.row * ROW * 4;
@@ -288,6 +292,7 @@ export class Crowd {
         // 2 níveis (corpos de figure.js) ou 3 (avatares): o último é sempre o de longe
         const last = h.bins.length - 1;
         const bin = h.bins[distance >= this.near ? last : last > 1 && distance < this.close ? 0 : last - 1];
+        h.shape = bin.g;
         const { list } = bin;
         list.push(h.row);
         if (casts && bin !== h.bins[last]) {

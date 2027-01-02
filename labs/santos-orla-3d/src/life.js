@@ -9,7 +9,8 @@
  * alto, 230 no médio, 170 no baixo; ciclistas R + 80). A densidade por metro é a de antes,
  * quando quality.people valia para 694 m de praia e a cena punha ~2,2 figurantes por unidade:
  *   figurantes na janela = 2,2 · quality.people · 2R / 694        (263 · 128 · 28)
- *   45 % andando · até 95 % parados (bancos, quiosques, areia, mar, jogos e rodas; no baixo, 60 vagas)
+ *   45 % andando e vagas de bancos, quiosques, areia, mar, jogos e rodas.
+ *   A areia recebe orçamento próprio de verão, sem retirar moradores da cidade.
  *   ciclistas = quality.cyclists · 2(R + 80) / 694                 (34 · 22 · 11)
  * Quem anda vive num anel de 2R: ao sair por uma ponta da janela reaparece na outra como
  * outra pessoa (outro avatar, altura e roupa), sempre a mais de 140 m de quem olha. Quem está
@@ -40,7 +41,7 @@
  *   - ninguém atravessa nada: os trilhos contornam o que o mapa de ocupação acusa (space.js);
  *   - quem passa a menos de 4 m do visitante vira o rosto para ele;
  *   - na água só entra quem está em roupa de banho;
- *   - à noite a areia e o mar esvaziam (quem toma sol ou banho some com night > 0,6);
+ *   - famílias vão embora em horários distintos. À noite, alguns ainda caminham na areia;
  *   - alcance: ao nível da rua a pessoa some depois de ~140 m (< 5 px), mais longe em voo;
  *   - aves: um único InstancedMesh; a batida de asa é feita no vertex shader
  *       y += |aWing| · sin(t·f + fase) · amplitude   (urubus planam: amplitude ≈ 0).
@@ -54,6 +55,7 @@ import { clipOf, loadMotion, locomotion, motionReady, play, strideLength } from 
 import { cover, umbrellas } from './chuva-na-rua.js';
 import { Crowd } from './crowd.js';
 import { createFishing } from './pesca.js';
+import { beachAttendance } from './veraneio.js';
 import { loadAvatar, loadAvatarIndex, addCrowdKind, crowdHeight } from './avatars.js';
 import { dogRig, dogStride, poseDog } from './dogs.js';
 import { seeded, damp, clamp, smoothstep } from '../../shared/gfx/core.js';
@@ -73,11 +75,11 @@ import { Reacoes, fallenBike } from './queda.js';
 import { FROTA } from './frota.js';
 import { CAR_KINDS, carBody, carMaterial, lamps } from './cars.js';
 import { MOTOS } from './motos.js';
-import { pilot } from './piloto.js';
+import { pilot, RiderGear } from './piloto.js';
 import { terrainStops } from './livre.js';
 import { skateboardGeometry } from './skate.js';
 import { REGULARS, exercise, stroke } from './ginastica.js';
-import { bodyOf, childShape } from './corpo.js';
+import { bodyOf, childShape, stampCloth } from './corpo.js';
 import { createScenes, isScene, poseScene, setRunner } from './cenas.js';
 import { PLAY, travel } from './parque.js';
 import { HOLD, createBabies } from './bebes.js';
@@ -87,7 +89,8 @@ import { ASSENTO, cower, sitOn } from './assento.js';
 import { detail, liteShadow, split } from './lod.js';
 import { Corpos } from './corpos.js';
 import { antecipa, atender, impacto, olhar } from './atencao.js';
-import { HAWKS, createHawkers, hawkerShop, hitCart } from './ambulantes.js';
+import { advanceLine, closed, planLine, tentAt, vendorAt } from './fila.js';
+import { canServe, HAWKS, createHawkers, hawkerShop, hitCart } from './ambulantes.js';
 
 /** Quem treina na estação: séries de repetições e uma pausa com os pés no chão. */
 const WORKOUT = { barra: { time: 2.3, reps: 7, rest: 9 }, flexao: { time: 1.6, reps: 12, rest: 8 } };
@@ -207,21 +210,28 @@ export function createLife(quality) {
     const RC = R + 80;
     const total = Math.round((2.2 * quality.people * span) / OLD_LENGTH);
     const nWalk = Math.round(total * 0.45);
+    const nShore = low ? 16 : 24;
+    const nSummer = low ? 120 : quality.id === 'medium' ? 160 : 184;
     const nSpot = low ? 76 : Math.round(total * (quality.id === 'medium' ? 1.75 : 1.4));
     const nBike = Math.max(2, Math.round((quality.cyclists * 2 * RC) / OLD_LENGTH));
     const nDog = Math.min(low ? 4 : quality.id === 'medium' ? 11 : 18, Math.floor(nWalk / 5));
     const nFallen = low ? 6 : 12;
     const nCross = low ? 4 : quality.id === 'medium' ? 9 : 14;
     const nSkate = low ? 2 : SKATE_LINES.length;
-    const crowd = new Crowd(nWalk + nSpot + nBike + nDog + nCross + nSkate + 5 + GANG + nFallen, low);
+    const crowd = new Crowd(nWalk + nShore + nSpot + nSummer + nBike + nDog + nCross + nSkate + 5 + GANG + nFallen, low);
     const passenger = { h: crowd.add() };
     const reactions = new Reacoes();
-    reactions.onLeave = (p) => fallen.keep(p);
+    reactions.onLeave = (p) => {
+        // Reacoes limpa a queda logo após entregar o corpo, inclusive se estava fugindo.
+        if (p.mode && !p.lane) forget(p.who);
+        fallen.keep(p);
+    };
+    reactions.onEscape = scare;
     root.add(crowd.root);
     crowd.adorn = new Adornos(crowd, low);
     root.add(crowd.adorn.root);
     litByLamps(crowd.adorn.material);
-    const caps = umbrellas(root, nWalk);
+    const caps = umbrellas(root, nWalk + nShore);
     const HAND_R = crowd.joints.findIndex((j) => j.bone.name === 'handR');
     const FOOT_L = crowd.joints.findIndex((j) => j.bone.name === 'footL');
     const FOOT_R = crowd.joints.findIndex((j) => j.bone.name === 'footR');
@@ -284,6 +294,8 @@ export function createLife(quality) {
         };
         // Levanta e sai de cima da cadeira, do banco ou do aparelho antes de qualquer outra coisa.
         const f = p.flee;
+        // O endereço continua disponível quando a equipe já saiu do setor.
+        if (p.cart || p.kiosk || p.counter || p.queue) f.vendor = true;
         if (!open(f.x, f.z)) f.exit = space.nearest(f.x, f.z, 0.3, 3.2);
     }
     /** O dono do carrinho recua do balcão antes de correr, mesmo se o impacto veio de lado. */
@@ -336,6 +348,10 @@ export function createLife(quality) {
         crowd.write(p.h);
         crowd.show(p.h, distance, casts);
         treadCrowd(p, distance);
+        if (p.rider) {
+            gear.put(p.rider.shell, head.world);
+            if (p.rider.pack) gear.cargo(p.rider.pack, p.drop, p.flee.t);
+        }
         if (p.flee.foe?.role === 'filma' && p.flee.foe.t > 0 && distance < 40) phoneInHand();
     }
 
@@ -452,10 +468,12 @@ export function createLife(quality) {
 
     // ---------- motoristas tirados do carro ----------
     const ousted = Array.from({ length: 4 }, () => ({ h: crowd.add(), active: false, kind: '', who: 0, ready: false, scale: 1 }));
+    const gear = new RiderGear(root, ousted.length);
     const fallen = new Corpos(Array.from({ length: nFallen }, () => ({ h: crowd.add(), relic: null })), (slot, r) => {
         slot.fall = null;
         identify(slot, r.who, [r.kind], r.place);
         if (!dress(slot)) return false;
+        stampCloth(slot.h, r.fall.cloth);
         slot.h.object.position.set(r.x, groundY(r.x, unwarpZ(r.x, r.z)), r.z);
         return true;
     });
@@ -465,9 +483,12 @@ export function createLife(quality) {
         return d > 150 || (d > near && sight(p.h.object.position) < 0);
     };
     /** O motorista cai ao lado da porta, levanta e corre. Com `speed` 0 ele já sai correndo. */
-    function eject(id, x, z, yaw, dx, dz, speed = 3, how) {
+    function eject(id, x, z, yaw, dx, dz, speed = 3, how, rider) {
         const p = ousted.find((o) => !o.active) ?? ousted.reduce((a, b) => (a.flee.t > b.flee.t ? a : b));
-        identify(p, 40000 + id * 17, ROSTER.street);
+        // O piloto conserva o avatar da moto na transição para a queda.
+        p.rider = rider;
+        if (rider?.avatar && cast.has(rider.avatar)) identify(p, 40000 + id * 17, [rider.avatar], 'moto');
+        else identify(p, 40000 + id * 17, ROSTER.street);
         p.gone = false;
         if (!dress(p)) return;
         p.active = true;
@@ -475,7 +496,23 @@ export function createLife(quality) {
         p.h.object.rotation.y = yaw;
         flee(p, x - dx * 4, z - dz * 4, 0);
         reactions.frame === undefined || reactions.register(p);
-        if (speed) reactions.hit(p, 'person', dx, dz, speed, how);
+        if (speed) reactions.hit(p, 'person', dx, dz, speed, how, rider?.part);
+        if (p.fall && rider?.cloth) {
+            p.fall.cloth = rider.cloth;
+            stampCloth(p.h, rider.cloth);
+        }
+        // A mochila escapa enquanto a pessoa cai. O deslocamento lateral
+        // fica do lado do piloto, afastado das rodas e sujeito ao espaço da rua.
+        if (rider?.pack) {
+            const sn = Math.sin(yaw), cs = Math.cos(yaw);
+            const away = .9 * (p.fall?.side || 1), along = Math.min(4, (p.fall?.slide || 0) * .55);
+            const ox = x - sn * .42, oz = z - cs * .42;
+            const vx = sn * along + cs * away, vz = cs * along - sn * away;
+            let t = 0;
+            for (let i = 1; i <= 16 && !space.solid(ox + vx * i / 16, oz + vz * i / 16, .21); i++) t = i / 16;
+            p.drop = { x: ox, z: oz, yaw, dx: vx * t, dz: vz * t };
+        }
+        return p.fall?.dead;
     }
     function runOusted(t, dt, player) {
         for (const p of ousted) {
@@ -544,7 +581,7 @@ export function createLife(quality) {
     function identify(p, who, roster, place) {
         p.place = place || (roster === ROSTER.sun ? 'areia' : roster === ROSTER.beach || roster === ROSTER.players ? 'areia' : roster === ROSTER.sport ? 'corrida' : 'rua');
         if (p.fall?.dead) fallen.keep(p);
-        p.fall = p.alarm = p.threat = p.flee = p.stagger = null;
+        p.fall = p.alarm = p.aimFear = p.threat = p.flee = p.stagger = null;
         p.hp = 100;
         p.panic = p.talk = 0;
         p.gone = false;
@@ -558,11 +595,12 @@ export function createLife(quality) {
         const avatar = cast.get(p.kind);
         if (!avatar) return false;
         const r = hash(p.who, 2);
-        const hue = (hash(p.who, 4) - 0.5) * 1.6;
+        const hue = p.place === 'moto' ? 0 : (hash(p.who, 4) - 0.5) * 1.6;
         _look.kind = p.kind;
         _look.height = crowdHeight(avatar, avatar.info.alturaReal * (avatar.info.faixa === 'criança' ? (p.place === 'pequeno' ? 0.6 + 0.12 * r : p.place === 'parque' ? 0.61 + 0.24 * r ** 1.4 : 0.8 + 0.2 * r) : 0.92 + 0.1 * r));
         _look.build = 0.95 + 0.12 * hash(p.who, 3);
         _look.body = bodyOf(p.who, avatar.info, p.place, p.body ||= {});
+        if (p.cart && !p.body.hat && !p.body.style && ['h1', 'h2', 'h6'].includes(p.kind)) p.body.hat = 'bone';
         if (p.angler && !p.body.hat && !p.body.style && ['h1', 'h2', 'h6'].includes(p.kind)) {
             p.body.hat = p.angler.id % 2 ? 'balde' : 'bone';
         }
@@ -571,7 +609,7 @@ export function createLife(quality) {
         _look.height *= p.body.height;
         _look.tint[0] = Math.cos(hue);
         _look.tint[1] = Math.sin(hue);
-        _look.tint[2] = 0.84 + 0.2 * hash(p.who, 5);
+        _look.tint[2] = p.place === 'moto' ? 1 : 0.84 + 0.2 * hash(p.who, 5);
         crowd.dress(p.h, _look);
         p.scale = p.h.object.scale.y;
         p.sex = avatar.info.sexo;
@@ -765,6 +803,24 @@ export function createLife(quality) {
             Object.assign(w, { hawk: HAWKS[k % HAWKS.length], lane, run: false, speed: 0.55 + rnd() * 0.25, off: (rnd() - 0.5) * 1.4, x: ((k + 0.5) / n) * span });
         }
     }
+    // Caminhadas na areia firme em duplas. Semente à parte para preservar
+    // trajetos, vendedores e elenco das missões já em andamento.
+    const shore = LANES.find(l => l.beach && !l.hawk);
+    for (let j = 0; j < nShore; j++) {
+        const mate = j % 2 ? walkers.at(-1) : null;
+        const dir = j % 4 < 2 ? 1 : -1, run = j % 8 < 2;
+        const x = mate ? mate.x + .18 : (j + hash(j, 88)) / nShore * span;
+        const off = mate ? mate.off + .95 : (hash(j, 89) - .5) * 3.6;
+        const speed = mate ? mate.speed : (run ? 2.7 : .96) + .48 * hash(j, 90);
+        walkers.push({
+            h: crowd.add(), id: nWalk + j, gen: 0, lane: shore, run, mate, dog: null,
+            child: false, trio: false, dir, baseDir: dir, speed, cur: speed, x, off,
+            phase: hash(j, 91) * 6.28, dodge: 0, side: 0, sidestep: 0, zc: 0, yaw: 0, lx: 0, lz: 0,
+            seen: false, kind: '', who: 0, ready: false, scale: 1,
+            // Uma dupla de corredores permanece na orla depois de escurecer.
+            season: mate ? mate.season : j === 0 ? 0 : .08 + .85 * hash(j, 92)
+        });
+    }
     const pushcarts = walkers.filter(w => w.hawk && w.hawk !== 'mate');
     /**
      * Conversa de quem anda junto: a cada ~4 s a palavra troca de lado. Quem fala gesticula com a
@@ -826,7 +882,7 @@ export function createLife(quality) {
         }
         for (let i = 0; i < used; i++) {
             const p = spots[i];
-            if (p.seated || p.water || p.game || (p.day && night > DUSK) || p.x < WALK_WEST || p.x > WALK_EAST) continue;
+            if (p.seated || p.water || p.game || absent(p) || p.x < WALK_WEST || p.x > WALK_EAST) continue;
             indexPerson(p, p.x, p.z, 0);
         }
     }
@@ -997,7 +1053,7 @@ export function createLife(quality) {
     }
 
     // ---------- parados: bancos, quiosques, cadeiras, cangas, areia, mar e rodas ----------
-    const spots = Array.from({ length: nSpot }, () => ({
+    const spots = Array.from({ length: nSpot + nSummer }, () => ({
         h: crowd.add(), x: 0, y: 0, z: 0, zc: 0, ry: 0, mode: 'idle', t0: 0, lift: 0, seated: false, day: false, water: false,
         kind: '', who: 0, ready: false, scale: 1
     }));
@@ -1013,6 +1069,14 @@ export function createLife(quality) {
         group = { d: Math.abs(x - fx) * weight, people: [], game };
         groups.push(group);
     }
+    // Vagas de verão por distância em duas dimensões. Só medir x deixava
+    // muitas pessoas a 150 m de quem já tinha descido até a beira d'água.
+    function summerGroup(x, z, fx, fz, weight, rank) {
+        gather(x, 0, fx);
+        group.summer = true;
+        group.d = Math.hypot(x - fx, z - fz) * weight;
+        group.rank = rank;
+    }
     function place(roster, who, mode, x, y, zc, ry, lift, seated, day, water, z = null, tag = null) {
         group.people.push({ roster, who, mode, x, y, zc: z === null ? zc : unwarpZ(x, z), ry, lift, seated, day, water, z, tag, bench: group.bench });
     }
@@ -1027,6 +1091,33 @@ export function createLife(quality) {
         else if (p.seat) sitOn(p.h, p.seat, p.mode, t, { sex: p.sex, who: p.who >>> 0, fat: p.body?.fat });
         else pose(p.h, p.mode, t, p.sex, p.who >>> 0);
     }
+    // Ritmo curto de preparo no tampo, com a mão esquerda dando apoio.
+    function prepare(p, t) {
+        const b = p.h.bones, a = Math.sin(t * 2.2), reach = .5 + .5 * Math.sin(t * 1.34);
+        b.spine.rotation.x += .09 * reach;
+        b.chest.rotation.y += .13 * a;
+        b.armR.rotation.set(-.52 - .32 * reach, -.16, -.13);
+        b.foreR.rotation.set(-.72 + .2 * a, .08, .21 + a * .14);
+        b.armL.rotation.set(-.43 - .1 * a, .1, .18);
+        b.foreL.rotation.set(-.72, .16, -.18);
+        b.head.rotation.x += .13 * reach;
+    }
+
+    let lines = new WeakMap();
+    function staff(who, at, ry, fx, day, job, site, y) {
+        gather(at.x, 0, fx);
+        // Um endereço comercial por trabalhador. A reserva vem antes dos figurantes.
+        group.d = -R - 1 + Math.abs(at.x - fx);
+        // Balcões fechados de quiosque são ocos por dentro. No passeio desvia da mobília.
+        const shop = job === 'counter' && site.menu && !site.kiosk;
+        const free = job !== 'kiosk' && !site.kiosk && !site.mesh && space.nearest(at.x, at.z, .24, shop ? 3.2 : job === 'cart' ? .4 : 1.2);
+        const x = free ? free[0] : at.x, z = free ? free[1] : at.z;
+        if (shop) site.door = { x, z };
+        place(ROSTER.seated, who, 'idle', x, y ?? worldGroundY(x, z), 0, ry || 0, 0, true, day, false, z);
+        const person = group.people[0];
+        person[job] = site;
+    }
+
     function seat() {
         groups.sort((a, b) => a.d - b.d);
         const free = new Map();
@@ -1043,7 +1134,11 @@ export function createLife(quality) {
         const taken = new Set(pinned);
         const list = [];
         const plans = [];
+        const staffed = new Map();
+        let regular = 0, summer = 0;
         for (const g of groups) {
+            if (!g.people.length || (g.line && !staffed.has(g.line.cart))) continue;
+            if (g.summer ? summer + g.people.length > nSummer : regular + g.people.length > nSpot) continue;
             if (list.length + g.people.length > spots.length - pinned.length) continue;
             if (g.people.some((n) => lost.has(n.who) || pinned.some((s) => s.who === n.who))) continue;
             const ok = g.people.every((n) => {
@@ -1057,6 +1152,19 @@ export function createLife(quality) {
                 return true;
             });
             if (!ok) continue;
+            // Só há atendimento simulado se a turma inteira conseguiu vaga.
+            if (g.line) staffed.get(g.line.cart).line = g.line;
+            if (g.summer) summer += g.people.length;
+            else regular += g.people.length;
+            // Uma turma chega e parte junto. Sem dispersar uma equipe de
+            // vôlei nem retirar um vendedor enquanto o carrinho ainda está lá.
+            const rank = g.rank ?? hash(g.people[0].who, 94);
+            for (const n of g.people) {
+                if (n.cart) staffed.set(n.cart, n);
+                n.summer = g.summer;
+                n.rank = n.day && !g.game && !n.cart && !n.counter && !n.queue && !isScene(n.mode) && !WORKOUT[n.mode]
+                    ? .02 + .96 * rank : 0;
+            }
             if (g.game) plans.push({ game: g.game, from: list.length, n: g.people.length });
             list.push(...g.people);
         }
@@ -1084,24 +1192,32 @@ export function createLife(quality) {
             s.bench = n.bench;
             s.cart = n.cart;
             s.kiosk = n.kiosk;
+            s.counter = n.counter;
+            s.queue = n.queue;
+            s.line = n.line;
+            if (s.queue) s.queue.actor = s;
             s.day = n.day;
+            s.rank = n.rank;
+            s.summer = n.summer;
             s.water = n.water && n.tag !== 'ducha';
             s.game = null;
             s.angler = n.angler;
             s.t0 = hash(n.who, 9) * 40;
             if (!bodies[i] || s.roster !== n.roster) identify(s, n.who, n.roster, n.tag || (n.water ? 'agua' : null));
-            s.pedestrian = !s.seated && !s.water && s.mode !== 'lie' && s.mode !== 'play' && !KIDS.includes(s.kind) ? 'local-' + s.who : null;
+            // Os balcões usam uma vaga fixa, mas quem trabalha ou espera está de pé.
+            const standing = !s.seated || s.cart || s.kiosk || s.counter || s.queue;
+            s.pedestrian = standing && !s.water && s.mode !== 'lie' && s.mode !== 'play' && !KIDS.includes(s.kind) ? 'local-' + s.who : null;
             s.roster = n.roster;
             s.baby = n.tag === 'colo' ? 'colo' : null;
             s.item = !n.seated && !n.water && ['idle', 'talk'].includes(n.mode) && !KIDS.includes(s.kind) ? belongings(hash(n.who, 11), hash(n.who, 12), s.place === 'areia' ? 'areia' : n.roster === ROSTER.street ? 'rua' : 'calcada', false, false) : null;
         });
         pinned.forEach((s, i) => {
-            s.game = s.bench = s.cart = s.kiosk = null;
+            s.game = s.bench = s.cart = s.kiosk = s.counter = s.queue = s.line = null;
             spots[list.length + i] = s;
         });
         rest.forEach((s, i) => {
             s.game = null;
-            s.bench = s.cart = s.kiosk = null;
+            s.bench = s.cart = s.kiosk = s.counter = s.queue = s.line = null;
             spots[used + i] = s;
         });
         games.reset();
@@ -1246,11 +1362,20 @@ export function createLife(quality) {
     const BATHE = ['idle', 'wave', 'hips', 'idle'];
     const CHAT = ['talk', 'hips', 'idle', 'phone'];
     /** Refaz a lista de quem está parado a até `R` do foco, de dentro para fora. */
-    function settle(fx, sectors) {
+    function settle(fx, fz, sectors, sites) {
         {
             const far = R;
             const within = (x) => Math.abs(x - fx) < far;
+            for (const site of sites) {
+                if (!site?.mesh.parent || closed(site)) continue;
+                const { x, y, z } = site.mesh.position;
+                staff(address(x, z), { x, z: z - .42 }, 0, fx, false, 'counter', site, y);
+            }
             for (const sector of sectors) {
+                for (const c of sector.props.counters || []) {
+                    if (!within(c.x)) continue;
+                    staff(address(c.x, c.z), c, c.ry, fx, false, 'counter', c, LAND_Y);
+                }
                 const { benches, seats, chairs, towels, groups: turmas, courts, carts, kiosks, tents, stops, gyms, plasticSeats } = sector.props;
                 for (const b of benches || []) {
                     const who = address(b.x, b.z);
@@ -1269,10 +1394,18 @@ export function createLife(quality) {
                     place(ROSTER.seated, who, hash(who, 25) < 0.45 ? 'drink' : 'sit', c.x, LAND_Y, c.z, c.ry || 0, ASSENTO.quiosque, true, false, false);
                 }
                 for (const c of chairs || []) {
+                    if (c.shelter?.roofDown) continue;
                     const who = address(c.x, c.z);
-                    if (!within(c.x) || hash(who, 26) >= (c.lead ? P_LEAD : P_CHAIR)) continue;
-                    gather(c.x, c.lead ? 0.55 : 1.4, fx);
-                    place(ROSTER.sun, who, 'lounge', c.x, c.y, c.z, c.ry || 0, ASSENTO.praia, true, true, false);
+                    if (!within(c.x) || hash(who, 26) >= (c.lead ? P_LEAD : c.summer ? .79 : P_CHAIR)) continue;
+                    if (c.summer) {
+                        const z = warpZ(c.x, c.z);
+                        if (Math.abs(z - fz) > far) continue;
+                        summerGroup(c.x, z, fx, fz, c.lead ? .83 : 1, c.host);
+                    } else gather(c.x, c.lead ? 0.55 : 1.4, fx);
+                    group.bench = c;
+                    const roster = c.summer && hash(who, 19) < .37 ? cast4.beachAdult : ROSTER.sun;
+                    const mode = hash(who, 25) < .24 ? 'cross' : 'lounge';
+                    place(roster, who, mode, c.x, c.y, c.z, c.ry || 0, ASSENTO.praia, true, true, false, null, 'areia');
                 }
                 for (const c of towels || []) {
                     const who = address(c.x, c.z);
@@ -1308,21 +1441,33 @@ export function createLife(quality) {
                 for (const c of carts || []) {
                     if (c.broken || !within(c.x)) continue;
                     const who = address(c.x, c.z);
-                    gather(c.x, Math.abs(c.x - fx) < 40 ? 0 : 0.5, fx);
-                    place(ROSTER.seated, who, hash(who, 63) < 0.5 ? 'idle' : 'hips', c.x - 0.15, c.y, c.z - 0.8, c.ry, 0, true, true, false, warpZ(c.x, c.z) - 0.8);
-                    group.people[0].cart = c;
+                    staff(who, vendorAt(c), c.ry, fx, true, 'cart', c);
+                    if (night > DUSK || Math.hypot(c.x - fx, warpZ(c.x, c.z) - fz) > 75) {
+                        lines.delete(c);
+                        continue;
+                    }
+                    if (!lines.has(c)) lines.set(c, planLine(c, who >>> 0, open));
+                    const line = lines.get(c);
+                    if (!line) continue;
+                    gather(c.x, .17, fx);
+                    group.line = line;
+                    for (const q of line.people) {
+                        const id = who ^ Math.imul(1 + q.i, 1597334677);
+                        const roster = c.z > ZONES.sandTop && hash(id, 12) < .58 ? cast4.beachAdult : ROSTER.promenade;
+                        place(roster, id, hash(id, 8) < .4 ? 'hips' : 'idle', q.x, worldGroundY(q.x, q.z), 0, q.yaw, 0, true, true, false, q.z);
+                        Object.assign(group.people.at(-1), { queue: q, line });
+                    }
                 }
                 for (const t of tents || []) {
-                    if (!within(t.x)) continue;
-                    const who = address(t.x, t.z);
-                    gather(t.x, 0.6, fx);
-                    const zr = warpZ(t.x, t.z) - t.len / 2 + 1.5;
-                    place(ROSTER.players, who, hash(who, 64) < 0.5 ? 'hips' : 'idle', t.x - 1.2, t.y + 0.03, unwarpZ(t.x, zr), 0, 0, true, true, false, zr);
+                    if (!within(t.x) || closed(t)) continue;
+                    staff(address(t.x, t.z), tentAt(t), 0, fx, true, 'counter', t, t.y + .03);
                 }
                 for (const c of plasticSeats || []) {
+                    if (c.shelter?.roofDown) continue;
                     const who = address(c.x, c.z);
                     if (!within(c.x) || hash(who, 26) >= (c.lead ? 0.7 : c.club ? 0.34 : 0.5)) continue;
                     gather(c.x, c.lead ? 0.7 : 1.3, fx);
+                    group.bench = c;
                     place(ROSTER.beach, who, hash(who, 25) < 0.5 ? 'drink' : 'sit', c.x, c.y, c.z, c.ry || 0, ASSENTO.plastico, true, true, false);
                 }
                 if (sector.x0 <= ANGLERS[0].x && ANGLERS[0].x < sector.x0 + SECTOR) for (const a of ANGLERS) {
@@ -1341,9 +1486,7 @@ export function createLife(quality) {
                         const x = k.x + lx * Math.cos(k.ry) + lz * Math.sin(k.ry);
                         const z = warpZ(k.x, k.z) - lx * Math.sin(k.ry) + lz * Math.cos(k.ry);
                         const who = address(k.x, k.z) + 9 + u;
-                        gather(x, Math.abs(x - fx) < 40 ? 0 : 0.4, fx);
-                        place(ROSTER.seated, who, hash(who, 65) < 0.4 ? 'talk' : 'idle', x, k.y + 0.075, unwarpZ(x, z), k.ry, 0, true, false, false, z);
-                        group.people[0].kiosk = k;
+                        staff(who, { x, z }, k.ry, fx, false, 'kiosk', k, k.y + .075);
                     }
                 }
                 for (const b of stops || []) {
@@ -1376,6 +1519,29 @@ export function createLife(quality) {
                     gather(xb, 1, fx);
                     const zc = shoreline(xb) + 5 + hash(k, 36) * 16;
                     place(ROSTER.sun, k * 4 + 2, BATHE[Math.floor(hash(k, 37) * 4)], xb, groundY(xb, zc), zc, (hash(k, 38) - 0.5) * 2.4, 0, false, true, true);
+                }
+            }
+            // Conversas em duplas entre a água e a faixa de caminhada.
+            // Os banhistas ficam no raso, com a altura corrigida pelas ondas.
+            for (let k = Math.ceil((fx - far) / 14); k * 14 < fx + far; k++) {
+                const x = k * 14 + hash(k, 95) * 5;
+                if (!beachOk(x) || !beachOk(x + 1.3) || sandWidth(x) < 22) continue;
+                const coast = warpZ(x, shoreline(x));
+                if (Math.abs(coast - fz) > far) continue;
+                const water = k % 3 === 0;
+                const zr = coast + (water ? 3.8 + hash(k, 96) * 8 : -1.2 - hash(k, 96) * 1.5);
+                const who = address(x, zr);
+                const late = !water && k % 5 === 0;
+                summerGroup(x, zr, fx, fz, .64, hash(who, 97));
+                const turn = Math.PI / 2 + (hash(who, 99) - .5) * 1.6;
+                const gap = .56 + .3 * hash(k, 100);
+                for (const dir of [-1, 1]) {
+                    const px = x - gap * Math.sin(turn) * dir, pz = zr - gap * Math.cos(turn) * dir;
+                    const mood = hash(who + dir, 98);
+                    const mode = water ? (mood < .3 ? 'wave' : 'idle') : (mood < .5 ? 'talk' : 'hips');
+                    place(water ? ROSTER.sun : late ? ROSTER.promenade : cast4.beachAdult,
+                        who + dir, mode, px, worldGroundY(px, pz), 0, turn + (dir < 0 ? Math.PI : 0) + .42 * (mood - .5),
+                        0, false, !late, water, pz, water ? 'agua' : 'areia');
                 }
             }
             // frescobol na areia molhada: uma dupla a cada ~70 m, bola de um lado para o outro
@@ -1435,6 +1601,7 @@ export function createLife(quality) {
         identify(c, 9000 + i + 97 * c.gen, i % 3 ? ROSTER.sport : ROSTER.street);
         const u = hash(c.who, 6);
         c.ev = u < 0.17 ? EV[0] : u < 0.42 ? EV[1] : 0;
+        c.cycle = c.ev ? evs.get(c.ev).geometry : bikes.geometry;
         c.speed = c.ev ? EV_SPEED[CAR_KINDS[c.ev]] * (0.9 + 0.2 * hash(c.who, 7)) : 4.6 + 2.6 * hash(c.who, 7);
     }
     const cyclists = [];
@@ -1724,7 +1891,7 @@ export function createLife(quality) {
         const dx = player.x - x, dz = player.z - z;
         const d2 = dx * dx + dz * dz;
         if (d2 <= 16) bodies.push({ x, z, r: 0.24 });
-        if (p.threat || p.alarm || p.panic > 0) {
+        if (p.threat || p.aimFear || p.alarm || p.panic > 0) {
             p.gaze = p.tilt = 0;
             return;
         }
@@ -1744,11 +1911,15 @@ export function createLife(quality) {
         }
         olhar(p, yaw, 0, 0, 0, dt);
     }
-    let night = 0;
+    let night = 0, attendance = 1, beachCell = NaN;
+    function absent(p) {
+        return p.day && (night > DUSK || p.rank > attendance) && !p.fall && !p.threat;
+    }
     let cell = NaN;
     let census = '';
+    let stallMask = 0;
     let checked = -1;
-    let spread = 1;
+    let halfX, halfY, basis;
     let maxD2 = 0;
     let shadowD2 = 0;
     let casts = false;
@@ -1763,8 +1934,11 @@ export function createLife(quality) {
         casts = d2 < shadowD2;
         if (!casts) {
             const depth = dx * fwd.x + (dy + 0.9) * fwd.y + dz * fwd.z;
-            const off = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - depth * depth));
-            if (off > depth * spread + 2.5) return -1;
+            // Planos independentes da tela em vez de um cone. Em retrato o
+            // cone sustentava muitos banhistas fora das laterais do quadro.
+            const side = dx * basis[0] + (dy + .9) * basis[1] + dz * basis[2];
+            const up = dx * basis[4] + (dy + .9) * basis[5] + dz * basis[6];
+            if (Math.abs(side) > depth * halfX + 2.5 || Math.abs(up) > depth * halfY + 2.5) return -1;
         }
         return Math.sqrt(d2);
     }
@@ -1774,7 +1948,9 @@ export function createLife(quality) {
         const fx = ctx.focus.x;
         cam.copy(camera.position);
         camera.getWorldDirection(fwd);
-        spread = Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, camera.aspect) * 1.2;
+        basis = camera.matrixWorld.elements;
+        halfY = Math.tan((camera.fov * Math.PI) / 360) / (camera.zoom || 1);
+        halfX = halfY * camera.aspect;
         // Fora do campo só importa quem ainda projeta sombra no quadro. Uma pessoa a mais de
         // 140 m tem menos de 5 px; em voo o alcance cresce com a altura.
         const maxDist = Math.min(R, (low ? 105 : 140) * (0.4 + 0.6 * detail.k) + Math.max(0, Math.min(75, (cam.y - 12) * 1.4)));
@@ -1784,8 +1960,14 @@ export function createLife(quality) {
         const px = player ? player.x : 1e9;
 
         // quem está parado: revisão a cada 30 m de foco ou quando os setores em volta mudam
+        attendance = beachAttendance(world.hour, night, ctx.rain);
+        const fz = ctx.focus.z;
+        const beachRow = Math.floor(Math.max(0, fz) / SETTLE);
         const here = Math.floor(fx / SETTLE);
-        if (here !== cell || t - checked > 1 || t < checked) {
+        const sites = world.stalls?.sites || [];
+        const mask = sites.reduce((bits, s, i) => s?.mesh.parent ? bits | (1 << i) : bits, 0);
+        if (mask !== stallMask) { stallMask = mask; cell = NaN; }
+        if (here !== cell || beachRow !== beachCell || t - checked > 1 || t < checked) {
             checked = t;
             const sectors = world.sectors.around(fx, Math.ceil(R / 176));
             let now = '';
@@ -1796,10 +1978,11 @@ export function createLife(quality) {
                 for (const sector of sectors) kept.set(sector.index, mapped.get(sector.index) ?? detours(sector));
                 mapped = kept;
             }
-            if (here !== cell || now !== census) {
+            if (here !== cell || beachRow !== beachCell || now !== census) {
+                beachCell = beachRow;
                 cell = here;
                 census = now;
-                settle(fx, sectors);
+                settle(fx, fz, sectors, sites);
             }
         }
 
@@ -1849,7 +2032,7 @@ export function createLife(quality) {
                 w.gone = true;
             }
             w.alert = w.seen ? heard(w.lx, w.lz, w.caution) : 0;
-            const held = w.threat && !w.threat.done;
+            const held = (w.threat && !w.threat.done) || w.aimFear?.age > 0;
             const serving = w.hawk && atender(w, player, dt);
             const brake = serving ? 0 : w.seen && !w.fall && !held ? yieldWay(w, player, dt) : 1;
             // e desvia do que restar no caminho (poste, banco, mesa)
@@ -1906,7 +2089,7 @@ export function createLife(quality) {
             }
             if (!w.take && motionReady() && w.ready) gait(w);
             if (Math.abs(w.x - cam.x) > maxDist || (!w.ready && !dress(w))
-                || w.x < WALK_WEST + 6 || w.x > WALK_EAST - 6 || !w.lane.ok(w.x) || (w.lane.beach && night > DUSK)) {
+                || w.x < WALK_WEST + 6 || w.x > WALK_EAST - 6 || !w.lane.ok(w.x) || (w.lane.beach && (w.season == null ? night > DUSK : w.season > attendance) && !w.fall && !w.threat)) {
                 w.seen = false;
                 continue;
             }
@@ -1948,7 +2131,7 @@ export function createLife(quality) {
                 (right ? w.h.bones.armR : w.h.bones.armL).rotation.x = -0.3;
                 (right ? w.h.bones.foreR : w.h.bones.foreL).rotation.x = -0.5;
             }
-            if (!w.fall && !w.threat && distance < 60) {
+            if (!w.fall && !w.threat && !w.aimFear && distance < 60) {
                 if (w.item && !w.stagger && !(w.opening > 0)) goods.pose(w, t, Math.sin((w.phase || 0) * Math.PI * 2));
                 if (!w.run && !w.child) chat(w, walkers[i + 1], t);
                 const next = walkers[i + 1], hold = w.child ? w.mate : next?.mate === w && next.child ? next : null;
@@ -1967,7 +2150,7 @@ export function createLife(quality) {
                 else if (distance < 110) hawkers.hold(w);
                 occupyCart(w, player);
             }
-            if (w.item && !w.fall && !w.threat && !(w.opening > 0)) goods.hold(w, distance);
+            if (w.item && !w.fall && !w.threat && !w.aimFear && !(w.opening > 0)) goods.hold(w, distance);
             if (w.opening > 0) caps.add(w, crowd.joints[HAND_R].world, t);
             crowd.show(w.h, distance, casts);
             treadCrowd(w, distance);
@@ -2028,6 +2211,17 @@ export function createLife(quality) {
                 continue;
             }
             if (p.cart?.broken) leaveCart(p);
+            if (!p.flee && p.ready && !p.fall && !p.threat && (p.counter && closed(p.counter) || p.queue && p.line.cart.broken)) {
+                const source = p.counter || p.line.cart;
+                flee(p, source.x, warpZ(source.x, source.z), .16);
+            }
+            if (p.bench?.shelter?.roofDown && p.ready && !p.fall && !p.threat && !p.flee && !absent(p)) {
+                // Saem de baixo da lona antes que o vão feche. O mesmo
+                // desvio de quem deixa um banco evita correr pelas mesas.
+                const at = p.bench.shelter;
+                p.h.object.position.set(p.x, p.y, p.z);
+                flee(p, at.x, warpZ(at.x, at.z), .035 + .09 * (1 - p.caution));
+            }
             if (p.flee) {
                 if (p.flee.t > 9 && player && slipped(p, player, 45)) {
                     p.gone = true;
@@ -2040,7 +2234,22 @@ export function createLife(quality) {
                 });
                 continue;
             }
-            if ((p.day && night > DUSK && !p.fall) || Math.abs(p.x - cam.x) > maxDist || (!p.ready && !dress(p))) continue;
+            if (absent(p) || Math.abs(p.x - cam.x) > maxDist || (!p.ready && !dress(p))) continue;
+            if (p.cart && p.line) {
+                // Um cliente em pânico não termina o pedido nem anda enquanto se protege.
+                const serving = canServe(p) && p.line.people.every(q => q.actor?.queue === q && canServe(q.actor));
+                if (serving) advanceLine(p.line, dt, player);
+                else for (const q of p.line.people) q.pace = 0;
+            }
+            if (p.queue && canServe(p)) {
+                const q = p.queue;
+                p.x = q.x;
+                p.z = q.z;
+                p.zc = unwarpZ(q.x, q.z);
+                p.y = groundY(q.x, p.zc);
+                p.ry = q.yaw;
+                p.item = q.target < 0 ? (p.line.cart.sells === 'sorvete' ? 'picole' : 'papel') : null;
+            }
             if (p.bench?.broken) {
                 p.bench = p.seat = null;
                 p.mode = 'idle';
@@ -2059,7 +2268,12 @@ export function createLife(quality) {
             if (distance < 0) continue;
             if (p.game) games.pose(p, t + p.t0);
             else if (WORKOUT[p.mode] && !p.fall) train(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
-            else still(p, t + p.t0);
+            else if (p.queue?.pace > 0 && canServe(p)) {
+                const speed = p.queue.pace / p.scale, rest = clipOf(p.sex, 'idle1');
+                p.queue.phase = (p.queue.phase || 0) + speed * dt / strideLength(p.sex, speed);
+                locomotion(p.h, p.sex, p.queue.phase, speed, { clip: rest, u: t / rest.dur });
+            } else still(p, t + p.t0);
+            if ((p.cart || p.kiosk || p.counter?.len) && distance < 32 && canServe(p)) prepare(p, t + p.t0);
             const angling = p.angler && !p.fall && !p.threat && distance < 90;
             if (angling) {
                 if (!fishing) {
@@ -2068,7 +2282,7 @@ export function createLife(quality) {
                 }
                 fishing.pose(p.h, p.angler, t, ctx.rain);
             }
-            const carry = p.item && !p.fall && !p.threat && distance < 60;
+            const carry = p.item && !p.fall && !p.threat && !p.aimFear && distance < 60;
             if (carry) goods.pose(p, t + p.t0, 0);
             const lap = p.place === 'colo' && !p.fall && !p.threat && distance < 70;
             if (lap) babies.cradle(p);
@@ -2076,7 +2290,12 @@ export function createLife(quality) {
             if (!p.fall && p.mode !== 'lie' && p.mode !== 'phone' && p.mode !== 'play' && !WORKOUT[p.mode] && !isScene(p.mode)) notice(p, player, dt, t, heard(p.x, p.z, p.caution));
             reactions.pose(p);
             crowd.write(p.h);
-            crowd.show(p.h, distance, casts);
+            // Sentados sob a lona ocupam poucos pixels. No baixo, preserve
+            // o nível de perto até 10 m e os adereços até 14 m. O corpo
+            // continua registrado à distância real para colisões e reações.
+            const lod = low && p.summer && p.seated && !p.threat && !p.fall && distance > 6
+                ? 6 + (distance - 6) * 2.4 : distance;
+            crowd.show(p.h, lod, casts);
             treadCrowd(p, distance);
             if (angling) fishing.hold(p.angler, crowd.joints[HAND_R].world, crowd.joints[HAND_L].world, t, ocean, distance, dt, world.parts.life?.onFishing);
             if (carry) goods.hold(p, distance);
@@ -2088,7 +2307,7 @@ export function createLife(quality) {
             if (!p.fall && isScene(p.mode)) scenes.hold(p, t, distance);
             if (p.game) games.hold(p, crowd.joints[HAND_R].world);
             if (p.threat) handover(p);
-            else if (!p.fall && p.mode === 'phone' && phoneCount < phones.instanceMatrix.count && distance < 40 && takeOf('phone', p.sex, p.who >>> 0)) {
+            else if (!p.fall && !p.aimFear && p.mode === 'phone' && phoneCount < phones.instanceMatrix.count && distance < 40 && takeOf('phone', p.sex, p.who >>> 0)) {
                 phones.setMatrixAt(phoneCount++, m.multiplyMatrices(crowd.joints[HAND_R].world, grip));
             }
         }
@@ -2138,7 +2357,7 @@ export function createLife(quality) {
                 if (c.panic > 0) c.panic -= dt;
                 else if (c.walkTime < 9) target = c.fall ? 0 : 3.4;
             } else if (c.alarm?.age > 0 && c.alarm.age < 1.2) target *= 0.34;
-            c.cur = damp(c.cur, c.fall ? 0 : target, c.fall ? 10 : target < c.cur ? 4 : 1, dt);
+            c.cur = c.fall?.motion ? 0 : damp(c.cur, c.fall ? 0 : target, c.fall ? 10 : target < c.cur ? 4 : 1, dt);
             c.x += c.dir * c.cur * dt;
             if (c.gone) c.x = fx - RC * c.dir * 1.0001;
             if (c.x > fx + RC || c.x < fx - RC) {
@@ -2196,7 +2415,9 @@ export function createLife(quality) {
         }
         crossStreet(t, dt, ctx, maxDist);
         rideBoards(t, dt);
+        gear.begin();
         runOusted(t, dt, player);
+        gear.end();
         runGang(t, dt, player);
         fallen.update(dt, player?.x ?? fx, player?.z ?? 0, maxDist, (p) => loose(p, t, dt));
         shade.needsUpdate = feet.instanceMatrix.needsUpdate = feet.count > 0;
@@ -2247,13 +2468,16 @@ export function createLife(quality) {
         /** Uma partida pode repor o carrinho no mesmo setor. Na próxima atualização,
          * refaz os balcões pela lista restaurada e solta as vagas presas em fugas antigas. */
         restoreVendors() {
+            // Uma partida anterior também pode restaurar endereços já fora da janela.
+            lost.clear();
+            fallen.clear();
+            lines = new WeakMap();
             for (let i = 0; i < used; i++) {
                 const p = spots[i];
-                if (!p.cart && !p.kiosk && !p.flee?.vendor) continue;
+                if (!p.cart && !p.kiosk && !p.counter && !p.queue && !p.flee?.vendor && !p.fall?.dead) continue;
                 if (p.flee?.foe) brawl.drop(p, 'foge');
-                lost.delete(p.who);
                 reactions.active.delete(p);
-                p.cart = p.kiosk = p.flee = p.fall = p.alarm = p.threat = p.stagger = null;
+                p.cart = p.kiosk = p.counter = p.queue = p.line = p.flee = p.fall = p.alarm = p.aimFear = p.threat = p.stagger = null;
                 p.gone = true;
             }
             cell = NaN;
@@ -2269,6 +2493,7 @@ export function createLife(quality) {
         forEachTarget: reactions.forEachTarget.bind(reactions),
         hasTarget: p => p.targetFrame === reactions.frame,
         hit: reactions.hit.bind(reactions),
+        pointed: reactions.pointed.bind(reactions),
         startle: reactions.startle.bind(reactions),
         gunfire, panic, eject, engage, scare, rally, disband,
         setBrawl(b) { brawl = b; },
@@ -2280,10 +2505,13 @@ export function createLife(quality) {
         takeBike: reactions.takeBike.bind(reactions),
         /** Alguém ocupa o lugar em (x, z)? */
         taken(x, z) {
-            for (let i = 0; i < used; i++) if (Math.hypot(spots[i].x - x, spots[i].z - z) < 0.45 && (!spots[i].day || night < 0.6)) return true;
+            for (let i = 0; i < used; i++) if (Math.hypot(spots[i].x - x, spots[i].z - z) < 0.45 && !absent(spots[i])) return true;
             return false;
         },
-        setNight(k) { night = k; },
+        setNight(k) {
+            if ((night > DUSK) !== (k > DUSK)) cell = NaN;
+            night = k;
+        },
         count: walkers.length + spots.length + cyclists.length + dogs.length
     };
 }

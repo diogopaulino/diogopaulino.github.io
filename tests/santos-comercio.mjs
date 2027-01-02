@@ -50,7 +50,7 @@ const { hawkerShop } = await import('../labs/santos-orla-3d/src/ambulantes.js');
 const { warpZ } = await import('../labs/santos-orla-3d/src/config.js');
 const { KIOSK_BAY } = await import('../labs/santos-orla-3d/src/kiosks.js');
 
-function counter(sells = 'coco') {
+function counter(sells = 'pastel') {
     const cart = { x: 0, z: 40, sells }, z = warpZ(cart.x, cart.z);
     const seller = { cart, who: 123, h: { object: { position: { x: -0.15, z: z - 0.8 } } } };
     const props = { carts: [cart] }, targets = [seller], walkers = [];
@@ -71,8 +71,8 @@ function counter(sells = 'coco') {
     return { app, world, player, cart, seller, trade, props, targets, walkers, z };
 }
 
-test('carrinhos de coco, sorvete e bebidas fecham com a areia e perdem o pedido se forem destruídos', () => {
-    for (const menu of ['coco', 'sorvete', 'bebida']) {
+test('carrinhos de pastel, sorvete e bebidas fecham com a areia e perdem o pedido se forem destruídos', () => {
+    for (const menu of ['pastel', 'sorvete', 'bebida', 'milho', 'churros']) {
         const { trade, app, world, seller, cart } = counter(menu);
         world.sky.night = DUSK;
         assert.equal(trade.act(), true);
@@ -91,11 +91,26 @@ test('carrinhos de coco, sorvete e bebidas fecham com a areia e perdem o pedido 
     }
 });
 
+test('carrinhos de suco e crepe entregam a especialidade anunciada na placa', () => {
+    for (const [kind, name, menu, food] of [
+        ['bebida', 'GABI SUCOS E AÇAÍ', 'acai', 'tigela'],
+        ['bebida', 'MAR DE FRUTAS', 'acai', 'tigela'],
+        ['pastel', 'CREPE DA BIA', 'crepe', 'crepe']
+    ]) {
+        const { cart, trade } = counter(kind);
+        cart.name = name;
+        assert.equal(trade.find().menu, menu);
+        assert.ok(trade.act());
+        trade.pay(MENUS[menu].items[0]);
+        assert.equal(trade.food.item.use, food);
+    }
+});
+
 test('um cliente ou o dono do outro balcão não atende no lugar de quem caiu ou fugiu', () => {
     const { trade, targets, seller, props, cart, world, player, z } = counter();
     targets.unshift({ who: 1, h: seller.h });
     assert.equal(trade.find().who, seller);
-    for (const key of ['fall', 'flee', 'threat', 'stagger', 'alarm', 'panic', 'gone']) {
+    for (const key of ['fall', 'flee', 'threat', 'aimFear', 'stagger', 'alarm', 'panic', 'gone']) {
         seller[key] = 1;
         assert.equal(trade.action, '', key);
         seller[key] = null;
@@ -175,8 +190,90 @@ test('ao trocar de partida o alarme e o pedido antigos não bloqueiam o balcão 
     props.carts.push(cart);
     trade.restore();
     assert.equal(refreshed, 2);
-    trade.pay(MENUS.coco.items[0]);
+    trade.pay(MENUS.pastel.items[0]);
     assert.equal(app.driver.cash, 100);
     assert.equal(trade.find().who, seller);
-    assert.equal(trade.action, 'Pedir coco gelado');
+    assert.equal(trade.action, 'Pedir pastel');
+});
+
+test('coco só no quiosque, inclusive nas batidas, na caixa ambulante e na hora de pagar', () => {
+    for (const [kind, menu] of Object.entries(MENUS)) {
+        assert.equal(menu.items.some(item => /coco/i.test(item.name) || item.use === 'coco'), ['cocos', 'quiosque'].includes(kind), kind);
+    }
+    for (const legacy of ['coco', 'cocos', 'quiosque']) {
+        assert.equal(counter(legacy).trade.find(), null);
+        assert.equal(hawkerShop({ hawk: legacy, seen: true, left: {} }), null);
+    }
+    const { trade, props, app, targets, player, z } = counter('bebida');
+    assert.ok(trade.act());
+    trade.pay(MENUS.cocos.items[0]);
+    assert.equal(app.driver.cash, 100);
+    assert.ok(!trade.food.item);
+    props.carts = [];
+    const kiosk = { x: 0, z: 40, names: ['Coco Itabaiana', 'Quiosque do Pastel'] };
+    props.kiosks = [kiosk];
+    player.x = -KIOSK_BAY;
+    player.z = z + 4;
+    targets.push({ kiosk, who: 77, h: { object: { position: { x: player.x, z: z + .55 } } } });
+    assert.ok(trade.act());
+    trade.pay(MENUS.cocos.items[0]);
+    assert.equal(app.driver.cash, 90);
+    assert.equal(trade.food.item.use, 'coco');
+});
+
+test('a barraca vende com funcionário e balcão intactos e cancela o pedido durante o acidente', () => {
+    for (const key of ['counterDown', 'roofDown', 'freezerDown']) {
+        const { trade, app, seller, props, player, z } = counter();
+        const t = { x: 0, z: 40, len: 8 };
+        props.carts = [];
+        props.tents = [t];
+        player.x = -1.2;
+        player.z = z - .45;
+        seller.h.object.position = { x: player.x, z: z - 2.52 };
+        assert.equal(trade.find(), null);
+        seller.counter = t;
+        assert.ok(trade.act());
+        t[key] = true;
+        trade.pay(MENUS.mercado.items[0]);
+        assert.equal(trade.action, '');
+        assert.equal(app.driver.cash, 100);
+        assert.ok(!trade.food.item && !trade.el.open);
+    }
+});
+
+test('loja, banca e serviço local têm atendimento próprio e o mesmo postal não é cobrado duas vezes', async () => {
+    const { SPOTS } = await import('../labs/santos-orla-3d/src/catalogo.js');
+    const { storeMenu } = await import('../labs/santos-orla-3d/src/cardapio.js');
+    for (const [type, name, menu] of [['loja', 'Loja', 'postal'], ['bar', 'Bar', 'bar'],
+        ['hotel', 'Hotel', 'atendimento'], ['comida', 'Pastel do Trevo', 'pastel'], ['sorvete', 'Açaí da Barra', 'acai']]) {
+        assert.equal(storeMenu({ type, name }), menu);
+    }
+    const { trade, app, seller, props, z } = counter();
+    props.carts = [];
+    const shop = { x: 0, z, menu: 'postal', name: 'Banca' };
+    props.counters = [shop];
+    seller.counter = { ...shop };
+    assert.equal(trade.find(), null);
+    seller.counter = shop;
+    assert.ok(trade.act());
+    assert.ok(trade.buyPostcard(SPOTS[0]));
+    assert.equal(trade.buyPostcard(SPOTS[0]), false);
+    assert.equal(app.driver.cash, 96);
+    assert.deepEqual(app.settings.postcards, [SPOTS[0].id]);
+    seller.flee = {};
+    assert.equal(trade.buyPostcard(SPOTS[1]), false);
+    assert.equal(app.driver.cash, 96);
+});
+
+test('os 30 módulos duplos preservam os 60 balcões e deixam a Concha Acústica livre', async () => {
+    const { kioskSpots } = await import('../labs/santos-orla-3d/src/props.js');
+    const { PLACES } = await import('../labs/santos-orla-3d/src/config.js');
+    const modules = kioskSpots(10000);
+    assert.equal(modules.length, 30);
+    const concha = PLACES.concha;
+    for (const k of modules) {
+        assert.ok(k.names.length === 2 && k.names.every(name => MENUS[kioskMenu(name)]));
+        const z = warpZ(k.x, k.z);
+        assert.ok(k.x + 7 < concha.x - 31 || k.x - 7 > concha.x + 9 || z + 7 < concha.z - 25 || z - 7 > concha.z + 12);
+    }
 });

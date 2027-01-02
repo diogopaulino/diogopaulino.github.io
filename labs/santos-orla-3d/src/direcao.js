@@ -4,6 +4,7 @@
  * O motorista controla a posição lateral dentro da pista e o carro segue a curva da
  * via quando o volante volta ao centro. A marcha a ré inverte também o esterço.
  */
+import { validPunctures } from './tiros.js';
 import { FROTA, PATROL_CAR, twoWheels } from './frota.js';
 import { LAND_Y, WALK_WEST, WALK_EAST, ZONES, groundY, streetY, warpSlope, warpZ, unwarpZ } from './config.js';
 import { TURN_LANE, TURN_SPEED, corner, nextStreet, streetPoint, streetPose } from './travessas.js';
@@ -37,6 +38,8 @@ export function validVehicle(info) {
         && Number.isInteger(kind) && kind >= 0 && kind < FROTA.length && typeof police === 'boolean' && (!police || kind === PATROL_CAR || twoWheels({ kind }))
         && Number.isInteger(plateId) && plateId >= 0 && plateId <= 5000000
         && Number.isInteger(tint) && tint >= 0 && tint <= 0xffffff
+        && validPunctures(info.punctures)
+        && (info.faults === undefined || Number.isInteger(info.faults) && info.faults >= 0 && info.faults <= 255)
         && (info.panes === undefined || Number.isInteger(info.panes) && info.panes >= 0 && info.panes <= (kind === 3 ? 0x3ffff : 63))
         && (info.holes === undefined || Number.isInteger(info.holes) && info.holes >= 0 && info.holes <= 0xffffffff)
         && (info.holeOffsets === undefined || Number.isInteger(info.holeOffsets) && info.holeOffsets >= 0 && info.holeOffsets <= 0xffffffff)

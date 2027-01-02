@@ -4,9 +4,9 @@
  *
  *   vidro lateral e traseiro  temperado: estoura inteiro no primeiro tiro
  *   para-brisa                laminado: fica no lugar, com o furo e a teia de trincas
- *   quem está dentro          tronco (esfera de 0,23 m) ou cabeça (0,13 m) no caminho da bala.
+ *   quem está dentro          a primeira interseção com os volumes de quem está no banco.
  *                             Pelo vidro é fatal; pela porta fere, e a segunda é fatal
- *   moto                      sem lataria na frente: qualquer tiro em quem pilota derruba
+ *   moto                      malha de quem pilota, capacete e moto participam do mesmo raio
  *
  * O estado vai para o shader junto ao amassado, que fica abaixo de 1.
  *   aCrew.y  vidros (6 bits) + 64 × passageiros (3 bits) + 512 × sem vida (4 bits)
@@ -31,39 +31,118 @@ export function sidePane(w, u, kind) {
 }
 export const doorGlass = (c, side) => !twoWheels(c) && FROTA[c.kind]?.id !== 'conversivel' && !(c.panes & sidePane(side, c.kind === BUS ? 4.95 : .3, c.kind));
 
-const TRUNK = 0.23, SKULL = 0.13, STEP = 0.04, DEEP = 2.4;
+const STEP = 0.04, DEEP = 2.4;
 const frac = (v) => v - Math.floor(v);
 
 /** Passageiros do carro: o da frente em 42% e cada lugar de trás em 14% dos casos. */
 export function seats(c) {
     if (!c.crew || twoWheels(c)) return 0;
     const r = (n) => frac(Math.sin(n * 91.7 + c.crew * 437.3) * 4375.85);
+    if (c.kind === BUS) {
+        // A máscara é calculada só uma vez por tripulação e compartilhada
+        // com o shader. Diferenças de precisão do seno não mudam os bancos.
+        if (c.busSeed !== c.crew) {
+            c.busSeed = c.crew;
+            let mask = 0;
+            for (let i = 0; i < 24; i++) {
+                if (r((i % 12) - 7 + (i < 12 ? 40 : -40)) < .64) mask |= 1 << i;
+            }
+            c.busSeats = mask;
+        }
+        return c.busSeats & ~(c.left || 0);
+    }
+    if (c.kind === 5 || c.kind === 6) return Number(r(2) < .42) & ~(c.left || 0);
     return ((r(2) < 0.42 ? 1 : 0) | (r(7) < 0.14 ? 2 : 0) | (r(8) < 0.14 ? 4 : 0)) & ~(c.left || 0);
 }
 
 /** O que muda num carro baleado, para ele continuar igual ao trocar de lista. */
 export function scars(from, to) {
-    for (const k of ['panes', 'holes', 'holeOffsets', 'dead', 'left', 'wound']) to[k] = from[k] || 0;
+    for (const k of ['panes', 'holes', 'holeOffsets', 'faults', 'dead', 'left', 'wound']) to[k] = from[k] || 0;
+    to.punctures = from.punctures || null;
     to.burst = 0;
     return to;
 }
 
 const dent = (v) => Math.min(0.97, v || 0);
-export const packFront = (c, riders) => dent(c.frontDent) + (c.panes & 63) + 64 * riders + 512 * (c.dead || 0);
+export const packFront = (c, riders) => dent(c.frontDent) + (c.panes & 63) + 64 * (riders & 7) + 512 * (c.dead & 15);
 export const packRear = (c) => dent(c.rearDent) + (c.holes & 65535);
+
+// O salão tem duas colunas de doze fileiras, separadas por um corredor.
+// O índice zero é reservado ao motorista em todas as carrocerias.
+const SALON = [[.64, 1.72, 4.87]];
+for (const side of [1, -1]) for (let row = -7; row < 5; row++) SALON.push([side * .86, 1.54, (row + .5) * .8]);
 
 /** Assentos no referencial do carro: [w, y do tronco, u]. O motorista é o primeiro. */
 export function places(body, kind) {
-    if (kind === 'bus') return [[0.64, 1.72, 4.87]];
+    if (kind === 'bus') return SALON;
     const lift = body.belt > 1 ? 0.17 : body.roof < 1.35 ? -0.12 : 0;
     return [[0.355, 0.87 + lift, 0.166], [-0.355, 0.87 + lift, 0.166], [0.355, 0.87 + lift, -0.79], [-0.355, 0.87 + lift, -0.79]];
 }
 
-/** Distância² entre a reta que passa por `o` na direção `d` e o ponto `p`. */
-function off(o, d, p) {
-    const x = p[0] - o[0], y = p[1] - o[1], z = p[2] - o[2];
-    const t = Math.max(0, x * d[0] + y * d[1] + z * d[2]);
-    return (x - t * d[0]) ** 2 + (y - t * d[1]) ** 2 + (z - t * d[2]) ** 2;
+// Distância ao primeiro ponto de um elipsoide. Comparar o ponto de entrada
+// (não o centro) evita escolher o banco de trás antes do da frente.
+function volume(o, d, x, y, z, w, h, l) {
+    const px = (o[0] - x) / w, py = (o[1] - y) / h, pz = (o[2] - z) / l;
+    const dx = d[0] / w, dy = d[1] / h, dz = d[2] / l;
+    const a = dx * dx + dy * dy + dz * dz;
+    const b = px * dx + py * dy + pz * dz;
+    const c = px * px + py * py + pz * pz - 1;
+    if (c <= 0) return 0;
+    const det = b * b - a * c;
+    return b < 0 && det >= 0 ? (-b - Math.sqrt(det)) / a : Infinity;
+}
+
+export function occupant(c, body, o, d, riders, max = DEEP) {
+    let victim = -1, head = false, distance = max;
+    if (twoWheels(c)) {
+        if (!c.crew || c.deployed || c.dead & 1) return null;
+        const [y, u] = body.seat;
+        const bend = body.lean || 0;
+        const trunk = volume(o, d, 0, y + .36, u + .38 * Math.sin(bend), .205, .295, .17);
+        const helmet = volume(o, d, 0, y + .08 + .66 * Math.cos(bend), u + .68 * Math.sin(bend), .17, .175, .185);
+        if (Math.min(trunk, helmet) >= max) return null;
+        return { victim: 0, head: helmet < trunk, distance: Math.min(trunk, helmet) };
+    }
+    const spots = places(body, c.kind === BUS ? 'bus' : '');
+    for (let i = 0; i < spots.length; i++) {
+        const here = i ? riders & (1 << (i - 1)) : c.crew;
+        if (!here || c.dead & (1 << i)) continue;
+        // Feridos se encolhem no banco (mesmo deslocamento da cabine).
+        const [x, height, offset] = spots[i];
+        const hurt = c.wound & (1 << i) && (c.kind !== BUS || i === 0);
+        const y = height - (hurt ? .08 : 0), z = offset + (hurt ? .07 : 0);
+        const torso = volume(o, d, x, y, z, .208, .252, .163);
+        const skull = volume(o, d, x, y + .31, z + .04, .112, .142, .122);
+        const enter = Math.min(skull, torso);
+        if (enter >= distance) continue;
+        distance = enter;
+        head = skull < torso;
+        victim = i;
+    }
+    return victim < 0 ? null : { victim, head, distance };
+}
+
+// Doze marcas independentes, em coordenadas da peça antes da deformação.
+// Substituir a lista, em vez de mutá-la, conserva a gravação e permite à GPU
+// reaproveitar a mesma linha de textura se a lista não mudou.
+export const PUNCTURES = 12;
+export function puncture(c, at, material = 1) {
+    // Bits 0–3: pneus, 4–7: luzes. Cada grupo começa pela frente,
+    // esquerda e direita. O dano funcional permanece mesmo na 13ª marca.
+    if (material === 2 || material === 3) {
+        const side = twoWheels(c) ? 3 : at[0] > 0 ? 1 : 2;
+        c.faults |= side << ((at[2] > 0 ? 0 : 2) + (material === 2 ? 0 : 4));
+    }
+    const old = c.punctures || [];
+    for (let i = 0; i < old.length; i += 4) {
+        if ((old[i] - at[0]) ** 2 + (old[i + 1] - at[1]) ** 2 + (old[i + 2] - at[2]) ** 2 < .009 ** 2) return false;
+    }
+    c.punctures = [at[0], at[1], at[2], material, ...old.slice(0, 4 * (PUNCTURES - 1))];
+    return true;
+}
+export function validPunctures(values) {
+    return values === undefined || Array.isArray(values) && values.length <= PUNCTURES * 4 && values.length % 4 === 0 &&
+        values.every((v, i) => i % 4 === 3 ? Number.isInteger(v) && v >= 1 && v <= 4 : Number.isFinite(v) && Math.abs(v) < 7);
 }
 
 /**
@@ -78,18 +157,19 @@ export function trace(c, body, top, point, dir, riders = seats(c), surface = nul
     const magnitude = Math.hypot(...d);
     if (!magnitude) return null;
     for (let i = 0; i < 3; i++) d[i] /= magnitude;
-    if (twoWheels(c)) {
-        const [y, u] = body.seat;
-        const trunk = off(o, d, [0, y + 0.38, u + 0.1]), head = off(o, d, [0, y + 0.78, u + 0.22]);
-        const hit = c.crew && !c.deployed && (trunk < 0.3 ** 2 || head < 0.17 ** 2);
-        return { at: o, pane: 0, victim: hit ? 0 : -1, head: head < 0.17 ** 2 };
+    if (surface || twoWheels(c)) {
+        const at = surface?.at ?? o;
+        const struck = surface?.contact === undefined
+            ? occupant(c, body, at, surface?.dir ?? d, riders, surface ? DEEP : Infinity)
+            : surface.contact;
+        return { at, pane: surface?.pane ?? 0, victim: struck?.victim ?? -1, head: !!struck?.head };
     }
     const bus = body.L > 9, half = body.W / 2;
     const wide = (y) => half * (y > body.belt ? 1 - (bus ? 0.04 : 0.24) * (y - body.belt) / (body.roof - body.belt) : 1);
     const inside = (p) => p[1] > body.ground && p[1] < top(p[2]) && Math.abs(p[0]) < wide(p[1]) && Math.abs(p[2]) < body.L / 2;
-    const p = surface?.at ?? [...o];
+    const p = [...o];
     let gone = 0;
-    while (!surface && !inside(p) && gone < 7) {
+    while (!inside(p) && gone < 7) {
         gone += STEP;
         for (let i = 0; i < 3; i++) p[i] = o[i] + d[i] * gone;
     }
@@ -104,20 +184,8 @@ export function trace(c, body, top, point, dir, riders = seats(c), surface = nul
         else if (p[2] < -0.3 * body.L / 2) pane = REAR;
     } else if (glassy && p[2] > 0 && !side) pane = FRONT;
     if (pane === FRONT && d[2] > 0 || pane === REAR && d[2] < 0) pane = 0;
-    if (surface) pane = surface.pane;
-    let victim = -1, head = false, near = DEEP;
-    places(body, bus ? 'bus' : '').forEach((s, i) => {
-        const here = i ? riders & (1 << (i - 1)) : c.crew;
-        if (!here || (c.dead || 0) & (1 << i)) return;
-        const skull = off(p, d, [s[0], s[1] + 0.34, s[2] + 0.04]) < SKULL ** 2;
-        if (!skull && off(p, d, s) > TRUNK ** 2) return;
-        const far = Math.hypot(s[0] - p[0], s[1] - p[1], s[2] - p[2]);
-        if (far >= near) return;
-        near = far;
-        victim = i;
-        head = skull;
-    });
-    return { at: p, pane, victim, head };
+    const struck = occupant(c, body, p, d, riders);
+    return { at: p, pane, victim: struck?.victim ?? -1, head: !!struck?.head };
 }
 
 // Quatro centros de fratura por para-brisa em ordem de chegada. Pancada de chapa

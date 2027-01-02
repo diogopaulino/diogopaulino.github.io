@@ -22,6 +22,7 @@ import { createProps, createHalos } from './props.js';
 import { LAMPS } from './lights.js';
 import { DUSK } from './batch.js';
 import { SolidMap, createSpace, DAY } from './space.js';
+import { indexSurface } from './superficies.js';
 import { furniture } from './quebra.js';
 
 const BUDGET = 7;
@@ -114,6 +115,9 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         yield;
         range();
         const space = new SolidMap(x0);
+        // Guarde os limites de todas as peças antes de ocultar as que já
+        // caíram no jogo salvo. Uma restauração pode repor esses índices.
+        for (const mesh of fixed.root.children) indexSurface(mesh);
         const street = furniture(group, props, space, broken, damage, onHit);
         street.setNight(night);
         parts.push(street);
@@ -125,10 +129,13 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         });
         const matter = [];
         for (const g of [fixed.root, terrain.root, ...parts.filter((p) => p.root && !p.vegetation).map((p) => p.root)]) {
-            g.traverse((o) => { if (o.isMesh && !o.userData.ghost) matter.push(o); });
+            g.traverse((o) => { if (o.isMesh) matter.push(o); });
         }
         yield;
+        const surfaces = [];
         for (const mesh of matter) {
+            if (indexSurface(mesh)) surfaces.push(mesh);
+            if (mesh.userData.ghost) continue;
             space.layer = mesh.userData.day ? DAY : 1;
             yield* space.scan(mesh);
         }
@@ -140,7 +147,7 @@ export function createSectors({ scene, quality, batch, pool, extras = [], onChan
         const ranged = [];
         terrain.root.traverse((o) => { if (o.isMesh && o.castShadow) casters.push(o); });
         group.traverse((o) => { if (o.isMesh && o.userData.reach) ranged.push(o); });
-        loaded.set(i, { index: i, x0, street, group, terrain, props, garden, fixed, halos, parts, blockers, solids, space, casters, ranged });
+        loaded.set(i, { index: i, x0, street, group, surfaces, terrain, props, garden, fixed, halos, parts, blockers, solids, space, casters, ranged });
         onChange?.();
     }
 

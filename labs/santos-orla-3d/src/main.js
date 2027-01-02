@@ -70,6 +70,7 @@ import { UI } from './ui.js';
 import { bindTaps, toSegment } from './toque.js';
 import { CityGuide, viewOf } from './guia.js';
 import { DUSK } from './batch.js';
+import { trailStop } from './passaporte.js';
 import { SPOTS, spotById, spotDistance } from './catalogo.js';
 
 const MAX_DT = 1 / 20;
@@ -188,6 +189,7 @@ class App {
             const raw = localStorage.getItem(STORAGE_KEY);
             const parsed = raw ? JSON.parse(raw) : null;
             if (!parsed || typeof parsed !== 'object') return fallback;
+            if (!Array.isArray(parsed.postcards)) delete parsed.postcards;
             if (!Array.isArray(parsed.visited)) delete parsed.visited;
             if (!Number.isFinite(parsed.volume)) delete parsed.volume;
             if (!(parsed.sens >= 0.3 && parsed.sens <= 2.5)) delete parsed.sens;
@@ -285,7 +287,7 @@ class App {
         this.player.space = this.world.sectors.space;
         this.player.space.onHit = (type, x, z, speed) => {
             this.world.parts.life?.impact?.(x, z, speed);
-            if (type === 'carrinho' || type === 'reboque') this.trade.alarm(x, z);
+            if (type === 'carrinho' || type === 'reboque' || type === 'tenda') this.trade.alarm(x, z);
             const rx = x - this.player.x, rz = z - this.player.z;
             this.audio.furniture(type, speed, Math.hypot(rx, rz), (rz * Math.sin(this.player.look) - rx * Math.cos(this.player.look)) / 6);
         };
@@ -446,7 +448,7 @@ class App {
     }
 
     bikeAvailable() {
-        return !this.player.sea.on && this.missions.id !== 'resgate' && !this.player.vehicle &&
+        return !this.player.sea.on && this.missions.id !== 'resgate' && this.missions.id !== 'pesca' && !this.player.vehicle &&
             this.state === 'playing' && this.rig.phase === 'walk' && !this.training.active;
     }
 
@@ -638,7 +640,7 @@ class App {
         this.mapa = new Mapa($('streetMap'));
         this.patrol = new Patrulha(this);
         this.missions = new Missions(this);
-        this.stalls = new Barracas(this);
+        this.world.stalls = this.stalls = new Barracas(this);
         this.effects = new Efeitos(this);
         this.actionKit = new Acao(this);
         this.caderno = new Caderno(this);
@@ -1282,6 +1284,19 @@ class App {
         if (this.discoverT <= 0) {
             const found = SPOTS.find((s) => !this.visited.has(s.id) && spotDistance(s, px, pz) <= DISCOVER_RADIUS);
             if (found) this.discover(found);
+        }
+        // O passaporte só avança depois do carimbo. Se dois lugares ficam
+        // juntos, não apague a seta no intervalo entre os avisos do guia.
+        if (this.pinned?.trail) {
+            if (this.visited.has(this.pinned.id)) {
+                this.pinned = trailStop(this, this.pinned.trail);
+                if (!this.pinned) {
+                    this.ui.toast('Roteiro completo! Receba o prêmio na carteira.', 4400);
+                    this.audio.chime(true);
+                }
+            }
+            this.target = this.pinned;
+            return;
         }
         // Sem destino escolhido, a seta leva ao próximo capítulo da história.
         const chapter = !onIsland(pz) && !this.pinned && this.missions.next;

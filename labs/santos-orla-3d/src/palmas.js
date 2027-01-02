@@ -27,6 +27,7 @@ import { boxGeo, hipRoofGeo } from './masonry.js';
 import { palmKit, plant, shrubKit, treeKit } from './flora.js';
 import { night } from './lights.js';
 import { launchGeometry, shipMaterial } from './navios.js';
+import { indexSurface } from './superficies.js';
 import { SolidMap } from './space.js';
 
 /** Contorno do OSM em volta do centro. */
@@ -708,6 +709,10 @@ export function createPalmas(quality, far) {
             }
         }
         const stones = new THREE.Group();
+        // As pedras e árvores têm círculos no mapa a pé. Para os disparos,
+        // guarde as instâncias reais do costão e apenas os troncos na lista.
+        part.trees = trunks.slice();
+        const coast = [];
         const m = new THREE.Matrix4();
         const q = new THREE.Quaternion();
         const e = new THREE.Euler();
@@ -717,6 +722,7 @@ export function createPalmas(quality, far) {
             rocks[i].forEach((r, k) => {
                 m.compose(new THREE.Vector3(r.x, r.y, r.z), q.setFromEuler(e.set(r.rx, r.ry, r.rz)), new THREE.Vector3(r.s, r.sy, r.s));
                 mesh.setMatrixAt(k, m);
+                coast.push({ geometry: g, visible: true, isMesh: true, matrixWorld: m.clone(), userData: {} });
                 mesh.setColorAt(k, tone.setScalar(0.8 + rnd() * 0.35));
                 if (r.y > 1.2) trunks.push({ x: r.x, z: r.z, r: r.s * 0.85 });
             });
@@ -754,6 +760,7 @@ export function createPalmas(quality, far) {
         const space = new SolidMap(CX + X0, { width: NX * STEP, z0: CZ + Z0, z1: CZ + Z0 + NZ * STEP, top: 24 });
         for (const b of [...ctx.fills, ...trunks]) space.fill(b);
         for (const mesh of [...meshes, ...fixed.root.children]) if (!mesh.userData.ghost) for (const _ of space.scan(mesh));
+        part.surfaces = [land, ...meshes, ...fixed.root.children, ...coast].filter(indexSurface);
         part.space = space;
         part.built = true;
     }

@@ -31,7 +31,7 @@ export class Assalto {
         const ux = Math.sin(p.look), uz = Math.cos(p.look);
         let best = null, score = Infinity;
         this.life.forEachTarget((o, type) => {
-            if (type !== 'person' || !o.pedestrian || o.child || o.fall || o.threat || this.used.has(o.pedestrian)) return;
+            if (type !== 'person' || !o.pedestrian || o.child || o.fall || o.threat || o.flee || o.panic > 0 || this.used.has(o.pedestrian)) return;
             const pos = o.h.object.position;
             const dx = pos.x - p.x, dz = pos.z - p.z;
             if (dx * dx + dz * dz > 9 || Math.abs(pos.y - p.y) > 0.9) return;
@@ -78,7 +78,7 @@ export class Assalto {
             x: p.x, z: p.z, time: flees ? 0.58 : 1.36 + 0.42 * o.caution,
             amount: flees || o.caution < 0.12 ? 0 : 9 + Math.floor(31 * ((o.caution * 17) % 1))
         };
-        o.alarm = null;
+        o.alarm = o.aimFear = null;
         a.talk?.react('assalto', o);
         a.patrol.state.report(p, 'Assalto', source === 'Vítima' ? 2 : 3, source);
         a.actionT = 0;

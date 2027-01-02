@@ -402,8 +402,8 @@ export class Reforcos {
         app.scene.add(this.root);
     }
 
-    hit(o, type = 'officer', dx = 1, dz = 0, speed = 8, how) {
-        if (!(o?.ready || o?.stagger) || type !== 'officer' || !knockDown(o, type, dx, dz, speed, this.app.player.space, how)) return false;
+    hit(o, type = 'officer', dx = 1, dz = 0, speed = 8, how, part) {
+        if (!(o?.ready || o?.stagger) || type !== 'officer' || !knockDown(o, type, dx, dz, speed, this.app.player.space, how, part)) return false;
         o.ready = false;
         this.app.world.parts?.life?.startle(o.x, o.z);
         return true;

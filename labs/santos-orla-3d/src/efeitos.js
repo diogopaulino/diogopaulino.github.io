@@ -8,6 +8,7 @@
  *   sangue     gotas que mancham onde caem e poça que se abre em 25 s sob quem não levanta; as 70
  *              manchas mais recentes ficam, escurecem em 40 s e a chuva lava em 20 s
  */
+import { ImpactMarks } from './marcas.js';
 import * as THREE from 'three';
 import { groundY, unwarpZ, worldGroundY } from './config.js';
 import { carSpecs } from './cars.js';
@@ -99,15 +100,13 @@ export class Efeitos {
         this.grains = batch(app.scene, 'vidro', 90, glassGrain(), {
             specular: 0xefffff, shininess: 65
         }, THREE.MeshPhongMaterial);
-        this.holes = batch(app.scene, 'furos', 40, new THREE.CircleGeometry(1, 10), {
-            color: 0x14110f, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
-        });
+        this.marks = new ImpactMarks(app.scene);
         this.stains = batch(app.scene, 'manchas', 70, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), {
             map: splat(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
         });
         this.spots = [];
         this.shards = Array.from({ length: 90 }, () => ({ life: 0 }));
-        this.shard = this.hole = this.leak = 0;
+        this.shard = this.leak = 0;
         this.ages = new Float32Array(this.rubber.instanceMatrix.count);
         this.cloud = Array.from({ length: this.smoke.instanceMatrix.count }, () => ({}));
         this.bit = new THREE.Object3D();
@@ -122,9 +121,10 @@ export class Efeitos {
         this.ages.fill(0);
         for (const p of this.cloud) p.life = 0;
         for (const p of this.shards) p.life = 0;
-        this.shard = this.hole = 0;
+        this.shard = 0;
+        this.marks.reset();
         this.spots.length = 0;
-        for (const mesh of [this.rubber, this.smoke, this.sparks, this.chips, this.grains, this.holes, this.stains]) {
+        for (const mesh of [this.rubber, this.smoke, this.sparks, this.chips, this.grains, this.stains]) {
             mesh.count = 0;
             mesh.visible = false;
         }
@@ -173,7 +173,7 @@ export class Efeitos {
         if ((x - this.app.camera.position.x) ** 2 + (z - this.app.camera.position.z) ** 2 > 3600) return;
         const height = pane === FRONT ? body.belt + ((c.holes >>> 5) & 7) / 7 * (bus ? 1.3 : .6) :
             bus ? (side ? 2.05 : 2.34) : body.belt + .23;
-        this.glass(x, c.y + height, z, pane === FRONT ? 7 : 34,
+        this.glass(x, (c.y ?? worldGroundY(c.x, c.z)) + height, z, pane === FRONT ? 7 : 34,
             end * sn + side * cs, end * cs - side * sn, c);
         this.app.audio?.glass?.(pane === FRONT ? 'trinca' : 'estoura', height);
     }
@@ -234,26 +234,34 @@ export class Efeitos {
      * Onde a bala pegou. `n` é a normal da superfície. Metal solta faísca (acao.js); parede e
      * calçada soltam reboco, pó e ficam furadas; areia e grama só levantam terra.
      */
-    bullet(kind, x, y, z, n) {
+    bullet(kind, x, y, z, n, surface, dislodged = false) {
+        if (kind === 'water') {
+            this.puffAt(x, y, z, { vy: 1.8, size: .12, grow: .32, tone: [.78,.92,.99], life: .26 });
+            this.app.audio?.water?.('stroke');
+            return;
+        }
         const soft = kind === 'sand' || kind === 'earth';
-        const tone = kind === 'sand' ? [0.76, 0.66, 0.48] : kind === 'earth' ? [0.36, 0.28, 0.18] : [0.66, 0.63, 0.58];
-        for (let i = 0; i < 3; i++) this.puffAt(x + n.x * 0.05, y + n.y * 0.05, z + n.z * 0.05, {
+        const mark = !soft && !dislodged && this.marks.hit(kind, x, y, z, n, surface);
+        if (mark === 'open') return;
+        if (mark === 'break' || mark === 'crack') {
+            this.glass(x, y, z, mark === 'crack' ? 5 : kind === 'lamp' ? 13 : 37, n.x * .42, n.z * .42);
+            this.app.audio?.glass?.(mark === 'crack' ? 'trinca' : 'estoura', y - worldGroundY(x,z));
+            return;
+        }
+        if (kind === 'metal') {
+            this.app.audio?.clank?.();
+            for (let i = 0; i < 4; i++) this.chip(x,y,z,n.x + Math.random() - .5, n.y + Math.random(),
+                n.z + Math.random() - .5, .006, [.58,.57,.55], 1, .36, 1.7);
+            return;
+        }
+        if (kind === 'cloth') return;
+        const tone = kind === 'wood' ? [.48,.27,.115] : kind === 'sand' ? [0.76, 0.66, 0.48] : kind === 'earth' ? [0.36, 0.28, 0.18] : [0.66, 0.63, 0.58];
+        for (let i = 0; i < (kind === 'wood' ? 1 : 3); i++) this.puffAt(x + n.x * 0.05, y + n.y * 0.05, z + n.z * 0.05, {
             vx: n.x * (0.5 + i * 0.5) + (Math.random() - 0.5) * 0.4, vy: n.y * (0.8 + i * 0.5) + 0.25, vz: n.z * (0.5 + i * 0.5) + (Math.random() - 0.5) * 0.4,
             life: 0.5 + i * 0.22, size: 0.08 + 0.05 * i, grow: 0.8, tone, alpha: 0.42
         });
         for (let i = 0; i < 7; i++) this.chip(x, y, z, n.x * 2 + (Math.random() - 0.5) * 2.4, n.y * 2.4 + Math.random() * 2, n.z * 2 + (Math.random() - 0.5) * 2.4,
-            0.008 + Math.random() * 0.016, tone, 1, 1.2 + Math.random() * 0.6);
-        if (soft) return;
-        const mesh = this.holes;
-        const i = this.hole++ % mesh.instanceMatrix.count;
-        this.bit.position.set(x + n.x * 0.006, y + n.y * 0.006, z + n.z * 0.006);
-        this.bit.quaternion.setFromUnitVectors(forward, this.velocity.copy(n));
-        this.bit.scale.setScalar(0.022 + Math.random() * 0.01);
-        this.bit.updateMatrix();
-        mesh.setMatrixAt(i, this.bit.matrix);
-        mesh.geometry.attributes.color.setXYZW(i, 1, 1, 1, 0.9);
-        mesh.count = Math.min(this.hole, mesh.instanceMatrix.count);
-        mesh.visible = mesh.instanceMatrix.needsUpdate = mesh.geometry.attributes.color.needsUpdate = true;
+            kind === 'wood' ? .005 : .008 + Math.random() * .016, tone, 1, 1.2 + Math.random() * .6, kind === 'wood' ? 4.4 : 1);
     }
 
     // Unir os contatos dos pneus, sem desenhar um novo par por quadro a baixa
@@ -330,6 +338,7 @@ export class Efeitos {
 
     update(dt) {
         if (dt <= 0 || this.app.paused) return;
+        this.marks.update();
         const c = this.app.driver.car;
         const same = c && this.car === c;
         this.lock = Math.max(0, this.lock - dt);

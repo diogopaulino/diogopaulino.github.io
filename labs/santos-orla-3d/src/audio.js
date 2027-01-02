@@ -293,6 +293,13 @@ export class OrlaAudio {
         this._step(900, 0.09, 0.42, 0.2, 0.02);
     }
 
+    /** Borracha perfurada. Só o primeiro furo solta a pressão da roda. */
+    tyre(air) {
+        if (!this.live) return;
+        this._step(165, .075, .8, 0);
+        if (air) this._step(3500, .63, .22, .1, .02);
+    }
+
     /** Laminado retém os fragmentos. No temperado, os grãos chegam ao chão após a queda. */
     glass(kind, height = 1.1) {
         if (!this.live) return;

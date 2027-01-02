@@ -18,12 +18,12 @@ const AHEAD = 0.95, WHEEL = 0.27, MAX = 6;
 export const HAWKS = ['milho', 'mate', 'sorvete', 'mate'];
 
 export function canServe(w) {
-    return w && !w.gone && !w.flee && !w.fall && !w.threat && !w.stagger && !w.alarm && !w.danger && !(w.panic > 0);
+    return w && !w.gone && !w.flee && !w.fall && !w.threat && !w.aimFear && !w.stagger && !w.alarm && !w.danger && !(w.panic > 0);
 }
 
 /** O alcance parte da caixa que o ambulante empurra. A voz sai de quem a empurra. */
 export function hawkerShop(w) {
-    if (!w.hawk || !w.seen || !canServe(w)) return null;
+    if (!HAWKS.includes(w.hawk) || !w.seen || !canServe(w)) return null;
     const seller = { x: w.lx, z: w.lz };
     const counter = w.hawk === 'mate' ? seller : w.left;
     if (!counter || counter.broken) return null;

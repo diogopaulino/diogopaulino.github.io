@@ -22,7 +22,7 @@ export const ACTS = [
     { name: 'Contra a maré', ids: ['fita', 'perseguicao', 'baia', 'retreta'] },
     { name: 'Acerto de contas', ids: ['acerto'] }
 ];
-export const JOBS = ['taxi', 'pedal', 'foto', 'bateria', 'marlimpo', 'remada'];
+export const JOBS = ['taxi', 'pedal', 'foto', 'bateria', 'marlimpo', 'remada', 'pesca'];
 export const CHAPTERS = ACTS.flatMap((a) => a.ids);
 
 export const RANKS = [
@@ -119,6 +119,11 @@ export const BRIEF = {
         why: 'A maré trouxe garrafa, sacola e isopor para a Ponta da Praia. O pessoal da canoagem paga quem ajudar a tirar tudo de lá.',
         todo: ['Reme em pé até cada lixo que a seta mostrar', 'Passe por cima para recolher', 'Junte pelo menos quatro em 3 minutos. Os oito valem bônus'],
         tip: { keys: 'Shift rema forte · solte antes de virar', touch: 'Remar forte ganha tempo nas retas. Solte antes de virar.' }, prize: 'Até R$ 130'
+    },
+    pesca: {
+        why: 'O pessoal do Deck quer registrar as tainhas que passam pela entrada do porto. Você ganha por três capturas com soltura e um bônus se acertar de primeira.',
+        todo: ['Lance a linha no Deck do Pescador', 'Quando a boia afundar, fisgue antes que o tempo acabe', 'Solte três tainhas no mar'],
+        tip: { keys: 'E lança a linha e fisga. Espere a boia afundar antes de apertar de novo.', touch: 'Toque em Lançar. Espere a boia afundar para tocar em Fisgar.' }, prize: 'Até R$ 120'
     },
     remada: {
         why: 'A turma do caiaque marcou uma volta com boias no mar calmo do Canal 6. O recorde deles é de 2 minutos e 10 segundos.',

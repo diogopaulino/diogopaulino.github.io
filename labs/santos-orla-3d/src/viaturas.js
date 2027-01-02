@@ -69,7 +69,7 @@ function dispatch(p, state, cars, lanes, fx, radius, playerX, junctions) {
             lane, dir, x, cz: lane.z, z: warpZ(x, lane.z), yaw: Math.atan2(dir, dir * warpSlope(x, lane.z)), v: 9,
             gen: p.gen + 1, active: true, from: null, sideSpeed: 0, wait: 0, brake: 0,
             deployed: false, held: null, returnRight: false, retry: 0, pass: false, off: false,
-            damage: 0, frontDent: 0, rearDent: 0, panes: 0, holes: 0, dead: 0, left: 0, wound: 0, impact: 0, blockAt: null, giveWay: 0,
+            damage: 0, frontDent: 0, rearDent: 0, panes: 0, holes: 0, holeOffsets: 0, punctures: null, faults: 0, dead: 0, left: 0, wound: 0, impact: 0, blockAt: null, giveWay: 0,
             replyT: 0, honkT: 0, responding: false, role: 'patrol'
         });
         cars.push(p);

@@ -1,19 +1,25 @@
 /**
- * Ações a pé. A mira usa o eixo óptico da câmera, mas o segundo teste parte do
- * corpo, para que olhar por cima de um obstáculo não permita atravessá-lo.
+ * Ações a pé e disparos ao volante de carros. A mira usa o eixo óptico
+ * da câmera, mas o segundo teste parte do corpo ou do banco do motorista,
+ * para que olhar por cima de um obstáculo não permita atravessá-lo.
  * A patrulha recebe só o resultado. Trânsito e vida animam as próprias entidades.
  *
  * Disparo: segurar repete a cada 0,23 s. A dispersão parte de 0,2° parado, soma 0,6° andando
  * e 0,35° por tiro seguido, e se fecha em 0,6 s. Cada tiro ergue a vista 0,9° e devolve 60%.
  * No toque, a mira se prende a quem estiver a menos de 5° do centro e a até 38 m, sem parede
- * no meio. O traço percorre a trajetória a 260 m/s.
+ * no meio. Para condutores, o limite é 3° e 30 m, com a saída da cabine
+ * livre ou envidraçada. O traço percorre a trajetória a 260 m/s.
  */
+import { shotSurface, waterLevel } from './superficies.js';
 import { glyph } from './icones.js';
+import { stampCloth } from './corpo.js';
+import { aimCenter, personSurface } from './alvos.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GOLPES, bodyAt, contactHeight, swing } from './golpes.js';
-import { twoWheels } from './frota.js';
+import { BUS, FROTA, twoWheels } from './frota.js';
+import { MOTOS } from './motos.js';
 import { CITY_NORTH, ZONES, onIsland, unwarpZ, worldGroundY } from './config.js';
 
 const MAG = 12;
@@ -116,8 +122,8 @@ function weapon() {
     return { model, hands, flash, jabHand };
 }
 
-// Volumes locais orientados com o veículo. As caixas usam a altura de cada
-// avatar, inclusive os sentados, e preservam o ponto de contato em metros.
+// Alvos dos disparos em coordenadas de mundo. Golpes de luta usam volumes
+// de contato mais largos, inclusive sobre o banco e na ciclovia.
 export class Impact {
     constructor(app) {
         this.app = app;
@@ -127,6 +133,15 @@ export class Impact {
         this.point = vec();
         this.agent = (o, type) => {
             const h = o.h;
+            if (this.shooting && (h.palette || h.object.isSkinnedMesh)) {
+                const surface = personSurface(o, type, this.ray, this.distance);
+                if (!surface) return;
+                this.distance = surface.distance;
+                this.surface = surface;
+                this.type = surface.part === 'frame' ? 'cycle' : type;
+                this.target = o;
+                return;
+            }
             const pos = h.object.position;
             const height = type === 'bike' ? 1.74 : (h.height || 1.75) * (o.seated ? .82 : 1);
             const width = type === 'bike' ? .4 : .27;
@@ -135,8 +150,10 @@ export class Impact {
         this.car = c => {
             if (c.off || (c.x - this.ray.origin.x) ** 2 + (c.z - this.ray.origin.z) ** 2 > (this.distance + 7) ** 2) return;
             const y = c.y ?? worldGroundY(c.x, c.z);
-            this.test(c, c.police ? 'police' : 'car', c.x, y, c.z, (c.wid || 1.82) / 2,
-                twoWheels(c) && c.crew && !c.deployed ? 1.72 : HEIGHTS[c.kind] || 1.5, (c.len || 4.4) / 2, c.yaw ?? Math.PI / 2);
+            const bike = twoWheels(c), pad = this.shooting && this.app.world.parts.traffic.surface ? .17 : 0;
+            const width = bike && c.lying && pad ? 1.5 : (c.wid || 1.82) / 2 + pad;
+            this.test(c, c.police ? 'police' : 'car', c.x, y, c.z, width,
+                bike && c.crew && !c.deployed ? 1.92 : (HEIGHTS[c.kind] || 1.5) + pad, (c.len || 4.4) / 2 + pad, c.yaw ?? Math.PI / 2);
         };
     }
 
@@ -161,7 +178,7 @@ export class Impact {
         // carroceria, inclusive quando passa acima do capô ou entre duas quinas.
         const traffic = this.app.world.parts.traffic;
         let surface = null;
-        if (this.shooting && (type === 'car' || type === 'police') && !twoWheels(entity) && traffic.surface) {
+        if (this.shooting && (type === 'car' || type === 'police') && traffic.surface) {
             surface = traffic.surface(entity, ray, this.distance);
             if (!surface) return;
             dist = surface.distance;
@@ -194,7 +211,22 @@ export class Impact {
         const { traffic } = world.parts;
         for (const c of traffic.cars) this.car(c);
         traffic.forEachParked(this.car);
-        for (const b of world.blockers()) this.obstacle(b);
+        const surface = this.shooting ? shotSurface(world, this.ray, this.distance) : undefined;
+        if (surface === undefined) {
+            for (const b of world.blockers()) this.obstacle(b);
+        } else {
+            if (surface) {
+                this.type = 'object';
+                this.target = null;
+                this.distance = surface.distance;
+                this.surface = surface;
+            }
+            // Os bloqueadores de câmera do setor são aproximações grandes.
+            // Só volumes de missão montados fora dele ainda precisam da caixa.
+            for (const part of Object.values(world.parts)) {
+                if (part.blockers && !part.surfaces) for (const b of part.blockers) this.obstacle(b);
+            }
+        }
         // Os retângulos de trânsito são estáveis. Já testamos as caixas giradas
         // acima, sem os cantos vazios do retângulo que envolve cada carro.
         if (player.blockers?.length > (traffic.footprints?.length ?? 0)) {
@@ -205,17 +237,32 @@ export class Impact {
         // célula ou um poste estreito, mesmo num gesto diagonal.
         // Quem está sentado ou no aparelho ocupa a própria célula do móvel: ela não o protege.
         const seat = this.aimed ?? this.target?.h?.object?.position;
-        const held = seat && player.space?.solid(seat.x, seat.z, .055);
+        const held = surface === undefined && seat && player.space?.solid(seat.x, seat.z, .055);
         for (let t = .05; t < this.distance; t += .1) {
             const { x, y, z } = this.ray.at(t, this.point);
             if (held && (x - seat.x) ** 2 + (z - seat.z) ** 2 < .81) continue;
             const ground = worldGroundY(x, z);
-            if (y <= Math.max(0, ground) || (!onIsland(z) && z < CITY_NORTH) ||
-                (y < ground + 2.7 && player.space?.solid(x, z, .055))) {
+            const sea = this.shooting && y < 1.1 && ground < 1.1 ? waterLevel(world, x, z, this.app.time) : 0;
+            const floor = y <= Math.max(sea, ground);
+            if (floor || (!onIsland(z) && z < CITY_NORTH) ||
+                (surface === undefined && y < ground + 2.7 && player.space?.solid(x, z, .055))) {
                 this.type = 'object';
                 this.target = null;
                 this.surface = null;
                 this.distance = t;
+                // O passo de 10 cm é uma busca inicial. Refinar o ponto até
+                // menos de 1 mm evita enterrar a marca no piso inclinado.
+                if (floor && this.shooting) {
+                    let low = Math.max(0, t - .1);
+                    for (let i = 0; i < 7; i++) {
+                        const mid = (low + this.distance) / 2;
+                        const v = this.ray.at(mid, this.point);
+                        const height = sea > ground ? waterLevel(world, v.x, v.z, this.app.time) : worldGroundY(v.x, v.z);
+                        if (v.y > height) low = mid;
+                        else this.distance = mid;
+                    }
+                    if (sea > ground) this.surface = { kind: 'water', normal: up };
+                }
                 break;
             }
         }
@@ -342,38 +389,55 @@ export class Acao {
     get available() {
         const a = this.app;
         const p = a.player;
+        const car = p.vehicle;
+        const driving = car && car === a.driver?.car && !car.boat && !twoWheels(car) && car.kind !== BUS &&
+            !car.crewless && !car.passenger && !a.driver.fare && !a.boarding?.active && !a.missions.id;
         return a.state === 'playing' && !a.paused && a.rig.phase === 'walk' &&
-            !p.vehicle && !p.riding && !p.seat && !p.seated && !p.down && !a.brawl?.out && !a.patrol.prison.active && !a.race.active &&
-            !a.missions.foto.active && !a.missions.tape.el.open;
+            (!car || driving) && !p.riding && !p.seat && !p.seated && !p.down && !a.brawl?.out && !a.patrol.prison.active && !a.race.active &&
+            !a.missions.foto.active && a.missions.id !== 'pesca' && !a.missions.tape.el.open;
     }
 
-    reset() {
+    reset(rounds = MAG) {
         this.armed = false;
-        this.rounds = MAG;
+        this.rounds = rounds;
         this.cool = this.loading = this.recoil = this.check = 0;
         this.triggered = false;
         this.held.clear();
         this.spread = this.climb = this.turnBack = 0;
         this.item.model.visible = this.item.flash.visible = this.tracer.visible = this.spark.visible = false;
         this.item.jabHand.visible = false;
-        this.reticle.classList.remove('impact');
+        this.reticle.classList.remove('impact', 'locked');
         this.toggleButton.hidden = this.ammo.hidden = this.reticle.hidden = this.touch.hidden = true;
         this.toggleButton.setAttribute('aria-pressed', 'false');
-        this.app.ui.els.hud.classList.remove('aiming');
+        this.app.ui.els.hud.classList.remove('aiming', 'drive-shot');
+        this.driving = false;
+    }
+
+    syncDriving() {
+        const driving = !!this.app.player.vehicle;
+        if (driving !== this.driving) {
+            // Limpa um gatilho segurado ao entrar ou sair, inclusive antes
+            // do primeiro quadro, conservando o pente da partida carregada.
+            this.reset(this.rounds);
+            this.driving = driving;
+            this.app.ui.els.hud.classList.toggle('drive-shot', driving);
+        }
     }
 
     toggle() {
         if (!this.available || this.app.brawl.blow || this.app.brawl.held) return;
+        this.syncDriving();
         this.armed = !this.armed;
         this.triggered = false;
         this.loading = this.recoil = this.cool = 0;
-        this.item.model.visible = this.armed;
+        this.item.model.visible = this.armed && (!this.driving || this.app.rig.inside);
         this.item.flash.visible = this.tracer.visible = this.spark.visible = false;
         this.reticle.classList.remove('impact');
         this.ammo.hidden = this.reticle.hidden = !this.armed;
         this.toggleButton.setAttribute('aria-pressed', String(this.armed));
         this.app.ui.els.hud.classList.toggle('aiming', this.armed);
         this.triggerLabel();
+        this.touch.hidden = this.driving && !this.armed;
         this.check = 0;
         this.counter();
         if (this.armed) this.app.ui.toast(coarse() ? 'Arraste para mirar · botão vermelho dispara' : 'Arraste para mirar · clique ou J dispara', 2200);
@@ -399,7 +463,7 @@ export class Acao {
     }
 
     fire() {
-        if (!this.available || this.cool > 0 || this.loading) return;
+        if (!this.available || this.cool > 0 || this.loading || (this.app.player.vehicle && !this.armed)) return;
         if (this.armed && !this.rounds) return this.reload();
         this.triggered = this.fresh = true;
     }
@@ -414,13 +478,39 @@ export class Acao {
         if (type === 'person' || type === 'bike') {
             // Crianças e personagens da história não são atingidos.
             if (blow) this.app.brawl.strike(entity, type, dx * k, dz * k, blow);
-            else if (!world.parts.life.spared(entity)) world.parts.life.hit(entity, type, dx * k, dz * k, 8, 'shot');
+            else if (!world.parts.life.spared(entity) && world.parts.life.hit(entity, type, dx * k, dz * k, 8, 'shot', hit.surface?.part)) {
+                if (hit.surface?.cloth) {
+                    entity.fall.cloth = hit.surface.cloth;
+                    stampCloth(entity.h, hit.surface.cloth);
+                }
+            }
+        }
+        else if (type === 'cycle') {
+            // Atingiu o quadro ou o aro, sem acertar o corpo do condutor.
+            if (!world.parts.life.spared(entity)) world.parts.life.hit(entity, 'bike', dx * k, dz * k, 5, 'frame');
         }
         else if (type === 'officer') {
             if (blow) this.app.brawl.strike(entity, type, dx * k, dz * k, blow);
-            else patrol.hitOfficer(entity, dx * k, dz * k, 8, 'shot');
+            else patrol.hitOfficer(entity, dx * k, dz * k, 8, 'shot', hit.surface?.part);
         }
         else if (type === 'police' || type === 'car') hit.car = world.parts.traffic.hit(entity, dx * k, dz * k, point, course, hit.surface);
+    }
+
+    /** Converte o raio da câmera na trajetória a partir do jogador.
+     * A mira enxerga a pessoa atrás do vidro. Se pararmos no vidro ao
+     * traçar do ombro, a paralaxe pode tirar o disparo do banco. */
+    trajectory(origin, direction, sight) {
+        const { player, world } = this.app, { traffic } = world.parts;
+        const contact = sight?.surface?.contact;
+        if (contact && (sight.type === 'car' || sight.type === 'police'))
+            direction.multiplyScalar(contact.distance + .04).add(origin);
+        else direction.copy(this.cast.point);
+        const car = player.vehicle;
+        const start = car ? traffic.gunOrigin(car, this.tmp) : this.tmp.set(player.x, player.y + 1.42, player.z);
+        const reach = direction.sub(start).length();
+        direction.normalize();
+        const exit = car && traffic.shotExit(car, direction);
+        return { start, reach, exit };
     }
 
     shoot() {
@@ -434,30 +524,45 @@ export class Acao {
             this.tall.crossVectors(this.side, direction);
             direction.addScaledVector(this.side, Math.cos(turn) * cone).addScaledVector(this.tall, Math.sin(turn) * cone).normalize();
         }
-        this.cast.trace(camera.position, direction, RANGE);
-        this.aim.copy(this.cast.point);
-        const start = this.tmp.set(player.x, player.y + 1.42, player.z);
-        direction.subVectors(this.aim, start);
-        const reach = direction.length();
-        const hit = this.cast.trace(start, direction.normalize(), reach + .12);
-        this.react(hit, null, direction);
+        const sight = this.cast.trace(camera.position, direction, RANGE);
+        const { start, reach, exit } = this.trajectory(camera.position, direction, sight);
+        const car = player.vehicle, { traffic } = this.app.world.parts;
+        const own = exit && traffic.hit(car, direction.x, direction.z, start, direction, exit);
+        const blocked = exit && !exit.pane;
+        let hit;
+        if (blocked) {
+            this.cast.point.copy(own.at);
+            hit = { type: 'car', entity: car, point: this.cast.point, car: own };
+        } else {
+            if (own?.glass) {
+                this.app.effects.glass(own.at.x, own.at.y, own.at.z, own.glass === 'trinca' ? 8 : 24,
+                    direction.x * .92, direction.z * .92, car);
+                this.app.audio.glass(own.glass, own.at.y - car.y);
+            }
+            // A câmera pode enxergar por cima de uma barreira.
+            hit = this.cast.trace(start, direction, reach + .12);
+        }
+        // Uma pessoa protegida interrompe a trajetória. A patrulha registra
+        // o disparo, mas não anuncia ferimento nem acende a confirmação de acerto.
+        if ((hit?.type === 'person' || hit?.type === 'bike') && this.app.world.parts.life.spared(hit.entity)) hit = null;
+        if (!blocked) this.react(hit, null, direction);
         const { near, yell } = this.app.world.parts.life.gunfire(player.x, player.z);
         this.app.audio.screams(near);
         this.app.talk?.scare(yell);
         this.app.trade?.alarm(player.x, player.z);
-        patrol.shot(hit);
+        patrol.shot(blocked ? null : hit);
         this.rounds--;
         this.cool = .23;
         this.recoil = .18;
         this.counter();
-        this.reticle.classList.toggle('impact', !!hit && hit.type !== 'object');
+        this.reticle.classList.toggle('impact', !!hit && !blocked && hit.type !== 'object');
         this.aim.copy(this.cast.point);
         this.spread = Math.min(1.8, this.spread + .35);
         const { flash } = this.item;
         flash.visible = true;
         flash.material.rotation = Math.random() * 6.28;
         flash.scale.setScalar(.17 + Math.random() * .11);
-        this.spark.visible = !!hit?.car && !hit.car.pane && !hit.car.open;
+        this.spark.visible = !!hit?.car?.fresh && hit.car.material === 1;
         const line = this.tmp.subVectors(this.aim, this.muzzle);
         this.flight = line.length();
         this.flown = 0;
@@ -475,6 +580,35 @@ export class Acao {
         }
     }
 
+    /** Sondagem de ameaça independente do gatilho. Só há traçado quando
+     * alguém está no cone da mira e a origem é a altura da arma do jogador.
+     * Assim a câmera acima do ombro não intimida quem está atrás de um muro. */
+    warn(origin, direction) {
+        const { player, world } = this.app, { life } = world.parts;
+        if (this.loading || this.recoil || !life?.pointed) return;
+        let best = Math.cos(4 * DEG), person = null;
+        life.forEachTarget((o, type) => {
+            if (type !== 'person' || !o.pedestrian || o.flee || o.threat || life.spared(o)) return;
+            const p = o.h.object.position;
+            if ((p.x - player.x) ** 2 + (p.z - player.z) ** 2 > 17 ** 2) return;
+            // Considere também a cabeça e o resto do tronco. Quem se abaixa
+            // continua em alerta se a mira permanecer onde estava o peito.
+            const delta = aimCenter(o, this.side).sub(origin);
+            const t = (delta.x * direction.x + delta.z * direction.z) / Math.max(.01, 1 - direction.y ** 2);
+            delta.y = THREE.MathUtils.clamp(t * direction.y, delta.y - .4, delta.y + (o.aimFear ? .62 : .38));
+            const dot = delta.normalize().dot(direction);
+            if (dot <= best) return;
+            best = dot;
+            person = o;
+        });
+        if (!person) return;
+        const start = this.tmp.set(player.x, player.y + 1.42, player.z);
+        aimCenter(person, this.tall).sub(start);
+        const distance = this.tall.length();
+        const visible = this.cast.trace(start, this.tall.normalize(), distance + .2);
+        if (visible?.type === 'person' && visible.entity === person) life.pointed(person, player.x, player.z);
+    }
+
     /** Quem está mais perto do eixo da mira, com linha livre. Ajusta `direction` para o peito. */
     lock(origin, direction) {
         const { player } = this.app;
@@ -482,7 +616,7 @@ export class Acao {
         this.cast.people((o, type) => {
             const p = o.h.object.position;
             if ((p.x - player.x) ** 2 + (p.z - player.z) ** 2 > LOCK_RANGE ** 2 || (type !== 'officer' && this.app.world.parts.life.spared(o))) return;
-            this.side.set(p.x, p.y + 1.2 * (o.seated ? .7 : 1), p.z).sub(origin).normalize();
+            aimCenter(o, this.side).sub(origin).normalize();
             const angle = this.side.angleTo(direction);
             if (angle >= best) return;
             best = angle;
@@ -495,9 +629,12 @@ export class Acao {
             const seat = (c) => {
                 if (c.off || !c.crew || c.deployed || c.dead & 1 || (c.x - player.x) ** 2 + (c.z - player.z) ** 2 > 900) return;
                 const bike = twoWheels(c), bus = c.kind === 3;
-                const u = bike ? 0 : bus ? 4.87 : .18, w = bike ? 0 : bus ? .64 : .355;
+                const model = FROTA[c.kind], moto = MOTOS[model?.id];
+                const u = bike ? moto.seat[1] + .38 * Math.sin(moto.lean) : bus ? 4.87 : .18;
+                const y = bike ? moto.seat[0] + .36 : bus ? 2.03 : 1.16 + (model?.high || 0);
+                const w = bike ? 0 : bus ? .64 : .355;
                 const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
-                this.side.set(c.x + sn * u + cs * w, (c.y ?? worldGroundY(c.x, c.z)) + (bike ? 1.25 : bus ? 2.05 : 1.16), c.z + cs * u - sn * w).sub(origin).normalize();
+                this.side.set(c.x + sn * u + cs * w, (c.y ?? worldGroundY(c.x, c.z)) + y, c.z + cs * u - sn * w).sub(origin).normalize();
                 const angle = this.side.angleTo(direction);
                 if (angle >= best) return;
                 best = angle;
@@ -511,6 +648,11 @@ export class Acao {
         if (!found) return false;
         const free = this.cast.trace(origin, this.tall, RANGE);
         if (free?.entity !== found) return false;
+        if ((free.type === 'car' || free.type === 'police') && free.surface?.contact?.victim !== 0) return false;
+        if (player.vehicle) {
+            const { exit } = this.trajectory(origin, this.side.copy(this.tall), free);
+            if (exit && !exit.pane) return false;
+        }
         direction.copy(this.tall);
         return true;
     }
@@ -525,13 +667,34 @@ export class Acao {
         if (hit.type === 'car' || hit.type === 'police') {
             const { glass, hurt, victim, alarm, at } = hit.car;
             if (glass) {
-                effects.glass(at.x, at.y, at.z, glass === 'estoura' ? 34 : 9, 0, 0, hit.entity);
+                effects.glass(at.x, at.y, at.z, glass === 'estoura' ? 34 : 9, course.x * .46, course.z * .46, hit.entity);
                 audio.glass(glass, at.y - (hit.entity.y ?? 0));
-            } else if (!hurt && !hit.car.open) audio.clank();
-            if (hurt) effects.blood(at.x + course.x * .3, at.y, at.z + course.z * .3, course.x, course.z, glass === 'trinca' ? .6 : 1.2);
+                const exit = hit.car.exit;
+                if (exit) effects.glass(exit.x, exit.y, exit.z, 21, course.x * .92, course.z * .92, hit.entity);
+            } else if (hit.car.fresh && hit.car.material >= 3) {
+                effects.glass(at.x, at.y, at.z, 7, course.x * .5, course.z * .5, hit.entity);
+                audio.glass('trinca', at.y - (hit.entity.y ?? 0));
+            } else if (!hit.car.open) {
+                if (hit.car.material === 2) audio.tyre(hit.car.deflated);
+                else audio.clank();
+                if (hit.car.fresh && hit.car.material === 1) {
+                    for (let i = -1; i <= 1; i++) effects.chip(at.x, at.y, at.z,
+                        -course.x * .8 + .46 * i, .68 + .23 * i, -course.z * .8 - .37 * i, .005, [.52,.5,.46], 1, .34);
+                }
+            }
+            if (hurt) {
+                const target = hit.car.interior ?? at;
+                effects.blood(target.x, target.y, target.z, course.x, course.z, .55);
+            }
             if (alarm) audio.alarm();
             if (hit.type === 'car' && (glass || hurt) && hurt !== 'dead') this.app.talk?.shout?.('vidro', hit.entity);
             else if (victim === 0 && hurt === 'dead') this.app.talk?.comment?.('corpo', at.x, at.z);
+            return;
+        }
+        if (hit.type === 'cycle') {
+            audio.clank();
+            for (let i = -1; i <= 1; i++) effects.chip(aim.x, aim.y, aim.z,
+                -.5 * course.x + i * .4, .6 - .2 * i, -.5 * course.z - i * .4, .004, [.64, .62, .59], 1, .34);
             return;
         }
         const cloth = hit.type !== 'object';
@@ -541,20 +704,20 @@ export class Acao {
             if (!world.parts.life.spared(hit.entity)) effects.blood(aim.x, aim.y, aim.z, course.x, course.z, 1.3);
             return;
         }
-        const flat = aim.y < ground + .12;
+        const surface = hit.surface;
+        const flat = aim.y < ground + .12 && (!surface || surface.normal.y > .72);
         const z = unwarpZ(aim.x, aim.z);
-        const kind = !flat ? 'wall' : z > ZONES.sandTop ? 'sand' : z > ZONES.garden[0] && z < ZONES.garden[1] ? 'earth' : 'wall';
-        const n = this.normal.set(0, 1, 0);
-        if (!flat) {
-            // A parede não informa a face. Sonda as quatro direções e usa a que está livre.
-            const free = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, w]) => x * course.x + w * course.z < 0 && !player.space?.solid(aim.x + x * .3, aim.z + w * .3, .04));
-            free.sort((a, b) => a[0] * course.x + a[1] * course.z - b[0] * course.x - b[1] * course.z);
-            if (free[0]) n.set(free[0][0], 0, free[0][1]);
-            else n.copy(course).negate();
-            // Placa de praia, cadeira, cooler e guarda-sol caem com o tiro.
-            player.space?.breakAt(aim.x + course.x * .1, aim.z + course.z * .1, .12, 1.6, course.x, course.z);
-        }
-        effects.bullet(kind, aim.x, aim.y, aim.z, n);
+        const kind = surface?.kind === 'water' ? 'water' : !flat ? surface?.kind ?? 'wall' :
+            z > ZONES.sandTop && ground < 2.55 ? 'sand' : z > ZONES.garden[0] && z < ZONES.garden[1] ? 'earth' : 'wall';
+        const n = this.normal.copy(surface?.normal ?? up);
+        if (!surface && !flat) n.copy(course).negate();
+        // Nunca solte uma cadeira só porque a grade dela coincide com um
+        // poste atrás. A peça atingida precisa ser a mesma que a do lote.
+        if (surface?.moving) {
+            const drop = surface.moving.strike?.(aim.x, aim.z, course.x, course.z);
+            if (drop) effects.bullet(kind, aim.x, aim.y, aim.z, n, null, true);
+            else effects.bullet(kind, aim.x, aim.y, aim.z, n, surface);
+        } else effects.bullet(kind, aim.x, aim.y, aim.z, n, surface);
         world.parts.life.startle?.(aim.x, aim.z);
     }
 
@@ -592,9 +755,26 @@ export class Acao {
     pose() {
         const { camera, rig, player: p } = this.app;
         const { model, hands } = this.item;
+        const car = p.vehicle;
         const b = p.human.bones;
         const kick = this.recoil * (rig.reducedMotion ? .3 : 1);
         const lowering = Math.sin(Math.PI * this.loading / RELOAD);
+        if (car) {
+            // Ao mirar, conservar o olhar livre sem girar o volante. A câmera
+            // externa usa o braço já limitado por paredes e postes no passeio.
+            p.freeLook = .85;
+            rig.calm = 0;
+            model.visible = rig.inside;
+            if (!rig.inside) {
+                const d = Math.min(3.6, rig.arm);
+                const height = 1.97 + FROTA[car.kind].high + d * Math.sin(rig.pitch) * .53;
+                camera.position.set(p.x - d * Math.sin(p.look), p.y + height, p.z - d * Math.cos(p.look));
+                camera.rotation.set(.14 - 1.32 * rig.pitch, p.look + Math.PI, 0, 'YXZ');
+                camera.updateMatrixWorld();
+                this.app.world.parts.traffic.gunOrigin(car, this.muzzle);
+                return;
+            }
+        }
         // Aproxima o ombro sem estender o braço da câmera através da geometria.
         if (!rig.inside) {
             const d = Math.min(1.85, rig.arm);
@@ -611,15 +791,17 @@ export class Acao {
             camera.updateMatrixWorld();
             rig.calm = 0;
         }
-        // A animação da marcha continua nos quadris e nas pernas.
-        p.mesh.rotation.y = 0;
-        b.chest.rotation.set(.04, .14, 0);
-        b.armR.rotation.set(-1.18 + rig.pitch - .14 + lowering * .66 - kick, 0, .05);
-        b.foreR.rotation.set(-.72, -.1, -.05);
-        b.handR.rotation.set(.25, 0, 0);
-        b.armL.rotation.set(-1.22 + rig.pitch - .14 + lowering * .82 - kick, -.17, -.36);
-        b.foreL.rotation.set(-.66, -.44, -.33);
-        b.handL.rotation.set(.42, .1, 0);
+        if (!car) {
+            // A animação da marcha continua nos quadris e nas pernas.
+            p.mesh.rotation.y = 0;
+            b.chest.rotation.set(.04, .14, 0);
+            b.armR.rotation.set(-1.18 + rig.pitch - .14 + lowering * .66 - kick, 0, .05);
+            b.foreR.rotation.set(-.72, -.1, -.05);
+            b.handR.rotation.set(.25, 0, 0);
+            b.armL.rotation.set(-1.22 + rig.pitch - .14 + lowering * .82 - kick, -.17, -.36);
+            b.foreL.rotation.set(-.66, -.44, -.33);
+            b.handL.rotation.set(.42, .1, 0);
+        }
         hands.visible = rig.inside;
         if (rig.inside) {
             this.grip.set(.105, -.185 - lowering * .1 + kick * .26, -.61 + kick * .21);
@@ -651,9 +833,11 @@ export class Acao {
     update(dt) {
         if (this.app.paused) return;
         if (!this.available) {
-            if (!this.toggleButton.hidden) this.reset();
+            if (!this.toggleButton.hidden || this.armed) this.reset(this.rounds);
             return;
         }
+        this.syncDriving();
+        const { driving } = this;
         if (this.toggleButton.hidden) {
             this.toggleButton.hidden = false;
             this.triggerLabel();
@@ -672,7 +856,8 @@ export class Acao {
             this.fresh = false;
         }
         if (!this.armed) {
-            this.touch.hidden = false;
+            this.touch.hidden = driving;
+            if (driving) return;
             if (this.triggered) this.app.brawl.attack(this.fresh);
             this.fistInView();
         } else {
@@ -684,9 +869,11 @@ export class Acao {
             this.touch.hidden = false;
             this.check -= dt;
             if (this.check <= 0) {
-                this.check = .1;
+                this.check = .135;
                 const { camera } = this.app;
-                this.reticle.classList.toggle('locked', coarse() && this.lock(camera.position, camera.getWorldDirection(this.forward)));
+                const direction = camera.getWorldDirection(this.forward);
+                if (!this.triggered && !driving) this.warn(camera.position, direction);
+                this.reticle.classList.toggle('locked', coarse() && this.lock(camera.position, direction));
             }
             if (this.triggered) this.shoot();
             if (this.recoil || this.tracer.visible) this.effects(this.triggered ? 0 : dt);

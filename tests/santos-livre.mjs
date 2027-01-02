@@ -208,3 +208,14 @@ test('na ponta do Deck, o guarda-corpo bloqueia a borda e libera o piso', () => 
     assert.equal(terrainStops(x, DECK_BAR.z1 - .2, .4), true);
     assert.equal(terrainStops(x, DECK_BAR.z0 - 1, .4), true);
 });
+
+test('pneu vazio puxa para o seu lado e aumenta o arrasto, inclusive depois de soltar o acelerador', () => {
+    const intact = car({ v: 12 }), left = car({ v: 12, faults: 1 }), right = car({ v: 12, faults: 2 });
+    for (const c of [intact, left, right]) run(c, .35, {});
+    assert.ok(left.v < intact.v && right.v < intact.v);
+    assert.ok(left.yaw > intact.yaw && right.yaw < intact.yaw);
+    const repaired = car({ v: 12, faults: 0 });
+    run(repaired, .35, {});
+    assert.equal(repaired.v, intact.v);
+    assert.equal(repaired.yaw, intact.yaw);
+});

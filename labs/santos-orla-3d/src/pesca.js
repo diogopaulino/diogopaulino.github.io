@@ -5,14 +5,14 @@ import { ANGLERS, LAND_Y, seaDepth, unwarpZ } from './config.js';
 import { P } from './props.js';
 import { HOLD, limb } from './bike.js';
 
-const TAU = 2 * Math.PI, N = ANGLERS.length, ROD = 8, LINE = 8;
+const TAU = 2 * Math.PI, ROD = 8, LINE = 8;
 const poles = [0x162330, 0x882f27, 0x24334c, 0x1b4941];
 const cork = 0xc78a4b, rubber = 0x1a1c1f, metal = 0xaeb8be, gold = 0xe7ae42;
 
 // Cada lugar tem uma cadência. O ciclo depende só do relógio da orla, mesmo saindo de vista.
-export function fishingMotion(id, t, rain = 0, s = {}) {
+export function fishingMotion(id, t, rain = 0, s = {}, cast) {
     const period = 26 + (id * 7 % 12), elapsed = t + (id + 2) * 11 + id % 3;
-    const p = elapsed % period;
+    const p = cast?.phase ?? elapsed % period;
     const sway = t * 1.65 + id * 2.7;
     const bite = smoothstep(0.4, 0.9, p) - smoothstep(1.65, 1.95, p);
     const nibble = bite * (0.55 + 0.45 * Math.sin(p * 15));
@@ -24,7 +24,7 @@ export function fishingMotion(id, t, rain = 0, s = {}) {
     const snap = smoothstep(11.5, 11.92, p) - smoothstep(11.92, 12.68, p);
     const flight = smoothstep(11.66, 13.12, p);
     // Nem toda tentativa dá peixe. Nas demais, traz a isca para perto e lança de novo.
-    s.caught = (Math.floor(elapsed / period) + id) % 3 === 2;
+    s.caught = cast?.caught ?? ((Math.floor(elapsed / period) + id) % 3 === 2);
     s.retrieved = smoothstep(2.1, 6.9, p) - flight;
     s.lift = up * (s.caught ? 1 : 0.36);
     s.flight = 4 * flight * (1 - flight);
@@ -78,7 +78,7 @@ function fish() {
     return P.merge(parts);
 }
 
-export function createFishing() {
+export function createFishing(N = ANGLERS.length) {
     const root = new THREE.Group();
     root.name = 'pesca';
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.57 });
@@ -138,8 +138,8 @@ export function createFishing() {
             count = 0;
             handle.count = rods.count = float.count = catchMesh.count = ripple.count = 0;
         },
-        pose(h, { id }, t, rain) {
-            fishingMotion(id, t, rain, s);
+        pose(h, { id }, t, rain, cast) {
+            fishingMotion(id, t, rain, s, cast);
             const b = h.bones, size = h.object.scale;
             b.spine.rotation.x += s.lean;
             b.chest.rotation.y += s.yaw * 0.75;

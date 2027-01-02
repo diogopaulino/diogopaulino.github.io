@@ -13,6 +13,7 @@ import { warpZ, worldGroundY } from './config.js';
 import { litByLamps } from './lights.js';
 import { damageMesh } from './avarias.js';
 import { DUSK } from './batch.js';
+import { tentFrame } from './armacao.js';
 
 const LIMIT = 48;
 const BENCH = { type: 'banco', prefix: 'b', hx: 0.9, hz: 0.33, force: 5.8 };
@@ -126,6 +127,7 @@ export function furniture(group, props, space, broken = new Set(), damage = new 
         piece.kind = kind;
         piece.impact = impact;
         piece.mesh.userData.ghost = true;
+        piece.mesh.userData.fallen = true;
         piece.mesh.userData.day = !!kind.day;
         piece.mesh.visible = !kind.day || !space.dark;
         group.add(piece.mesh);
@@ -190,6 +192,7 @@ export function furniture(group, props, space, broken = new Set(), damage = new 
         const sign = new THREE.Mesh(g, material);
         sign.name = kind === SIGN ? 'placa caída' : 'peça caída';
         sign.userData.day = kind.day;
+        sign.userData.fallen = true;
         sign.position.set(b.x, b.y, z);
         sign.castShadow = sign.receiveShadow = true;
         group.add(sign);
@@ -311,6 +314,15 @@ export function furniture(group, props, space, broken = new Set(), damage = new 
                 } else ranges.forEach((r, i) => topple(b, z, r.geometry, saved[i], speed, dx, dz, kind));
                 onHit?.(kind.type ?? (kind === SIGN ? 'placa' : 'leve'), b.x, z, speed);
             }, kind.day);
+            for (const range of ranges) {
+                range.strike = (x, z, dx, dz) => {
+                    const norm = Math.hypot(dx, dz);
+                    if (item.broken || kind.force > 1.6 || norm < .001 || (space.dark && kind.day)) return false;
+                    space.setBroken(item, true);
+                    item.smash(1.6, dx / norm, dz / norm, x, z);
+                    return true;
+                };
+            }
             let saved;
             function dirty(range) {
                 range.index.addUpdateRange(range.start, range.end - range.start);
@@ -362,7 +374,17 @@ export function furniture(group, props, space, broken = new Set(), damage = new 
     if (props.plasticSeats) register(props.plasticSeats, PLASTIC);
     if (props.tables) register(props.tables, TABLE);
 
+    const frames = new Set();
+    const env = { group, space, broken, damage, onHit };
+    function mountTent(site) {
+        const frame = tentFrame(env, site);
+        frames.add(frame);
+        return () => { if (frames.delete(frame)) frame.remove(); };
+    }
+    for (const t of [...(props.tents || []), ...(props.gazebos || [])]) if (t.range?.geometry) mountTent(t);
+
     function restore() {
+        for (const frame of frames) frame.restore();
         pieces.length = 0;
         for (const piece of wrecks) release(piece);
         for (const { mesh: sign } of [...fallen.splice(0), ...wrecks.splice(0)]) {
@@ -376,14 +398,16 @@ export function furniture(group, props, space, broken = new Set(), damage = new 
     }
     if (broken.size) restore();
     return {
-        restore,
+        restore, mountTent,
         setNight(k) {
             space.dark = k > DUSK;
+            for (const frame of frames) frame.night(space.dark);
             for (const { mesh: m } of wrecks) if (m.userData.day) m.visible = k <= DUSK;
             for (const { mesh: m } of fallen) if (m.userData.day) m.visible = k <= DUSK;
         },
-        update(t, dt) {
+        update(t, dt, ctx) {
             if (!(dt > 0)) return;
+            for (const frame of frames) frame.update(dt, ctx);
             // Uma colisão em outro setor pode ter descartado o registro
             // mais antigo. A grade e a malha saem juntas no próximo passo.
             while (wrecks.length && !damage.has(wrecks[0].key)) discardOldest();

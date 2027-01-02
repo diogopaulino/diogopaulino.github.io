@@ -2,6 +2,7 @@
  * Boletins de Dani. As fichas correspondentes do guia (catalogo.js)
  * trazem o histórico e as fontes. Cada local só entra uma vez por sessão.
  */
+import { showTrails } from './passaporte.js';
 import { spotById } from './catalogo.js';
 
 const NOTES = {
@@ -107,6 +108,24 @@ export class Caderno {
     openWallet() {
         const a = this.app;
         const car = a.driver.car;
+        showTrails(a, $('trails'), transact);
+        const album = $('album');
+        const cards = (a.settings.postcards || []).map(spotById).filter(Boolean);
+        album.hidden = !cards.length;
+        album.querySelector('div').replaceChildren(...cards.map(spot => {
+            const b = document.createElement('button'), pic = document.createElement('img'), title = document.createElement('b');
+            pic.src = spot.mini;
+            pic.alt = '';
+            pic.loading = 'lazy';
+            title.textContent = spot.short;
+            b.type = 'button';
+            b.append(pic, title);
+            b.onclick = () => {
+                $('wallet').close();
+                a.city.showSpot(spot.id);
+            };
+            return b;
+        }));
         const history = $('walletList');
         history.replaceChildren();
         const records = a.settings.ledger;
@@ -136,6 +155,8 @@ export class Caderno {
         const cost = repairCost(c);
         if (!cost || a.patrol.active || Math.abs(c.v) > 0.5 || a.driver.cash < cost) return;
         transact(a, 'Oficina móvel', -cost);
+        c.punctures = null;
+        c.faults = 0;
         c.damage = c.frontDent = c.rearDent = c.panes = c.holes = c.holeOffsets = c.burst = 0;
         a.driver.refresh();
         a.patrol.pauseOptions();
@@ -147,7 +168,7 @@ export class Caderno {
 export const repairCost = car => {
     let glass = 0;
     for (let bits = car?.panes || 0; bits; bits >>= 1) glass += bits & 1;
-    return car?.damage > 0 || glass ? 5 + Math.round(35 * Math.min(1, car.damage)) + 6 * glass : 0;
+    return car?.damage > 0 || glass || car?.punctures?.length || car?.faults ? 5 + Math.round(35 * Math.min(1, car.damage || 0)) + 6 * glass : 0;
 };
 
 export function transact(app, name, amount) {

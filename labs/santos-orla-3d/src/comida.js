@@ -87,6 +87,13 @@ const BUILD = {
     picole: (n) => [P.geo(new THREE.CapsuleGeometry(0.023, 0.06, 6, 16).scale(1, 1, 0.5).translate(0, 0.045, 0), tintOf(n, 0xd8e6a4)), P.box(0.01, 0.06, 0.003, 0, -0.035, 0, WOOD)],
     casquinha: () => [crust(new THREE.ConeGeometry(0.026, 0.1, 18, 8).rotateX(Math.PI).translate(0, -0.03, 0), 0xd9a55a, 0xb97f36, 0.001), ...[[0.031, 0.026], [0.028, 0.042], [0.022, 0.057], [0.014, 0.07]].map(([r, y], i) => P.geo(new THREE.TorusGeometry(r * 0.62, r * 0.42, 8, 20).rotateX(Math.PI / 2 + 0.09 * (i % 2 ? 1 : -1)).translate(0, y, 0), 0xfbf4e2)), P.geo(new THREE.ConeGeometry(0.008, 0.02, 10).translate(0.002, 0.085, 0), 0xfbf4e2)],
     geladinho: () => [P.geo(new THREE.CapsuleGeometry(0.016, 0.11, 6, 14), 0xd8455a), P.cyl(0.004, 0.012, 0.018, 0, 0.08, 0, 0xf2f6f8, 8)],
+    crepe: (name) => {
+        const filling = /chocolate/i.test(name) ? 0x4f2918 : /misto/i.test(name) ? 0xdb7970 : 0xffd372;
+        const outer = new THREE.CapsuleGeometry(.032, .125, 5, 14).scale(1, 1, .77).translate(0, .044, 0);
+        return [crust(outer, 0xe9b858, 0xad5820, .0009),
+            P.cyl(.018, .018, .174, 0, .044, 0, filling, 12),
+            P.cyl(.0035, .0035, .106, 0, -.089, 0, WOOD, 7)];
+    },
     churro: (n) => [...Array.from({ length: 7 }, (_, k) => crust(new THREE.CylinderGeometry(0.0062, 0.0062, 0.18, 7, 14).translate(0.0115 * Math.cos(k * 0.898), 0, 0.0115 * Math.sin(k * 0.898)), 0xc98a3c, 0xa5682a, 0.0008)), P.cyl(0.0095, 0.0095, 0.181, 0, 0, 0, /choc/i.test(n) ? 0x3f2214 : 0x9a5a22, 10), lathe([[0.019, -0.09], [0.024, -0.02]], PAPER, 12)]
 };
 const DRINK = new Set(['coco', 'garrafa', 'lata', 'chopp', 'copo']);

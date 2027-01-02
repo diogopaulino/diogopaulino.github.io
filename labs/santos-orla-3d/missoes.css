@@ -128,3 +128,11 @@
 #mapTasks [data-list] button.is-done svg { background: #2b4a48; color: #a4f7cf; }
 #mapTasks [data-list] button:disabled { opacity: .55; cursor: default; }
 #mapTasks [data-list] button:disabled svg { background: #33424a; color: #cbd6da; }
+
+/* A fisgada tem sinal de cor, texto, tempo e som para jogar sem depender de um só deles. */
+.hud[data-mission=pesca] #hudNotes > .task-panel[data-bite=yes] {
+    background: #07473d;
+    border-left-color: #9bffcd;
+    box-shadow: 0 0 0 1px #8df2bc;
+}
+.hud[data-mission=pesca] .task-panel[data-bite=yes] :is(small, b) { color: #a5ffd4; }

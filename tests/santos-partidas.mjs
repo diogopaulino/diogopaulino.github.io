@@ -174,3 +174,32 @@ test('aceita a partida anterior sem avarias e rejeita impactos sem móvel ou com
     assert.ok(check(all.slice(1)));
     assert.equal(check(all), false);
 });
+
+test('a pesca retoma na última soltura e mantém os prêmios únicos do passaporte', () => {
+    const a = scene(), tasks = [...list, { id: 'pesca' }];
+    Object.assign(a.missions, { id: 'pesca', stage: 2, pesca: { misses: 1 } });
+    a.settings.stamps = { ondas: true };
+    a.settings.fishingBest = 105;
+    const d = JSON.parse(JSON.stringify(snapshot(a)));
+    assert.ok(validSave(d,tasks));
+    assert.equal(d.task.stage,2);
+    assert.equal(d.task.misses,1);
+    assert.equal(d.state.fishingBest,105);
+    assert.deepEqual(d.state.stamps,{ ondas:true });
+    for (const bad of [{ stage:3 }, { stage:-1 }, { misses:-2 }, { misses:1.2 }])
+        assert.equal(validSave({ ...d, task:{ ...d.task,...bad } },tasks),false);
+    for (const bad of [{ stamps:[] }, { stamps:{ porto:'sim' } }, { fishingBest:999 }])
+        assert.equal(validSave({ ...d, state:{ ...d.state,...bad } },tasks),false);
+});
+
+test('os postais pertencem à partida e os arquivos antigos continuam válidos', () => {
+    const app = scene();
+    app.settings.postcards = ['porchat', 'concha'];
+    const data = JSON.parse(JSON.stringify(snapshot(app)));
+    assert.ok(validSave(data, list));
+    assert.deepEqual(data.state.postcards, ['porchat', 'concha']);
+    data.state.postcards.push('postal-inexistente');
+    assert.equal(validSave(data, list), false);
+    delete data.state.postcards;
+    assert.ok(validSave(data, list));
+});

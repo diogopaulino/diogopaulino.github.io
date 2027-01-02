@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#0a1620">
     <title>Santos Orla 3D — missões e direção na orla | Diogo Paulino</title>
     <meta name="description"
-        content="Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.">
+        content="Recupere o quiosque do avô em 12 capítulos. Dirija por 7,5 km da orla de Santos, despiste a patrulha, pesque no Deck e ganhe prêmios ao explorar a cidade.">
     <link rel="canonical" href="https://diogopaulino.com.br/labs/santos-orla-3d/">
     <meta name="author" content="Diogo Paulino">
     <meta name="robots" content="index, follow, max-image-preview:large">
@@ -20,7 +20,7 @@
     <meta property="og:url" content="https://diogopaulino.com.br/labs/santos-orla-3d/">
     <meta property="og:title" content="Santos Orla 3D — missões e direção na orla | Diogo Paulino">
     <meta property="og:description"
-        content="Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.">
+        content="Recupere o quiosque do avô em 12 capítulos. Dirija por 7,5 km da orla de Santos, despiste a patrulha, pesque no Deck e ganhe prêmios ao explorar a cidade.">
     <meta property="og:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
     <meta property="og:image:alt" content="Táxi prata de faixa verde na avenida da praia em Santos, com ciclista, palmeiras e jardins ao pôr do sol">
     <meta property="og:image:width" content="1280">
@@ -30,7 +30,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Santos Orla 3D — missões e direção na orla | Diogo Paulino">
     <meta name="twitter:description"
-        content="Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.">
+        content="Recupere o quiosque do avô em 12 capítulos. Dirija por 7,5 km da orla de Santos, despiste a patrulha, pesque no Deck e ganhe prêmios ao explorar a cidade.">
     <meta name="twitter:image" content="https://diogopaulino.com.br/labs/previews/full/santos-orla-3d.jpg">
     <meta name="twitter:image:alt" content="Táxi prata de faixa verde na avenida da praia em Santos, com ciclista, palmeiras e jardins ao pôr do sol">
 
@@ -39,16 +39,16 @@
     <link rel="stylesheet" href="../shared/loading.css">
     <link rel="stylesheet" href="/assets/css/tokens.css">
     <link rel="stylesheet" href="/labs/shared.css?v=22">
-    <link rel="stylesheet" href="style.css?v=35">
+    <link rel="stylesheet" href="style.css?v=37">
     <link rel="stylesheet" href="/assets/fonts/outfit/font.css">
     <link rel="stylesheet" href="radar.css?v=12">
     <link rel="stylesheet" href="mapa.css?v=9">
     <link rel="stylesheet" href="foto.css">
     <link rel="stylesheet" href="acao.css?v=5">
-    <link rel="stylesheet" href="missoes.css?v=4">
+    <link rel="stylesheet" href="missoes.css?v=5">
     <link rel="stylesheet" href="salvos.css">
-    <link rel="stylesheet" href="toque.css?v=19">
-    <link rel="stylesheet" href="hud.css?v=2">
+    <link rel="stylesheet" href="toque.css?v=20">
+    <link rel="stylesheet" href="hud.css?v=3">
 
     <script type="importmap">
     {
@@ -68,7 +68,7 @@
           "@type": "WebApplication",
           "name": "Santos Orla 3D",
           "url": "https://diogopaulino.com.br/labs/santos-orla-3d/",
-          "description": "Recupere o quiosque do avô numa história de 12 capítulos: dirija, brigue, surfe no Quebra-Mar e despiste a patrulha em 7,5 km da orla de Santos, com rádio e partidas salvas.",
+          "description": "Recupere o quiosque do avô em 12 capítulos. Dirija por 7,5 km da orla de Santos, despiste a patrulha, pesque no Deck e ganhe prêmios ao explorar a cidade.",
           "datePublished": "2026-10-01",
           "dateModified": "2027-01-01",
           "applicationCategory": "EntertainmentApplication",
@@ -340,11 +340,18 @@
         </dialog>
         <dialog id="wallet" aria-labelledby="walletTitle">
             <div class="wallet-head">
-                <div><h2 id="walletTitle">Minha carteira</h2><b id="walletCash"></b></div>
+                <div><h2 id="walletTitle">Minha carteira</h2><b id="walletCash" aria-live="polite"></b></div>
                 <button id="walletClose" type="button" aria-label="Fechar carteira">×</button>
             </div>
+            <h3>Passaporte da orla</h3>
+            <p>Visite os pontos de cada roteiro e volte aqui para receber.</p>
+            <div id="trails"></div>
+            <section id="album" hidden>
+                <h3>Postais de Santos</h3>
+                <div class="menu-items postcards"></div>
+            </section>
             <h3>Como ganhar dinheiro</h3>
-            <ul class="wallet-ways"><li><b>História</b> cada capítulo paga de R$ 80 a R$ 500</li><li><b>Corridas</b> num táxi, toque em Táxi; em outro carro, toque em Uber</li><li><b>Pedal dos canais</b> R$ 15 por arco certo</li><li><b>Olhar do surfe</b> três fotos, R$ 90</li></ul>
+            <ul class="wallet-ways"><li><b>História</b> cada capítulo paga de R$ 80 a R$ 500</li><li><b>Corridas</b> num táxi, toque em Táxi; em outro carro, toque em Uber</li><li><b>Pedal dos canais</b> R$ 15 por arco certo</li><li><b>Linha no Estuário</b> três tainhas, até R$ 120</li></ul>
             <button id="walletJobs" type="button">Escolher trabalho no mapa</button>
             <h3>Últimas movimentações</h3>
             <ul id="walletList"></ul>
@@ -524,7 +531,8 @@
                     <span><kbd>E</kbd> entra e sai do carro em qualquer lugar, até andando · <kbd>W</kbd> acelera · <kbd>S</kbd> freia e dá ré · <kbd>A</kbd><kbd>D</kbd> viram · <kbd>Espaço</kbd> puxa o freio de mão</span>
                     <span><kbd>E</kbd> perto de um ciclista, moto ou veículo lento para pegar a bike ou assumir a direção</span>
                     <span><kbd>U</kbd> próxima música no carro · <kbd>Shift</kbd>+<kbd>U</kbd> para ou volta a tocar. A lista fica em Pausa, no ♪</span>
-                    <span>Para assaltar, aproxime-se de um pedestre com a arma em punho e use <kbd>E</kbd>. A pé, <kbd>Q</kbd> saca ou guarda · <kbd>J</kbd> ataca ou dispara · <kbd>K</kbd> recarrega · <kbd>E</kbd> várias vezes se solta de quem segura você</span>
+                    <span>Para assaltar, aproxime-se de um pedestre com a arma em punho e use <kbd>E</kbd>. <kbd>J</kbd> ataca a pé. Para se soltar, aperte <kbd>E</kbd> várias vezes.</span>
+                    <span>A pé ou ao dirigir um carro livre, <kbd>Q</kbd> saca ou guarda a arma, <kbd>J</kbd> dispara e <kbd>K</kbd> recarrega. A lataria e as colunas do próprio carro podem bloquear a mira.</span>
                     <span><kbd>H</kbd> buzina · <kbd>X</kbd> aceita ou cancela uma corrida de táxi</span>
                     <span><kbd>E</kbd> senta, levanta ou conta a história do lugar · <kbd>G</kbd> guia da cidade</span>
                     <span><kbd>N</kbd> mapa e missões · <kbd>T</kbd> modo · <kbd>L</kbd> hora · <kbd>P</kbd> pausa · <kbd>M</kbd> som</span>
@@ -532,11 +540,16 @@
                 <div class="keys keys--touch">
                     <span>Deslize o polegar na esquerda para andar. Segure o botão de corrida para disparar, ou toque nele para manter o passo.</span>
                     <span>Arraste o resto da tela para olhar. Na bike, ela segue o olhar enquanto você pedala.</span>
-                    <span>No carro, as setas viram. À direita ficam o acelerador, o freio (que também dá ré) e o freio de mão. A porta sai do carro em qualquer lugar.</span>
+                    <span>No carro, as setas viram. À direita ficam o acelerador, o freio (que também dá ré) e o freio de mão. Toque na porta para sair. Ao mirar num carro livre, o disparo fica acima do acelerador.</span>
                     <span>Toque no punho para atacar: socos e chutes saem em sequência, e quem está no chão leva chute. Se alguém segurar você, toque várias vezes em Soltar-se. A arma ativa a mira. Arraste para mirar e use o botão de disparo. Toque no contador para recarregar. Perto de um pedestre, mire para ver a opção de assalto.</span>
                     <span>Pular também sobe em carros, bancos e muretas. Na pausa ficam a bike compartilhada e os jogos salvos.</span>
                     <span>Toque em uma escultura para ler a história e no banco para sentar.</span>
                 </div>
+                </details>
+                <details name="ajuda">
+                    <summary>Comer e comprar na orla</summary>
+                    <p class="section-note">Chegue de frente para o balcão e use <kbd>E</kbd> ou toque na mão. Escolha o pedido e os acompanhamentos. O valor sai da carteira e a comida recupera vida aos poucos. Se houver fila, aproxime-se pela lateral livre.</p>
+                    <p class="section-note">O coco é vendido só nos quiosques. À noite, os carrinhos recolhem. Lojas e bancas vendem postais por R$ 4 cada. Abra a carteira na pausa para rever as fotos. Nos hotéis e pontos de serviço, peça dicas gratuitas de lugares próximos.</p>
                 </details>
                 <details name="ajuda">
                     <summary>Patrulha da orla</summary>
@@ -555,7 +568,7 @@
                 </details>
                 <details name="ajuda">
                     <summary>Sinal na chuva</summary>
-                <p class="section-note">O carro anda onde couber: ruas, calçadão, jardim e areia, até a beira da água. Na areia ele perde aderência e velocidade. Banco, lixeira, placa e guarda-sol quebram. Poste, árvore e parede seguram o carro.</p>
+                <p class="section-note">O carro anda onde couber: ruas, calçadão, jardim e areia, até a beira da água. Na areia ele perde aderência e velocidade. Banco, lixeira, placa e guarda-sol quebram. Uma batida de carro ou moto pode derrubar a lona e o balcão de uma barraca. Poste, árvore e parede seguram o carro.</p>
                 <p class="section-note">Pilote o bote com os mesmos comandos do carro. Use o rádio para ouvir a equipe ou navegar livremente. Solte o acelerador e mantenha o bote a menos de 8 km/h, a até 9 m do colete, para embarcar cada pessoa.</p>
                 </details>
                 <details name="ajuda">
@@ -616,7 +629,7 @@
     </main>
 
     <script src="/labs/shared.js?v=22" defer></script>
-    <script type="module" src="src/main.js?v=41"></script>
+    <script type="module" src="src/main.js?v=43"></script>
 </body>
 
 </html>

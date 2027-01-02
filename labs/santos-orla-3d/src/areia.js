@@ -18,6 +18,7 @@
  *   - Dono de cada cor, posição dos carrinhos sem nome no mapa e a arte da pintura.
  */
 import * as THREE from 'three';
+import { cartMenu } from './cardapio.js';
 import { surf, steel, cloth, joint } from './batch.js';
 
 /** Lonas na ordem da foto: [gomo, gomo, testeira]. */
@@ -84,26 +85,37 @@ export function clubTent(P, quads, twoSided, k, len) {
         list.push([s > 0 ? tri : [tri[1], tri[0], tri[2], tri[3]], a]);
     }
     // fundo (lado do jardim) e um trecho das laterais fechados até o chão
-    list.push([[[W, 0.05, -L], [-W, 0.05, -L], [-W, H, -L], [W, H, -L]], a]);
+    const parts = [...twoSided(cloth(quads(list)), 0.72)];
+    const wall = (name, face) => parts.push(...joint(name, ...twoSided(cloth(quads([[face, a]])), .72)));
+    wall('fundo', [[W, 0.05, -L], [-W, 0.05, -L], [-W, H, -L], [W, H, -L]]);
     for (const s of [-1, 1]) {
         const q = [[s * W, 0.05, -L + len * 0.32], [s * W, 0.05, -L], [s * W, H, -L], [s * W, H, -L + len * 0.32]];
-        list.push([s > 0 ? q : [q[1], q[0], q[3], q[2]], a]);
+        wall(s > 0 ? 'direita' : 'esquerda', s > 0 ? q : [q[1], q[0], q[3], q[2]]);
     }
-    const parts = [...twoSided(cloth(quads(list)), 0.72)];
     const bays = Math.max(2, Math.round(len / 3.2));
     for (let i = 0; i <= bays; i++) {
         const z = -L + (i * len) / bays;
         for (const s of [-1, 1]) {
-            parts.push(steel(P.cyl(0.028, 0.028, H, s * W * 0.985, H / 2, z, 0xc9cdcf, 7), 0.42));
+            parts.push(...joint('pé' + (2 * i + (s > 0 ? 1 : 0)), steel(P.cyl(.028, .028, H + .22, s * W * .985, H / 2 - .11, z, 0xc9cdcf, 7), .42)));
             const l = Math.hypot(W, R - H);
             parts.push(steel(P.box(l, 0.035, 0.035, s * W / 2, (H + R) / 2 - 0.05, z, 0xc9cdcf, 0, 0, -s * Math.atan2(R - H, W)), 0.42));
         }
     }
-    for (const x of [-W * 0.985, 0, W * 0.985]) parts.push(steel(P.cyl(0.024, 0.024, len, x, x ? H - 0.03 : R - 0.05, 0, 0xc9cdcf, 6, Math.PI / 2), 0.42));
-    // balcão, freezer e caixas térmicas no fundo
-    parts.push(P.box(2.2, 0.9, 0.6, -1.2, 0.45, -L + 0.75, 0xe9e6dd), surf(P.box(2.3, 0.05, 0.7, -1.2, 0.92, -L + 0.75, 0xcfd3d4), 0.3, 0.4),
-        surf(P.box(1.1, 0.85, 0.62, 1.35, 0.43, -L + 0.7, WHITE), 0.35), surf(P.box(1.14, 0.06, 0.66, 1.35, 0.88, -L + 0.7, 0x2c5c9e), 0.3));
-    for (let i = 0; i < 5; i++) parts.push(surf(P.cyl(0.04, 0.045, 0.25, -2.0 + i * 0.2, 1.06, -L + 0.72, [0x2c6a3a, 0x7a4a1e, 0xdfe6e4, 0xc23a24, 0xe2a12c][i], 7), 0.15));
+    // Um tirante por vão para que a cumeeira possa dobrar entre os pórticos.
+    for (let i = 0; i < bays; i++) for (const x of [-W * .985, 0, W * .985]) {
+        const d = len / bays;
+        parts.push(steel(P.cyl(.024, .024, d, x, x ? H - .03 : R - .05, (i + .5) * d - L, 0xc9cdcf, 6, Math.PI / 2), .42));
+    }
+    // As quatro chapas da caixa térmica dobram pelas juntas de baixo.
+    parts.push(...joint('balcão', P.box(2.2, .9, .6, -1.2, .45, -L + .75, 0xe9e6dd),
+        surf(P.box(2.3, .05, .7, -1.2, .92, -L + .75, 0xcfd3d4), .3, .4)));
+    parts.push(...joint('freezer', surf(P.box(1.14, .06, .66, 1.35, .88, -L + .7, 0x2c5c9e), .3)));
+    for (const s of [-1, 1]) {
+        parts.push(...joint(s > 0 ? 'painel1' : 'painel2', surf(P.box(.04, .85, .62, 1.35 + s * .53, .43, -L + .7, WHITE), .35)));
+        parts.push(...joint(s > 0 ? 'painel3' : 'painel4', surf(P.box(1.02, .85, .04, 1.35, .43, -L + .7 + s * .29, WHITE), .35)));
+    }
+    for (let i = 0; i < 5; i++) parts.push(...joint('carga', surf(P.cyl(.04, .045, .25, -2 + i * .2, 1.06, -L + .72,
+        [0x2c6a3a, 0x7a4a1e, 0xdfe6e4, 0xc23a24, 0xe2a12c][i], 7), .15)));
     return parts;
 }
 /** Mesas sob a tenda, em duas fileiras: [x, z]. */
@@ -160,6 +172,7 @@ function bottle(quads, k) {
 /** Carrinho de bebida: reboque de fibra, balcão dos dois lados e toldo inclinado com o nome. */
 export function drinkCart(P, batch, quads, twoSided, name, hue) {
     const c = hue.shade;
+    const juice = cartMenu('bebida', name) === 'acai';
     const top = batch.sign(224, 96, 2.5, 1.07, (g, w, h) => {
         g.fillStyle = hex(c);
         g.fillRect(0, 0, w, h);
@@ -168,7 +181,7 @@ export function drinkCart(P, batch, quads, twoSided, name, hue) {
         do g.font = `bold ${size}px 'Arial Black', Arial, sans-serif`; while (g.measureText(name).width > w - 22 && --size > 13);
         g.fillText(name, w / 2, h * 0.44);
         g.font = 'bold 13px Arial, sans-serif';
-        g.fillText('BATIDAS · CAIPIRINHAS · CERVEJA', w / 2, h * 0.8, w - 16);
+        g.fillText(juice ? 'AÇAÍ · SUCOS · VITAMINAS' : 'BATIDAS · CAIPIRINHAS · CERVEJA', w / 2, h * 0.8, w - 16);
     }, { rough: 0.7, key: `bebida:${name}:${c}` });
     const side = batch.sign(224, 72, 1.94, 0.62, (g, w, h) => {
         g.fillStyle = hex(c);
@@ -180,8 +193,8 @@ export function drinkCart(P, batch, quads, twoSided, name, hue) {
         g.fillText(name, w / 2, 18, w - 16);
         g.fillStyle = '#1f2a30';
         g.font = 'bold 9.5px Arial, sans-serif';
-        g.fillText('CAIPIRINHA · BATIDA · CERVEJA', w / 2, 43, w - 24);
-        g.fillText('ÁGUA · REFRIGERANTE · SUCO', w / 2, 56, w - 24);
+        g.fillText(juice ? 'AÇAÍ · VITAMINAS' : 'CAIPIRINHA · BATIDA · CERVEJA', w / 2, 43, w - 24);
+        g.fillText(juice ? 'LARANJA · ÁGUA' : 'ÁGUA · REFRIGERANTE · SUCO', w / 2, 56, w - 24);
     }, { key: `bebida-lado:${name}:${c}` });
     const parts = [
         surf(P.box(2.0, 0.72, 1.16, 0, 0.72, 0, c), 0.4), surf(P.box(2.04, 0.06, 1.2, 0, 0.34, 0, 0x2b2d30), 0.6),
@@ -191,7 +204,14 @@ export function drinkCart(P, batch, quads, twoSided, name, hue) {
         steel(P.box(0.75, 0.05, 0.05, 1.35, 0.38, 0, 0x6f7578), 0.5), P.box(0.05, 0.36, 0.05, 1.55, 0.18, 0, 0x3b3f42)
     ];
     // Garrafas, frutas, liquidificador e isopor.
-    for (let k = 0; k < 11; k++) parts.push(...bottle(quads, k));
+    if (juice) {
+        // Copos de açaí com tampa e potes de fruta, cada um solto no balcão.
+        for (let k = 0; k < 6; k++) {
+            const x = -.86 + k * .175;
+            parts.push(...joint('carga' + k, P.cyl(.071, .052, .16, x, 1.2, -.36, k % 3 ? 0x532451 : 0xf7ad31, 12),
+                P.cyl(.076, .076, .016, x, 1.285, -.36, WHITE, 12)));
+        }
+    } else for (let k = 0; k < 11; k++) parts.push(...bottle(quads, k));
     const cargo = parts.length;
     for (let k = 0; k < 12; k++) parts.push(P.sphere(0.052, 0.34 + (k % 4) * 0.1, 1.16 + (k > 7 ? 0.07 : 0), 0.34 + Math.floor((k % 8) / 4) * 0.1, k % 3 ? 0x76a532 : 0xf0b02a, 1, 1, 1, 7, 5));
     parts.push(surf(P.cyl(0.075, 0.06, 0.24, -0.2, 1.3, 0.38, 0xdfe9ec, 10), 0.1), P.box(0.16, 0.12, 0.16, -0.2, 1.17, 0.38, 0x24272a),
@@ -221,13 +241,15 @@ export function drinkCart(P, batch, quads, twoSided, name, hue) {
 
 /** Carrinho de comida: caixa baixa de inox pintada, tampo, vitrine ou tacho e guarda-sol próprio. */
 export function foodCart(P, batch, quads, twoSided, kind) {
+    const crepe = kind === 'crepe';
+    if (crepe) kind = 'pastel';
     const LOOK = {
         milho: { body: 0x5fb23a, trim: 0x2f8a3a, wheel: 0.33, title: 'Milho', line: 'Milho no prato' },
         pastel: { body: 0xf3efe4, trim: 0xd2261f, wheel: 0.24, title: 'PASTEL', line: 'carne · queijo · camarão' },
         sorvete: { body: 0xf6f4ee, trim: 0xd13a7a, wheel: 0.24, title: 'SORVETE', line: 'picolé · massa · geladinho' },
-        coco: { body: 0x2f8a4d, trim: 0x1f6b39, wheel: 0.27, title: 'COCO GELADO', line: 'água de coco no canudo' },
         churros: { body: 0xe9a23a, trim: 0x7a3c16, wheel: 0.24, title: 'CHURROS', line: 'doce de leite · chocolate' }
     }[kind];
+    if (crepe) Object.assign(LOOK, { title: 'CREPE DA BIA', line: 'crepe no palito · pastel de carne' });
     const L = kind === 'pastel' ? 1.5 : 1.4, D = 0.86, H0 = 0.42, H1 = kind === 'milho' ? 0.98 : 1.0;
     const art = batch.sign(200, 84, L, H1 - H0, (g, w, h) => {
         g.fillStyle = hex(LOOK.body);
@@ -264,12 +286,12 @@ export function foodCart(P, batch, quads, twoSided, kind) {
             g.fillRect(0, 0, w, 7);
             g.fillRect(0, h - 7, w, 7);
         }
-        g.fillStyle = kind === 'milho' ? '#1f7a30' : kind === 'coco' ? '#fff6d8' : hex(LOOK.trim);
+        g.fillStyle = kind === 'milho' ? '#1f7a30' : hex(LOOK.trim);
         g.font = kind === 'milho' ? "italic bold 46px Georgia, serif" : `bold ${LOOK.title.length > 8 ? 25 : 34}px 'Arial Black', Arial, sans-serif`;
         g.fillText(LOOK.title, w / 2, h * 0.43, w - (kind === 'milho' ? 90 : 14));
         g.font = 'bold 13px Arial, sans-serif';
         g.fillText(LOOK.line, w / 2, h * 0.78, w - (kind === 'milho' ? 84 : 14));
-    }, { rough: 0.4, key: 'carrinho2:' + kind });
+    }, { rough: 0.4, key: 'carrinho2:' + (crepe ? 'crepe' : kind) });
     const parts = [
         surf(P.box(L, H1 - H0, D, 0, (H0 + H1) / 2, 0, LOOK.body), 0.4), surf(P.box(L + 0.06, 0.04, D + 0.06, 0, H1 + 0.02, 0, 0xdadedf), 0.22, 0.7),
         surf(P.box(L + 0.02, 0.05, D + 0.02, 0, H0, 0, LOOK.trim), 0.45),
@@ -308,8 +330,30 @@ export function foodCart(P, batch, quads, twoSided, kind) {
         parts.push(inox(0.24, 0.16, 0.42, -0.02), surf(P.cyl(0.215, 0.215, 0.01, 0.42, H1 + 0.17, -0.02, 0xb8791f, 16), 0.12));
         for (const [x, z] of [[-0.68, 0.36], [0.06, 0.36], [-0.68, -0.3], [0.06, -0.3]]) parts.push(steel(P.box(0.018, 0.36, 0.018, x, H1 + 0.22, z, 0xd8dcde), 0.35));
         parts.push(surf(P.box(0.78, 0.02, 0.7, -0.31, H1 + 0.41, 0.03, 0xe9eced), 0.25, 0.4), surf(P.box(0.74, 0.012, 0.66, -0.31, H1 + 0.22, 0.03, 0xe9eced), 0.25, 0.4));
-        for (let k = 0; k < 14; k++) parts.push(surf(P.box(0.15, 0.035, 0.085, -0.6 + (k % 5) * 0.145, H1 + (k < 8 ? 0.07 : 0.25), -0.18 + (k % 3) * 0.17, k % 2 ? 0xd79a3e : 0xc98a2f, 0.3 * ((k % 4) - 1.5)), 0.55));
+        // Borda prensada e massa estufada. Uma peça por pastel para soltar da prateleira na batida.
+        for (let k = 0; k < 14; k++) {
+            const dough = new THREE.BoxGeometry(.15, .04, .093, 5, 1, 4);
+            const p = dough.attributes.position;
+            for (let j = 0; j < p.count; j++) {
+                const x = p.getX(j), z = p.getZ(j);
+                const fill = Math.max(0, (1 - (x / .075) ** 2) * (1 - (z / .0465) ** 2));
+                p.setY(j, Math.sign(p.getY(j)) * (.003 + .017 * Math.sqrt(fill) + .0015 * Math.sin(180 * x + 92 * z + k)));
+            }
+            dough.computeVertexNormals();
+            const n = k % 7;
+            dough.rotateY(.13 * ((k % 4) - 1.5)).translate(-.56 + (n % 3) * .21, H1 + (k < 7 ? .062 : .254), -.17 + Math.floor(n / 3) * .19);
+            parts.push(surf(P.geo(dough, [0xd58b31, 0xe3a747, 0xf4c562][k % 3]), .53));
+        }
         parts.push(P.cyl(0.15, 0.15, 0.4, 0.5, 0.2, -0.62, 0x2b6aa8, 12), P.cyl(0.05, 0.05, 0.08, 0.5, 0.44, -0.62, 0x8b9093, 8));
+        if (crepe) {
+            // Crepeira de ferro com o cabo voltado para quem trabalha.
+            parts.push(steel(P.box(.49, .055, .46, .42, 1.19, -.02, 0x383431), .35));
+            for (let k = 0; k < 5; k++) {
+                const x = .26 + k * .08;
+                parts.push(P.cyl(.026, .026, .19, x, 1.24, -.04, k % 2 ? 0xe1a752 : 0xd9933e, 10, Math.PI / 2),
+                    P.cyl(.004, .004, .12, x, 1.24, -.19, 0xd6ba8c, 6, Math.PI / 2));
+            }
+        }
         for (let k = 0; k < 3; k++) parts.push(surf(P.cyl(0.026, 0.03, 0.17, 0.12 + k * 0.08, H1 + 0.13, 0.36, [0xc9241c, 0xe8b81f, 0xf1efe6][k], 8), 0.35));
     } else if (kind === 'sorvete') {
         parts.push(surf(P.box(1.24, 0.13, 0.72, 0, H1 + 0.1, 0, 0xf6f6f2), 0.3));
@@ -332,17 +376,9 @@ export function foodCart(P, batch, quads, twoSided, kind) {
     } else if (kind === 'churros') {
         parts.push(inox(0.19, 0.2, -0.4, 0), surf(P.box(0.6, 0.24, 0.4, 0.25, H1 + 0.16, 0, 0xe6eaeb), 0.15, 0.3), P.cyl(0.05, 0.05, 0.34, -0.02, H1 + 0.2, 0.1, 0xb9bec1, 9));
         for (let k = 0; k < 8; k++) parts.push(P.cyl(0.02, 0.02, 0.26, 0.06 + k * 0.055, H1 + 0.31, 0.02, 0xc07a30, 6, Math.PI / 2));
-    } else {
-        for (let k = 0; k < 13; k++) {
-            const row = k < 8 ? 0 : 1;
-            parts.push(P.sphere(0.125, -0.5 + (row ? k - 8 + 0.5 : k % 4) * 0.25, H1 + 0.15 + row * 0.17, row ? 0.02 : (k < 4 ? 0.14 : -0.12), k % 3 ? 0x5f8f3b : 0x7ba24a, 1, 1.14, 1, 8, 6));
-        }
-        parts.push(surf(P.box(0.1, 0.16, 0.1, 0.56, H1 + 0.12, 0.2, 0xd9402f), 0.35));
-        for (let k = 0; k < 6; k++) parts.push(P.cyl(0.004, 0.004, 0.22, 0.53 + (k % 3) * 0.02, H1 + 0.26, 0.19 + (k % 2) * 0.02, [0xffffff, 0xe04a3a, 0x3f8fd0][k % 3], 4));
     }
     for (let i = cargo; i < parts.length; i++) {
         const k = i - cargo;
-        if (kind === 'coco' && k < 13) joint('fruta' + k, parts[i]);
         if (kind === 'churros' && k >= 3) joint('carga' + k, parts[i]);
         if (kind === 'milho' && k > 1 && k < 32) joint('carga' + (k >> 1), parts[i]);
         if (kind === 'milho' && k >= 32 && k < 40) joint('carga' + k, parts[i]);
@@ -354,7 +390,7 @@ export function foodCart(P, batch, quads, twoSided, kind) {
     }
     const canopy = parts.length;
     // guarda-sol de gomos sobre o carrinho
-    const gore = { milho: [0xcf3a32, 0xe9e2cf], pastel: [0xd2261f, 0xf5f3ec], sorvete: [0xe88fb4, 0xf8f6ef], coco: [0x2f8a4d, 0xf2efe4], churros: [0xe9a23a, 0xf7f1e2] }[kind];
+    const gore = { milho: [0xcf3a32, 0xe9e2cf], pastel: [0xd2261f, 0xf5f3ec], sorvete: [0xe88fb4, 0xf8f6ef], churros: [0xe9a23a, 0xf7f1e2] }[kind];
     const px = kind === 'milho' ? 0.05 : 0.0, pz = -0.18, top = 2.62, R = 1.2;
     parts.push(steel(P.cyl(0.018, 0.018, top - H1, px, (top + H1) / 2, pz, 0xb9c0c4, 7), 0.35), P.cyl(0.02, 0.03, 0.09, px, top + 0.03, pz, WHITE, 6));
     const list = [];
@@ -392,4 +428,63 @@ export function menuBoard(P, batch, title, lines, key) {
         P.box(0.62, 0.9, 0.025, 0, 0.55, 0.1, 0x5b3a20, 0, -0.16), P.box(0.62, 0.9, 0.025, 0, 0.55, -0.12, 0x5b3a20, 0, 0.16),
         face.rotateX(-0.16).translate(0, 0.555, 0.117)
     ];
+}
+
+/** Gazebo dobrável de família, de 3 m de lado. Lona tensionada entre os
+ * quatro cantos com uma dobra nas bordas e respiradouro no cume. */
+export function familyTent(P, quads, twoSided, hue) {
+    const color = HUES[hue].shade;
+    const panels = [], parts = [];
+    for (let side = 0; side < 4; side++) {
+        const c = Math.cos(side * Math.PI / 2), s = Math.sin(side * Math.PI / 2);
+        const point = (x, y, z) => [x * c + z * s, y, z * c - x * s];
+        const roof = (u, r) => point(1.5 * r * u, 3.04 - .79 * r - .11 * (1 - u * u) * Math.sin(Math.PI * r), r * 1.5);
+        for (let j = 0; j < 4; j++) {
+            const l = j * .5 - 1, h = l + .5;
+            const tint = j === 0 || j === 3 ? color : hue % 3 === 0 ? 0xeee9da : color;
+            panels.push([[roof(l, 1), roof(h, 1), roof(h, .54), roof(l, .54)], tint],
+                [[roof(l, .54), roof(h, .54), roof(h, .17), roof(l, .17)], tint]);
+            const hem = u => point(1.5 * u, 2.045 + .037 * u * u, 1.507);
+            panels.push([[hem(l), hem(h), roof(h, 1), roof(l, 1)], color]);
+        }
+        panels.push([[roof(-1, .245), roof(1, .245), point(0, 3.11, 0)], 0xedece7]);
+        const [x, , z] = point(-1.45, 0, 1.45);
+        // A base enterrada acompanha até a areia mais inclinada sem
+        // deixar o lastro suspenso no canto voltado ao mar.
+        parts.push(...joint('pé' + ((z > 0 ? 2 : 0) + (x > 0 ? 1 : 0)),
+            steel(P.cyl(.022, .024, 2.38, x, 1.06, z, 0xc1c4c9, 6), .35),
+            cloth(P.cyl(.09, .14, .36, x, .035, z, 0xc3b49c, 6))));
+        const [bx, , bz] = point(0, 0, 1.45);
+        parts.push(steel(P.box(2.9, .028, .026, bx, 2.145, bz, 0x898c8e, side * Math.PI / 2)));
+    }
+    return [...twoSided(cloth(quads(panels)), .72), ...parts];
+}
+
+/** Caixa térmica soprada. Corpo afunilado e cantos chanfrados, tampa
+ * com aba e alça de três segmentos que fica deitada sobre a tampa. */
+export function coolerBox(P, quads) {
+    const rim = (w, d, y, c) => [
+        [-w+c, y, d], [w-c, y, d], [w, y, d-c], [w, y, c-d],
+        [w-c, y, -d], [c-w, y, -d], [-w, y, c-d], [-w, y, d-c]
+    ];
+    const shell = (base, top, tint) => {
+        const panels = [];
+        for (let i = 0; i < base.length; i++) {
+            const k = (i + 1) % base.length;
+            panels.push([[base[i], base[k], top[k], top[i]], tint]);
+            if (i > 0 && k !== 0) {
+                panels.push([[base[0], base[k], base[i]], tint]);
+                panels.push([[top[0], top[i], top[k]], tint]);
+            }
+        }
+        return surf(quads(panels), .59);
+    };
+    const body = shell(rim(.23, .15, 0, .024), rim(.25, .17, .32, .03), 0xffffff);
+    const lid = [
+        shell(rim(.266, .186, .31, .033), rim(.257, .177, .38, .03), 0xf5f3e7),
+        P.box(.36, .025, .033, 0, .398, 0, 0x495057),
+        P.box(.096, .066, .014, 0, .307, .182, 0xdbdce1)
+    ];
+    for (const side of [-1, 1]) lid.push(P.box(.03, .032, .033, .168 * side, .39, 0, 0xf7f6ee));
+    return { body, lid };
 }

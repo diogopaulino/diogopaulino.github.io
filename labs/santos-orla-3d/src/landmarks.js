@@ -69,7 +69,7 @@ import { wind } from '../../shared/gfx/flora.js';
 import { ZONES, LAND_Y, S0, N0, PLATFORMS, PLACES, CANALS, X_WEST, X_EAST, warpZ, unwarpZ, sandY, hasSand, DECK_BAR, ANGLERS, pierOutline } from './config.js';
 import { REAL } from './orla-real.js';
 import { streetcar } from './streets.js';
-import { surf, steel, lit, glass } from './batch.js';
+import { surf, steel, lit, glass, fragile } from './batch.js';
 import { S } from './ground.js';
 import { cuts, grid } from './terrain.js';
 import { P, instances } from './props.js';
@@ -171,16 +171,40 @@ function rail(parts, a, b, color = 0x6e4c34, h = 1.05) {
 const pile = () => dressed([P.cyl(0.3, 0.3, 4.6, 0, -2.75, 0, 0xb9b5ab, 8), P.box(0.95, 0.42, 0.95, 0, -0.66, 0, 0xc4c0b6)], 0.3);
 
 /** Poste de píer com dois braços e lanternas pendentes (estimativa pela foto do Deck). */
-const pierLamp = () => [
-    ...dressed([
-        P.cyl(0.06, 0.09, 4.3, 0, 2.15, 0, DARK, 8), P.box(1.7, 0.07, 0.07, 0, 4.2, 0, DARK),
-        P.box(0.05, 0.3, 0.05, -0.8, 4.05, 0, DARK), P.box(0.05, 0.3, 0.05, 0.8, 4.05, 0, DARK)
-    ], 0.2),
-    lit(P.box(0.3, 0.34, 0.3, -0.8, 3.76, 0, 0xfff0d0), 11), lit(P.box(0.3, 0.34, 0.3, 0.8, 3.76, 0, 0xfff0d0), 11)
-];
+function pierLamp() {
+    // Corpo de alumínio pintado, braços arqueados, coleiras de latão e
+    // difusor de vidro leitoso. Só o difusor se solta ao ser atingido.
+    const brass = 0xbc9359;
+    const parts = [
+        steel(P.cyl(.054, .086, 4.27, 0, 2.135, 0, DARK, 12), .51),
+        steel(P.cyl(.115,.145,.28, 0,.14,0,DARK,10)),
+        steel(P.cyl(.086,.115,.105,0,.32,0,DARK,10)),
+        steel(P.cyl(.089,.089,.034,0,.393,0,brass,10)),
+        steel(P.cyl(.086,.086,.074,0,4.2,0,brass,12)),
+        steel(P.sphere(.079,0,4.31,0,DARK,1,1.45,1,10,5))
+    ];
+    for (const s of [-1,1]) {
+        const x = s * .8;
+        parts.push(
+            steel(P.tube([[0,4.16,0],[s*.36,4.25,0],[s*.66,4.25,0],[x,4.15,0],[x,3.99,0]],.032,DARK,7)),
+            steel(P.tube([[0,3.88,0],[.18*s,3.96,0],[.365*s,4.17,0],[.55*s,4.25,0]],.017,DARK,5)),
+            steel(P.cyl(.061,.065,.066,x,4.007,0,brass,10)),
+            steel(P.cyl(.066,.215,.106,x,3.937,0,DARK,12)),
+            steel(P.cyl(.218,.212,.022,x,3.875,0,brass,12)),
+            fragile(lit(P.sphere(.156,x,3.758,0,0xffefca,1,1.24,1,14,9),7,.23),'lamp'),
+            steel(P.cyl(.094,.066,.038,x,3.591,0,DARK,10)),
+            steel(P.sphere(.036,x,3.555,0,brass,1,1.5,1,8,4))
+        );
+        for (const sign of [-1,1]) {
+            const d = sign * .167;
+            parts.push(steel(P.tube([[x+d,3.88,0],[x+d,3.73,0],[x+d*.76,3.63,0],[x+d*.38,3.59,0]],.01,DARK,5)));
+        }
+    }
+    return parts;
+}
 function pierLamps(site, spots) {
     site.batch.add(pierLamp(), spots.map(([x, z, ry = 0]) => ({ x, y: Y, z, ry })), { real: true });
-    for (const [x, z] of spots) site.batch.halos.push({ x, y: Y + 3.76, z: unwarpZ(x, z), s: 1.6 });
+    // O brilho sai do próprio vidro e se apaga junto com ele.
 }
 
 /** Gnaisse da região: do cinza ao castanho-avermelhado; multiplica a foto da rocha. */
