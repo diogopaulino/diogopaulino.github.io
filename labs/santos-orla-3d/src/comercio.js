@@ -1,5 +1,5 @@
 /**
- * Comprar na orla: quiosques, carrinhos parados e ambulantes que andam pela areia.
+ * Compras e informações na orla, da calçada dos prédios à beira da água.
  *
  *   1. a até 3,2 m do balcão e virado para ele aparece "Pedir · <o que vende>"
  *   2. o vendedor cumprimenta e mostra o cardápio (cardapio.js), com a foto do produto da mão
@@ -8,7 +8,9 @@
  * Sem dinheiro, sem venda. Depois de um tiro a até 90 m o balcão fica vazio por 40 s.
  */
 import * as THREE from 'three';
-import { MENUS } from './cardapio.js';
+import { SPOTS, spotDistance } from './catalogo.js';
+import { vendorAt, tentAt, closed } from './fila.js';
+import { cartMenu, CART_MENUS, MENUS } from './cardapio.js';
 import { transact } from './caderno.js';
 import { Comida } from './comida.js';
 import { KIOSK_BAY } from './kiosks.js';
@@ -17,11 +19,18 @@ import { DUSK } from './batch.js';
 import { canServe } from './ambulantes.js';
 
 const REACH = 3.2, CLOSED = 40;
-const ASK = { milho: 'milho', sorvete: 'sorvete', coco: 'coco gelado', churros: 'churros', pastel: 'pastel', bebida: 'bebida', quiosque: 'lanche', cocos: 'coco ou suco', mate: 'mate ou suco' };
+const ASK = { crepe: 'crepe', milho: 'milho', sorvete: 'sorvete', mercado: 'bebida', acai: 'açaí', padaria: 'lanche', lanchonete: 'lanche', bar: 'porção', churros: 'churros', pastel: 'pastel', bebida: 'bebida', quiosque: 'lanche', cocos: 'coco ou suco', mate: 'mate ou suco' };
 const HELLO = {
+    crepe: ['Quer um crepe no palito? Tem queijo, misto e chocolate.'],
     milho: ['Olha o milho verde! Tá quentinho, vai na espiga ou no prato?', 'Fala, campeão! Milho saindo agora da panela.'],
     sorvete: ['Sorvete geladinho pra esse calor! Vai de quê?', 'Picolé, casquinha, geladinho. Escolhe aí, freguesia!'],
-    coco: ['Coco gelado, direto do isopor. Abro um pra você?', 'Esse coco tá trincando de gelado, viu!'],
+    mercado: ['Uma água gelada pra caminhada?'],
+    acai: ['Açaí batido na hora! Também tem vitamina e suco.'],
+    padaria: ['Vai um misto na chapa com suco?'],
+    lanchonete: ['O que vai querer de lanche hoje?'],
+    bar: ['Uma porção pra dividir? Também tem bebida gelada.'],
+    postal: ['Quer levar uma lembrança de Santos? Cada postal custa R$ 4 e fica na sua carteira.'],
+    atendimento: ['Posso te mostrar o que tem aqui perto. Qual lugar você quer conhecer?'],
     churros: ['Churros na hora! Doce de leite ou chocolate?', 'Chega mais, tá saindo do óleo agora.'],
     pastel: ['Boa! Pastel frito na hora. Qual sabor hoje?', 'E aí, beleza? O de queijo tá saindo, mas tem de tudo.'],
     bebida: ['Senta aí na sombra! Vai uma batida ou uma gelada?', 'Fala, meu querido! O que vai ser hoje?'],
@@ -68,9 +77,20 @@ export class Comercio {
         const day = world.sky.night <= DUSK;
         for (const s of world.sectors.around(player.x, 1)) {
             if (day) for (const c of s.props.carts || []) {
-                if (c.broken || Math.abs(c.x - player.x) > 5) continue;
+                if (c.broken || Math.abs(c.x - player.x) > 5 || (c.sells !== 'bebida' && !CART_MENUS.includes(c.sells))) continue;
                 const z = warpZ(c.x, c.z);
-                yield { x: c.x, z, cart: c, menu: c.sells, name: c.name ? title(c.name) : MENUS[c.sells].name, seller: { x: c.x - 0.15, z: z - 0.8 } };
+                yield { x: c.x, z, cart: c, menu: cartMenu(c.sells, c.name), name: c.name ? title(c.name) : MENUS[c.sells].name, seller: vendorAt(c) };
+            }
+            if (day) for (const t of s.props.tents || []) {
+                if (closed(t) || Math.abs(t.x - player.x) > 5) continue;
+                const at = tentAt(t);
+                yield { ...at, counter: t, name: t.name ? title(t.name) : 'Barraca de praia', menu: 'mercado', seller: at };
+            }
+            for (const c of s.props.counters || []) {
+                const at = c.front || c.door || c;
+                if (Math.abs(at.x - player.x) > 5 || closed(c)) continue;
+                if (['quiosque', 'cocos'].includes(c.menu) && !c.kiosk) continue;
+                yield { x: at.x, z: at.z, counter: c, name: c.name, menu: c.menu, seller: c.door || c };
             }
             for (const k of s.props.kiosks || []) {
                 if (Math.abs(k.x - player.x) > 9) continue;
@@ -107,7 +127,10 @@ export class Comercio {
 
     get action() {
         const shop = this.find();
-        return shop ? 'Pedir ' + ASK[shop.menu] : '';
+        if (!shop) return '';
+        if (shop.menu === 'atendimento') return 'Pedir informação';
+        if (shop.menu === 'postal') return 'Ver postais';
+        return 'Pedir ' + ASK[shop.menu];
     }
 
     act() {
@@ -123,7 +146,7 @@ export class Comercio {
         let best = null, near = 1.5;
         this.app.world.parts.life.forEachTarget((o, type) => {
             // Um cliente sentado ou um pedestre que passa não assume um balcão vazio.
-            if (type !== 'person' || (shop.cart ? o.cart !== shop.cart : o.kiosk !== shop.kiosk)) return;
+            if (type !== 'person' || (shop.counter ? o.counter !== shop.counter : shop.cart ? o.cart !== shop.cart : o.kiosk !== shop.kiosk)) return;
             const p = o.h.object.position, d = Math.hypot(p.x - shop.seller.x, p.z - shop.seller.z);
             if (d < near) { near = d; best = o; }
         });
@@ -162,6 +185,7 @@ export class Comercio {
     list() {
         this.cash();
         const host = this.el.querySelector('[data-items]');
+        if (this.shop.menu === 'atendimento' || this.shop.menu === 'postal') return this.sights(host);
         host.className = 'menu-items' + (MENUS[this.shop.menu].items.length > 6 ? ' is-long' : '');
         host.replaceChildren(...MENUS[this.shop.menu].items.map((item) => {
             const b = document.createElement('button'), pic = this.picture(item), name = document.createElement('b'), price = document.createElement('span'), gain = document.createElement('small');
@@ -175,6 +199,48 @@ export class Comercio {
             b.onclick = () => this.choose(item);
             return b;
         }));
+    }
+
+    /** O guia é gratuito. A banca e as lojas vendem a foto como lembrança da partida. */
+    sights(host) {
+        const { x, z, menu } = this.shop;
+        const sale = menu === 'postal';
+        const nearby = SPOTS.map(spot => ({ spot, d: spotDistance(spot, x, z) }))
+            .sort((a, b) => a.d - b.d).slice(0, 6);
+        host.className = 'menu-items postcards';
+        host.replaceChildren(...nearby.map(({ spot, d }) => {
+            const b = document.createElement('button'), pic = document.createElement('img');
+            const name = document.createElement('b'), detail = document.createElement('span');
+            const owned = this.app.settings.postcards?.includes(spot.id);
+            pic.src = spot.mini;
+            pic.alt = '';
+            b.type = 'button';
+            name.textContent = spot.short;
+            detail.textContent = sale ? owned ? 'Na carteira' : 'R$ 4' : Math.round(d) + ' m';
+            b.append(pic, name, detail);
+            b.onclick = () => {
+                if (!this.serving()) return this.close();
+                if (sale && !owned) {
+                    if (!this.buyPostcard(spot)) return this.speak('Faltou dinheiro. Volte quando tiver R$ 4.');
+                    this.speak('Guardei na sua carteira. Você pode abrir a foto por lá.');
+                    return this.list();
+                }
+                this.close();
+                this.app.city.showSpot(spot.id);
+            };
+            return b;
+        }));
+    }
+
+    buyPostcard(spot) {
+        const { settings, driver } = this.app;
+        if (this.shop?.menu !== 'postal' || !this.serving() || !SPOTS.includes(spot) || driver.cash < 4) return false;
+        const cards = settings.postcards || [];
+        if (cards.includes(spot.id)) return false;
+        settings.postcards = [...cards, spot.id];
+        transact(this.app, 'Postal · ' + spot.short, -4);
+        this.app.audio.coin?.();
+        return true;
     }
 
     choose(item) {
@@ -204,7 +270,7 @@ export class Comercio {
     }
 
     pay(item, how = '') {
-        if (!this.serving()) return this.close();
+        if (!this.serving() || !MENUS[this.shop.menu]?.items.includes(item)) return this.close();
         const { app, who } = this;
         if (!transact(app, item.name, -item.price)) return this.list();
         app.audio.coin?.();
@@ -237,7 +303,7 @@ export class Comercio {
         const flat = /porcao|prato|tigela/.test(item.use);
         // pastel e churro aparecem mordidos, para mostrar o recheio
         const cut = item.use === 'pastel';
-        mesh.rotation.z = /pastel|churro|espiga|picole|pamonha/.test(item.use) ? -0.42 : 0;
+        mesh.rotation.z = /pastel|crepe|churro|espiga|picole|pamonha/.test(item.use) ? -0.42 : 0;
         mesh.position.copy(c).applyEuler(mesh.rotation).negate().add(c);
         camera.position.set(c.x + r * 1.25, c.y + r * (flat ? 2.3 : cut ? 2.0 : 1.25), c.z + r * (flat ? 2.4 : 3.0));
         camera.lookAt(c);

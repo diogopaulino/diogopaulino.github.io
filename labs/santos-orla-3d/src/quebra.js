@@ -13,6 +13,7 @@ import { warpZ, worldGroundY } from './config.js';
 import { litByLamps } from './lights.js';
 import { damageMesh } from './avarias.js';
 import { DUSK } from './batch.js';
+import { tentFrame } from './armacao.js';
 
 const LIMIT = 48;
 const BENCH = { type: 'banco', prefix: 'b', hx: 0.9, hz: 0.33, force: 5.8 };
@@ -373,7 +374,17 @@ export function furniture(group, props, space, broken = new Set(), damage = new 
     if (props.plasticSeats) register(props.plasticSeats, PLASTIC);
     if (props.tables) register(props.tables, TABLE);
 
+    const frames = new Set();
+    const env = { group, space, broken, damage, onHit };
+    function mountTent(site) {
+        const frame = tentFrame(env, site);
+        frames.add(frame);
+        return () => { if (frames.delete(frame)) frame.remove(); };
+    }
+    for (const t of [...(props.tents || []), ...(props.gazebos || [])]) if (t.range?.geometry) mountTent(t);
+
     function restore() {
+        for (const frame of frames) frame.restore();
         pieces.length = 0;
         for (const piece of wrecks) release(piece);
         for (const { mesh: sign } of [...fallen.splice(0), ...wrecks.splice(0)]) {
@@ -387,14 +398,16 @@ export function furniture(group, props, space, broken = new Set(), damage = new 
     }
     if (broken.size) restore();
     return {
-        restore,
+        restore, mountTent,
         setNight(k) {
             space.dark = k > DUSK;
+            for (const frame of frames) frame.night(space.dark);
             for (const { mesh: m } of wrecks) if (m.userData.day) m.visible = k <= DUSK;
             for (const { mesh: m } of fallen) if (m.userData.day) m.visible = k <= DUSK;
         },
-        update(t, dt) {
+        update(t, dt, ctx) {
             if (!(dt > 0)) return;
+            for (const frame of frames) frame.update(dt, ctx);
             // Uma colisão em outro setor pode ter descartado o registro
             // mais antigo. A grade e a malha saem juntas no próximo passo.
             while (wrecks.length && !damage.has(wrecks[0].key)) discardOldest();

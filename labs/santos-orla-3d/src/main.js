@@ -189,6 +189,7 @@ class App {
             const raw = localStorage.getItem(STORAGE_KEY);
             const parsed = raw ? JSON.parse(raw) : null;
             if (!parsed || typeof parsed !== 'object') return fallback;
+            if (!Array.isArray(parsed.postcards)) delete parsed.postcards;
             if (!Array.isArray(parsed.visited)) delete parsed.visited;
             if (!Number.isFinite(parsed.volume)) delete parsed.volume;
             if (!(parsed.sens >= 0.3 && parsed.sens <= 2.5)) delete parsed.sens;
@@ -286,7 +287,7 @@ class App {
         this.player.space = this.world.sectors.space;
         this.player.space.onHit = (type, x, z, speed) => {
             this.world.parts.life?.impact?.(x, z, speed);
-            if (type === 'carrinho' || type === 'reboque') this.trade.alarm(x, z);
+            if (type === 'carrinho' || type === 'reboque' || type === 'tenda') this.trade.alarm(x, z);
             const rx = x - this.player.x, rz = z - this.player.z;
             this.audio.furniture(type, speed, Math.hypot(rx, rz), (rz * Math.sin(this.player.look) - rx * Math.cos(this.player.look)) / 6);
         };
@@ -639,7 +640,7 @@ class App {
         this.mapa = new Mapa($('streetMap'));
         this.patrol = new Patrulha(this);
         this.missions = new Missions(this);
-        this.stalls = new Barracas(this);
+        this.world.stalls = this.stalls = new Barracas(this);
         this.effects = new Efeitos(this);
         this.actionKit = new Acao(this);
         this.caderno = new Caderno(this);

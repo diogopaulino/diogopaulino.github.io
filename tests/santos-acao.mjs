@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 const { Vector3 } = await import('three');
-const { Impact } = await import('../labs/santos-orla-3d/src/acao.js');
+const { Acao, Impact } = await import('../labs/santos-orla-3d/src/acao.js');
 const { warpZ, worldGroundY } = await import('../labs/santos-orla-3d/src/config.js');
 
 function scene() {
@@ -54,6 +54,34 @@ test('a lateral do carro, a viatura e o agente têm impactos distintos', () => {
     assert.equal(trace().type, 'officer');
     officer.fall = {};
     assert.equal(trace().type, 'person');
+});
+
+test('ao volante, J só dispara com arma sacada e fora de embarque, corrida ou serviço', () => {
+    const car = { kind: 1 };
+    const app = {
+        state: 'playing', rig: { phase: 'walk' }, player: { vehicle: car }, driver: { car },
+        patrol: { prison: {} }, race: {}, boarding: {}, missions: { foto: {}, tape: { el: {} } }
+    };
+    const kit = Object.assign(Object.create(Acao.prototype), { app, rounds: 4, armed: false, triggered: false });
+    assert.equal(kit.available, true);
+    kit.fire();
+    assert.equal(kit.triggered, false);
+    kit.armed = true;
+    for (const [source, key, value] of [
+        [car, 'kind', 3], [car, 'kind', 8], [car, 'boat', true], [car, 'crewless', true],
+        [car, 'passenger', true], [app.driver, 'fare', {}], [app.driver, 'car', null],
+        [app.boarding, 'active', true], [app.race, 'active', true], [app.missions, 'id', 'pesca'],
+        [app, 'paused', true], [app.patrol.prison, 'active', true]
+    ]) {
+        const before = source[key];
+        source[key] = value;
+        assert.equal(kit.available, false, key);
+        kit.fire();
+        assert.equal(kit.triggered, false);
+        source[key] = before;
+    }
+    kit.fire();
+    assert.equal(kit.triggered, true);
 });
 
 test('atravessa a caixa vazia acima do capô e usa o contato exato no vidro do carro', () => {

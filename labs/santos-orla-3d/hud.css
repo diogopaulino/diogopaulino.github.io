@@ -38,8 +38,8 @@
 .hud:has(.hud-arms .equip:not([hidden])) .hud-score { right: calc(var(--r) + 62px); }
 .hud-arms { gap: 4px; }
 .hud:is([data-mode="map"], [data-mode="cinematic"]) :is(.hud-score, .hud-arms),
-.hud:is(.driving, [data-ride=mar]) .hud-arms { display: none; }
-.hud:is(.driving, [data-ride=mar]) .hud-score { right: var(--r); }
+.hud:is(.driving:not(.drive-shot), [data-ride=mar]) .hud-arms { display: none; }
+.hud:is(.driving:not(.drive-shot), [data-ride=mar]) .hud-score { right: var(--r); }
 
 .purse { display: contents; font-variant-numeric: tabular-nums; }
 .purse b { color: #a4f7cf; font-size: 1.36rem; line-height: 1; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; text-shadow: var(--ink-line); }

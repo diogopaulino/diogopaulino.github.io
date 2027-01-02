@@ -109,6 +109,23 @@ export class Caderno {
         const a = this.app;
         const car = a.driver.car;
         showTrails(a, $('trails'), transact);
+        const album = $('album');
+        const cards = (a.settings.postcards || []).map(spotById).filter(Boolean);
+        album.hidden = !cards.length;
+        album.querySelector('div').replaceChildren(...cards.map(spot => {
+            const b = document.createElement('button'), pic = document.createElement('img'), title = document.createElement('b');
+            pic.src = spot.mini;
+            pic.alt = '';
+            pic.loading = 'lazy';
+            title.textContent = spot.short;
+            b.type = 'button';
+            b.append(pic, title);
+            b.onclick = () => {
+                $('wallet').close();
+                a.city.showSpot(spot.id);
+            };
+            return b;
+        }));
         const history = $('walletList');
         history.replaceChildren();
         const records = a.settings.ledger;

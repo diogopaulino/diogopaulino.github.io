@@ -27,7 +27,7 @@ export const GOLPES = {
     gancho: { dur: 0.54, at: 0.48, hurt: [25, 37], ko: 0.14, down: 0.36, reach: 1.05, zone: 'head', hand: -1 },
     baixo: { dur: 0.56, at: 0.44, hurt: [13, 19], ko: 0, down: 0.14, reach: 1.35, zone: 'leg', foot: true },
     frontal: { dur: 0.66, at: 0.46, hurt: [16, 24], ko: 0, down: 0.5, reach: 1.3, zone: 'gut', foot: true },
-    rodado: { dur: 0.72, at: 0.47, hurt: [28, 40], ko: 0.24, down: 0.6, reach: 1.1, zone: 'head', high: 1.42, foot: true },
+    rodado: { dur: 0.72, at: 0.47, hurt: [28, 40], ko: 0.24, down: 0.6, reach: 1.1, zone: 'head', high: 1.53, foot: true },
     chao: { dur: 0.52, at: 0.45, hurt: [22, 34], ko: 0.1, down: 0, reach: 1, zone: 'body', foot: true },
     pisao: { dur: 0.6, at: 0.5, hurt: [26, 40], ko: 0.14, down: 0, reach: 0.95, zone: 'body', foot: true }
 };
@@ -88,18 +88,18 @@ const REST = { L: [0.13, 0.085, 0.2], R: [-0.14, 0.1, -0.2] };
 const GUARD = { L: [0.13, 1.47, 0.36], R: [-0.1, 1.46, 0.25] };
 /**
  * Giro do quadril e dos ombros (rad, + = para a esquerda), inclinação, tombo lateral e quanto
- * o quadril baixa (m) no contato; `from`: onde a mão ou o pé passa ao armar.
+ * o quadril baixa e avança (m) no contato. Em `from`, onde a mão ou o pé passa ao armar.
  */
 const CORPO = {
-    jab: { hip: -0.08, trunk: -0.3, lean: 0.09, tilt: 0, sink: 0.01, from: [0.14, 1.44, 0.26] },
-    direto: { hip: 0.62, trunk: 0.5, lean: 0.16, tilt: 0, sink: 0.03, from: [-0.17, 1.42, 0.1] },
-    cruzado: { hip: -0.34, trunk: -0.42, lean: 0.07, tilt: 0.05, sink: 0.03, from: [0.42, 1.4, 0.16], arc: 0.3 },
-    gancho: { hip: 0.5, trunk: 0.36, lean: -0.06, tilt: 0, sink: -0.04, dip: 0.12, from: [-0.2, 1.02, 0.16], lift: -0.16 },
-    baixo: { hip: 1.0, trunk: -0.34, lean: 0.03, tilt: 0.14, sink: 0, from: [-0.3, 0.36, -0.12] },
-    frontal: { hip: 0.42, trunk: -0.2, lean: -0.34, tilt: 0, sink: -0.02, from: [-0.1, 0.72, 0.34] },
-    rodado: { hip: 1.35, trunk: -0.55, lean: -0.16, tilt: 0.52, sink: -0.02, from: [-0.34, 0.72, 0.06] },
-    chao: { hip: 0.55, trunk: -0.3, lean: 0.12, tilt: 0.04, sink: 0.02, from: [-0.18, 0.34, -0.42] },
-    pisao: { hip: 0.3, trunk: -0.1, lean: 0.2, tilt: 0, sink: 0, from: [-0.1, 0.72, 0.28] }
+    jab: { hip: -0.08, trunk: -0.3, lean: 0.09, tilt: 0, sink: 0.01, push: 0.11, from: [0.14, 1.44, 0.26] },
+    direto: { hip: 0.62, trunk: 0.5, lean: 0.16, tilt: 0.04, sink: 0.03, push: 0.14, from: [-0.17, 1.42, 0.1] },
+    cruzado: { hip: -0.34, trunk: -0.42, lean: 0.07, tilt: 0.05, sink: 0.03, push: 0.1, from: [0.42, 1.4, 0.16], arc: 0.3 },
+    gancho: { hip: 0.5, trunk: 0.36, lean: -0.06, tilt: 0, sink: -0.04, push: 0.13, dip: 0.12, from: [-0.2, 1.02, 0.16], lift: -0.16 },
+    baixo: { hip: 1.0, trunk: -0.34, lean: 0.03, tilt: 0.14, sink: 0, push: 0.15, from: [-0.3, 0.36, -0.12] },
+    frontal: { hip: 0.42, trunk: -0.2, lean: -0.4, tilt: 0, sink: -0.02, push: 0.11, from: [-0.1, 0.65, 0.27] },
+    rodado: { hip: 1.35, trunk: -0.55, lean: -0.16, tilt: 0.52, sink: -0.02, push: 0.12, from: [-0.34, 0.72, 0.06] },
+    chao: { hip: 0.55, trunk: -0.3, lean: 0.12, tilt: 0.04, sink: 0.02, push: 0.1, from: [-0.18, 0.34, -0.42] },
+    pisao: { hip: 0.3, trunk: -0.1, lean: 0.2, tilt: 0, sink: 0, push: 0.09, from: [-0.1, 0.72, 0.28] }
 };
 const NAMES = ['hips', 'spine', 'chest', 'neck', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 const before = NAMES.map(() => new THREE.Quaternion());
@@ -121,10 +121,14 @@ export function unclench() {
 
 /** Armar e bater: pesos de 0 a 1 no instante `u` do golpe. */
 export function swing(kind, u) {
-    const { at } = GOLPES[kind];
+    const { at, foot } = GOLPES[kind];
+    // A bacia começa a girar antes do ombro. No chute a perna arma,
+    // estende e recolhe com o joelho ainda no alto antes de voltar à base.
     return {
         wind: smoothstep(0, 0.42 * at, u) * (1 - smoothstep(0.42 * at, at, u)),
-        hit: u < at ? smoothstep(0.34 * at, at, u) ** 1.35 : 1 - smoothstep(at + 0.1, 1, u)
+        drive: smoothstep(0.25 * at, 0.91 * at, u) * (1 - smoothstep(at + 0.04, 0.94, u)),
+        chamber: foot ? smoothstep(0, 0.53 * at, u) * (1 - smoothstep(0.67, 0.96, u)) : 0,
+        hit: u < at ? smoothstep((foot ? 0.49 : 0.34) * at, at, u) ** 1.2 : 1 - smoothstep(at + 0.03, foot ? 0.79 : 0.89, u)
     };
 }
 
@@ -140,20 +144,21 @@ export function fight(h, { k = 1, t = 0, plant = 1, blow = '', u = 0, reach = 0.
     if (k > 0.5) closed.set(h, 2);
     const unit = 1 / (h.object?.scale?.y || 1);
     const c = blow ? CORPO[blow] : null, g = blow ? GOLPES[blow] : null;
-    const { wind, hit } = blow ? swing(blow, u) : { wind: 0, hit: 0 };
+    const { wind, hit, drive, chamber } = blow ? swing(blow, u) : { wind: 0, hit: 0, drive: 0, chamber: 0 };
     const kick = !!g?.foot;
     NAMES.forEach((n, i) => before[i].copy(b[n].quaternion));
     spot.copy(b.hips.position);
 
     const sway = Math.sin(t), bob = Math.abs(Math.sin(t)) * 0.012;
-    const legs = kick ? Math.max(plant, wind, hit) : plant;
-    const hip = -0.3 + (c ? c.hip * hit - 0.18 * Math.sign(c.hip) * wind : 0);
+    const legs = Math.max(plant, chamber, drive);
+    const hip = -0.3 + (c ? c.hip * drive - 0.18 * Math.sign(c.hip) * wind : 0);
     const chest = -0.16 + (c ? c.trunk * hit - 0.3 * Math.sign(c.trunk) * wind : 0);
     const lean = 0.13 + 0.12 * block + (c ? c.lean * hit : 0);
     const tilt = c ? c.tilt * hit : 0;
     const drop = 0.055 + bob + 0.03 * block + (c ? c.sink * hit + (c.dip || 0) * wind : 0);
-    const over = kick ? 0.08 * Math.max(wind, hit) : 0;
-    b.hips.position.set(0.02 * sway * (1 - hit) + over, 0.96 - drop, 0.015 + (c && !kick ? 0.07 * hit : 0.05 * over / 0.08));
+    const over = kick ? 0.13 * chamber : 0.035 * (drive - wind);
+    const forward = c ? c.push * drive - (kick ? 0 : 0.04 * wind) : 0;
+    b.hips.position.set(0.02 * sway * (1 - drive) + over, 0.96 - drop, 0.015 + forward);
     b.hips.rotation.set(lean * 0.25, hip, -tilt * 0.55);
     b.spine.rotation.set(lean * 0.45, chest * 0.45, -tilt * 0.3);
     b.chest.rotation.set(lean * 0.5, chest * 0.55, -tilt * 0.15);
@@ -173,11 +178,13 @@ export function fight(h, { k = 1, t = 0, plant = 1, blow = '', u = 0, reach = 0.
         mid.x *= 1 - 0.35 * block;
         mid.z -= 0.1 * block;
         mid.applyAxisAngle(Y, (hip + chest) * (kick ? 0.5 : 0.72));
+        mid.x += over;
+        mid.z += forward;
         if (kick) {
             // no chute os braços abrem para equilibrar
-            mid.x += s * 0.16 * hit;
-            mid.y -= (L ? 0.1 : 0.34) * hit;
-            mid.z -= (L ? 0.02 : 0.3) * hit;
+            mid.x += s * (L ? 0.08 : 0.31) * drive;
+            mid.y -= (L ? 0.02 : 0.28) * drive;
+            mid.z -= (L ? 0.02 : 0.39) * drive;
         }
         const mine = g && !kick && g.hand === s;
         let wide = 0.3;
@@ -191,22 +198,26 @@ export function fight(h, { k = 1, t = 0, plant = 1, blow = '', u = 0, reach = 0.
             mid.y += (c.lift || 0) * pass;
             wide = c.arc ? 1.1 : c.lift ? 0.25 : 0.45;
         }
-        limb(trunk, b['arm' + side], b['fore' + side], b['hand' + side], mid, pole.set(s * wide, mine && c.arc ? -0.15 : -1, -0.25), mine ? -s * 0.9 * hit : 0);
+        limb(trunk, b['arm' + side], b['fore' + side], b['hand' + side], mid, pole.set(s * wide, mine && c.arc ? -0.15 : -1, -0.25), mine ? -s * 0.9 * hit : 0, q2);
         const hand = b['hand' + side];
         hand.quaternion.identity();
-        // Os avatares têm a mão aberta: encolher os dedos no osso da mão fecha o punho.
-        if (k > 0.5) hand.scale.set(1.35, 0.38, 1.08);
+        // A mão tem um só osso. Compacta os dedos e alinha os nós com o antebraço.
+        if (k > 0.5) hand.scale.set(1.32, 0.46, 0.78);
+        if (mine) {
+            q.setFromEuler(e.set(-Math.PI / 2, 0, s * (c.lift ? 0.24 : 1.1), 'ZXY'));
+            hand.quaternion.slerp(q2.invert().multiply(q), hit);
+        }
 
         // pé
         if (legs < 0.01) continue;
         mid.fromArray(REST[side]);
-        if (!L) mid.y += 0.03 * hit * (kick ? 0 : 1);
-        let knee = pole.set(s * 0.22, 0.25, 1), tip = L ? 0 : 0.16 + 0.35 * (kick ? 0 : hit), yaw = L ? -0.12 : -0.55 + (kick ? 0 : 0.5 * hit);
-        if (kick && L) yaw = -0.12 + c.hip * 0.6 * hit;
+        if (!L && !kick) mid.y += 0.05 * drive;
+        let knee = pole.set(s * 0.22, 0.25, 1), tip = L ? 0 : 0.16 + 0.35 * drive, yaw = L ? -0.12 : -0.55 + 0.5 * drive;
+        if (kick && L) yaw += c.hip * 0.8 * drive;
         const point = kick && !L;
         if (point) {
             target.fromArray(c.from);
-            mid.lerp(target, wind);
+            mid.lerp(target, chamber);
             target.set(blow === 'rodado' || blow === 'baixo' ? 0.1 : 0, high, reach).multiplyScalar(unit);
             mid.lerp(target, hit);
             const pass = Math.sin(Math.PI * Math.min(1, hit)) * (u < g.at ? 1 : 0.3);
@@ -214,12 +225,13 @@ export function fight(h, { k = 1, t = 0, plant = 1, blow = '', u = 0, reach = 0.
             if (blow === 'frontal') mid.y += 0.08 * pass;
             if (blow === 'pisao') mid.y += 0.3 * pass;
             knee = blow === 'rodado' ? pole.set(-0.5 + 0.7 * hit, 0.7, 0.5) : pole.set(-0.25, 0.6, 1);
-            tip = blow === 'frontal' ? -0.9 * hit - 0.2 * wind : blow === 'pisao' ? -0.15 : 0.55 * hit;
-            yaw = blow === 'rodado' || blow === 'baixo' ? 0.9 * hit : 0;
+            tip = 0.16 * (1 - chamber) - (blow === 'frontal' ? 1.32 * hit + 0.2 * chamber : 0.15 * chamber);
+            yaw = -0.55 * (1 - chamber);
         }
         limb(hips, b['thigh' + side], b['shin' + side], b['foot' + side], mid, knee, 0, q2);
-        if (point && blow !== 'frontal' && blow !== 'pisao') b['foot' + side].quaternion.setFromEuler(e.set(0.3 + 0.35 * hit, 0, 0));
-        else b['foot' + side].quaternion.copy(q2).invert().multiply(q.setFromEuler(e.set(tip, yaw, 0, 'YXZ')));
+        const foot = b['foot' + side];
+        foot.quaternion.copy(q2).invert().multiply(q.setFromEuler(e.set(tip, yaw, 0, 'YXZ')));
+        if (point && blow !== 'frontal' && blow !== 'pisao') foot.quaternion.slerp(q.setFromEuler(e.set(0.3 + 0.35 * hit, 0, 0)), chamber);
     }
 
     // mistura com a pose que estava: as pernas seguem a passada quando há deslocamento
@@ -234,7 +246,14 @@ export function fight(h, { k = 1, t = 0, plant = 1, blow = '', u = 0, reach = 0.
 /** Quem levou: `zone` decide o movimento. `u` de 0 a 1, `amp` a força. */
 export function recoil(b, zone, u, side, amp = 1) {
     const k = Math.sin(Math.PI * Math.min(1, u) ** 0.5) * amp;
-    if (zone === 'head') {
+    if (zone === 'block') {
+        // Absorve nos braços junto ao rosto, sem o chicote de um soco no queixo.
+        b.hips.position.z -= 0.055 * k;
+        b.spine.rotation.x -= 0.13 * k;
+        b.chest.rotation.y += side * 0.1 * k;
+        b.foreL.rotation.x -= 0.19 * k;
+        b.foreR.rotation.x -= 0.19 * k;
+    } else if (zone === 'head') {
         b.neck.rotation.y += side * 0.4 * k;
         b.head.rotation.y += side * 0.6 * k;
         b.head.rotation.x -= 0.38 * k;

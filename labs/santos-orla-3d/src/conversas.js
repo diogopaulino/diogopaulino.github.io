@@ -112,8 +112,8 @@ export const FALAS = {
 
     // ---------- pregão ----------
     milho: ['Olha o milho! Quentinho, na manteiga!', 'Milho verde, freguesa! Na espiga ou no pratinho!', 'É o milho mais doce de {praia}!', 'Ô, milhoooo! Com sal ou sem sal?', 'Tá acabando! Mentira, mas compra!', 'Milho não engorda, quem engorda é você, patrão!'],
-    sorvete: ['Picolé de uva, limão, coco! Tá derretendo o preço!', 'Olha o geladinho, criançada! Chama o pai!', 'Sorvete! Quem não pediu vai pedir!', 'Tem de milho, de groselha e de saudade!', 'Refresca, freguesia! Dois por um sorriso e dez reais!', 'Chorou, ganhou! Chorou, ganhou!'],
-    mate: ['Ô, o mate! Gelado que dói o dente!', 'Mate com limão, patrão! Com limão!', 'Abacaxi, mate, água de coco! Hidrata, minha gente!', 'Quem bebe mate, não briga!', 'Olha o mate passando, só volta amanhã! Ou daqui a dez minutos.'],
+    sorvete: ['Picolé de limão, chocolate! Tá derretendo o preço!', 'Olha o geladinho, criançada! Chama o pai!', 'Sorvete! Quem não pediu vai pedir!', 'Tem de milho, de groselha e de saudade!', 'Refresca, freguesia! Dois por um sorriso e dez reais!', 'Chorou, ganhou! Chorou, ganhou!'],
+    mate: ['Ô, o mate! Gelado que dói o dente!', 'Mate com limão, patrão! Com limão!', 'Abacaxi, mate, limonada! Hidrata, minha gente!', 'Quem bebe mate, não briga!', 'Olha o mate passando, só volta amanhã! Ou daqui a dez minutos.'],
 
     // ---------- conversa com o jogador ----------
     ola: ['E aí, suave?', 'Opa! Beleza?', 'Salve! Tá perdido ou passeando?', 'Fala, meu! Tudo certo?', 'E aí, chefia?', 'Opa, bom?', 'Dá licença, meu. Uma pergunta.', 'Fala aí! Cê é daqui?'],

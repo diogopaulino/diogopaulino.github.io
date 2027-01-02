@@ -1,12 +1,14 @@
 /**
- * Ações a pé. A mira usa o eixo óptico da câmera, mas o segundo teste parte do
- * corpo, para que olhar por cima de um obstáculo não permita atravessá-lo.
+ * Ações a pé e disparos ao volante de carros. A mira usa o eixo óptico
+ * da câmera, mas o segundo teste parte do corpo ou do banco do motorista,
+ * para que olhar por cima de um obstáculo não permita atravessá-lo.
  * A patrulha recebe só o resultado. Trânsito e vida animam as próprias entidades.
  *
  * Disparo: segurar repete a cada 0,23 s. A dispersão parte de 0,2° parado, soma 0,6° andando
  * e 0,35° por tiro seguido, e se fecha em 0,6 s. Cada tiro ergue a vista 0,9° e devolve 60%.
  * No toque, a mira se prende a quem estiver a menos de 5° do centro e a até 38 m, sem parede
- * no meio. O traço percorre a trajetória a 260 m/s.
+ * no meio. Para condutores, o limite é 3° e 30 m, com a saída da cabine
+ * livre ou envidraçada. O traço percorre a trajetória a 260 m/s.
  */
 import { shotSurface, waterLevel } from './superficies.js';
 import { glyph } from './icones.js';
@@ -16,7 +18,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GOLPES, bodyAt, contactHeight, swing } from './golpes.js';
-import { FROTA, twoWheels } from './frota.js';
+import { BUS, FROTA, twoWheels } from './frota.js';
 import { MOTOS } from './motos.js';
 import { CITY_NORTH, ZONES, onIsland, unwarpZ, worldGroundY } from './config.js';
 
@@ -387,38 +389,55 @@ export class Acao {
     get available() {
         const a = this.app;
         const p = a.player;
+        const car = p.vehicle;
+        const driving = car && car === a.driver?.car && !car.boat && !twoWheels(car) && car.kind !== BUS &&
+            !car.crewless && !car.passenger && !a.driver.fare && !a.boarding?.active && !a.missions.id;
         return a.state === 'playing' && !a.paused && a.rig.phase === 'walk' &&
-            !p.vehicle && !p.riding && !p.seat && !p.seated && !p.down && !a.brawl?.out && !a.patrol.prison.active && !a.race.active &&
+            (!car || driving) && !p.riding && !p.seat && !p.seated && !p.down && !a.brawl?.out && !a.patrol.prison.active && !a.race.active &&
             !a.missions.foto.active && a.missions.id !== 'pesca' && !a.missions.tape.el.open;
     }
 
-    reset() {
+    reset(rounds = MAG) {
         this.armed = false;
-        this.rounds = MAG;
+        this.rounds = rounds;
         this.cool = this.loading = this.recoil = this.check = 0;
         this.triggered = false;
         this.held.clear();
         this.spread = this.climb = this.turnBack = 0;
         this.item.model.visible = this.item.flash.visible = this.tracer.visible = this.spark.visible = false;
         this.item.jabHand.visible = false;
-        this.reticle.classList.remove('impact');
+        this.reticle.classList.remove('impact', 'locked');
         this.toggleButton.hidden = this.ammo.hidden = this.reticle.hidden = this.touch.hidden = true;
         this.toggleButton.setAttribute('aria-pressed', 'false');
-        this.app.ui.els.hud.classList.remove('aiming');
+        this.app.ui.els.hud.classList.remove('aiming', 'drive-shot');
+        this.driving = false;
+    }
+
+    syncDriving() {
+        const driving = !!this.app.player.vehicle;
+        if (driving !== this.driving) {
+            // Limpa um gatilho segurado ao entrar ou sair, inclusive antes
+            // do primeiro quadro, conservando o pente da partida carregada.
+            this.reset(this.rounds);
+            this.driving = driving;
+            this.app.ui.els.hud.classList.toggle('drive-shot', driving);
+        }
     }
 
     toggle() {
         if (!this.available || this.app.brawl.blow || this.app.brawl.held) return;
+        this.syncDriving();
         this.armed = !this.armed;
         this.triggered = false;
         this.loading = this.recoil = this.cool = 0;
-        this.item.model.visible = this.armed;
+        this.item.model.visible = this.armed && (!this.driving || this.app.rig.inside);
         this.item.flash.visible = this.tracer.visible = this.spark.visible = false;
         this.reticle.classList.remove('impact');
         this.ammo.hidden = this.reticle.hidden = !this.armed;
         this.toggleButton.setAttribute('aria-pressed', String(this.armed));
         this.app.ui.els.hud.classList.toggle('aiming', this.armed);
         this.triggerLabel();
+        this.touch.hidden = this.driving && !this.armed;
         this.check = 0;
         this.counter();
         if (this.armed) this.app.ui.toast(coarse() ? 'Arraste para mirar · botão vermelho dispara' : 'Arraste para mirar · clique ou J dispara', 2200);
@@ -444,7 +463,7 @@ export class Acao {
     }
 
     fire() {
-        if (!this.available || this.cool > 0 || this.loading) return;
+        if (!this.available || this.cool > 0 || this.loading || (this.app.player.vehicle && !this.armed)) return;
         if (this.armed && !this.rounds) return this.reload();
         this.triggered = this.fresh = true;
     }
@@ -477,6 +496,23 @@ export class Acao {
         else if (type === 'police' || type === 'car') hit.car = world.parts.traffic.hit(entity, dx * k, dz * k, point, course, hit.surface);
     }
 
+    /** Converte o raio da câmera na trajetória a partir do jogador.
+     * A mira enxerga a pessoa atrás do vidro. Se pararmos no vidro ao
+     * traçar do ombro, a paralaxe pode tirar o disparo do banco. */
+    trajectory(origin, direction, sight) {
+        const { player, world } = this.app, { traffic } = world.parts;
+        const contact = sight?.surface?.contact;
+        if (contact && (sight.type === 'car' || sight.type === 'police'))
+            direction.multiplyScalar(contact.distance + .04).add(origin);
+        else direction.copy(this.cast.point);
+        const car = player.vehicle;
+        const start = car ? traffic.gunOrigin(car, this.tmp) : this.tmp.set(player.x, player.y + 1.42, player.z);
+        const reach = direction.sub(start).length();
+        direction.normalize();
+        const exit = car && traffic.shotExit(car, direction);
+        return { start, reach, exit };
+    }
+
     shoot() {
         const { camera, player, patrol } = this.app;
         const direction = camera.getWorldDirection(this.forward);
@@ -488,26 +524,38 @@ export class Acao {
             this.tall.crossVectors(this.side, direction);
             direction.addScaledVector(this.side, Math.cos(turn) * cone).addScaledVector(this.tall, Math.sin(turn) * cone).normalize();
         }
-        this.cast.trace(camera.position, direction, RANGE);
-        this.aim.copy(this.cast.point);
-        const start = this.tmp.set(player.x, player.y + 1.42, player.z);
-        direction.subVectors(this.aim, start);
-        const reach = direction.length();
-        let hit = this.cast.trace(start, direction.normalize(), reach + .12);
+        const sight = this.cast.trace(camera.position, direction, RANGE);
+        const { start, reach, exit } = this.trajectory(camera.position, direction, sight);
+        const car = player.vehicle, { traffic } = this.app.world.parts;
+        const own = exit && traffic.hit(car, direction.x, direction.z, start, direction, exit);
+        const blocked = exit && !exit.pane;
+        let hit;
+        if (blocked) {
+            this.cast.point.copy(own.at);
+            hit = { type: 'car', entity: car, point: this.cast.point, car: own };
+        } else {
+            if (own?.glass) {
+                this.app.effects.glass(own.at.x, own.at.y, own.at.z, own.glass === 'trinca' ? 8 : 24,
+                    direction.x * .92, direction.z * .92, car);
+                this.app.audio.glass(own.glass, own.at.y - car.y);
+            }
+            // A câmera pode enxergar por cima de uma barreira.
+            hit = this.cast.trace(start, direction, reach + .12);
+        }
         // Uma pessoa protegida interrompe a trajetória. A patrulha registra
         // o disparo, mas não anuncia ferimento nem acende a confirmação de acerto.
         if ((hit?.type === 'person' || hit?.type === 'bike') && this.app.world.parts.life.spared(hit.entity)) hit = null;
-        this.react(hit, null, direction);
+        if (!blocked) this.react(hit, null, direction);
         const { near, yell } = this.app.world.parts.life.gunfire(player.x, player.z);
         this.app.audio.screams(near);
         this.app.talk?.scare(yell);
         this.app.trade?.alarm(player.x, player.z);
-        patrol.shot(hit);
+        patrol.shot(blocked ? null : hit);
         this.rounds--;
         this.cool = .23;
         this.recoil = .18;
         this.counter();
-        this.reticle.classList.toggle('impact', !!hit && hit.type !== 'object');
+        this.reticle.classList.toggle('impact', !!hit && !blocked && hit.type !== 'object');
         this.aim.copy(this.cast.point);
         this.spread = Math.min(1.8, this.spread + .35);
         const { flash } = this.item;
@@ -601,6 +649,10 @@ export class Acao {
         const free = this.cast.trace(origin, this.tall, RANGE);
         if (free?.entity !== found) return false;
         if ((free.type === 'car' || free.type === 'police') && free.surface?.contact?.victim !== 0) return false;
+        if (player.vehicle) {
+            const { exit } = this.trajectory(origin, this.side.copy(this.tall), free);
+            if (exit && !exit.pane) return false;
+        }
         direction.copy(this.tall);
         return true;
     }
@@ -703,9 +755,26 @@ export class Acao {
     pose() {
         const { camera, rig, player: p } = this.app;
         const { model, hands } = this.item;
+        const car = p.vehicle;
         const b = p.human.bones;
         const kick = this.recoil * (rig.reducedMotion ? .3 : 1);
         const lowering = Math.sin(Math.PI * this.loading / RELOAD);
+        if (car) {
+            // Ao mirar, conservar o olhar livre sem girar o volante. A câmera
+            // externa usa o braço já limitado por paredes e postes no passeio.
+            p.freeLook = .85;
+            rig.calm = 0;
+            model.visible = rig.inside;
+            if (!rig.inside) {
+                const d = Math.min(3.6, rig.arm);
+                const height = 1.97 + FROTA[car.kind].high + d * Math.sin(rig.pitch) * .53;
+                camera.position.set(p.x - d * Math.sin(p.look), p.y + height, p.z - d * Math.cos(p.look));
+                camera.rotation.set(.14 - 1.32 * rig.pitch, p.look + Math.PI, 0, 'YXZ');
+                camera.updateMatrixWorld();
+                this.app.world.parts.traffic.gunOrigin(car, this.muzzle);
+                return;
+            }
+        }
         // Aproxima o ombro sem estender o braço da câmera através da geometria.
         if (!rig.inside) {
             const d = Math.min(1.85, rig.arm);
@@ -722,15 +791,17 @@ export class Acao {
             camera.updateMatrixWorld();
             rig.calm = 0;
         }
-        // A animação da marcha continua nos quadris e nas pernas.
-        p.mesh.rotation.y = 0;
-        b.chest.rotation.set(.04, .14, 0);
-        b.armR.rotation.set(-1.18 + rig.pitch - .14 + lowering * .66 - kick, 0, .05);
-        b.foreR.rotation.set(-.72, -.1, -.05);
-        b.handR.rotation.set(.25, 0, 0);
-        b.armL.rotation.set(-1.22 + rig.pitch - .14 + lowering * .82 - kick, -.17, -.36);
-        b.foreL.rotation.set(-.66, -.44, -.33);
-        b.handL.rotation.set(.42, .1, 0);
+        if (!car) {
+            // A animação da marcha continua nos quadris e nas pernas.
+            p.mesh.rotation.y = 0;
+            b.chest.rotation.set(.04, .14, 0);
+            b.armR.rotation.set(-1.18 + rig.pitch - .14 + lowering * .66 - kick, 0, .05);
+            b.foreR.rotation.set(-.72, -.1, -.05);
+            b.handR.rotation.set(.25, 0, 0);
+            b.armL.rotation.set(-1.22 + rig.pitch - .14 + lowering * .82 - kick, -.17, -.36);
+            b.foreL.rotation.set(-.66, -.44, -.33);
+            b.handL.rotation.set(.42, .1, 0);
+        }
         hands.visible = rig.inside;
         if (rig.inside) {
             this.grip.set(.105, -.185 - lowering * .1 + kick * .26, -.61 + kick * .21);
@@ -762,9 +833,11 @@ export class Acao {
     update(dt) {
         if (this.app.paused) return;
         if (!this.available) {
-            if (!this.toggleButton.hidden) this.reset();
+            if (!this.toggleButton.hidden || this.armed) this.reset(this.rounds);
             return;
         }
+        this.syncDriving();
+        const { driving } = this;
         if (this.toggleButton.hidden) {
             this.toggleButton.hidden = false;
             this.triggerLabel();
@@ -783,7 +856,8 @@ export class Acao {
             this.fresh = false;
         }
         if (!this.armed) {
-            this.touch.hidden = false;
+            this.touch.hidden = driving;
+            if (driving) return;
             if (this.triggered) this.app.brawl.attack(this.fresh);
             this.fistInView();
         } else {
@@ -798,7 +872,7 @@ export class Acao {
                 this.check = .135;
                 const { camera } = this.app;
                 const direction = camera.getWorldDirection(this.forward);
-                if (!this.triggered) this.warn(camera.position, direction);
+                if (!this.triggered && !driving) this.warn(camera.position, direction);
                 this.reticle.classList.toggle('locked', coarse() && this.lock(camera.position, direction));
             }
             if (this.triggered) this.shoot();

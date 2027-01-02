@@ -72,7 +72,7 @@ export class Driver {
             ui.toast('Nenhum carro livre aqui');
             return;
         }
-        this.app.actionKit.reset();
+        this.app.actionKit.reset(this.app.actionKit.rounds);
         $('taxiButton').hidden = !this.fareable(car);
         set($('taxiLabel'), this.service(car));
         input.clear();

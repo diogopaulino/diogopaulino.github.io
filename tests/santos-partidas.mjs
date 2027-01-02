@@ -191,3 +191,15 @@ test('a pesca retoma na última soltura e mantém os prêmios únicos do passapo
     for (const bad of [{ stamps:[] }, { stamps:{ porto:'sim' } }, { fishingBest:999 }])
         assert.equal(validSave({ ...d, state:{ ...d.state,...bad } },tasks),false);
 });
+
+test('os postais pertencem à partida e os arquivos antigos continuam válidos', () => {
+    const app = scene();
+    app.settings.postcards = ['porchat', 'concha'];
+    const data = JSON.parse(JSON.stringify(snapshot(app)));
+    assert.ok(validSave(data, list));
+    assert.deepEqual(data.state.postcards, ['porchat', 'concha']);
+    data.state.postcards.push('postal-inexistente');
+    assert.equal(validSave(data, list), false);
+    delete data.state.postcards;
+    assert.ok(validSave(data, list));
+});

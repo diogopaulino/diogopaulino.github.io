@@ -1091,8 +1091,10 @@ export function createTraffic(quality) {
             return { distance: contact.distance, at, pane: 0, open: true, contact, dir };
         }
         if (!face) return null;
-        // O bloco do motor e as rodas não dão passagem ao habitáculo.
-        const door = face.material === 1 && Math.abs(face.at[0]) > body.W * .37 && face.at[1] > .48;
+        // Só a chapa fina da porta cede. Colunas, teto e cofre do motor
+        // continuam sendo cobertura mesmo num disparo em diagonal.
+        const door = face.material === 1 && Math.abs(face.at[0]) > body.W * .37 &&
+            face.at[1] > .48 && face.at[1] <= body.belt + .06 && Math.abs(face.at[2]) < body.L * (c.kind === 3 ? .48 : .32);
         face.contact = face.pane || door ? contact : null;
         face.dir = dir;
         return face;
@@ -1101,6 +1103,32 @@ export function createTraffic(quality) {
     function worldPoint(c, local) {
         const p = at3.fromArray(local).applyQuaternion(attitude(c));
         return { x: c.x + p.x, y: (c.y ?? ROAD_Y) + lift(c) + p.y, z: c.z + p.z };
+    }
+
+    /** Origem no lado do motorista, à frente do peito. Em primeira pessoa
+     * a câmera fica sobre o capô, mas o projétil ainda parte da cabine. */
+    function cabin(c, target) {
+        return target.set(.355, 1.13 + FROTA[c.kind].high, .32);
+    }
+    function gunOrigin(c, target) {
+        cabin(c, target).applyQuaternion(attitude(c));
+        target.x += c.x;
+        target.y += c.y ?? ROAD_Y;
+        target.z += c.z;
+        return target;
+    }
+
+    /** O carro do jogador fica fora da lista de obstáculos da mira. Testar
+     * a saída por dentro, sem atingir a pessoa que está atirando nem
+     * disparar outra vez contra a janela oposta. */
+    function shotExit(c, dir) {
+        if (c !== vehicle || c.crewless || c.passenger || twoWheels(c) || c.kind === 3) return null;
+        adjust.copy(attitude(c)).invert();
+        cabin(c, localShot.origin);
+        localShot.direction.copy(dir).applyQuaternion(adjust);
+        const face = carSurface(kinds[c.kind], c.kind, localShot, 4, c);
+        if (face) face.contact = null;
+        return face;
     }
 
     /**
@@ -1868,7 +1896,7 @@ export function createTraffic(quality) {
         },
         nearbyCar, enterCar, adopt, runaway, startCar, leaveCar, exitCar, saveVehicle, restoreVehicle,
         drive, honk, hit, setCrowd,
-        surface: shotSurface,
+        surface: shotSurface, gunOrigin, shotExit,
         forEachParked(fn) {
             for (let i = 0; i < parkedCount; i++) if (!parked[i].gone) fn(parked[i]);
             for (const w of wrecks) if (w.active) fn(w);

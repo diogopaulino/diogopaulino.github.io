@@ -8,6 +8,7 @@
  * McDonald's segue o padrão atual da rede. O quiosque D'Boa Açaí tem o nome e a avenida na
  * base, mas o ponto exato no passeio da Ponta da Praia é do modelo.
  */
+import { storeMenu } from './cardapio.js';
 import * as THREE from 'three';
 import { S0, X_WEST, X_EAST, ZONES, LAND_Y, warpZ, unwarpZ, mapX, mapZ } from './config.js';
 import { BUILDINGS, buildingFrame } from './city.js';
@@ -200,6 +201,9 @@ function storefront(site, b) {
             for (const s of [-1, 1]) parts.push(steel(P.cyl(0.07, 0.07, 2.7, cx + s * Math.min(w, 5) * 0.44, 1.35, F + 2.0, 0xc9ccce, 8)));
         }
         const at = new THREE.Vector3(cx, 0, F + 1).applyMatrix4(m);
+        // Recepção junto à porta. Deixar a faixa das cadeiras livre para quem chega.
+        const door = new THREE.Vector3(cx + Math.min(.85, w * .2), 0, F + .59).applyMatrix4(m);
+        site.counters.push({ name: shop.name, menu: storeMenu(shop), ry: b.ry, x: door.x, z: door.z });
         site.halo(at.x, LAND_Y + 1.2, at.z, 1.6);
     });
     batch.add(dressed(parts, 0.9), m, { real: true });
@@ -243,6 +247,7 @@ function mcdonalds(site) {
     for (let k = 0; k < 3; k++) parts.push(...table(-0.6 + k * 2.6, z + 2.2, 0xb3221f));
     batch.add(dressed(parts, 0.9), f.m, { real: true });
     site.box(f, 0, 0, W, D);
+    site.counters.push({ name: 'McDonald’s', menu: 'lanchonete', ry: f.ry, ...f.point(-2, z + .9) });
     site.dot(f, 9.4, z + 5.2, 0.4);
 }
 
@@ -269,6 +274,7 @@ function tertulia(site) {
     parts.push(P.box(9.6, 1.7, 0.2, 0, 5.4, z + 0.42, 0x7a1d17), fascia(batch, 'Churrascaria Tertúlia', ['#7a1d17', '#f6dfa4'], 9.2, 1.5, 0, 5.4, z + 0.54, 4));
     batch.add(dressed(parts, 0.9), f.m, { real: true });
     site.box(f, 0, 0, W, D);
+    site.counters.push({ name: 'Churrascaria Tertúlia', menu: 'bar', ry: f.ry, ...f.point(1, z + .95) });
 }
 
 /** Posto Rede Sete: cobertura de 33 × 11 m, seis bombas e loja. */
@@ -288,6 +294,7 @@ function posto(site) {
     parts.push(fascia(batch, 'REDE SETE', RS, 5, 0.8, 0, 5.62, 9.57, 5), fascia(batch, 'CONVENIÊNCIA', RS, 4, 0.62, 0, 3.7, -7.8, 4));
     parts.push(steel(P.box(0.3, 6, 0.3, -15, 3, 12.5, 0xc9ccce)), P.box(2.6, 4, 0.4, -15, 5.4, 12.5, BLUE), fascia(batch, 'REDE SETE', RS, 2.4, 0.4, -15, 6.8, 12.72, 5));
     batch.add(dressed(parts, 0.9), f.m, { real: true });
+    site.counters.push({ name: 'Conveniência Rede Sete', menu: 'mercado', ry: f.ry, ...f.point(2, -7.1) });
     site.box(f, 0, -12, 24, 8);
     for (const x of [-11, 0, 11]) site.dot(f, x, 4, 1.9);
 }
@@ -370,6 +377,7 @@ function dboa(site) {
     const name = 'D’Boa Açaí';
     const parts = [...kioskParts(P)];
     for (const u of [-1, 1]) {
+        site.counters.push({ name, menu: 'cocos', kiosk: true, ry: f.ry, ...f.point(u * KIOSK_BAY, .55), front: f.point(u * KIOSK_BAY, 2.6) });
         parts.push(kioskSign(site.batch, name).translate(u * KIOSK_BAY, 2.72, 1.75), kioskSign(site.batch, name).rotateY(Math.PI).translate(u * KIOSK_BAY, 2.3, -1.76));
     }
     for (const [tx, tz] of [[-3.5, 4.5], [0, 4.9], [3.5, 4.5]]) parts.push(...table(tx, tz, 0x6a2c91));
@@ -381,10 +389,10 @@ function dboa(site) {
 const LOTS = [[4970.9, mcdonalds], [6078, tertulia], [5331, posto], [5040.1, escolastica], [6283, dboa]];
 
 /** Gerador de setor: vitrines dos prédios e lotes que caem em [X_WEST, X_EAST). */
-export function shopSector({ batch, terrain }) {
+export function shopSector({ batch, terrain, props }) {
     const blockers = [];
     const site = {
-        batch, ground: terrain.ground,
+        batch, ground: terrain.ground, counters: props?.counters ?? [],
         halo: (x, y, z, s) => batch.halos.push({ x, y, z: unwarpZ(x, z), s }),
         // retângulo girado vira discos ao longo do eixo maior
         box(f, cx, cz, w, d) {

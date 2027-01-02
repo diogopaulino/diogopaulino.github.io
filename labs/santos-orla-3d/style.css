@@ -172,6 +172,10 @@ button {
 .is-long b { grid-column: 2 / -1; align-self: end; font-size: 0.84rem; line-height: 1.1; text-align: left; }
 .is-long span { font-size: 0.92rem; align-self: start; white-space: nowrap; }
 .is-long small { align-self: start; font-size: 0.72rem; line-height: 1.6; white-space: nowrap; }
+.menu-items.postcards { grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)); }
+.postcards button { gap: .35rem; grid-template-rows: auto 1fr auto; }
+.postcards img { width: 100%; height: auto; aspect-ratio: 1.7; object-fit: cover; border-radius: 8px; }
+.postcards span { font-size: .85rem; }
 .menu-how { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0.5rem 0.9rem; align-items: center; }
 .menu-how img { grid-row: span 4; width: 96px; height: 96px; filter: drop-shadow(0 10px 10px #0008); }
 .menu-how button { grid-column: 2; min-height: 48px; border: 0; border-radius: 10px; background: var(--sun); color: oklch(20% 0.04 60); font: inherit; font-weight: 750; cursor: pointer; }

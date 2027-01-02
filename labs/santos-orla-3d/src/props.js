@@ -40,7 +40,7 @@ import { FITNESS, PLAYGROUNDS, SHOWERS } from './pontos.js';
 import { YARD, yardParts } from './parquinho.js';
 import { CANVAS, HUES, clubBanner, clubTables, clubTent, coolerBox, drinkCart, familyTent, foodCart, menuBoard, plasticSet } from './areia.js';
 import { summerCamps } from './veraneio.js';
-import { MENUS } from './cardapio.js';
+import { cartMenu, CART_MENUS, MENUS } from './cardapio.js';
 import { REAL } from './orla-real.js';
 import { culturalEntrance, culturalSign } from './postos-culturais.js';
 import { gardenPathA, openingsIn, crossPathsIn, CROSSINGS } from './terrain.js';
@@ -223,6 +223,10 @@ export function postoSpots(margin = 30) {
  * Os que o mapa não tem entram na praça de quiosques, em posição ESTIMADA: fila junto ao
  * passeio da praia, 13 m de eixo a eixo, alternando os dois lados do centro do grupo.
  */
+// Também protege o palco e a arquibancada da Concha no preenchimento do Canal 3.
+const reserved = (x, z, m) => GARDEN_KEEPOUT.some((k) => (k.r
+    ? (x - k.x) ** 2 + (z - k.z) ** 2 < (k.r + m) ** 2
+    : x > k.x0 - m && x < k.x1 + m && z > k.z0 - m && z < k.z1 + m));
 export const KIOSK_Z = 33.4;
 const SEASIDE = REAL.seaside.filter((r) => r[8] === 'sea' && !r[7] && !r[6] && r[0] > 540 && r[0] < 5800);
 const nearCanal = (x, d) => CANALS.some((c) => Math.abs(x - c.x) < d);
@@ -240,7 +244,7 @@ const KIOSKS = (() => {
             const x = c.x + (j % 2 ? 1 : -1) * (21 + 13 * Math.floor(j / 2));
             const free = [...own, ...list].every((k) => Math.hypot(k.x - x, (k.z - KIOSK_Z) * bandScale(x, KIOSK_Z)) > 11.5)
                 && POSTOS.every((q) => Math.abs(q.x - x) > q.hx + 7);
-            if (free && gardenKind(x) === 0 && bandScale(x, KIOSK_Z) > 0.5) own.push({ x, z: KIOSK_Z, ry: 0, estimated: true });
+            if (free && !reserved(x, KIOSK_Z, 7) && gardenKind(x) === 0 && bandScale(x, KIOSK_Z) > 0.5) own.push({ x, z: KIOSK_Z, ry: 0, estimated: true });
         }
         own.sort((a, b) => a.x - b.x);
         const names = kioskNames(group);
@@ -1100,9 +1104,6 @@ export function createProps(quality, terrain, batch) {
     const postos = postoSpots(0).map((p) => ({ ...p, y: LAND_Y }));
     const postosNear = postoSpots(30);
     // praças e marcos do jardim (fonte, concha, bonde): o banco do caminho não entra neles
-    const reserved = (x, z, m) => GARDEN_KEEPOUT.some((k) => (k.r
-        ? (x - k.x) ** 2 + (z - k.z) ** 2 < (k.r + m) ** 2
-        : x > k.x0 - m && x < k.x1 + m && z > k.z0 - m && z < k.z1 + m));
     const taken = (x, z, m) => kiosksNear.some((k) => Math.hypot(k.x - x, k.z - z) < 7.6 + m)
         || postosNear.some((q) => Math.abs(q.x - x) < q.hx + 1.6 + m && Math.abs(q.z - z) < q.hz + 1.6 + m);
 
@@ -1265,12 +1266,19 @@ export function createProps(quality, terrain, batch) {
         if (inCanal(t.x, 6) || onPlatform(t.x, 4)) return;
         const k = mod(Math.round(t.x / 6.6), CANVAS.length);
         const len = Math.round(t.len);
-        const at = { x: t.x, y: groundY(t.x, t.z) - 0.03, z: t.z, ry: 0, len };
+        const at = { x: t.x, y: groundY(t.x, t.z) - 0.03, z: t.z, ry: 0, len, name: t.name };
         tents.push(at);
-        batch.add(T.tent(k, len), [at]);
-        if (t.name) batch.add(T.tentSign(t.name, k, len), [at], { cast: false });
+        // A armação é rígida em metros reais. Guarda a faixa da lona e
+        // da faixa publicitária para soltá-las juntas quando um pé ceder.
+        const frame = { ...at, z: warpZ(at.x, at.z) };
+        batch.add(T.tent(k, len), [frame], { real: true, removable: true });
+        at.range = frame.range;
+        if (t.name) {
+            batch.add(T.tentSign(t.name, k, len), [frame], { real: true, removable: true, cast: false });
+            at.banner = frame.range;
+        }
         const bs = Math.max(0.15, bandScale(t.x, t.z));
-        for (const [dx, dz] of clubTables(len)) beachSets.push({ x: t.x + dx, z: t.z + dz / bs, ry: rnd() * 0.5 - 0.25, club: true });
+        for (const [dx, dz] of clubTables(len)) beachSets.push({ x: t.x + dx, z: t.z + dz / bs, ry: rnd() * 0.5 - 0.25, club: true, shelter: at });
     });
 
     // ---------- carrinhos no passeio e na areia ----------
@@ -1280,11 +1288,10 @@ export function createProps(quality, terrain, batch) {
     const cart = (kind, x, z, extra = {}) => {
         const at = { x, y: groundY(x, z), z, ry: (rnd() - 0.5) * 0.24, sells: kind, day: true, ...extra };
         carts.push(at);
-        boards.push({ kind, x: x - 1.35, y: groundY(x - 1.35, z + 0.75), z: z + 0.75, ry: 0.25 });
+        boards.push({ kind: cartMenu(kind, at.name), x: x - 1.35, y: groundY(x - 1.35, z + 0.75), z: z + 0.75, ry: 0.25 });
         return at;
     };
-    const FOOD = ['milho', 'sorvete', 'coco', 'churros', 'pastel'];
-    FOOD.slice(0, 4).forEach((kind, i) => {
+    CART_MENUS.forEach((kind, i) => {
         lattice(248, 40 + i * 62).filter(([x]) => gardenKind(x) === 0 && !inCanal(x, 3) && !nearOpening(x, 3.6) && !taken(x, ZONES.promenade[1] - 1.7, 0))
             .forEach(([x]) => cart(kind, x, ZONES.promenade[1] - 1.7));
     });
@@ -1309,9 +1316,9 @@ export function createProps(quality, terrain, batch) {
     }
     for (const [x0] of lattice(58, 44)) {
         const x = x0 + (rnd() - 0.5) * 18, z = onSand(x, 9 + rnd() * Math.max(0, sandWidth(x) - 34));
-        if (sandy(x, z) && roomFor(x, z, 1.6)) cart(FOOD[mod(Math.round(x0 / 58), 4)], x, z);
+        if (sandy(x, z) && roomFor(x, z, 1.6)) cart(CART_MENUS[mod(Math.round(x0 / 58), CART_MENUS.length)], x, z);
     }
-    for (const c of carts) batch.add(c.sells === 'bebida' ? T.drink(c.name, c.hue) : T.food(c.sells), [c], { small: c.sells !== 'bebida', day: true, removable: true });
+    for (const c of carts) batch.add(c.sells === 'bebida' ? T.drink(c.name, c.hue) : T.food(cartMenu(c.sells, c.name)), [c], { small: c.sells !== 'bebida', day: true, removable: true });
     for (const kind of new Set(boards.map((b) => b.kind))) batch.add(T.board(kind), boards.filter((b) => b.kind === kind), { small: true, day: true, cast: false, removable: true });
 
     // ---------- bancas de jornal na calçada dos prédios ----------
@@ -1463,7 +1470,9 @@ export function createProps(quality, terrain, batch) {
         if (tent) {
             const gazebo = { x, y, z, ry, day: true, hue: k };
             gazebos.push(gazebo);
-            batch.add(T.gazebo(k), [{ ...gazebo, z: warpZ(x, z) }], { day: true, real: true });
+            const frame = { ...gazebo, z: warpZ(x, z) };
+            batch.add(T.gazebo(k), [frame], { day: true, real: true, removable: true });
+            gazebo.range = frame.range;
         } else {
             const color = UMB[Math.floor(hue * UMB.length)];
             const shade = { x, y, z, ry: ry + style * 2, s: .9 + .15 * hue };
@@ -1474,6 +1483,7 @@ export function createProps(quality, terrain, batch) {
         for (const c of camp.chairs) {
             c.color = HUES[k].chair;
             c.summer = true;
+            if (tent) c.shelter = gazebos.at(-1);
             c.host = hash(x, z);
             chairs.push(c);
         }
@@ -1515,6 +1525,9 @@ export function createProps(quality, terrain, batch) {
     const plasticSeats = [];
     const tables = [];
     for (const m of beachSets) {
+        // No lado do balcão o primeiro conjunto fecharia a passagem do freguês.
+        // Reserva o vão sem mudar a sequência de sorteios dos carrinhos do setor.
+        if (m.shelter && m.x < m.shelter.x && warpZ(m.x, m.z) - warpZ(m.shelter.x, m.shelter.z) + m.shelter.len / 2 < 3.9) continue;
         const y = groundY(m.x, m.z);
         const bs = Math.max(0.15, bandScale(m.x, m.z));
         tables.push({ x: m.x, y, z: m.z, ry: m.ry });
@@ -1523,7 +1536,7 @@ export function createProps(quality, terrain, batch) {
             const a = m.ry + (k * Math.PI) / 2 + (hash(m.x + k, m.z * 3) - 0.5) * 0.3;
             const d = 0.6 + 0.26 * hash(m.x * 5 + k, m.z * 2);
             const cx = m.x + Math.sin(a) * d, cz = m.z + (Math.cos(a) * d) / bs;
-            plasticSeats.push({ rz: (hash(cx, 3) - 0.5) * 0.05, x: cx, y: groundY(cx, cz), z: cz, ry: a + Math.PI + (hash(m.x + k * 3, m.z * 7) - 0.5) * 0.5, lead: k === 0, club: m.club });
+            plasticSeats.push({ rz: (hash(cx, 3) - 0.5) * 0.05, x: cx, y: groundY(cx, cz), z: cz, ry: a + Math.PI + (hash(m.x + k * 3, m.z * 7) - 0.5) * 0.5, lead: k === 0, club: m.club, shelter: m.shelter });
         }
     }
     batch.add(T.plastic.table, tables, loose);
@@ -1598,6 +1611,9 @@ export function createProps(quality, terrain, batch) {
         courts: nets,
         gyms,
         carts, boards,
+        counters: stands.map(s => ({
+            name: 'Banca de jornal', menu: 'postal', ry: 0, x: s.x + 1.05, z: warpZ(s.x, s.z) + 1.55
+        })),
         stops,
         daySolids: [],
         poles: [...walk, ...avenue, ...towers],

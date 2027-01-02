@@ -135,9 +135,22 @@
 }
 .is-touch .hud .touch-actions [hidden], .is-touch .hud .drive-keys [hidden], .is-touch .hud #actionButton[hidden] { display: none; }
 
+/* Ao mirar, o gatilho fica sobre o acelerador. A saída passa para cima do freio de mão. */
+.is-touch .hud.driving.drive-shot.aiming .touch-actions .trigger:not([hidden]) {
+    display: grid;
+    width: calc(1.16 * var(--pad));
+    height: calc(1.16 * var(--pad));
+    bottom: calc(1.78 * var(--pad));
+}
+.is-touch .hud.driving.drive-shot .drive-keys #exitCar {
+    right: calc(var(--r) + 1.42 * var(--pad));
+    bottom: calc(var(--b) + 2.54 * var(--pad));
+}
+
 /* No carro: acelerador na ponta, freio (e ré) ao lado, freio de mão acima. */
 .is-touch .hud .touch-actions :is(.pedal, #brakeButton),
-.is-touch .hud.driving .touch-actions :is(#bikeTouchButton, #runButton, #jumpButton, .trigger) { display: none; }
+.is-touch .hud.driving:not(.aiming) .touch-actions .trigger,
+.is-touch .hud.driving .touch-actions :is(#bikeTouchButton, #runButton, #jumpButton) { display: none; }
 .is-touch .hud.driving .touch-actions :is(.pedal, #brakeButton) { display: grid; }
 .is-touch .hud.driving #accelerateButton { right: 0; bottom: 0; width: calc(1.2 * var(--pad)); height: calc(1.62 * var(--pad)); border-radius: 24px; }
 .is-touch .hud.driving #reverseButton { right: calc(1.36 * var(--pad)); bottom: 0; width: calc(1.2 * var(--pad)); height: calc(1.2 * var(--pad)); border-radius: 24px; }

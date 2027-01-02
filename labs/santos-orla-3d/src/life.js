@@ -89,7 +89,8 @@ import { ASSENTO, cower, sitOn } from './assento.js';
 import { detail, liteShadow, split } from './lod.js';
 import { Corpos } from './corpos.js';
 import { antecipa, atender, impacto, olhar } from './atencao.js';
-import { HAWKS, createHawkers, hawkerShop, hitCart } from './ambulantes.js';
+import { advanceLine, closed, planLine, tentAt, vendorAt } from './fila.js';
+import { canServe, HAWKS, createHawkers, hawkerShop, hitCart } from './ambulantes.js';
 
 /** Quem treina na estação: séries de repetições e uma pausa com os pés no chão. */
 const WORKOUT = { barra: { time: 2.3, reps: 7, rest: 9 }, flexao: { time: 1.6, reps: 12, rest: 8 } };
@@ -220,7 +221,11 @@ export function createLife(quality) {
     const crowd = new Crowd(nWalk + nShore + nSpot + nSummer + nBike + nDog + nCross + nSkate + 5 + GANG + nFallen, low);
     const passenger = { h: crowd.add() };
     const reactions = new Reacoes();
-    reactions.onLeave = (p) => fallen.keep(p);
+    reactions.onLeave = (p) => {
+        // Reacoes limpa a queda logo após entregar o corpo, inclusive se estava fugindo.
+        if (p.mode && !p.lane) forget(p.who);
+        fallen.keep(p);
+    };
     reactions.onEscape = scare;
     root.add(crowd.root);
     crowd.adorn = new Adornos(crowd, low);
@@ -289,6 +294,8 @@ export function createLife(quality) {
         };
         // Levanta e sai de cima da cadeira, do banco ou do aparelho antes de qualquer outra coisa.
         const f = p.flee;
+        // O endereço continua disponível quando a equipe já saiu do setor.
+        if (p.cart || p.kiosk || p.counter || p.queue) f.vendor = true;
         if (!open(f.x, f.z)) f.exit = space.nearest(f.x, f.z, 0.3, 3.2);
     }
     /** O dono do carrinho recua do balcão antes de correr, mesmo se o impacto veio de lado. */
@@ -593,6 +600,7 @@ export function createLife(quality) {
         _look.height = crowdHeight(avatar, avatar.info.alturaReal * (avatar.info.faixa === 'criança' ? (p.place === 'pequeno' ? 0.6 + 0.12 * r : p.place === 'parque' ? 0.61 + 0.24 * r ** 1.4 : 0.8 + 0.2 * r) : 0.92 + 0.1 * r));
         _look.build = 0.95 + 0.12 * hash(p.who, 3);
         _look.body = bodyOf(p.who, avatar.info, p.place, p.body ||= {});
+        if (p.cart && !p.body.hat && !p.body.style && ['h1', 'h2', 'h6'].includes(p.kind)) p.body.hat = 'bone';
         if (p.angler && !p.body.hat && !p.body.style && ['h1', 'h2', 'h6'].includes(p.kind)) {
             p.body.hat = p.angler.id % 2 ? 'balde' : 'bone';
         }
@@ -1083,6 +1091,33 @@ export function createLife(quality) {
         else if (p.seat) sitOn(p.h, p.seat, p.mode, t, { sex: p.sex, who: p.who >>> 0, fat: p.body?.fat });
         else pose(p.h, p.mode, t, p.sex, p.who >>> 0);
     }
+    // Ritmo curto de preparo no tampo, com a mão esquerda dando apoio.
+    function prepare(p, t) {
+        const b = p.h.bones, a = Math.sin(t * 2.2), reach = .5 + .5 * Math.sin(t * 1.34);
+        b.spine.rotation.x += .09 * reach;
+        b.chest.rotation.y += .13 * a;
+        b.armR.rotation.set(-.52 - .32 * reach, -.16, -.13);
+        b.foreR.rotation.set(-.72 + .2 * a, .08, .21 + a * .14);
+        b.armL.rotation.set(-.43 - .1 * a, .1, .18);
+        b.foreL.rotation.set(-.72, .16, -.18);
+        b.head.rotation.x += .13 * reach;
+    }
+
+    let lines = new WeakMap();
+    function staff(who, at, ry, fx, day, job, site, y) {
+        gather(at.x, 0, fx);
+        // Um endereço comercial por trabalhador. A reserva vem antes dos figurantes.
+        group.d = -R - 1 + Math.abs(at.x - fx);
+        // Balcões fechados de quiosque são ocos por dentro. No passeio desvia da mobília.
+        const shop = job === 'counter' && site.menu && !site.kiosk;
+        const free = job !== 'kiosk' && !site.kiosk && !site.mesh && space.nearest(at.x, at.z, .24, shop ? 3.2 : job === 'cart' ? .4 : 1.2);
+        const x = free ? free[0] : at.x, z = free ? free[1] : at.z;
+        if (shop) site.door = { x, z };
+        place(ROSTER.seated, who, 'idle', x, y ?? worldGroundY(x, z), 0, ry || 0, 0, true, day, false, z);
+        const person = group.people[0];
+        person[job] = site;
+    }
+
     function seat() {
         groups.sort((a, b) => a.d - b.d);
         const free = new Map();
@@ -1099,9 +1134,10 @@ export function createLife(quality) {
         const taken = new Set(pinned);
         const list = [];
         const plans = [];
+        const staffed = new Map();
         let regular = 0, summer = 0;
         for (const g of groups) {
-            if (!g.people.length) continue;
+            if (!g.people.length || (g.line && !staffed.has(g.line.cart))) continue;
             if (g.summer ? summer + g.people.length > nSummer : regular + g.people.length > nSpot) continue;
             if (list.length + g.people.length > spots.length - pinned.length) continue;
             if (g.people.some((n) => lost.has(n.who) || pinned.some((s) => s.who === n.who))) continue;
@@ -1116,14 +1152,17 @@ export function createLife(quality) {
                 return true;
             });
             if (!ok) continue;
+            // Só há atendimento simulado se a turma inteira conseguiu vaga.
+            if (g.line) staffed.get(g.line.cart).line = g.line;
             if (g.summer) summer += g.people.length;
             else regular += g.people.length;
             // Uma turma chega e parte junto. Sem dispersar uma equipe de
             // vôlei nem retirar um vendedor enquanto o carrinho ainda está lá.
             const rank = g.rank ?? hash(g.people[0].who, 94);
             for (const n of g.people) {
+                if (n.cart) staffed.set(n.cart, n);
                 n.summer = g.summer;
-                n.rank = n.day && !g.game && !n.cart && !isScene(n.mode) && !WORKOUT[n.mode]
+                n.rank = n.day && !g.game && !n.cart && !n.counter && !n.queue && !isScene(n.mode) && !WORKOUT[n.mode]
                     ? .02 + .96 * rank : 0;
             }
             if (g.game) plans.push({ game: g.game, from: list.length, n: g.people.length });
@@ -1153,6 +1192,10 @@ export function createLife(quality) {
             s.bench = n.bench;
             s.cart = n.cart;
             s.kiosk = n.kiosk;
+            s.counter = n.counter;
+            s.queue = n.queue;
+            s.line = n.line;
+            if (s.queue) s.queue.actor = s;
             s.day = n.day;
             s.rank = n.rank;
             s.summer = n.summer;
@@ -1161,18 +1204,20 @@ export function createLife(quality) {
             s.angler = n.angler;
             s.t0 = hash(n.who, 9) * 40;
             if (!bodies[i] || s.roster !== n.roster) identify(s, n.who, n.roster, n.tag || (n.water ? 'agua' : null));
-            s.pedestrian = !s.seated && !s.water && s.mode !== 'lie' && s.mode !== 'play' && !KIDS.includes(s.kind) ? 'local-' + s.who : null;
+            // Os balcões usam uma vaga fixa, mas quem trabalha ou espera está de pé.
+            const standing = !s.seated || s.cart || s.kiosk || s.counter || s.queue;
+            s.pedestrian = standing && !s.water && s.mode !== 'lie' && s.mode !== 'play' && !KIDS.includes(s.kind) ? 'local-' + s.who : null;
             s.roster = n.roster;
             s.baby = n.tag === 'colo' ? 'colo' : null;
             s.item = !n.seated && !n.water && ['idle', 'talk'].includes(n.mode) && !KIDS.includes(s.kind) ? belongings(hash(n.who, 11), hash(n.who, 12), s.place === 'areia' ? 'areia' : n.roster === ROSTER.street ? 'rua' : 'calcada', false, false) : null;
         });
         pinned.forEach((s, i) => {
-            s.game = s.bench = s.cart = s.kiosk = null;
+            s.game = s.bench = s.cart = s.kiosk = s.counter = s.queue = s.line = null;
             spots[list.length + i] = s;
         });
         rest.forEach((s, i) => {
             s.game = null;
-            s.bench = s.cart = s.kiosk = null;
+            s.bench = s.cart = s.kiosk = s.counter = s.queue = s.line = null;
             spots[used + i] = s;
         });
         games.reset();
@@ -1317,11 +1362,20 @@ export function createLife(quality) {
     const BATHE = ['idle', 'wave', 'hips', 'idle'];
     const CHAT = ['talk', 'hips', 'idle', 'phone'];
     /** Refaz a lista de quem está parado a até `R` do foco, de dentro para fora. */
-    function settle(fx, fz, sectors) {
+    function settle(fx, fz, sectors, sites) {
         {
             const far = R;
             const within = (x) => Math.abs(x - fx) < far;
+            for (const site of sites) {
+                if (!site?.mesh.parent || closed(site)) continue;
+                const { x, y, z } = site.mesh.position;
+                staff(address(x, z), { x, z: z - .42 }, 0, fx, false, 'counter', site, y);
+            }
             for (const sector of sectors) {
+                for (const c of sector.props.counters || []) {
+                    if (!within(c.x)) continue;
+                    staff(address(c.x, c.z), c, c.ry, fx, false, 'counter', c, LAND_Y);
+                }
                 const { benches, seats, chairs, towels, groups: turmas, courts, carts, kiosks, tents, stops, gyms, plasticSeats } = sector.props;
                 for (const b of benches || []) {
                     const who = address(b.x, b.z);
@@ -1340,6 +1394,7 @@ export function createLife(quality) {
                     place(ROSTER.seated, who, hash(who, 25) < 0.45 ? 'drink' : 'sit', c.x, LAND_Y, c.z, c.ry || 0, ASSENTO.quiosque, true, false, false);
                 }
                 for (const c of chairs || []) {
+                    if (c.shelter?.roofDown) continue;
                     const who = address(c.x, c.z);
                     if (!within(c.x) || hash(who, 26) >= (c.lead ? P_LEAD : c.summer ? .79 : P_CHAIR)) continue;
                     if (c.summer) {
@@ -1386,18 +1441,29 @@ export function createLife(quality) {
                 for (const c of carts || []) {
                     if (c.broken || !within(c.x)) continue;
                     const who = address(c.x, c.z);
-                    gather(c.x, Math.abs(c.x - fx) < 40 ? 0 : 0.5, fx);
-                    place(ROSTER.seated, who, hash(who, 63) < 0.5 ? 'idle' : 'hips', c.x - 0.15, c.y, c.z - 0.8, c.ry, 0, true, true, false, warpZ(c.x, c.z) - 0.8);
-                    group.people[0].cart = c;
+                    staff(who, vendorAt(c), c.ry, fx, true, 'cart', c);
+                    if (night > DUSK || Math.hypot(c.x - fx, warpZ(c.x, c.z) - fz) > 75) {
+                        lines.delete(c);
+                        continue;
+                    }
+                    if (!lines.has(c)) lines.set(c, planLine(c, who >>> 0, open));
+                    const line = lines.get(c);
+                    if (!line) continue;
+                    gather(c.x, .17, fx);
+                    group.line = line;
+                    for (const q of line.people) {
+                        const id = who ^ Math.imul(1 + q.i, 1597334677);
+                        const roster = c.z > ZONES.sandTop && hash(id, 12) < .58 ? cast4.beachAdult : ROSTER.promenade;
+                        place(roster, id, hash(id, 8) < .4 ? 'hips' : 'idle', q.x, worldGroundY(q.x, q.z), 0, q.yaw, 0, true, true, false, q.z);
+                        Object.assign(group.people.at(-1), { queue: q, line });
+                    }
                 }
                 for (const t of tents || []) {
-                    if (!within(t.x)) continue;
-                    const who = address(t.x, t.z);
-                    gather(t.x, 0.6, fx);
-                    const zr = warpZ(t.x, t.z) - t.len / 2 + 1.5;
-                    place(ROSTER.players, who, hash(who, 64) < 0.5 ? 'hips' : 'idle', t.x - 1.2, t.y + 0.03, unwarpZ(t.x, zr), 0, 0, true, true, false, zr);
+                    if (!within(t.x) || closed(t)) continue;
+                    staff(address(t.x, t.z), tentAt(t), 0, fx, true, 'counter', t, t.y + .03);
                 }
                 for (const c of plasticSeats || []) {
+                    if (c.shelter?.roofDown) continue;
                     const who = address(c.x, c.z);
                     if (!within(c.x) || hash(who, 26) >= (c.lead ? 0.7 : c.club ? 0.34 : 0.5)) continue;
                     gather(c.x, c.lead ? 0.7 : 1.3, fx);
@@ -1420,9 +1486,7 @@ export function createLife(quality) {
                         const x = k.x + lx * Math.cos(k.ry) + lz * Math.sin(k.ry);
                         const z = warpZ(k.x, k.z) - lx * Math.sin(k.ry) + lz * Math.cos(k.ry);
                         const who = address(k.x, k.z) + 9 + u;
-                        gather(x, Math.abs(x - fx) < 40 ? 0 : 0.4, fx);
-                        place(ROSTER.seated, who, hash(who, 65) < 0.4 ? 'talk' : 'idle', x, k.y + 0.075, unwarpZ(x, z), k.ry, 0, true, false, false, z);
-                        group.people[0].kiosk = k;
+                        staff(who, { x, z }, k.ry, fx, false, 'kiosk', k, k.y + .075);
                     }
                 }
                 for (const b of stops || []) {
@@ -1853,6 +1917,7 @@ export function createLife(quality) {
     }
     let cell = NaN;
     let census = '';
+    let stallMask = 0;
     let checked = -1;
     let halfX, halfY, basis;
     let maxD2 = 0;
@@ -1899,6 +1964,9 @@ export function createLife(quality) {
         const fz = ctx.focus.z;
         const beachRow = Math.floor(Math.max(0, fz) / SETTLE);
         const here = Math.floor(fx / SETTLE);
+        const sites = world.stalls?.sites || [];
+        const mask = sites.reduce((bits, s, i) => s?.mesh.parent ? bits | (1 << i) : bits, 0);
+        if (mask !== stallMask) { stallMask = mask; cell = NaN; }
         if (here !== cell || beachRow !== beachCell || t - checked > 1 || t < checked) {
             checked = t;
             const sectors = world.sectors.around(fx, Math.ceil(R / 176));
@@ -1914,7 +1982,7 @@ export function createLife(quality) {
                 beachCell = beachRow;
                 cell = here;
                 census = now;
-                settle(fx, fz, sectors);
+                settle(fx, fz, sectors, sites);
             }
         }
 
@@ -2143,6 +2211,17 @@ export function createLife(quality) {
                 continue;
             }
             if (p.cart?.broken) leaveCart(p);
+            if (!p.flee && p.ready && !p.fall && !p.threat && (p.counter && closed(p.counter) || p.queue && p.line.cart.broken)) {
+                const source = p.counter || p.line.cart;
+                flee(p, source.x, warpZ(source.x, source.z), .16);
+            }
+            if (p.bench?.shelter?.roofDown && p.ready && !p.fall && !p.threat && !p.flee && !absent(p)) {
+                // Saem de baixo da lona antes que o vão feche. O mesmo
+                // desvio de quem deixa um banco evita correr pelas mesas.
+                const at = p.bench.shelter;
+                p.h.object.position.set(p.x, p.y, p.z);
+                flee(p, at.x, warpZ(at.x, at.z), .035 + .09 * (1 - p.caution));
+            }
             if (p.flee) {
                 if (p.flee.t > 9 && player && slipped(p, player, 45)) {
                     p.gone = true;
@@ -2156,6 +2235,21 @@ export function createLife(quality) {
                 continue;
             }
             if (absent(p) || Math.abs(p.x - cam.x) > maxDist || (!p.ready && !dress(p))) continue;
+            if (p.cart && p.line) {
+                // Um cliente em pânico não termina o pedido nem anda enquanto se protege.
+                const serving = canServe(p) && p.line.people.every(q => q.actor?.queue === q && canServe(q.actor));
+                if (serving) advanceLine(p.line, dt, player);
+                else for (const q of p.line.people) q.pace = 0;
+            }
+            if (p.queue && canServe(p)) {
+                const q = p.queue;
+                p.x = q.x;
+                p.z = q.z;
+                p.zc = unwarpZ(q.x, q.z);
+                p.y = groundY(q.x, p.zc);
+                p.ry = q.yaw;
+                p.item = q.target < 0 ? (p.line.cart.sells === 'sorvete' ? 'picole' : 'papel') : null;
+            }
             if (p.bench?.broken) {
                 p.bench = p.seat = null;
                 p.mode = 'idle';
@@ -2174,7 +2268,12 @@ export function createLife(quality) {
             if (distance < 0) continue;
             if (p.game) games.pose(p, t + p.t0);
             else if (WORKOUT[p.mode] && !p.fall) train(p.h, p.mode, t + p.t0, p.sex, p.who >>> 0);
-            else still(p, t + p.t0);
+            else if (p.queue?.pace > 0 && canServe(p)) {
+                const speed = p.queue.pace / p.scale, rest = clipOf(p.sex, 'idle1');
+                p.queue.phase = (p.queue.phase || 0) + speed * dt / strideLength(p.sex, speed);
+                locomotion(p.h, p.sex, p.queue.phase, speed, { clip: rest, u: t / rest.dur });
+            } else still(p, t + p.t0);
+            if ((p.cart || p.kiosk || p.counter?.len) && distance < 32 && canServe(p)) prepare(p, t + p.t0);
             const angling = p.angler && !p.fall && !p.threat && distance < 90;
             if (angling) {
                 if (!fishing) {
@@ -2369,13 +2468,16 @@ export function createLife(quality) {
         /** Uma partida pode repor o carrinho no mesmo setor. Na próxima atualização,
          * refaz os balcões pela lista restaurada e solta as vagas presas em fugas antigas. */
         restoreVendors() {
+            // Uma partida anterior também pode restaurar endereços já fora da janela.
+            lost.clear();
+            fallen.clear();
+            lines = new WeakMap();
             for (let i = 0; i < used; i++) {
                 const p = spots[i];
-                if (!p.cart && !p.kiosk && !p.flee?.vendor) continue;
+                if (!p.cart && !p.kiosk && !p.counter && !p.queue && !p.flee?.vendor && !p.fall?.dead) continue;
                 if (p.flee?.foe) brawl.drop(p, 'foge');
-                lost.delete(p.who);
                 reactions.active.delete(p);
-                p.cart = p.kiosk = p.flee = p.fall = p.alarm = p.aimFear = p.threat = p.stagger = null;
+                p.cart = p.kiosk = p.counter = p.queue = p.line = p.flee = p.fall = p.alarm = p.aimFear = p.threat = p.stagger = null;
                 p.gone = true;
             }
             cell = NaN;
@@ -2406,7 +2508,10 @@ export function createLife(quality) {
             for (let i = 0; i < used; i++) if (Math.hypot(spots[i].x - x, spots[i].z - z) < 0.45 && !absent(spots[i])) return true;
             return false;
         },
-        setNight(k) { night = k; },
+        setNight(k) {
+            if ((night > DUSK) !== (k > DUSK)) cell = NaN;
+            night = k;
+        },
         count: walkers.length + spots.length + cyclists.length + dogs.length
     };
 }

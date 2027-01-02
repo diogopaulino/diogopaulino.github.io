@@ -20,7 +20,7 @@ const title = i => i ? 'Partida ' + i : 'Automático';
 const date = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const finite = Number.isFinite;
 const point = p => !!p && finite(p.x) && finite(p.z) && Math.abs(p.x) < 10000 && Math.abs(p.z) < 15000;
-const campaign = ['cash', 'ledger', 'stamps', 'completed', 'tape', 'mare', 'retreta', 'baia', 'acerto', 'rides', 'stops', 'escapes', 'pedalBest', 'skateBest', 'surfBest', 'fishingBest', 'strength'];
+const campaign = ['cash', 'ledger', 'postcards', 'stamps', 'completed', 'tape', 'mare', 'retreta', 'baia', 'acerto', 'rides', 'stops', 'escapes', 'pedalBest', 'skateBest', 'surfBest', 'fishingBest', 'strength'];
 const record = (o, fields) => Object.fromEntries(fields.map(f => [f, o[f]]));
 // O passageiro em cena pendura o próprio corpo na parada: só o endereço vai para o arquivo.
 const stop = p => record(p, ['x', 'dir', 'name', 'z', 'sidewalk']);
@@ -64,6 +64,7 @@ export function validSave(data, tasks) {
         (data.state?.stamps != null && (typeof data.state.stamps !== 'object' || Array.isArray(data.state.stamps) ||
             !Object.values(data.state.stamps).every(v => typeof v === 'boolean'))) ||
         (data.state?.fishingBest != null && ![75, 90, 105, 120].includes(data.state.fishingBest)) ||
+        (data.state?.postcards != null && (!Array.isArray(data.state.postcards) || !data.state.postcards.every(id => spotById(id)))) ||
         (data.state?.ledger != null && !Array.isArray(data.state.ledger)) ||
         !Number.isSafeInteger(data.state?.cash) || data.state.cash < 0 || !data.task) return false;
     // Partidas anteriores só registravam a ausência do móvel.

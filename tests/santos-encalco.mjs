@@ -163,7 +163,12 @@ test('disparo pela porta tira o motorista ferido do controle mesmo com segundo r
     const { traffic, tick } = scene(40, warpZ(40, 80), false);
     const c = traffic.cars.find(o => !o.police && o.kind < 3);
     Object.assign(c, { kind: 1, x: 40, z: warpZ(40, 80), yaw: 0, v: 8, crew: .4, off: false });
-    const ray = new Ray(new Vector3(5, .76, .17), new Vector3(-1,0,0));
+    const ray = new Ray(new Vector3(5, 1.18, -1.82), new Vector3(-1, 0, .436).normalize());
+    const pillar = traffic.surface(c, ray, 9);
+    assert.ok(Math.abs(pillar.at[2] - .02) < .045);
+    assert.equal(pillar.contact, null, 'a coluna não cede como a chapa da porta');
+    ray.origin.set(5, .76, .17);
+    ray.direction.set(-1, 0, 0);
     const first = traffic.surface(c, ray, 9);
     assert.equal(first.material, 1);
     const fromMuzzle = traffic.surface(c, ray, first.distance + .12);
@@ -195,6 +200,77 @@ test('a janela quebrada do ônibus dá passagem ao tiro que alcança o motorista
     assert.equal(open.contact?.victim, 0);
     c.dead = 1;
     assert.ok(!traffic.surface(c, ray, 8)?.contact);
+});
+
+// O canvas sem DOM deste teste devolve todos os canais zerados. Para os
+// raios que cruzam as janelas, simular o canal verde da máscara de vidro.
+async function glassMask(t) {
+    const { carMaterial } = await import(base + 'cars.js');
+    const image = carMaterial().map.image, data = image.data;
+    image.data = new Proxy(data, { get: (pixels, index) => index % 4 === 1 ? 255 : pixels[index] });
+    t.after(() => { image.data = data; });
+}
+
+test('a mira sobre o ombro alcança o motorista no primeiro disparo lateral, sem parar a mira na janela', async t => {
+    const { Acao, Impact } = await import(base + 'acao.js');
+    const { Vector3 } = await import('three');
+    const { traffic, player } = scene(40, warpZ(40, 80), false);
+    await glassMask(t);
+    const c = traffic.cars.find(o => !o.police && o.kind < 3);
+    const y = 2.46, z = player.z;
+    Object.assign(c, { kind: 1, x: 40, y, z, yaw: 0, v: 4, crew: .432, off: false });
+    Object.assign(player, { x: c.x + 1.5, y, z: z + .786 });
+    const world = { blockers: () => [], parts: {
+        life: { forEachTarget() {} },
+        traffic: { cars: [c], surface: traffic.surface, forEachParked() {} }
+    } };
+    const app = { player, world, patrol: { state: { officers: [] } } };
+    const cast = new Impact(app), kit = Object.assign(Object.create(Acao.prototype), { app, cast, tmp: new Vector3() });
+    const eye = new Vector3(player.x + 1.85, y + 1.73, player.z - .58);
+    const direction = new Vector3(c.x + .355, y + 1.15, z + .206).sub(eye).normalize();
+    const sight = cast.trace(eye, direction, 18);
+    assert.equal(sight.surface.contact.victim, 0);
+    const { start, reach } = kit.trajectory(eye, direction, sight);
+    const old = sight.point.clone().sub(start).normalize();
+    assert.equal(cast.trace(start, old, 6).surface.contact, null, 'a reta até o vidro desviava da pessoa');
+    const hit = cast.trace(start, direction, reach + .12);
+    const result = traffic.hit(c, direction.x, direction.z, hit.point, direction, hit.surface);
+    assert.equal(result.pane, 4);
+    assert.equal(result.victim, 0);
+    assert.ok(result.interior && result.hurt);
+    assert.ok(traffic.wrecks.find(w => w.active && w.plateId === c.plateId).loose.coast);
+});
+
+test('ao volante, o teto bloqueia, o vidro cede uma vez e o tiro alcança o motorista ao lado', async t => {
+    const { Vector3 } = await import('three');
+    const { traffic } = scene(40, warpZ(40, 80), true);
+    const own = Object.assign(traffic.vehicle, { kind: 1, yaw: 0, y: 2.46, v: 6 });
+    const start = traffic.gunOrigin(own, new Vector3());
+    assert.ok(Math.abs(start.x - own.x - .355) < .001);
+    const up = new Vector3(0, 1, 0);
+    const roof = traffic.shotExit(own, up);
+    assert.equal(roof.pane, 0);
+    assert.equal(roof.material, 1);
+    assert.equal(traffic.hit(own, 0, 0, start, up, roof).victim, -1);
+    assert.equal(own.punctures.length, 4);
+    await glassMask(t);
+    const dir = new Vector3(-1, 0, 0);
+    const exit = traffic.shotExit(own, dir);
+    assert.equal(exit.pane, 16);
+    assert.equal(own.panes, 0, 'a assistência de mira não quebra vidro');
+    const result = traffic.hit(own, -1, 0, start, dir, exit);
+    assert.equal(result.victim, -1);
+    assert.equal(result.glass, 'estoura');
+    assert.equal(own.panes, 16);
+    assert.equal(traffic.shotExit(own, dir), null);
+    assert.equal(own.v, 6);
+    assert.ok(!own.dead && !own.wound);
+    const target = traffic.cars.find(o => !o.police && o.kind < 3);
+    Object.assign(target, { kind: 1, yaw: 0, y: own.y, x: own.x - 3.1, z: start.z - .206, v: 6, crew: .432, off: false });
+    const next = traffic.hit(target, -1, 0, start, dir);
+    assert.equal(next.victim, 0);
+    assert.equal(next.pane, 4);
+    assert.ok(traffic.wrecks.find(w => w.active && w.plateId === target.plateId).loose.coast);
 });
 
 test('o vão acima da moto fica livre e o piloto atingido se separa dela uma vez', async () => {
