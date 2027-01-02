@@ -1205,8 +1205,8 @@ class App {
             if (!action && this.nearCar) {
                 const c = this.nearCar;
                 const type = FROTA[c.kind] ?? FROTA[1];
-                action = c.police ? type.two ? 'Pegar moto da patrulha' : 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' : c.movingTarget ? `Tomar ${article(type)}` :
-                    c.private ? `Pegar ${type.name} com alarme` : `${type.two ? 'Subir' : 'Entrar'} n${article(type)}`;
+                action = c.police ? type.two ? 'Pegar moto da patrulha' : 'Pegar viatura' : c.kind === 3 ? 'Pegar ônibus' : c.movingTarget ? this.driver.traffic.isTaxi(c) ? 'Tomar o táxi' : `Tomar ${article(type)}` :
+                    this.driver.traffic.isTaxi(c) ? 'Entrar no táxi' : c.private ? `Pegar ${type.name} com alarme` : `${type.two ? 'Subir' : 'Entrar'} n${article(type)}`;
             }
             if (!this.missions.id && !action) action = this.training.active ? 'Parar treino' : this.swing.active ? 'Descer' : this.training.find()?.spot.verb || (this.swing.find() ? 'Balançar' : '');
             if (!this.missions.id && !action) {

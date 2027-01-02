@@ -1,5 +1,6 @@
 /** Pintura fictícia da Patrulha da Orla. A mesma marca vai nas duas portas
- * e no capô. Os prefixos de teto vêm do resto deste atlas de 512 × 256. */
+ * e no capô. Os prefixos de teto vêm do resto da metade de cima deste atlas de 512 × 512;
+ * a de baixo guarda o letreiro das portas e do capô dos táxis. */
 import * as THREE from 'three';
 import { FLEET } from './viaturas.js';
 import { twoWheels } from './frota.js';
@@ -9,7 +10,7 @@ export function badge() {
     if (decal) return decal;
     const c = document.createElement('canvas');
     c.width = 512;
-    c.height = 256;
+    c.height = 512;
     const g = c.getContext('2d');
     g.fillStyle = '#e8eaeb';
     g.fillRect(0, 0, 512, 128);
@@ -41,6 +42,9 @@ export function badge() {
     g.textAlign = 'center';
     g.font = 'bold 50px sans-serif';
     for (let i = 0; i < 8; i++) g.fillText(String(301 + i), 64 + (i % 4) * 128, 177 + 64 * Math.floor(i / 4));
+    g.fillStyle = '#f4f7f5';
+    g.font = 'italic 900 176px Arial, sans-serif';
+    g.fillText('TÁXI', 256, 462, 470);
     decal = new THREE.CanvasTexture(c);
     decal.colorSpace = THREE.SRGBColorSpace;
     return decal;

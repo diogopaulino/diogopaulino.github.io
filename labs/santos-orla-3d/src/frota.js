@@ -32,6 +32,13 @@ export const FROTA = [
 ];
 
 export const BUS = 3;
+/**
+ * Prata do táxi de Santos. A cor é a própria identidade do carro: segue com ele na vaga, na
+ * batida e no jogo salvo, e cars.js pinta a faixa verde em quem a usa.
+ */
+export const TAXI_PAINT = 0xbdc2c4;
+/** Hatch, sedã e SUV: os portes que fazem táxi e corrida de aplicativo. */
+export const carriesFare = (kind) => kind < BUS;
 /** Tipos usados pela patrulha: o SUV e a big trail. */
 export const PATROL_CAR = 2, PATROL_BIKE = FROTA.findIndex((k) => k.id === 'bigtrail');
 /** Moto ou scooter: sem cabine, sem porta, com o piloto à vista. */

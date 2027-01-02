@@ -21,7 +21,7 @@
  * bancos (elipsoides), motorista e passageiros (fotos de tripulacao.js). `aCrew.x` por
  * instância: 0 = estacionado e vazio, 0 a 1 = semente que decide quem vai junto, 1,1 a 1,7 = prefixo da patrulha,
  * 2 = jogador, 3 = jogador e passageiro.
- * Os outros três canais guardam os amassados da frente e de trás, placa e seta.
+ * Os outros três canais guardam os amassados da frente e de trás, placa e seta (2 = pisca-alerta).
  * No ônibus a projeção lateral escolhe uma fileira a cada 0,8 m. A partir de 38 m basta o fundo do salão.
  *
  * O raio do arco também identifica o porte no shader: < 0,36 moto · 0,383 esportivo · 0,387
@@ -34,7 +34,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../shared/gfx/core.js';
 import { night } from './lights.js';
 import { badge } from './giroflex.js';
-import { FROTA } from './frota.js';
+import { FROTA, TAXI_PAINT } from './frota.js';
 import { MOTOS, motoGeometry } from './motos.js';
 
 // Amostras do mesmo céu da cena. O reflexo de baixa frequência não precisa
@@ -785,8 +785,15 @@ vec3 cabin(vec3 o, vec3 d, bool bus) {
 }
 `;
 
+const TAXI_LINEAR = new THREE.Color(TAXI_PAINT).toArray().map((v) => v.toFixed(6)).join(', ');
+
 const PATROL = `
 uniform sampler2D uBadge;
+/** Letra ou algarismo do atlas: 0 no traço, 1 no fundo. */
+float glyph(sampler2D atlas, int g, vec2 at, float d2) {
+    vec2 pixel = vec2(584 + g % 4 * 16, 92 + g / 4 * 24) + vec2((at.x - 0.5) * 12.0, (0.5 - at.y) * 20.0);
+    return textureLod(atlas, vec2(pixel.x, 2048.0 - pixel.y) / vec2(1024.0, 2048.0), min(2.0, d2 * 0.03)).a;
+}
 // Formato ABC1D23. Código zero é SAN7O26 (dois táxis em "Placa fria").
 // As demais placas fictícias começam de A a R. Só ler o glifo de perto.
 float plateInk(sampler2D atlas) {
@@ -806,9 +813,7 @@ float plateInk(sampler2D atlas) {
     int i = int(x);
     int g = i == 0 ? serial / 17576000 : i == 1 ? serial / 676000 % 26 : i == 2 ? serial / 26000 % 26 :
         i == 3 ? 26 + serial / 2600 % 10 : i == 4 ? serial / 100 % 26 : i == 5 ? 26 + serial / 10 % 10 : 26 + serial % 10;
-    vec2 pixel = vec2(584 + g % 4 * 16, 92 + g / 4 * 24) + vec2((fract(x) - 0.5) * 12.0, (0.5 - y) * 20.0);
-    vec2 uv = vec2(pixel.x, 2048.0 - pixel.y) / vec2(1024.0, 2048.0);
-    return textureLod(atlas, uv, min(2.0, d2 * 0.03)).a * 0.93;
+    return glyph(atlas, g, vec2(fract(x), y), d2) * 0.93;
 }
 vec3 patrolPaint(vec3 paint) {
     vec3 white = vec3(0.806, 0.823, 0.831);
@@ -823,7 +828,7 @@ vec3 patrolPaint(vec3 paint) {
         float id = vCrew > 3.0 || vCrew < 0.0 ? 7.0 : floor(vCrew * 10.0 + 0.5) - 11.0;
         vec2 uv = vec2(-p.x / 1.06, (p.z + 0.65) / 0.64) + 0.5;
         uv += vec2(mod(id, 4.0), 1.0 - floor(id / 4.0));
-        return mix(paint, white, texture2D(uBadge, uv * 0.25).a);
+        return mix(paint, white, texture2D(uBadge, vec2(uv.x * 0.25, 0.5 + uv.y * 0.125)).a);
     }
     if (abs(p.x) > 0.8) {
         float line = p.y - 0.24 * max(0.0, -p.z - 0.75);
@@ -831,13 +836,42 @@ vec3 patrolPaint(vec3 paint) {
         if (line > 0.46 && abs(p.z + (p.y - 0.75) * 0.37) < 1.03 && p.y < 1.03) {
             vec2 uv = vec2(0.5 - sign(p.x) * p.z / 1.77, (p.y - 0.47) / 0.45);
             if (all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0))))
-                return texture2D(uBadge, vec2(uv.x, 0.5 + 0.5 * uv.y)).rgb;
+                return texture2D(uBadge, vec2(uv.x, 0.75 + 0.25 * uv.y)).rgb;
             return white;
         }
     } else if (p.z > 1.26 && p.z < 1.75 && abs(p.x) < 0.71 && p.y > 0.8) {
-        return texture2D(uBadge, vec2(p.x / 1.42 + 0.5, 0.5 + (1.75 - p.z) / 0.98)).rgb;
+        return texture2D(uBadge, vec2(p.x / 1.42 + 0.5, 0.75 + (1.75 - p.z) / 1.96)).rgb;
     } else if (p.z < -2.1 && abs(p.y - 0.55) < 0.092) {
         return mod(floor(8.0 * (abs(p.x) - p.y)), 2.0) < 1.0 ? gold : paint;
+    }
+    return paint;
+}
+// Táxi de Santos, pelas fotos da Prefeitura: prata, faixa verde nas portas e na ponta do capô,
+// TÁXI em branco e o prefixo em preto no para-lama.
+bool isTaxi(vec3 tint) { return vCar.z > 0.36 && distance(tint, vec3(${TAXI_LINEAR})) < 0.002; }
+vec3 taxiPaint(vec3 paint, sampler2D atlas) {
+    vec3 green = vec3(0.004, 0.33, 0.085);
+    vec3 letter = vec3(0.86, 0.89, 0.87);
+    vec3 p = vBody;
+    float belt = vCar.z > 0.4 ? 1.02 : 0.88;
+    float nose = p.z - vCar.x;
+    if (abs(p.x) > 0.7 && nose < 0.34) {
+        float y = (p.y - belt + 0.335) / 0.245;
+        if (y > 0.0 && y < 1.0 && p.z > -1.22 && p.z < 0.7) {
+            vec2 uv = vec2(0.5 - sign(p.x) * (p.z - 0.2) / 0.6, (y - 0.5) * 1.15 + 0.5);
+            return uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0 ? mix(green, letter, texture2D(uBadge, uv * vec2(1.0, 0.44)).a) : green;
+        }
+        float d2 = dot(vEye, vEye);
+        float x = (0.5 - sign(p.x) * (nose + 0.24) / 0.29) * 5.0;
+        y = (p.y - belt + 0.1) / 0.078;
+        if (d2 < 260.0 && x > 0.0 && x < 5.0 && y > 0.0 && y < 1.0) {
+            int i = int(x), n = int(vDent.z + 0.5) * 37 % 1162 + 1;
+            int g = i == 0 ? 2 : 26 + (i == 1 ? n / 1000 : i == 2 ? n / 100 % 10 : i == 3 ? n / 10 % 10 : n % 10);
+            return paint * (0.06 + 0.94 * glyph(atlas, g, vec2(fract(x), y), d2));
+        }
+    } else if (nose > 0.3 + 0.34 * p.x * p.x && abs(p.x) < 0.8 && p.y > belt - 0.22) {
+        vec2 uv = vec2(p.x / 0.56 + 0.5, (0.66 - nose) / 0.26);
+        return uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0 ? mix(green, letter, texture2D(uBadge, uv * vec2(1.0, 0.44)).a) : green;
     }
     return paint;
 }`;
@@ -871,8 +905,8 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                 vCrew = aCrew.x;
                 vGap = uDoor.w != 0.0 && distance(instanceMatrix[3].xyz, uDoor.xyz) < 0.06 ? uDoor.w : 0.0;
                 // Nos carros da balsa aCrew tem um único canal (w = 1).
-                float plate = aCrew.w < 3.0 ? 8000.0 + floor(aCrew.x * 999.0) : floor(aCrew.w / 3.0) - 1.0;
-                vDent = vec3(0.0, mod(aCrew.w, 3.0) - 1.0, plate);
+                float plate = aCrew.w < 4.0 ? 8000.0 + floor(aCrew.x * 999.0) : floor(aCrew.w / 4.0) - 1.0;
+                vDent = vec3(0.0, mod(aCrew.w, 4.0) - 1.0, plate);
                 vEye = transpose(mat3(instanceMatrix)) * (cameraPosition - instanceMatrix[3].xyz);
                 float axle = position.z > 0.0 ? aCar.x : aCar.y;
                 float radius = ${hub};
@@ -935,6 +969,7 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                     // faixa azul da frota municipal
                     if (vCar.z > 0.5) paint = mix(paint, vec3(0.012, 0.13, 0.34), step(0.72, vBody.y) * step(vBody.y, 1.28));
                     if (patrol) paint = patrolPaint(paint);
+                    else if (isTaxi(paint)) paint = taxiPaint(paint, map);
                     // O motorista fica à esquerda. As portas do ônibus são só à direita.
                     if (vCar.z > 0.5 && vBody.x > 1.15 && vBody.y > 1.59 && vBody.y < 2.52 && vBody.z > 4.37 && vBody.z < 5.75)
                         carMask = vec4(0.0,1.0,0.0,0.12);
@@ -1020,7 +1055,7 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
                     if (!board) glow *= vBody.z < 0.0 ? 0.4 + 1.2 * carMask.a : 1.15 * carMask.a * carMask.a;
                     float lights = vCrew > 0.0 && vCrew < 2.0 ? max(uNight, uTrafficLamps) : uNight;
                     totalEmissiveRadiance += glow * carMask.b * (board ? 0.35 + uNight : lights);
-                    if (vBody.x * vDent.y > 0.55) totalEmissiveRadiance += vec3(6.8, 2.1, 0.04) * carMask.b;
+                    if ((vDent.y > 1.5 ? abs(vBody.x) : vBody.x * vDent.y) > 0.55) totalEmissiveRadiance += vec3(6.8, 2.1, 0.04) * carMask.b;
                     if (vCrew >= 2.0 && vBody.z < 0.0 && !board) {
                         totalEmissiveRadiance += glow * carMask.b * max(0.0, uDrive.w);
                         if (uDrive.w < 0.0 && abs(vBody.x) < 0.66) totalEmissiveRadiance += vec3(3.0) * carMask.b;
