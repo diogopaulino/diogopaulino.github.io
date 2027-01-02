@@ -168,9 +168,9 @@ function costura(g) {
 
 /**
  * Tecido solto em vez de colado no músculo. A casca é relaxada (cada ponto vai à média dos vizinhos), nunca
- * entra mais de 6 mm além da folga com que foi cortada.
+ * entra mais de 6 mm além da folga com que foi cortada. `molda(posições)` ajusta o pano já solto.
  */
-function drapeja(g, voltas = 42) {
+function drapeja(g, { voltas = 42, molda = null } = {}) {
     const p = g.attributes.position;
     const nor = g.attributes.normal;
     const I = g.index.array;
@@ -207,6 +207,7 @@ function drapeja(g, voltas = 42) {
         }
         a = b;
     }
+    molda?.(a);
     p.array.set(a);
     g.computeVertexNormals();
     return costura(g);
@@ -1331,6 +1332,12 @@ export async function criaElenco(molde) {
                     vec3 testaP = uTomPele * vec3(0.47, 0.275, 0.178);
                     float raspado = 1.0 - smoothstep(0.62, 0.92, dot(diffuseColor.rgb, vec3(0.33)) / dot(testaP, vec3(0.33)));
                     diffuseColor.rgb = mix(diffuseColor.rgb, testaP * (0.90 + 0.18 * frio), raspado * regiaoC);
+                    // raiz aparada em volta da orelha e da nuca: escurece a pele sob a beira do cabelo (mesma linha de corteRomano)
+                    vec3 rx = vec3(abs(vRep.x), vRep.yz);
+                    float beira = min(min(0.044 + 0.037 * smoothstep(1.698, 1.726, rx.y) - rx.z, rx.y - mix(1.652, 1.712, smoothstep(0.0, 0.040, rx.z))),
+                        (length((rx - vec3(0.086, 1.733, 0.047)) / vec3(0.016, 0.034, 0.021)) - 1.0) * 0.045);
+                    beira = smoothstep(-0.003, 0.009, beira + 0.005 * (ruido3(vRep * 320.0) - 0.5)) * smoothstep(1.790, 1.768, rx.y) * (1.0 - orelhaP * step(0.080, rx.x));
+                    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50, 0.47, 0.46), beira);
                     // barba feita: sombra fria e leve no maxilar e no buço
                     float maxilar = smoothstep(1.700, 1.668, vRep.y) * smoothstep(1.615, 1.635, vRep.y) * smoothstep(0.045, 0.085, vRep.z);
                     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.90, 0.92, 0.95), maxilar * (0.6 + 0.4 * gfxNoise(vRep.xy * 900.0)));
@@ -1457,9 +1464,10 @@ export async function criaElenco(molde) {
         const linha = (x, y, z) => {
             const ax = Math.abs(x);
             const Y = y - recuo * (0.6 + 0.8 * smoothstep(0.015, 0.050, ax));
-            const testa = 0.044 + 0.022 * smoothstep(1.70, 1.77, y) + 0.066 * smoothstep(1.772, 1.820, Y) + 0.12 * smoothstep(1.814, 1.836, Y);
+            const testa = 0.044 + 0.037 * smoothstep(1.698, 1.726, y) + 0.051 * smoothstep(1.772, 1.820, Y) + 0.12 * smoothstep(1.814, 1.836, Y);
             const frente = testa - z;
-            const orelha = (Math.hypot((ax - 0.086) / 0.017, (y - 1.733) / 0.038, (z - 0.040) / 0.030) - 1) * 0.018;
+            // a orelha ocupa z 0,028 a 0,066 e y 1,70 a 1,765 na malha
+            const orelha = (Math.hypot((ax - 0.086) / 0.016, (y - 1.733) / 0.034, (z - 0.047) / 0.021) - 1) * 0.045;
             const nuca = y - lerp(1.652, 1.712, smoothstep(0.000, 0.040, z));
             return Math.min(frente, orelha, nuca);
         };
@@ -1528,8 +1536,8 @@ export async function criaElenco(molde) {
                     float longe = pow(1.0 - t, 1.9);
                     float cobre = mix(perto, longe, smoothstep(1.1, 2.8, length(fwidth(c))));
                     cobre = t < 0.02 ? 0.93 : cobre;
-                    float falha = ruido3(vRaiz.xyz * 260.0) * 0.6 + gfxHash(cel.xz + cel.y * 11.0) * 0.5;
-                    cobre *= smoothstep(falha * 0.011, falha * 0.011 + 0.0025, vCorte + 0.002 * t);
+                    float falha = ruido3(vRaiz.xyz * 260.0) * 0.35 + gfxHash(cel.xz + cel.y * 11.0) * 0.75;
+                    cobre *= smoothstep(falha * 0.013, falha * 0.013 + 0.0025, vCorte + 0.002 * t);
                     if (cobre < 0.28) discard;
                     diffuseColor.a = clamp(cobre * 1.25, 0.0, 1.0);
                     diffuseColor.rgb *= mix(0.30, 1.25, pow(t, 0.8)) * (0.62 + 0.76 * sorte);`)
@@ -1555,7 +1563,8 @@ export async function criaElenco(molde) {
      */
     const ALTOS = 48;
     const LADOS = 64;
-    const semBraco = (x, y) => Math.abs(x) < (y > 1.24 ? 0.172 : 0.205);
+    // na malha o tronco vai até 21,5 cm e o braço começa aos 25 cm abaixo do peito; na axila os dois se aproximam
+    const semBraco = (x, y) => Math.abs(x) < (y > 1.30 ? 0.172 : y > 1.22 ? 0.200 : 0.240);
     const apoio = (() => {
         const q = corpo.attributes.position;
         const faixa = Array.from({ length: ALTOS + 1 }, () => []);
@@ -1644,23 +1653,25 @@ export async function criaElenco(molde) {
         return g;
     };
     const pregas = (a, k, fase) => Math.sin(a * k + 1.6 * Math.sin(a * 3 + fase) + 0.8 * Math.sin(a * 7));
-    /** Túnica com cinto: corpo em tubo; ombros e mangas saem da casca do braço. */
-    const tunicaSolta = (manga, barra, { canela: longa = false, soSaia = false } = {}) => [
-        tunicaT(manga),
-        tubo({
-            canela: longa, L: longa ? 52 : 40,
-            topo: a => soSaia ? 1.03 : 1.425, barra: a => barra + 0.008 * Math.sin(a * 5),
-            folga: (a, y) => {
-                const saiaV = smoothstep(1.02, barra, y);
-                const peito = smoothstep(1.04, 1.12, y) * (1 - smoothstep(1.23, 1.37, y));
-                const bolsa = Math.exp(-(((y - 1.105) / 0.040) ** 2));
-                const dobra = pregas(a, 11, 0.4);
-                return 0.017 - 0.050 * smoothstep(1.345, 1.425, y) + 0.018 * peito + 0.026 * bolsa + 0.055 * saiaV ** 0.8
-                    + dobra * (0.006 * peito + 0.005 * bolsa + 0.021 * smoothstep(0, 0.35, saiaV))
-                    + 0.006 * Math.sin(a * 23 + y * 4) * saiaV + 0.016 * peito * Math.abs(Math.sin(a));
-            }
-        })
-    ];
+    /**
+     * Túnica com cinto em duas peças que se encontram sob o cinto: de cima, a casca do tronco e dos braços,
+     * afastada do corpo até a folga do pano; de baixo, a saia em tubo.
+     */
+    const tunicaSolta = (manga, barra, { canela: longa = false, soSaia = false } = {}) => {
+        const folga = (a, y) => {
+            const saiaV = smoothstep(1.02, barra, y);
+            const peito = smoothstep(1.04, 1.12, y);
+            const bolsa = Math.exp(-(((y - 1.105) / 0.040) ** 2));
+            const dobra = pregas(a, 11, 0.4);
+            return 0.017 + 0.010 * peito + 0.026 * bolsa + 0.055 * saiaV ** 0.8
+                + dobra * (0.007 * peito * smoothstep(1.46, 1.24, y) + 0.006 * bolsa + 0.021 * smoothstep(0, 0.35, saiaV))
+                + 0.006 * Math.sin(a * 23 + y * 4) * saiaV + 0.016 * peito * Math.abs(Math.sin(a));
+        };
+        return [
+            tunicaT(manga, soSaia ? null : folga),
+            tubo({ canela: longa, L: longa ? 44 : 30, topo: () => soSaia ? 1.03 : 1.064, barra: a => barra + 0.008 * Math.sin(a * 5), folga })
+        ];
+    };
     const cintoPano = tubo({ topo: () => 1.058, barra: () => 1.018, folga: a => 0.027 + 0.001 * Math.sin(a * 9), L: 2 });
 
     /* roupas de casca */
@@ -1700,7 +1711,7 @@ export async function criaElenco(molde) {
         return pele(pos, null, uv, J, W, I);
     })();
     const cinto = casca(corpo, (x, y) => Math.min(y - 1.02, 1.112 - y, 0.23 - Math.abs(x)), () => 0.027);
-    const tunicaT = manga => {
+    const tunicaT = (manga, folga) => {
         const segmentos = Object.fromEntries(['Left', 'Right'].map(n => {
             const cotovelo = onde(`${n}ForeArm`);
             return [n, [SEGMENTO(onde(`${n}Arm`), cotovelo), SEGMENTO(cotovelo, onde(`${n}Hand`))]];
@@ -1710,12 +1721,26 @@ export async function criaElenco(molde) {
             const [t, d] = sup(x, y, z);
             const [u, e] = inf(x, y, z);
             const noBraco = Math.abs(x) > 0.15 && (d < 0.085 || e < 0.085 && u > 0);
-            const gola = y > 1.42 ? Math.hypot(x * 0.84, (z - 0.026) * 0.98) - 0.060 : 0.1;
-            const ombro = Math.min(y - 1.345 + 0.5 * smoothstep(0.15, 0.20, Math.abs(x)), 1.62 - y, gola);
+            const gola = y > 1.42 ? Math.hypot(x * 0.84, (z - 0.026) * 0.98) - 0.046 : 0.1;
+            const ombro = Math.min(y - (folga ? 1.046 : 1.345) + 0.5 * smoothstep(0.15, 0.20, Math.abs(x)), 1.62 - y, gola);
+            if (y < 1.30 && semBraco(x, y)) return ombro;
             if (Math.abs(x) > 0.20) return Math.min(ombro, d < 0.11 ? manga - t : -0.1);
             return Math.min(ombro, noBraco ? (e < d && u > 0 ? -0.1 : manga - t) : 0.1);
-        }, (x, y, z) => 0.012 - 0.034 * smoothstep(1.405, 1.350, y) * smoothstep(0.185, 0.150, Math.abs(x)) + 0.020 * smoothstep(0.22, 0.36, Math.abs(x)) * smoothstep(1.46, 1.30, y));
-        return drapeja(tunica);
+        }, (x, y, z) => 0.012 - (folga ? 0 : 0.034 * smoothstep(1.405, 1.350, y) * smoothstep(0.185, 0.150, Math.abs(x))) + 0.020 * smoothstep(0.22, 0.36, Math.abs(x)) * smoothstep(1.46, 1.30, y) + 0.007 * smoothstep(0.125, 0.085, Math.hypot(x, z - 0.02)) * smoothstep(1.43, 1.48, y));
+        return drapeja(tunica, {
+            molda: folga && (v => {
+                for (let i = 0; i < v.length; i += 3) {
+                    const x = v[i], y = v[i + 1], z = v[i + 2];
+                    const alto = smoothstep(1.24, 1.36, y);
+                    const k = smoothstep(1.475, 1.33, y) * (1 - smoothstep(lerp(0.235, 0.150, alto), lerp(0.250, 0.195, alto), Math.abs(x)));
+                    if (k <= 0) continue;
+                    const a = Math.atan2(x, z);
+                    const r = lerp(Math.hypot(x, z), apoio(y, a) + folga(a, y) + 0.003, k);
+                    v[i] = Math.sin(a) * r;
+                    v[i + 2] = Math.cos(a) * r;
+                }
+            })
+        });
     };
     // Galerus: chapa curva presa ao ombro esquerdo do reciário, com a borda de cima aberta para longe do pescoço.
     const ombreira = (() => {
@@ -1928,7 +1953,7 @@ export async function criaElenco(molde) {
     const la = (cor, clavo = 0) => lanas[`${cor}${clavo}`] ??= pano(LA[cor] ?? cor, { chave: `la${clavo}`, faixa: `
         // decote em barco, cortado na posição exata, com bainha costurada
         float decote = length(vec2(vPos.x * 0.84, (vPos.z - 0.026) * 0.98)) - 0.0815;
-        if (vPos.y > 1.545 && abs(vPos.x) < 0.065) decote = min(decote, 0.072 - vPos.z);
+        if (vPos.z > 0.050) decote = min(decote, 1.522 + 9.0 * vPos.x * vPos.x - vPos.y);
         if (vPos.y > 1.40) {
             diffuseColor.a *= clamp(0.5 + decote / max(fwidth(decote), 1e-5), 0.0, 1.0);
             if (diffuseColor.a < 0.05) discard;
