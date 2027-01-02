@@ -306,6 +306,71 @@ export function criaSom() {
                 o.stop(t + dur);
             }
         },
+        /** Lâmina cortando o ar; o golpe forte soa mais grave e longo. */
+        corte(forte = false, pan = 0) {
+            if (!ligado || !ctx) return;
+            raspado(1, pontoSonoro(pan), forte ? { frequencia: 620, duracao: 0.34, volume: 0.34 } : { frequencia: 1500, duracao: 0.17, volume: 0.22 });
+        },
+        /** Pancada no corpo: baque grave e couro. */
+        baque(v = 1, pan = 0) {
+            if (!ligado || !ctx) return;
+            const t = ctx.currentTime;
+            const saida = pontoSonoro(pan);
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            o.frequency.setValueAtTime(150, t);
+            o.frequency.exponentialRampToValueAtTime(48, t + 0.14);
+            g.gain.setValueAtTime(0.42 * v, t);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+            o.connect(g).connect(saida);
+            o.start(t);
+            o.stop(t + 0.22);
+            raspado(v, saida, { frequencia: 760, duracao: 0.11, volume: 0.3 });
+        },
+        /** Aparo: lâmina que escorrega no umbo, mais limpa que o choque comum. */
+        tinido() {
+            if (!ligado || !ctx) return;
+            const t = ctx.currentTime;
+            const saida = pontoSonoro();
+            for (const [f, dur, vol] of [[1870, 0.9, 0.09], [2790, 0.7, 0.06], [4630, 0.45, 0.04], [7010, 0.2, 0.025]]) {
+                const o = ctx.createOscillator();
+                const g = ctx.createGain();
+                o.frequency.value = f;
+                g.gain.setValueAtTime(vol, t);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                o.connect(g).connect(saida);
+                o.start(t);
+                o.stop(t + dur);
+            }
+        },
+        /** Trompa da abertura dos jogos: quintas abertas em metal. */
+        trompa(notas = [0, 4, 7]) {
+            if (!ligado || !ctx) return;
+            const t = ctx.currentTime;
+            notas.forEach((n, i) => {
+                const q = t + i * 0.34;
+                const dur = i === notas.length - 1 ? 1.5 : 0.3;
+                const g = ctx.createGain();
+                const f = ctx.createBiquadFilter();
+                f.type = 'lowpass';
+                f.frequency.setValueAtTime(500, q);
+                f.frequency.linearRampToValueAtTime(1900, q + 0.08);
+                f.frequency.linearRampToValueAtTime(900, q + dur);
+                g.gain.setValueAtTime(0, q);
+                g.gain.linearRampToValueAtTime(0.085, q + 0.05);
+                g.gain.setValueAtTime(0.075, q + dur * 0.7);
+                g.gain.linearRampToValueAtTime(0, q + dur);
+                for (const k of [1, 1.004, 0.5]) {
+                    const o = ctx.createOscillator();
+                    o.type = 'sawtooth';
+                    o.frequency.value = hz(n + 7) * k;
+                    o.connect(f);
+                    o.start(q);
+                    o.stop(q + dur + 0.02);
+                }
+                f.connect(g).connect(pontoSonoro());
+            });
+        },
         revoada(pan) { estalos(46, 0.9, 900, 0.16, pan); },
         portao() {
             if (!ligado || !ctx) return;
