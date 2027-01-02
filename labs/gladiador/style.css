@@ -292,7 +292,7 @@ kbd:first-child { margin-left: 0; }
 }
 
 @media (max-width: 768px) {
-    #abertura { left: max(20px, var(--safe-left)); width: auto; bottom: max(56px, calc(var(--safe-bottom) + 52px)); }
+    #abertura { left: max(20px, var(--safe-left)); width: auto; bottom: max(64px, calc(var(--safe-bottom) + 62px)); }
     #abertura h1 { font-size: clamp(3.1rem, 12vw, 5rem); }
     #abertura .sinopse { margin: .85rem 0 1.08rem; }
     #abertura .ajuda { margin-top: .75rem; }

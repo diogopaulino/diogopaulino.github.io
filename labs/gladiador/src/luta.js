@@ -308,6 +308,12 @@ const RUIDO_3D = `
             mix(mix(gfxHash(i.xy + n + 37.0), gfxHash(i.xy + vec2(1.0, 0.0) + n + 37.0), f.x), mix(gfxHash(i.xy + vec2(0.0, 1.0) + n + 37.0), gfxHash(i.xy + 1.0 + n + 37.0), f.x), f.y), f.z);
     }`;
 
+/** Média de dois ruídos em grades giradas: numa chapa reta, a grade única aparece como fileiras de tijolo. */
+const RUIDO_GIRADO = `
+    const mat3 GIRO_A = mat3(0.80, 0.36, -0.48, -0.60, 0.48, -0.64, 0.0, 0.80, 0.60);
+    const mat3 GIRO_B = mat3(0.36, -0.80, 0.48, 0.48, 0.60, 0.64, -0.80, 0.0, 0.60);
+    float ruidoG(vec3 p) { return 0.5 + 0.72 * (ruido3(GIRO_A * p) + ruido3(GIRO_B * p * 1.13 + 5.0) - 1.0); }`;
+
 /**
  * Chapa batida a martelo. Tudo é medido na posição da peça em repouso, não no UV, e por isso não estica:
  *   relevo    marcas do martelo a cada ~13 mm, riscos finos de polimento
@@ -322,12 +328,12 @@ function chapa(cor, patina, { asp = 0.27, sujo = 1, martelo = 1, chave = 'bronze
             .replace('#include <common>', '#include <common>\nattribute float aCorte;\nvarying float vCorte;\nvarying vec3 vPeca;')
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCorte = aCorte;\nvPeca = position;');
         s.fragmentShader = s.fragmentShader
-            .replace('#include <common>', `#include <common>\nvarying float vCorte;\nvarying vec3 vPeca;\n${GLSL_NOISE}${RUIDO_3D}`)
+            .replace('#include <common>', `#include <common>\nvarying float vCorte;\nvarying vec3 vPeca;\n${GLSL_NOISE}${RUIDO_3D}${RUIDO_GIRADO}`)
             .replace('#include <color_fragment>', `#include <color_fragment>
                 ${RECORTE}
                 float perto = 1.0 - smoothstep(1.6, 5.5, length(vViewPosition));
-                float largo = ruido3(vPeca * 16.0) * 0.6 + ruido3(vPeca * 39.0 + 7.0) * 0.4;
-                float fino = ruido3(vPeca * 128.0);
+                float largo = ruidoG(vPeca * 16.0) * 0.6 + ruidoG(vPeca * 39.0 + 7.0) * 0.4;
+                float fino = ruidoG(vPeca * 128.0);
                 float patina = smoothstep(0.42, 0.92, largo + (fino - 0.5) * 0.22) * ${sujo.toFixed(2)};
                 float risco = gfxNoise(vec2(dot(vPeca, vec3(640.0, 210.0, 90.0)), dot(vPeca, vec3(18.0, 31.0, 44.0))));
                 float polido = smoothstep(0.80, 0.98, risco) * perto;
@@ -339,7 +345,7 @@ function chapa(cor, patina, { asp = 0.27, sujo = 1, martelo = 1, chave = 'bronze
                 metalnessFactor = 1.0 - 0.62 * patina;`)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
                 {
-                    float h = (ruido3(vPeca * 76.0) * 0.0011 * ${martelo.toFixed(2)} + risco * 0.00006) * perto;
+                    float h = (ruidoG(vPeca * 70.0) * 0.0011 * ${martelo.toFixed(2)} + risco * 0.00006) * perto;
                     vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
                     vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
                     float d = dot(sx, r1);
@@ -547,30 +553,45 @@ function escudo({ w = 0.66, h = 1.02, raio = 0.42, fundo = '#7d1f17', tinta = '#
 
 /* ---- elmos: origem no centro da cabeça, face para +z */
 
-function grade() {
+const OLHO = { a: 0.476, y: -0.018, la: 0.285, ly: 0.029 };
+/** Ponto da viseira (cilindro levemente cônico) no ângulo `a` e na altura `y`. */
+const naViseira = (a, y) => {
+    const r = lerp(0.113, 0.121, (y + 0.060) / 0.088) + 0.0008;
+    return V3(Math.sin(a) * r * 0.95, y, Math.cos(a) * r * 1.12 + 0.004);
+};
+
+/** Recorte oval dos olhos na chapa. */
+function aberturas() {
     const c = document.createElement('canvas');
     c.width = 768;
-    c.height = 384;
+    c.height = 192;
     const x = c.getContext('2d');
-    x.scale(4, 4);
     x.fillStyle = '#fff';
-    x.fillRect(0, 0, 192, 96);
+    x.fillRect(0, 0, 768, 192);
     x.fillStyle = '#000';
-    // malha de losangos sobre cada olho, como nos elmos do ludus de Pompeia
-    for (const olho of [63, 129]) for (let j = -6; j <= 6; j++) for (let i = -4; i <= 4; i++) {
-        const px = (i + (j % 2 ? 0.5 : 0)) * 5.6;
-        const py = j * 5.4;
-        if (Math.hypot(px / 23, py / 34) > 0.97) continue;
+    for (const l of [-1, 1]) {
         x.beginPath();
-        x.moveTo(olho + px, 50 + py - 4.3);
-        x.lineTo(olho + px + 2.15, 50 + py);
-        x.lineTo(olho + px, 50 + py + 4.3);
-        x.lineTo(olho + px - 2.15, 50 + py);
+        x.ellipse((0.5 + l * OLHO.a / (Math.PI * 0.88)) * 768, (0.5 - (OLHO.y + 0.016) / 0.088) * 192, OLHO.la / (Math.PI * 0.88) * 768, OLHO.ly / 0.088 * 192, 0, 0, TAU);
         x.fill();
     }
     const t = new THREE.CanvasTexture(c);
     t.anisotropy = 8;
     return t;
+}
+
+/** Aro e barras cruzadas sobre cada olho, como nos elmos do quartel de Pompeia. São varetas de verdade: não somem nem serrilham de longe. */
+function grade() {
+    const partes = [];
+    const vara = (pontos, r, fecha) => partes.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pontos, fecha), pontos.length * (fecha ? 2 : 1), r, 6, fecha));
+    for (const l of [-1, 1]) {
+        const ponto = (u, v) => naViseira(l * OLHO.a + u * OLHO.la, OLHO.y + v * OLHO.ly);
+        vara(Array.from({ length: 22 }, (_, i) => ponto(Math.cos(i / 22 * TAU), Math.sin(i / 22 * TAU))), 0.0022, true);
+        for (const s of [-1, 1]) for (const d of [-0.72, -0.36, 0, 0.36, 0.72]) {
+            const meia = Math.sqrt(1 - d * d);
+            vara([-1, -0.34, 0.34, 1].map(k => ponto((d + k * meia) * Math.SQRT1_2, (d - k * meia) * Math.SQRT1_2 * s)), 0.0013, false);
+        }
+    }
+    return geo(partes);
 }
 
 function crista(pontos, esp, m) {
@@ -644,15 +665,15 @@ function elmo(tipo, metal) {
     viseira.defines = { ...m.defines };
     viseira.onBeforeCompile = m.onBeforeCompile;
     viseira.customProgramCacheKey = () => `${m.customProgramCacheKey()}-viseira`;
-    viseira.alphaMap = grade();
+    viseira.alphaMap = aberturas();
     viseira.alphaTest = 0.5;
     viseira.alphaToCoverage = true;
     const vis = new THREE.CylinderGeometry(0.121, 0.113, 0.088, 48, 4, true, -Math.PI * 0.44, Math.PI * 0.88).scale(0.95, 1, 1.12).translate(0, -0.016, 0.004);
-    const queixo = new THREE.CylinderGeometry(0.114, 0.082, 0.085, 48, 4, true, -Math.PI * 0.5, Math.PI).scale(0.96, 1, 1.13).translate(0, -0.102, 0.004);
+    const queixo = new THREE.CylinderGeometry(0.114, 0.104, 0.110, 48, 4, true, -Math.PI * 0.5, Math.PI).scale(0.96, 1, 1.13).translate(0, -0.114, 0.004);
     const ferragens = [new THREE.CylinderGeometry(0.0055, 0.0055, 0.094, 12).scale(1, 1, 0.8).translate(0, -0.016, 0.140)];
     ferragens.push(new THREE.TorusGeometry(0.1135, 0.0026, 8, 48, Math.PI * 0.94).rotateX(Math.PI / 2).rotateY(-Math.PI * 0.97).scale(0.96, 1, 1.13).translate(0, -0.060, 0.004));
     for (const l of [-1, 1]) for (const y of [0.012, -0.046, -0.088]) ferragens.push(new THREE.SphereGeometry(0.0046, 10, 8).translate(l * 0.113, y, 0.030));
-    g.add(peca(vis, viseira), peca(queixo, m), peca(geo(ferragens), m));
+    g.add(peca(vis, viseira), peca(queixo, m), peca(geo(ferragens), m), peca(grade(), m));
     if (tipo === 'murmilo') {
         // crista angulosa de peixe, com penacho
         g.add(crista([[-0.15, 0.03], [-0.17, 0.17], [-0.12, 0.215], [0.13, 0.215], [0.165, 0.165], [0.125, 0.06], [0.08, 0.12], [-0.08, 0.13]], 0.016, m));
@@ -669,7 +690,8 @@ function elmo(tipo, metal) {
         g.add(crista([[-0.14, 0.05], [-0.13, 0.15], [-0.04, 0.215], [0.06, 0.225], [0.12, 0.262], [0.165, 0.255], [0.205, 0.215], [0.185, 0.205], [0.160, 0.212], [0.150, 0.165], [0.11, 0.09], [0.05, 0.13], [-0.05, 0.13], [-0.11, 0.07]], 0.018, m));
         for (const l of [-1, 1]) {
             const pl = [];
-            for (let i = 0; i < 9; i++) pl.push(new THREE.ConeGeometry(0.016, 0.16, 5).scale(1, 1, 0.35).rotateX(-0.55 + i * 0.07).translate(l * 0.112, 0.19 + i * 0.006, -0.01 - i * 0.012));
+            for (let i = 0; i < 9; i++) pl.push(new THREE.SphereGeometry(0.5, 7, 9).scale(0.011, 0.150, 0.022).translate(0, 0.075, 0).rotateX(0.10 - i * 0.085).rotateZ(-l * 0.10).translate(l * 0.113, 0.088, -0.006));
+            g.add(peca(new THREE.CylinderGeometry(0.0085, 0.0055, 0.058, 14).rotateX(-0.18).rotateZ(-l * 0.10).translate(l * 0.111, 0.074, -0.002), m));
             g.add(peca(geo(pl), pano(0xd8cbb2, { asp: 1, chave: 'crina', trama: 0 })));
         }
     }
@@ -1435,6 +1457,8 @@ export async function criaElenco(molde) {
         if (g.morphAttributes.position) { novo.morphAttributes = g.morphAttributes; novo.morphTargetsRelative = true; }
         if (barriga || Math.abs(cava) + Math.abs(nariz) > 0.4) {
             const antes = novo.attributes.normal;
+            // computeVertexNormals escreve no atributo que já existe, e este é o do corpo compartilhado
+            novo.deleteAttribute('normal');
             novo.computeVertexNormals();
             // nas emendas da malha a normal recalculada abre costura: mistura com a original
             const n = novo.attributes.normal;

@@ -22,9 +22,9 @@ import { altura, cobertura, COMPRIMENTO, eixo, leito, MEIA_PISTA, piso, PONTE, R
 import { preparaTexturas } from './texturas.js';
 import { AZ, CENTRO_Z, SAIDA } from './medidas-arena.js';
 import { ALCANCE, criaVida, plantaColheita, RECEITA } from './vida.js';
-import { criaAulo, RITMO } from './aulo.js?v=2';
+import { criaAulo, RITMO } from './aulo.js?v=3';
 import { criaCamera, terrenoArena } from './camera.js?v=3';
-import { criaSom } from './som.js';
+import { criaSom } from './som.js?v=2';
 import { PARADAS } from './historia.js?v=2';
 import { guarda as guardaProgresso } from './progresso.js';
 
@@ -120,7 +120,7 @@ export function inicia(avanca = () => {}) {
     function carregaArena() {
         return instalaArena ??= (async () => {
             const [{ criaArena, arvoresDeRoma }, { criaArvores }] = await Promise.all([
-                import('./arena.js'), import('./plantas.js')
+                import('./arena.js?v=2'), import('./plantas.js')
             ]);
             await respira();
             arena = criaArena(stage, tempo);
@@ -387,11 +387,11 @@ export function inicia(avanca = () => {}) {
     /* ---------------- duelo e vida de César: o elenco é montado uma vez e serve às duas cenas */
     let instalaElenco;
     const carregaElenco = () => instalaElenco ??= (async () => {
-        const [{ criaElenco }] = await Promise.all([import('./luta.js?v=2'), carregaAulo()]);
+        const [{ criaElenco }] = await Promise.all([import('./luta.js?v=3'), carregaAulo()]);
         return criaElenco(aulo.molde);
     })().catch(erro => { instalaElenco = null; throw erro; });
     async function preparaForum() {
-        const { montaForum } = await import('./ruina.js?v=2');
+        const { montaForum } = await import('./ruina.js?v=3');
         montaForum(stage, arena);
     }
     function largaCena() {
@@ -416,7 +416,7 @@ export function inicia(avanca = () => {}) {
     }
 
     async function abreMuseu(sinal) {
-        const [, { criaMuseu }] = await Promise.all([carregaArena(), import('./museu.js?v=3')]);
+        const [, { criaMuseu }] = await Promise.all([carregaArena(), import('./museu.js?v=4')]);
         if (sinal?.aborted) throw new DOMException('Entrada cancelada', 'AbortError');
         if (!museu.abre) instalaMuseu(criaMuseu);
         return museu.abre();

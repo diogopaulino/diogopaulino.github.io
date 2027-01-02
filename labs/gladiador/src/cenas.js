@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { applyWorldUV, clamp, fbm2, GLSL_NOISE, lerp, seeded, smoothstep, TAU } from '../../shared/gfx/core.js';
 import { loadModel, pbrMaterial } from '../../shared/gfx/assets.js';
 import { createOcean } from '../../shared/gfx/ocean.js';
-import { caixa, criaCasas, instancia, junta, M4 } from './arena.js';
+import { caixa, criaCasas, instancia, junta, M4 } from './arena.js?v=2';
 import { conjunto, repeteTextura } from './texturas.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);

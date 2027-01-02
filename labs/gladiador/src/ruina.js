@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { applyWorldUV, clamp, GLSL_NOISE, lerp, noise2, seeded, smoothstep, TAU } from '../../shared/gfx/core.js';
 import { pbrMaterial } from '../../shared/gfx/assets.js';
-import { AREIA_FINA, angulos, arco, atico, AX, AZ, caixa, criaCasas, criaGente, criaMetaSudans, encaixaVao, FORA, instancia, junta, M4, normalDe, ponto, sobToldo, tom, travertino, vao, varre } from './arena.js';
+import { AREIA_FINA, angulos, arco, atico, AX, AZ, caixa, criaCasas, criaGente, criaMetaSudans, encaixaVao, FORA, instancia, junta, M4, normalDe, ponto, sobToldo, tom, travertino, vao, varre } from './arena.js?v=2';
 import { atlasPlantas, conjunto, repeteTextura } from './texturas.js';
 
 const N = 80;

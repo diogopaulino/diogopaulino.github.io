@@ -54,7 +54,7 @@ async function prepara(modo, botao, abre) {
         // Aguarda uma pintura do menu antes de importar e montar o 3D.
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (aborta.signal.aborted) return null;
-        jogo ??= import('./main.js?v=12').then(m => { avanca(0.25); return m.inicia(avanca); }).catch(erro => { jogo = null; throw erro; });
+        jogo ??= import('./main.js?v=13').then(m => { avanca(0.25); return m.inicia(avanca); }).catch(erro => { jogo = null; throw erro; });
         sessao = await jogo;
         if (aborta.signal.aborted) return null;
         const r = await abre(aborta.signal);
@@ -128,7 +128,7 @@ function pinta() {
     const hoje = numeroDoDia();
     diz('jogar', q ? `Luta ${p.luta + 1} de ${LUTAS.length}, ${q.onde}` : 'Aulo está livre');
     diz('jogosDia', p.dia.numero === hoje ? `${p.dia.pontos} pontos hoje` : p.dia.sequencia > 1 ? `${p.dia.sequencia} dias seguidos` : 'Cartaz novo hoje');
-    diz('vidaBotao', p.cesar?.i > 0 && p.cesar.i < CAPITULOS.length ? `Capítulo ${p.cesar.i + 1} de ${CAPITULOS.length}` : p.legados.length ? `${p.legados.length} de ${LEGADOS.length} legados` : 'Você decide');
+    diz('vidaBotao', p.cesar?.cap > 0 ? `Capítulo ${p.cesar.cap + 1} de ${CAPITULOS.length}` : p.legados.length ? `${p.legados.length} de ${LEGADOS.length} legados` : 'Você decide');
     diz('roma', p.curiosidades.length ? `${p.curiosidades.length} de ${CURIOSIDADES.length} curiosidades` : 'De 753 a.C. a 1453');
     $('dataRomana').textContent = dataRomana();
     const e = efemeride();

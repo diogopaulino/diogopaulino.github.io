@@ -48,13 +48,13 @@ export function criaMuseu({ stage, canvas, arena, aulo, carregaElenco, tempo, ca
     /* ---------------------------------------------------- montagem, só quando a ficha pede a cena */
 
     async function montaCenarios() {
-        const { criaEpocas } = await import('./ruina.js?v=2');
+        const { criaEpocas } = await import('./ruina.js?v=3');
         await criaEpocas(stage, tempo, arena, respira);
     }
 
     async function montaElenco() {
         const [{ TRIBUNA }, { criaCombate }, elenco] = await Promise.all([
-            import('./ruina.js?v=2'), import('./luta.js?v=2'), carregaElenco()
+            import('./ruina.js?v=3'), import('./luta.js?v=3'), carregaElenco()
         ]);
         await respira();
         const eventos = {
