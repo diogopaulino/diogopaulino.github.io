@@ -3,8 +3,9 @@ import { fakeDom } from './santos-dom.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { Scene, Vector3 } = await import('three');
+const { Scene, Vector3, Matrix4 } = await import('three');
 const { Missions } = await import('../labs/santos-orla-3d/src/missoes.js');
+const { Nautica, LAP } = await import('../labs/santos-orla-3d/src/nautica.js');
 
 const noop = () => {};
 function game() {
@@ -15,7 +16,7 @@ function game() {
         player: { space: { nearest: () => null }, y: 1, yaw: 0 },
         driver: {
             cash: 0, exit() { this.car = null; }, enter(car) { this.car = car; },
-            traffic: { startCar: x => ({ dir: 1, x, v: 0, impact: 0 }) }
+            traffic: { startCar: x => ({ dir: 1, x, cz: -7.75, v: 0, impact: 0 }) }
         },
         settings: {}, input: { clear: noop }, aim: { clear: noop }, rig: {},
         city: { dropTour: noop, voice: {} }, race: { stop: noop }, audio: { chime: noop },
@@ -32,6 +33,9 @@ test('última balsa exige parada na pista certa e só desconta uma vez por conta
     const c = m.app.driver.car;
     m.update(1);
     assert.equal(m.elapsed, 0);
+    assert.equal(m.clock.textContent, '3:20');
+    assert.equal(m.target.name, 'Museu de Pesca');
+    assert.equal(m.text.textContent, 'Buscar a câmera');
     c.v = 12;
     c.impact = 2;
     m.update(0.05);
@@ -41,6 +45,25 @@ test('última balsa exige parada na pista certa e só desconta uma vez por conta
     m.update(1);
     assert.equal(m.stage, 0);
     c.dir = 1;
+    // Na direção livre a mesma coordenada longitudinal também fica sobre
+    // a calçada, o canteiro, a pista oposta e as transversais.
+    for (const cz of [32, -1, -15, -20, -40]) {
+        c.cz = cz;
+        m.update(1);
+        assert.equal(m.wait, 0);
+        assert.match(m.text.textContent, /pista/);
+    }
+    c.cz = -7.75;
+    c.side = 3;
+    m.update(1);
+    assert.equal(m.wait, 0);
+    c.side = 0;
+    m.update(0.4);
+    assert.match(m.text.textContent, /Aguarde/);
+    c.street = {};
+    m.update(0.4);
+    assert.equal(m.wait, 0);
+    c.street = null;
     for (let i = 0; i < 3; i++) {
         c.x = m.target.x;
         m.update(0.7);
@@ -54,6 +77,33 @@ test('última balsa exige parada na pista certa e só desconta uma vez por conta
     m.update(200);
     assert.equal(m.id, null);
     assert.equal(m.app.settings.cash, 180);
+});
+
+test('o primeiro banhista continua salvo se faltar fôlego no segundo resgate', () => {
+    const m = game();
+    let retry;
+    m.card.fail = (task, reason, again) => { retry = again; };
+    m.start('resgate');
+    const shore = m.shore;
+    m.landed();
+    const { x, z } = m.swimmer;
+    m.update(60);
+    assert.equal(m.warned, true);
+    m.update(16);
+    assert.equal(m.id, null);
+    assert.equal(m.warned, false);
+    assert.equal(m.app.driver.cash, 0);
+    retry();
+    assert.equal(m.saved, 1);
+    assert.equal(m.swimmer.x, x);
+    assert.equal(m.swimmer.z, z);
+    assert.equal(m.breath, 75);
+    assert.equal(m.app.player.x, shore.x);
+    assert.equal(m.app.player.z, shore.z);
+    assert.equal(m.app.player.pickup, m.swimmer);
+    m.landed();
+    assert.equal(m.app.driver.cash, 120);
+    assert.equal(m.app.settings.completed.resgate, true);
 });
 
 test('resgate exige mira e chegada do banhista à areia, com limpeza no cancelamento', () => {
@@ -95,7 +145,34 @@ test('resgate exige mira e chegada do banhista à areia, com limpeza no cancelam
     m.stop();
     assert.equal(p.pickup, null);
     assert.equal(m.ring.visible, false);
+    assert.equal(m.rope.visible, false);
     assert.equal(m.app.scene.children.length, 1);
+});
+
+test('a boia sai da mão, voa em arco e continua presa à corda', () => {
+    const m = game(), p = m.app.player;
+    m.start('resgate');
+    m.app.goTo(m.swimmer.x, m.swimmer.z - 10, 0);
+    const grip = new Vector3(p.x - .25, 1.4, p.z);
+    p.human = { bones: { handR: { getWorldPosition: out => out.copy(grip) } } };
+    m.update(.05);
+    assert.ok(Math.abs(m.ring.position.distanceTo(grip) - .41) < .001);
+    const origin = m.ring.position.clone();
+    m.act();
+    m.update(.25);
+    const peak = m.ring.position.clone();
+    assert.equal(m.stage, 1);
+    assert.equal(m.rope.visible, true);
+    const line = m.rope.geometry.attributes.position;
+    assert.ok(new Vector3().fromBufferAttribute(line, 0).distanceTo(grip) < .001);
+    m.update(.25);
+    assert.equal(m.stage, 2);
+    const mid = origin.lerp(m.ring.position, .5);
+    assert.ok(Math.abs(peak.y - mid.y - 9.81 * .5 ** 2 / 8) < .001);
+    assert.equal(m.rope.geometry.attributes.position, line);
+    assert.ok(line.array.every(Number.isFinite));
+    m.stop();
+    assert.equal(m.rope.visible, false);
 });
 
 test('a segunda entrevista inédita dá bônus uma vez e a pista errada volta à entrevista', () => {
@@ -217,4 +294,50 @@ test('retomar o resgate no mar conserva a boia sem depender do lançamento anter
     assert.equal(m.ring.position.x, m.swimmer.x);
     assert.equal(m.ring.position.z, m.swimmer.z);
     assert.ok(Number.isFinite(m.ring.position.y));
+});
+
+test('a bateria soma as duas melhores ondas, inclusive empates, e zera ao repetir', () => {
+    const n = Object.assign(Object.create(Nautica.prototype), { app: game().app, embark: noop, sea: { place: noop } });
+    n.start('bateria');
+    for (const score of [3.3, 6.4, 1.1, 4.8]) n.scoreWave(score);
+    assert.equal(n.total, 11.2);
+    n.scoreWave(6.4);
+    assert.equal(n.total, 12.8);
+    n.start('bateria');
+    assert.equal(n.total, 0);
+});
+
+test('o caiaque cruza pela posição exata na linha e o percurso reaproveita as boias', () => {
+    const m = game(), { app } = m;
+    app.time = 1;
+    app.missions = m;
+    m.id = 'remada';
+    const n = Object.assign(Object.create(Nautica.prototype), { app, embark: noop, show: noop, sea: { water: { faceAt: () => 0 } } });
+    n.start('remada');
+    const gates = n.props, t = n.target;
+    n.remada(m);
+    const version = gates.instanceColor.version;
+    // Base local do primeiro portão, lida da posição da boia direita.
+    const right = new Matrix4();
+    gates.getMatrixAt(1, right);
+    const x = (right.elements[12] - t.x) / LAP.half, z = (right.elements[14] - t.z) / LAP.half;
+    function paddle(along, side) {
+        app.player.x = t.x + side * x - along * z;
+        app.player.z = t.z + side * z + along * x;
+        n.remada(m);
+    }
+    paddle(-.02, LAP.half + .07);
+    paddle(.08, LAP.half - .03);
+    assert.equal(n.count, 0);
+    paddle(-.02, LAP.half - .07);
+    paddle(.08, LAP.half + .03);
+    assert.equal(n.count, 1);
+    assert.equal(gates.instanceColor.version, version);
+    n.remada(m);
+    assert.equal(gates.instanceColor.version, version + 1);
+    n.stop();
+    assert.equal(app.scene.children.length, 0);
+    n.start('remada');
+    assert.equal(n.props, gates);
+    assert.equal(n.count, 0);
 });

@@ -81,10 +81,21 @@ function unlike(it, k) {
     return { k, a: h(1) * 6.28, b: h(2) * 6.28, c: h(3) * 6.28, lean: it.lean || 0, shut: it.shut, fade, gain, warm: (h(6) - 0.5) * 0.05 };
 }
 
+/** Partes solidárias durante o uso. O lote só precisa das juntas quando há impacto. */
+export function joint(key, ...parts) {
+    for (const g of parts) g.userData.joint = key;
+    return parts;
+}
+
 /** Aplica matriz e tinta de cada item e concatena tudo numa geometria só. */
 const run = (steps) => { for (;;) { const r = steps.next(); if (r.done) return r.value; } };
 const bake = (items) => run(baking(items));
-function* baking(items) {
+// Lotes pequenos são longos na direção da avenida. Ordenar uma vez por
+// trechos de 24 m permite reduzir o intervalo enviado à GPU sem dividir a
+// malha. As partes removíveis compartilham origem e ficam consecutivas.
+const strip = it => Math.floor((it.matrix?.elements[12] || 0) / 24);
+function* baking(items, bands = null) {
+    if (bands) items.sort((a, b) => strip(a) - strip(b));
     let verts = 0;
     let indices = 0;
     for (const { g } of items) {
@@ -102,7 +113,8 @@ function* baking(items) {
     let v = 0;
     let k = 0;
     let work = 0;
-    for (const { g, matrix, tint, range, own } of items) {
+    for (const item of items) {
+        const { g, matrix, tint, range, own } = item;
         if (v - work > 14000) {
             work = v;
             yield;
@@ -176,15 +188,39 @@ function* baking(items) {
             }
         }
         const I = g.index.array;
+        if (bands) {
+            const id = strip(item);
+            let band = bands.at(-1);
+            if (band?.id !== id) {
+                band = { id, start: k, min: Infinity, max: -Infinity };
+                bands.push(band);
+            }
+            band.end = k + I.length;
+            // Use os vértices já transformados. Edifícios, peças deslocadas
+            // da origem e trechos na curva conservam a extensão inteira.
+            for (let i = v * 3; i < (v + n) * 3; i += 3) {
+                band.min = Math.min(band.min, pos[i]);
+                band.max = Math.max(band.max, pos[i]);
+            }
+        }
         // Cada banco ocupa um intervalo contínuo no próprio lote estático. Na quebra
         // basta invalidar aqueles índices, sem reconstruir o restante do setor.
         if (range) {
             if (!range.index) {
                 range.index = index;
                 range.start = k;
+                range.vertex = v;
                 removable.push(range);
             }
             range.end = k + I.length;
+            range.count = v + n - range.vertex;
+            const part = g.userData.joint;
+            if (part) {
+                const joints = range.joints ??= [];
+                const last = joints.at(-1), start = v - range.vertex;
+                if (last?.part === part && last.end === start) last.end += n;
+                else joints.push({ part, start, end: start + n });
+            }
         }
         for (let i = 0; i < I.length; i++) idx[k++] = I[i] + v;
         v += n;
@@ -431,6 +467,15 @@ export class StaticBatch {
                 }
                 if (spot) break;
             }
+            // Depois de muitas trocas de setor, ainda pode haver espaço em faixas
+            // um pouco menores que 1/4 da placa. Aproveite a maior escala possível
+            // sem tocar nos retângulos em uso nem aumentar a textura.
+            if (!spot) {
+                let scale = 0;
+                for (const r of this.vacant) scale = Math.max(scale, Math.min(r.w / w, r.h / h));
+                const W = Math.floor(w * scale), H = Math.floor(h * scale);
+                if (W > 2 && H > 2) spot = this.recycle(W, H);
+            }
             if (!spot) {
                 console.warn('Orla: atlas de placas cheio', key);
                 spot = { x: 2, y: 2, w: 12, h: 12, painted: true };
@@ -497,7 +542,9 @@ export class StaticBatch {
             this.slices.delete(`1:${kind}`);
         }
         for (const slice of this.slices.values()) {
-            const mesh = new THREE.Mesh(yield* baking(slice.items), this.material);
+            const bands = slice.small && slice.tris >= FOLD ? [] : null;
+            const mesh = new THREE.Mesh(yield* baking(slice.items, bands), this.material);
+            if (bands?.length > 1) mesh.userData.bands = bands;
             mesh.castShadow = slice.cast;
             mesh.receiveShadow = true;
             mesh.matrixAutoUpdate = false;
@@ -541,6 +588,21 @@ export class StaticBatch {
                     const { min, max } = m.geometry.boundingBox;
                     if (m.userData.small) m.visible = !(dark && m.userData.day) && Math.max(min.x - camera.position.x, camera.position.x - max.x) < reach;
                     if (m.userData.cast) m.castShadow = Math.max(min.x - focus.x, focus.x - max.x) < shadow + 30;
+                    const bands = m.userData.bands;
+                    if (!m.visible || !bands) continue;
+                    let left = camera.position.x - reach, right = camera.position.x + reach;
+                    if (m.castShadow && shadow > 0) {
+                        left = Math.min(left, focus.x - shadow - 30);
+                        right = Math.max(right, focus.x + shadow + 30);
+                    }
+                    let start = Infinity, end = 0;
+                    for (const b of bands) {
+                        if (b.max < left || b.min > right) continue;
+                        start = Math.min(start, b.start);
+                        end = Math.max(end, b.end);
+                    }
+                    if (end) m.geometry.setDrawRange(start, end - start);
+                    else m.visible = false;
                 }
             }
         };

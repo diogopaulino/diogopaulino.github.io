@@ -4,7 +4,7 @@
  *
  * Pipeline: cena HDR (MSAA) → AO → neblina atmosférica → bloom → raios de sol → ACES.
  * Resolução adaptativa (qualidade "auto"): mede fps a cada 0,5 s e ajusta o pixel ratio
- *   fps < 42 → −0,1 (mín. 0,6)   ·   fps > 57 → +0,05 (máx. do tier; ≤ 1,5 no celular, ≤ 2 sempre)
+ *   fps < 42 → −0,1 até o piso da tela   ·   fps > 57 → +0,05 até o orçamento de pixels
  *
  * Guia da cidade (catalogo.js + guia.js): pontos com história, mapa, fichas e passeio guiado.
  * Objetivo (roteiro): descobrir os 8 marcos essenciais da orla. O alvo é o marco não visitado mais
@@ -237,11 +237,8 @@ class App {
         this.menuDirty = true;
         const tier = software ? 'low' : pickTier(this.settings.quality);
         this.quality = QUALITY[tier];
-        const deviceCap = detectMobile() || coarsePointer() ? 1.5 : 2;
-        this.maxPixelRatio = Math.max(Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio, deviceCap), software ? 0 : sharpRatio(window.innerWidth, window.innerHeight));
-        this.pixelRatio = this.maxPixelRatio;
-        this.renderer.setPixelRatio(this.pixelRatio);
-        this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+        this.software = software;
+        this.sizeCanvas(window.innerWidth, window.innerHeight);
         this.renderer.shadowMap.enabled = this.quality.shadows;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.info.autoReset = false;
@@ -286,6 +283,16 @@ class App {
         });
         this.player.blockers = this.world.playerSolids();
         this.player.space = this.world.sectors.space;
+        this.player.space.onHit = (type, x, z, speed) => {
+            this.world.parts.life?.impact?.(x, z, speed);
+            if (type === 'carrinho' || type === 'reboque') this.trade.alarm(x, z);
+            const rx = x - this.player.x, rz = z - this.player.z;
+            this.audio.furniture(type, speed, Math.hypot(rx, rz), (rz * Math.sin(this.player.look) - rx * Math.cos(this.player.look)) / 6);
+        };
+        if (this.world.parts.life) this.world.parts.life.onFishing = (kind, x, z) => {
+            const rx = x - this.player.x, rz = z - this.player.z;
+            this.audio.fishing(kind, Math.hypot(rx, rz), (rz * Math.sin(this.player.look) - rx * Math.cos(this.player.look)) / 5);
+        };
         this.player.people = this.world.parts.life?.bodies ?? [];
         this.race = new Pedal(this.scene);
         this.race.record(this.settings.pedalBest);
@@ -438,8 +445,13 @@ class App {
         this.canvas.focus?.({ preventScroll: true });
     }
 
+    bikeAvailable() {
+        return !this.player.sea.on && this.missions.id !== 'resgate' && !this.player.vehicle &&
+            this.state === 'playing' && this.rig.phase === 'walk' && !this.training.active;
+    }
+
     toggleBike() {
-        if (this.player.sea.on || this.missions.id === 'resgate' || this.player.vehicle || this.state !== 'playing' || this.paused || this.rig.phase !== 'walk' || this.training.active) return;
+        if (this.paused || !this.bikeAvailable()) return;
         if (this.race.active) this.race.stop(this.player);
         const msg = this.player.toggleBike();
         this.ui.setHint(coarsePointer() && this.player.riding ? 'Bike · empurre para pedalar, puxe para frear, arraste a tela para virar' : msg, 2800);
@@ -951,6 +963,9 @@ class App {
             this.ui.setTour(this.visited);
             this.patrol.pauseOptions();
             this.pauseGoal();
+            const bike = document.getElementById('pauseBike');
+            bike.hidden = !coarsePointer() || !this.bikeAvailable() || this.player.skate.on;
+            bike.querySelector('span').textContent = this.player.riding ? 'Descer da bike' : 'Bike compartilhada';
             const retry = document.getElementById('raceRetry');
             retry.hidden = !this.race.active;
             document.getElementById('moreOptions').open = false;
@@ -993,20 +1008,37 @@ class App {
         this.updateMuteUi();
     }
 
+    sizeCanvas(w, h) {
+        // Em 4K/Retina, cada alvo HDR a 2× quadruplica a memória. No automático
+        // limita o total de pixels, inclusive após girar ou trocar de monitor.
+        const mobile = detectMobile() || coarsePointer();
+        const auto = this.settings.quality === 'auto';
+        const budget = mobile ? 1_350_000 : 2_560_000;
+        const cap = mobile && auto ? 1.5 : 2;
+        const desired = this.software || !auto ? this.quality.pixelRatio : Math.max(this.quality.pixelRatio, sharpRatio(w, h));
+        const max = Math.min(devicePixelRatio || 1, cap, desired, auto ? Math.sqrt(budget / (w * h)) : Infinity);
+        const floor = Math.min(max, Math.max(.75, ratioFloor(w, h, max)));
+        const atMax = this.maxPixelRatio == null || this.pixelRatio === this.maxPixelRatio;
+        this.maxPixelRatio = max;
+        this.minPixelRatio = floor;
+        this.pixelRatio = atMax ? max : Math.min(max, Math.max(floor, this.pixelRatio));
+        // setPixelRatio() já executaria setSize() com o tamanho anterior.
+        this.renderer.setDrawingBufferSize(w, h, this.pixelRatio);
+    }
+
     onResize = () => {
-        const w = window.innerWidth;
-        const h = window.innerHeight;
+        const w = Math.max(1, window.innerWidth);
+        const h = Math.max(1, window.innerHeight);
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
-        this.renderer.setPixelRatio(this.pixelRatio);
-        this.renderer.setSize(w, h, false);
+        this.sizeCanvas(w, h);
         this.post?.setSize();
     };
 
     adaptResolution(fps) {
         if (this.settings.quality !== 'auto') return;
         let next = this.pixelRatio;
-        if (fps < 42) next = Math.max(0.75, ratioFloor(window.innerWidth, window.innerHeight, this.maxPixelRatio), next - 0.1);
+        if (fps < 42) next = Math.max(this.minPixelRatio, next - 0.1);
         else if (fps > 57) next = Math.min(this.maxPixelRatio, next + 0.05);
         // resolução no piso e ainda lento: encurta o detalhe distante; com folga, devolve primeiro o detalhe
         if (fps < 42 && this.pixelRatio - next < 0.04) this.slow = Math.min(8, (this.slow || 0) + 1);
@@ -1457,11 +1489,11 @@ class App {
             this.audio.update(this.player, this.camera, this.world.sky.night, this.world.parts, this.rig.phase === 'walk', this.patrol.state, this.world.climate.rain);
         }
         // Velocidade no HUD a 4 Hz
-        this.hudAccum += dt;
-        if (this.hudAccum > 0.25 && this.state === 'playing') this.syncPurse();
-        if (this.hudAccum > 0.25 && !this.driver.car && this.state === 'playing') {
+        this.hudAccum += step;
+        if (this.hudAccum >= 0.25 && this.state === 'playing') {
             this.hudAccum = 0;
-            this.ui.setSpeed(this.player.gait, this.player.speed);
+            this.syncPurse();
+            if (!this.driver.car) this.ui.setSpeed(this.player.gait, this.player.speed);
         }
 
         // sombra: raio cresce com a altura da câmera (mapa/drone enxergam longe)

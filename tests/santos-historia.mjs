@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 fakeDom();
 const S = '../labs/santos-orla-3d/src/';
-const { Scene, Vector3 } = await import('three');
+const { Scene, PerspectiveCamera } = await import('three');
 const { ACTS, BRIEF, CHAPTERS, DEBT, JOBS, RANKS, isOpen, nextChapter, rankOf } = await import(S + 'campanha.js');
 const { SCENES, stepsOf } = await import(S + 'enredo.js');
 const { SYMBOL } = await import(S + 'radar.js');
@@ -15,7 +15,7 @@ const noop = () => {};
 function game(cash = 100, completed = {}) {
     const gang = [];
     const app = {
-        camera: { position: new Vector3() }, scene: new Scene(),
+        camera: new PerspectiveCamera(50, 390 / 844, .35, 1000), scene: new Scene(),
         ui: { els: { hud: { dataset: {} }, toast: {} }, setAction: noop, toast: noop, setHint: noop },
         player: { space: { nearest: (x, z) => [x, z], solid: () => false }, x: 0, z: 0, y: 1, yaw: 0, look: 0, speed: 0 },
         driver: { cash, exit: noop, traffic: {} },
@@ -132,4 +132,73 @@ test('o homem do envelope desconfia de quem chega perto e some de quem fica long
         }
         assert.match(reason, why);
     }
+});
+
+test('Na cola exige uma foto dos dois à vista e permite repetir a entrega interrompida', () => {
+    const g = game(), { app, m } = g;
+    let retry;
+    m.card.fail = (mission, reason, again) => { retry = again; };
+    m.start('cola', null, 2);
+    const { camera } = app;
+    camera.position.set(m.target.x - 10, 4, m.target.z);
+    camera.lookAt(m.target.x, 4, m.target.z);
+    camera.updateMatrixWorld();
+    reach(g, 10);
+    assert.equal(m.action, 'Fotografar');
+    camera.rotateY(Math.PI);
+    camera.updateMatrixWorld();
+    m.update(.05);
+    assert.equal(m.action, '');
+    camera.rotateY(-Math.PI);
+    camera.updateMatrixWorld();
+    app.player.space.solid = () => true;
+    m.update(.05);
+    assert.equal(m.action, '');
+    app.player.space.solid = () => false;
+    // O segundo saiu do quadro em retrato, mas ainda cabe em paisagem.
+    m.enredo.crew[1].flee.z += 3;
+    m.update(.05);
+    assert.equal(m.action, '');
+    camera.aspect = 16 / 9;
+    camera.updateProjectionMatrix();
+    m.update(.05);
+    assert.equal(m.action, 'Fotografar');
+    m.enredo.crew[0].fall = { dead: true };
+    m.update(.05);
+    assert.equal(m.id, null);
+    retry();
+    assert.equal(m.stage, 2);
+    reach(g, 10);
+    m.act();
+    assert.equal(m.stage, 3);
+    assert.equal(m.truce, true);
+});
+
+test('Carro preto só conta o impacto no fugitivo, inclusive quando vira carcaça', () => {
+    const { app, m } = game();
+    const car = { x: 0, impact: 8, hitSpeed: 8, hitVehicle: {} };
+    const runner = { body: { x: -1345, z: -6, v: 10 }, pace: noop, release: noop };
+    app.driver.car = car;
+    app.world.parts.traffic = { runaway: () => runner };
+    m.start('perseguicao');
+    Object.assign(app.player, { x: -1348, z: -6 });
+    m.update(.05);
+    assert.equal(m.enredo.hits, 0);
+    car.hitVehicle = runner.body;
+    car.hitSpeed = 1.4;
+    m.update(.05);
+    assert.equal(m.enredo.hits, 0);
+    car.hitSpeed = 6;
+    m.update(.05);
+    m.update(.05);
+    assert.equal(m.enredo.hits, 1);
+    car.hitVehicle = runner.body = { ...runner.body, loose: {} };
+    m.update(1.2);
+    m.update(1.2);
+    m.update(1.2);
+    assert.equal(m.enredo.hits, 3);
+    assert.equal(m.stage, 0);
+    Object.assign(runner.body, { loose: null, v: 0 });
+    m.update(.05);
+    assert.equal(m.stage, 1);
 });

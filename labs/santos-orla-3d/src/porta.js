@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { P } from './props.js';
 import { twoWheels } from './frota.js';
+import { doorGlass } from './tiros.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const HINGE = 0.72;
@@ -81,7 +82,6 @@ export class Porta {
         const k = this.kinds[c.kind];
         const l = this.leaves[c.kind] ??= leaf(k.L, k.W, k.ground, k.belt, k.roof);
         if (!l.parent) this.scene.add(l);
-        l.userData.pane.scale.setScalar(k.open ? 0 : 1);
         l.visible = true;
         // Na porta direita a folha é espelhada.
         l.scale.x = this.side;
@@ -92,6 +92,6 @@ export class Porta {
         l.position.z += c.z;
         l.rotateY(-this.side * OPEN * this.open);
         l.userData.paint.color.copy(c.tint);
-        l.userData.pane.visible = !c.shattered;
+        l.userData.pane.visible = doorGlass(c, this.side);
     }
 }

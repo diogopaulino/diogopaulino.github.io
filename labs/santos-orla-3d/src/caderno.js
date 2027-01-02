@@ -136,7 +136,7 @@ export class Caderno {
         const cost = repairCost(c);
         if (!cost || a.patrol.active || Math.abs(c.v) > 0.5 || a.driver.cash < cost) return;
         transact(a, 'Oficina móvel', -cost);
-        c.damage = c.frontDent = c.rearDent = c.panes = c.holes = 0;
+        c.damage = c.frontDent = c.rearDent = c.panes = c.holes = c.holeOffsets = c.burst = 0;
         a.driver.refresh();
         a.patrol.pauseOptions();
         this.openWallet();

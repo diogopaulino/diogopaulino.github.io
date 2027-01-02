@@ -62,3 +62,57 @@ test('um impacto em pessoas não aciona faíscas de lataria', () => {
     fx.update(.5);
     assert.equal(fx.sparks.visible, false);
 });
+
+test('frota inteira deixa marcas finitas, moto usa só uma faixa central', async () => {
+    const { FROTA } = await import('../labs/santos-orla-3d/src/frota.js');
+    const { carSpecs } = await import('../labs/santos-orla-3d/src/cars.js');
+    const { fx, car } = setup();
+    for (const [kind, model] of FROTA.entries()) {
+        const { L, W } = carSpecs(kind);
+        Object.assign(car, { kind, len: L, wid: W, yaw: Math.PI / 2 });
+        fx.reset();
+        fx.brake(car);
+        car.x += 1;
+        fx.brake(car);
+        assert.equal(fx.rubber.count, model.two ? 1 : 2, model.id);
+        assert.ok(fx.rubber.instanceMatrix.array.every(Number.isFinite), model.id);
+    }
+});
+
+test('para-brisa solta fragmentos uma só vez, cacos assentam e saem do lote', async () => {
+    const { app, fx, car } = setup();
+    const { crashGlass } = await import('../labs/santos-orla-3d/src/tiros.js');
+    let sounds = 0;
+    app.audio = { glass() { sounds++; } };
+    car.yaw = Math.PI / 2;
+    crashGlass(car, 2, 0, 12);
+    fx.update(.03);
+    assert.equal(fx.grains.count, 7);
+    crashGlass(car, 2, 0, 12);
+    fx.update(.03);
+    assert.equal(sounds, 1);
+    assert.equal(fx.grains.count, 7);
+    for (let i = 0; i < 60; i++) fx.update(1 / 30);
+    assert.ok(fx.shards.every(p => !p.life || p.hops === 3));
+    for (let i = 0; i < 60; i++) fx.update(1 / 30);
+    assert.equal(fx.grains.visible, false);
+});
+
+test('duas janelas no mesmo quadro espalham cacos com a velocidade do carro e lote limitado', async () => {
+    const { fx, car } = setup();
+    const { crashGlass } = await import('../labs/santos-orla-3d/src/tiros.js');
+    car.yaw = Math.PI / 2;
+    car.v = 16;
+    crashGlass(car, .35, -.9, 9);
+    crashGlass(car, -.55, .9, 9);
+    fx.update(.01);
+    assert.equal(fx.grains.count, 68);
+    assert.ok(fx.shards.filter(p => p.life > 0).every(p => p.vx > 10));
+    assert.equal(car.burst, 0);
+    fx.glass(0, 1.25, 0, 34);
+    fx.update(.016);
+    assert.equal(fx.grains.count, 90);
+    assert.equal(fx.chips.count, 0);
+    fx.reset();
+    assert.equal(fx.grains.count, 0);
+});

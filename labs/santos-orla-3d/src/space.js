@@ -82,7 +82,11 @@ export class SolidMap {
     }
 
     /** (dx, dz) é o rumo de quem bate, em metros reais; a peça cai para esse lado. */
-    breakAt(x, z, r, speed, dx, dz = 0, night = false) {
+    breakAt(x, z, r, speed, dx, dz = 0, night = false, vehicle) {
+        const magnitude = Math.hypot(dx, dz);
+        if (!(magnitude > 0) || !Number.isFinite(magnitude + speed)) return 0;
+        dx /= magnitude;
+        dz /= magnitude;
         const mask = night ? REMOVABLE : REMOVABLE | REMOVABLE_DAY;
         if (!this.hit(x, z, r, mask)) return 0;
         for (const f of this.furniture) {
@@ -90,11 +94,24 @@ export class SolidMap {
             const gx = Math.max(0, this.x0 + f.i0 * CELL - x, x - this.x0 - (f.i1 + 1) * CELL);
             const gz = Math.max(0, this.z0 + f.j0 * CELL - z, z - this.z0 - (f.j1 + 1) * CELL);
             if (gx * gx + gz * gz >= r * r) continue;
+            // Na borda importa a velocidade que entra na face. Um raspão
+            // ao longo da grade não arranca a peça, mesmo em alta velocidade.
+            const d = Math.hypot(gx, gz);
+            const incoming = d > .001 ? (gx * dx * Math.sign(this.x0 + (f.i0 + f.i1 + 1) * CELL / 2 - x) +
+                gz * dz * Math.sign(this.z0 + (f.j0 + f.j1 + 1) * CELL / 2 - z)) / d : 1;
+            const normalSpeed = speed * Math.max(0, incoming);
+            if (normalSpeed < f.resistance) continue;
             this.setBroken(f, true);
-            f.smash(speed, dx, dz);
+            f.smash(normalSpeed, dx, dz, x, z, vehicle);
             return f.resistance;
         }
         return 0;
+    }
+
+    // A caixa pode cruzar a divisa dentro da margem do setor. Além dela
+    // perderia a colisão porque sua grade de origem não cobre o destino.
+    hard(x, z, r) {
+        return x - r < this.x0 || x + r > this.x1 || this.hit(x, z, r, FIXED);
     }
 
     mark(x, z) {
@@ -308,10 +325,10 @@ export function createSpace(loaded) {
             }
             return false;
         },
-        breakAt(x, z, r, speed, dx, dz = 0) {
+        breakAt(x, z, r, speed, dx, dz = 0, vehicle) {
             const c = sectorOf(x);
             for (let i = c - 1; i <= c + 1; i++) {
-                const cost = loaded.get(i)?.space?.breakAt(x, z, r, speed, dx, dz, this.night);
+                const cost = loaded.get(i)?.space?.breakAt(x, z, r, speed, dx, dz, this.night, vehicle);
                 if (cost) return cost;
             }
             return 0;

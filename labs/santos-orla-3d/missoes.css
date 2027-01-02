@@ -105,7 +105,7 @@
 .hud.driving #taskArrow { display: none; }
 .task-panel > div { flex: 1 1 auto; min-width: 0; }
 .task-panel strong { display: block; line-height: 1.2; }
-.hud .task-panel.is-alert { background: #5c1712f2; border-left-color: #ff8f83; }
+#hudNotes > .task-panel.is-alert { background: #5c1712f2; border-left-color: #ff8f83; }
 .hud .task-panel.is-alert :is(small, b) { color: #ffc9c1; }
 
 /* O painel já diz para onde ir e a que distância: o cartão do radar só volta ao volante. */
@@ -128,6 +128,3 @@
 #mapTasks [data-list] button.is-done svg { background: #2b4a48; color: #a4f7cf; }
 #mapTasks [data-list] button:disabled { opacity: .55; cursor: default; }
 #mapTasks [data-list] button:disabled svg { background: #33424a; color: #cbd6da; }
-@media (max-width: 560px) {
-    #mapTasks { width: 100%; border-right: 0; }
-}

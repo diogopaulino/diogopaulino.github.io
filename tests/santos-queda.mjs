@@ -113,3 +113,91 @@ test('troca de bicicleta mantém a cor do quadro e devolve a pintura original ao
     update(0.2);
     assert.deepEqual(attr.array, original);
 });
+
+// Móveis leves da areia. O formato das peças vem do mesmo lote usado no setor.
+const { MeshBasicMaterial } = await import('three');
+const { StaticBatch } = await import('../labs/santos-orla-3d/src/batch.js');
+const { P } = await import('../labs/santos-orla-3d/src/props.js');
+const { plasticSet } = await import('../labs/santos-orla-3d/src/areia.js');
+const { warpZ, worldGroundY } = await import('../labs/santos-orla-3d/src/config.js');
+const { SolidMap } = await import('../labs/santos-orla-3d/src/space.js');
+const { furniture } = await import('../labs/santos-orla-3d/src/quebra.js');
+
+function lightItem(key, speed, wall = false) {
+    const batch = Object.assign(Object.create(StaticBatch.prototype), { slices: new Map(), map: {}, material: new MeshBasicMaterial() });
+    const x = -1350, z = warpZ(x, 134);
+    const item = { x, z: 134, y: worldGroundY(x, z), ry: .17 };
+    const { table, chair } = plasticSet(P);
+    const parts = key === 'tables' ? table : key === 'coolers' ? [P.box(.53, .38, .37, 0, .19, 0, 0xffffff)] : chair;
+    const options = { day: true, removable: true };
+    if (key === 'chairs') {
+        // O tecido e os pés da cadeira de praia são gravados em duas faixas do lote.
+        const frame = { ...item };
+        item.extra = [frame];
+        batch.add(parts.slice(0, 6), [item], options);
+        batch.add(parts.slice(6), [frame], options);
+    } else batch.add(parts, [item], options);
+    const { root } = batch.build();
+    const map = new SolidMap(x - 20);
+    const fx = furniture(root, { benches: [], bins: [], [key]: [item] }, map);
+    if (wall) map.fill({ x0: x + .9, x1: x + 1, z0: z - 1, z1: z + 1 });
+    assert.ok(map.breakAt(x, z, .2, speed, 1));
+    const meshes = root.children.filter(o => o.name === 'peça caída');
+    assert.equal(meshes.length, key === 'chairs' ? 2 : 1);
+    assert.equal(meshes.reduce((n, o) => n + o.geometry.index.count, 0), parts.reduce((n, g) => n + g.index.count, 0));
+    return { fx, meshes, x, z };
+}
+
+function groundGap(meshes) {
+    const v = new Vector3();
+    let gap = Infinity;
+    for (const mesh of meshes) {
+        const a = mesh.geometry.attributes.position;
+        for (let i = 0; i < a.count; i++) {
+            v.fromBufferAttribute(a, i).applyQuaternion(mesh.quaternion).add(mesh.position);
+            gap = Math.min(gap, v.y - worldGroundY(v.x, v.z));
+        }
+    }
+    return gap;
+}
+
+test('cadeira, mesa e cooler não disparam nem saltam para a pose final em um choque forte', () => {
+    for (const key of ['chairs', 'plasticSeats', 'tables', 'coolers']) {
+        const { fx, meshes, x } = lightItem(key, 42);
+        const [m, pair] = meshes, prev = m.position.clone(), q = m.quaternion.clone();
+        for (let i = 0; i < 120; i++) {
+            fx.update(i / 60, 1 / 60);
+            assert.ok(prev.distanceTo(m.position) < .12, key);
+            assert.ok(q.angleTo(m.quaternion) < .09, key);
+            prev.copy(m.position);
+            q.copy(m.quaternion);
+            if (pair) {
+                assert.ok(pair.position.equals(m.position));
+                assert.ok(pair.quaternion.equals(m.quaternion));
+            }
+        }
+        assert.ok(m.position.x - x > .5 && m.position.x - x < 2.5);
+        assert.ok(Math.abs(groundGap(meshes)) < .012, key);
+        assert.ok(Math.abs(m.quaternion.w - Math.SQRT1_2) < .001);
+        fx.update(2, 6);
+        assert.ok(prev.equals(m.position) && q.equals(m.quaternion));
+    }
+});
+
+test('o cooler balança sem tombar em baixa velocidade e o obstáculo limita o deslizamento', () => {
+    const slow = lightItem('coolers', 1.5);
+    slow.fx.update(0, 2);
+    assert.ok(slow.meshes[0].quaternion.w > .999);
+    assert.ok(slow.meshes[0].position.x - slow.x < .1);
+    const blocked = lightItem('coolers', 28, true);
+    blocked.fx.update(0, 2);
+    assert.ok(blocked.meshes[0].position.x - blocked.x < .9);
+});
+
+test('a posição da mesa durante o tombo independe da frequência dos quadros', () => {
+    const a = lightItem('tables', 13), b = lightItem('tables', 13);
+    for (let i = 0; i < 30; i++) a.fx.update(i / 60, 1 / 60);
+    b.fx.update(0, .5);
+    assert.ok(a.meshes[0].position.distanceTo(b.meshes[0].position) < 1e-6);
+    assert.ok(a.meshes[0].quaternion.angleTo(b.meshes[0].quaternion) < 1e-6);
+});

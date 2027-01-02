@@ -20,6 +20,7 @@ import {
 } from './config.js';
 import { MASS, dent, reportHit } from './direcao.js';
 import { FROTA, twoWheels } from './frota.js';
+import { crashGlass } from './tiros.js';
 import { project, streetAt } from './travessas.js';
 
 const G = 9.81;
@@ -55,7 +56,7 @@ export function terrainStops(x, z, r, cz = unwarpZ(x, z)) {
     if (cz < ZONES.garden[0]) return false;
     const deck = platformAt(x, cz);
     if (cz > ZONES.wall) {
-        if (deck?.area) { if (!fitsPlatform(deck, x, z, r)) return true; }
+        if (deck?.area) { if (!fitsPlatform(deck, x, cz, r)) return true; }
         else if (deck) { if (x < deck.x0 + r || x > deck.x1 - r || cz > deck.z1 - r) return true; }
         else if (!hasSand(x)) return true;
         else for (const p of PLATFORMS) if (!p.area && x > p.x0 - r && x < p.x1 + r && cz < p.z1 + r) return true;
@@ -90,15 +91,17 @@ const stops = (space, x, z, r) => !!space?.solid(x, z, r) || terrainStops(x, z, 
 
 // ---------- corpos ----------
 export const inertia = (c) => (MASS[c.kind] ?? 1.35) * (c.len * c.len + c.wid * c.wid) / 12;
-const spacing = (c) => {
-    const r = c.wid * 0.47;
-    const half = c.len / 2 - r;
-    return { r, half, n: Math.max(2, Math.ceil(2 * half / (r * 1.1))) };
-};
+// Uma moto a 58 m/s anda quase um metro a cada 1/60 s. Limitar também o
+// avanço por largura impede que ela salte um poste fino ou um pedestre.
+export function substeps(c, dt) {
+    const speed = c.loose ? Math.hypot(c.loose.vx, c.loose.vz) : Math.hypot(c.v, c.side);
+    return Math.ceil(dt * Math.max(60, speed / (0.7 * c.wid)));
+}
 
 /** Primeiro disco da carroceria que encosta em algo fixo na pose (x, z, yaw), ou null. */
 export function touches(c, x, z, yaw, space, out = {}) {
-    const { r, half, n } = spacing(c);
+    const r = c.wid * 0.47, half = c.len / 2 - r;
+    const n = Math.max(2, Math.ceil(2 * half / (r * 1.1)));
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     // Das pontas para o meio: é onde a batida começa.
     for (let i = 0; i <= n; i++) {
@@ -133,7 +136,9 @@ function normalAt(space, disc, vx, vz) {
 /** Caixas orientadas em planta: { nx, nz, depth, x, z }, normal de b para a, ou null. */
 export function overlap(a, b) {
     const dx = a.x - b.x, dz = a.z - b.z;
-    if (Math.hypot(dx, dz) > (Math.hypot(a.len, a.wid) + Math.hypot(b.len, b.wid)) / 2) return null;
+    // Soma dos raios, usando L + W como limite superior barato para a diagonal.
+    const reach = (a.len + a.wid + b.len + b.wid) * 0.5;
+    if (dx * dx + dz * dz > reach * reach) return null;
     const as = Math.sin(a.yaw), ac = Math.cos(a.yaw), bs = Math.sin(b.yaw), bc = Math.cos(b.yaw);
     let depth = Infinity, nx = 0, nz = 0;
     for (const [ax, az] of [[as, ac], [ac, -as], [bs, bc], [bc, -bs]]) {
@@ -236,9 +241,36 @@ export function strike(a, b, hit) {
     if (b) setVelocity(b, vb.x - ix / mb, vb.z - iz / mb, vb.w - arm(bx, bz, ix, iz) / ib);
     const front = ax * Math.sin(a.yaw) + az * Math.cos(a.yaw) >= 0;
     dent(a, front, j / ma);
-    if (b) dent(b, bx * Math.sin(b.yaw) + bz * Math.cos(b.yaw) >= 0, j / mb);
+    crashGlass(a, ax, az, j / ma);
+    if (b) {
+        dent(b, bx * Math.sin(b.yaw) + bz * Math.cos(b.yaw) >= 0, j / mb);
+        crashGlass(b, bx, bz, j / mb);
+    }
     return closing;
 }
+
+/**
+ * Desfaz a sobreposição na proporção inversa das massas. Se um dos carros estiver
+ * preso contra a parede, o outro recua tudo. A frota na faixa só muda de posição
+ * no passo do trânsito: aqui podemos deslocar o segundo veículo se já estiver solto.
+ */
+export function separate(a, b, hit, space) {
+    const ma = MASS[a.kind] ?? 1.35, mb = MASS[b.kind] ?? 1.35;
+    const { nx, nz, depth } = hit;
+    let db = b.loose ? depth * ma / (ma + mb) : 0;
+    if (db && touches(b, b.x - nx * db, b.z - nz * db, b.yaw, space)) db = 0;
+    const da = depth - db;
+    if (!touches(a, a.x + nx * da, a.z + nz * da, a.yaw, space)) {
+        a.x += nx * da;
+        a.z += nz * da;
+    } else if (db && !touches(b, b.x - nx * depth, b.z - nz * depth, b.yaw, space)) db = depth;
+    if (db) {
+        b.x -= nx * db;
+        b.z -= nz * db;
+    }
+}
+
+export const sliding = (l) => Math.hypot(l.vx, l.vz) > 0.08 || Math.abs(l.w) > 0.05;
 
 /** Carro atingido, sem motorista no controle: desliza com as rodas travadas e gira até parar. */
 export function slide(c, dt, space) {
@@ -276,7 +308,7 @@ export function slide(c, dt, space) {
         if (!hit) l.vx = l.vz = l.w = 0;
     }
     settle(c);
-    return Math.hypot(l.vx, l.vz) > 0.08 || Math.abs(l.w) > 0.05;
+    return sliding(l);
 }
 
 /** Altura do chão sob as quatro rodas e o caimento que ela dá à carroceria. */
@@ -359,25 +391,50 @@ function spare(c, people, dt) {
     }
 }
 
+/**
+ * Velocidade da face que toca o disco do pedestre, projetada na normal do contato.
+ * u e w são as distâncias no eixo da frente e no da esquerda. Na quina, a normal
+ * aponta do canto ao centro do disco. Já dentro da caixa, retrocede até a face de
+ * entrada. A face mais próxima pode ser a lateral após um passo rápido de frente.
+ */
+export function approachSpeed(c, u, w, radius, vx, vz, sn, cs) {
+    const a = Math.abs(u) - c.len / 2, b = Math.abs(w) - c.wid / 2;
+    if (a > radius || b > radius) return 0;
+    const along = Math.sign(u) * (vx * sn + vz * cs);
+    const across = Math.sign(w) * (vx * cs - vz * sn);
+    if (a < 0 && b < 0) {
+        if (along <= 0) return across;
+        if (across <= 0) return along;
+        // Compara os tempos de penetração −a/along e −b/across sem dividir.
+        return a * across >= b * along ? along : across;
+    }
+    if (a <= 0 || b <= 0) return a >= b ? along : across;
+    const d = Math.hypot(a, b);
+    return d <= radius ? (along * a + across * b) / d : 0;
+}
+
 /** Derruba quem estiver no caminho da carroceria, com motorista ou deslizando. */
 export function runOver(c, people) {
+    if (!people.length) return;
     const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
-    const { x: vx, z: vz } = velocity(c, va);
-    const speed = Math.hypot(vx, vz);
+    const movement = velocity(c, va);
     for (const o of people) {
         if (o.struck) continue;
         const dx = o.x - c.x, dz = o.z - c.z;
         const u = dx * sn + dz * cs, w = dx * cs - dz * sn;
         const reach = o.type === 'bike' ? 0.62 : 0.3;
-        if (Math.abs(u) > c.len / 2 + reach || Math.abs(w) > c.wid / 2 + reach) continue;
-        // Quem encosta num carro parado, ou já ficou para trás, não é atropelado.
-        if (speed < 1.2 || (vx * dx + vz * dz) < -0.2 * speed || o.spared) {
-            if (o.spared && !c.loose && vx * dx + vz * dz > 0) c.v = c.side = 0;
+        const vx = movement.x + movement.w * dz, vz = movement.z - movement.w * dx;
+        const speed = approachSpeed(c, u, w, reach, vx, vz, sn, cs);
+        if (speed <= 0) continue;
+        if (o.spared) {
+            if (!c.loose) c.v = c.side = 0;
             continue;
         }
+        if (speed < 1.2) continue;
         // O corpo sai para a frente e para o lado em que foi pego.
         const kick = 0.45 * Math.sign(w) * Math.abs(w) / (c.wid / 2);
-        o.struck = !!o.owner?.hit(o.actor, o.type, vx / speed + cs * kick, vz / speed - sn * kick, speed, 'car');
+        const length = Math.hypot(vx, vz);
+        o.struck = !!o.owner?.hit(o.actor, o.type, vx / length + cs * kick, vz / length - sn * kick, speed, 'car');
         if (!o.struck) continue;
         dent(c, u > 0, Math.min(5, speed * 0.24));
         if (c.loose) continue;
@@ -453,11 +510,11 @@ function step(c, input, cars, people, dt, space) {
         c.foot = smooth(c.foot || 0, speed < 0.7 && !c.vy ? 1 : 0, 9, dt);
     }
     c.contact = false;
-    for (let pass = 0; pass < 4; pass++) {
-        if (!touches(c, x, z, yaw, space, disc)) break;
+    let fixed = touches(c, x, z, yaw, space, disc);
+    for (let pass = 0; fixed && pass < 4; pass++) {
         // Encostado e acelerando, o carro empurra o móvel leve até ele ceder.
         const pace = c.push > 0.3 ? Math.max(2.8, Math.hypot(vx, vz)) : Math.hypot(vx, vz);
-        const cost = pace >= 1.5 && space?.breakAt?.(disc.x, disc.z, disc.r + 0.05, pace, vx / pace, vz / pace);
+        const cost = pace >= 1.5 && space?.breakAt?.(disc.x, disc.z, disc.r + 0.05, pace, vx / pace, vz / pace, c);
         if (!cost) break;
         const left = Math.sqrt(Math.max(0, pace * pace - 0.55 * cost * cost)) / pace;
         c.v *= left;
@@ -469,8 +526,9 @@ function step(c, input, cars, people, dt, space) {
         c.faultImpact = Math.max(c.faultImpact, Math.min(pace, 6));
         x = c.x + vx * dt;
         z = c.z + vz * dt;
+        fixed = touches(c, x, z, yaw, space, disc);
     }
-    if (touches(c, x, z, yaw, space, disc)) {
+    if (fixed) {
         const [nx, nz] = normalAt(space, disc, vx, vz);
         const old = c.yaw;
         c.yaw = yaw;
@@ -478,8 +536,10 @@ function step(c, input, cars, people, dt, space) {
         c.yaw = old;
         c.contact = true;
         c.push = Math.abs(forward) > 0.5 && !jump && speed < 1.5 ? (c.push || 0) + dt : 0;
-        c.hitX = disc.x - nx * disc.r;
-        c.hitZ = disc.z - nz * disc.r;
+        if (closing > c.impact) {
+            c.hitX = disc.x - nx * disc.r;
+            c.hitZ = disc.z - nz * disc.r;
+        }
         if (closing > 1.2) {
             c.impact = Math.max(c.impact, closing);
             c.faultImpact = Math.max(c.faultImpact, closing);
@@ -514,24 +574,22 @@ function step(c, input, cars, people, dt, space) {
         if (o.wreck && !o.loose && !o.hunt) o.v = o.side = o.spin = 0;
         if (closing > 0) {
             c.contact = true;
-            c.hitX = hit.x;
-            c.hitZ = hit.z;
+            if (closing > c.impact) {
+                c.hitX = hit.x;
+                c.hitZ = hit.z;
+            }
+            // O alvo real da pancada acompanha a troca para a carcaça, inclusive
+            // quando há vários subpassos ou um segundo contato no mesmo quadro.
+            if (closing > 1.5 && closing > c.hitSpeed) {
+                c.hitVehicle = o;
+                c.hitSpeed = closing;
+            }
             c.stun = Math.max(c.stun, clamp(closing * 0.07, 0, 1.1));
             if (moving) reportHit(c, o, closing);
             else c.impact = Math.max(c.impact, closing);
             o.onCrash?.(o, closing);
         }
-        // Desfaz a sobreposição: cada um recua conforme a massa do outro.
-        const ma = MASS[c.kind] ?? 1.35, mb = MASS[o.kind] ?? 1.35;
-        const mine = hit.depth * mb / (ma + mb), theirs = hit.depth - mine;
-        if (!touches(c, c.x + hit.nx * mine, c.z + hit.nz * mine, c.yaw, space)) {
-            c.x += hit.nx * mine;
-            c.z += hit.nz * mine;
-        }
-        if (o.loose && !touches(o, o.x - hit.nx * theirs, o.z - hit.nz * theirs, o.yaw, space)) {
-            o.x -= hit.nx * theirs;
-            o.z -= hit.nz * theirs;
-        }
+        separate(c, o, hit, space);
     }
     runOver(c, people);
 
@@ -590,13 +648,16 @@ const fleet = [];
 /** Avança o carro do jogador. `obstacles` traz carros (com `wid`) e pessoas. */
 export function driveFree(c, dt, input, obstacles, space = null) {
     c.impact = c.rearImpact || 0;
+    c.hitVehicle = null;
+    c.hitSpeed = 0;
+    c.hitX = c.hitZ = undefined;
     c.victimImpact = null;
     c.policeImpact = c.faultImpact = c.rearImpact = c.thud = 0;
     if (dt <= 0) return c;
     crowd.length = fleet.length = 0;
     for (const o of obstacles) (o.wid ? fleet : crowd).push(o);
     const { x, z, v } = c;
-    const n = Math.ceil(dt * 60);
+    const n = substeps(c, dt);
     for (let i = 0; i < n; i++) step(c, input, fleet, crowd, dt / n, space);
     bearings(c);
     c.vx = (c.x - x) / dt;

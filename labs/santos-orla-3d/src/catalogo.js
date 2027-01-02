@@ -153,7 +153,7 @@ const DATA = [
     {
         id: 'jardins', cat: 'natureza', name: 'Jardins da orla de Santos',
         short: 'Jardins da orla', year: 'déc. 1930', author: '',
-        at: [2010, 30, 8], arrive: [2010, 42], view: [[1955, 24, 72], [2045, 2, 24], 55],
+        at: [2010, 30, 8], arrive: [2010, 41], view: [[1955, 24, 72], [2045, 2, 24], 55],
         blurb: 'O maior jardim de praia do mundo, com mais de 5 quilômetros.',
         story: 'Saturnino de Brito já imaginava um jardim na praia em 1914, e a campanha de Vicente de Carvalho, em 1921, evitou a venda dos terrenos. O plantio começou nos anos 1930, com o prefeito Aristides Bastos Machado, e seguiu até os anos 1960. Em 2002 o Guinness reconheceu o recorde: 5.335 metros de extensão. O tombamento estadual foi aprovado em 2010.',
         fact: 'Muitas flores ficam em vasos enterrados, o que facilita a troca quando murcham.',
@@ -219,7 +219,7 @@ const DATA = [
     {
         id: 'concha', cat: 'lazer', name: 'Concha Acústica Vicente de Carvalho',
         short: 'Concha Acústica', year: '1981', author: 'Carlos Prates',
-        at: [2822, 49, 9], arrive: [2822, 28], view: [[2803, 6.4, 36], [2822, 4.6, 50], 50],
+        at: [2822, 49, 9], arrive: [2826, 30], view: [[2803, 6.4, 36], [2822, 4.6, 50], 50],
         blurb: 'Palco ao ar livre junto ao Canal 3, com lugar para 300 pessoas.',
         story: 'A concha foi inaugurada em junho de 1981, com projeto do arquiteto Carlos Prates. O palco tem 9 metros por 4,5 metros e ficou voltado para a avenida. O som batia nos prédios e voltava, os moradores reclamaram e os shows diminuíram. Em 1997 o espaço passou por reforma.',
         fact: '',
@@ -397,7 +397,7 @@ const DATA = [
     {
         id: 'tobias', cat: 'memoria', name: 'Monumento ao Brigadeiro Tobias de Aguiar',
         short: 'Tobias de Aguiar', year: '1996', author: '',
-        at: [5166, 54, 7], arrive: [5166, 44], view: [[5159, 4.1, 48], [5166, 4.4, 54], 42],
+        at: [5166, 54, 7], arrive: [5164.5, 44], view: [[5159, 4.1, 48], [5166, 4.4, 54], 42],
         blurb: 'Busto do fundador da Polícia Militar paulista, marido da Marquesa de Santos.',
         story: 'Rafael Tobias de Aguiar (1794 a 1857) nasceu em Sorocaba, governou a província de São Paulo e criou a força que deu origem à Polícia Militar. Em 1842 casou com Domitila de Castro, a Marquesa de Santos. O busto foi inaugurado em 7 de outubro de 1996, nos 100 anos do batalhão da PM que atua na cidade.',
         fact: 'Em 2004 tentaram furtar o busto. Ele voltou ao lugar em 9 de junho daquele ano.',
@@ -407,7 +407,7 @@ const DATA = [
     {
         id: 'palmas', cat: 'natureza', name: 'Ilha das Palmas',
         short: 'Ilha das Palmas', year: '', author: '',
-        at: [5320, 2396, 40], arrive: [5292.2, 2316], face: -0.08, via: 'perdigao', view: [[5262, 21, 2254], [5304, 6.5, 2362], 50],
+        at: [5320, 2396, 40], arrive: [5291.2, 2316], face: -0.08, via: 'perdigao', view: [[5262, 21, 2254], [5304, 6.5, 2362], 50],
         blurb: 'Ilha na entrada da baía, sede do Clube de Pesca de Santos.',
         story: 'A ilha fica na entrada da baía, em território do Guarujá, e já tinha casas e atracadouro em um postal de 1896. O Clube de Pesca de Santos, fundado em 1934, alugou o lugar no ano seguinte e concluiu a compra em 1941, segundo o relato de um associado. A visita é restrita a sócios e convidados, que chegam de barco pela Ponta da Praia. Aqui no passeio a lancha sai da Ponte Edgard Perdigão.',
         fact: 'Até 2013, mulheres não podiam comprar título do clube nem ir à ilha aos sábados.',
@@ -483,7 +483,7 @@ const DATA = [
     {
         id: 'muretas', cat: 'historia', name: 'Muretas de Santos',
         short: 'Muretas', year: '1945', author: 'Carlos Lang',
-        at: [5905, 48, 6], arrive: [5905, 40], view: [[5898, 4.2, 36], [5915, 3.2, 50], 54],
+        at: [5905, 48, 6], arrive: [5905, 36.5], view: [[5898, 4.2, 36], [5915, 3.2, 50], 54],
         blurb: 'A mureta vazada da Ponta da Praia que virou símbolo da cidade.',
         story: 'O engenheiro Carlos Lang desenhou a mureta em 1941 para a nova avenida da Ponta da Praia, hoje Avenida Rei Pelé, no estilo art déco. A obra foi entregue em 2 de julho de 1945, na gestão do prefeito Antônio Gomide Ribeiro dos Santos. O modelo foi copiado nas pontas dos canais e em outros lugares. Em agosto de 2026, o conselho municipal aprovou o tombamento.',
         fact: 'O desenho virou lembrança de viagem, estampa de camiseta e até tatuagem.',
@@ -522,11 +522,11 @@ const DATA = [
     {
         id: 'deck', cat: 'mar', name: 'Deck do Pescador',
         short: 'Deck do Pescador', year: '2003', author: 'Ricardo Cuttin e Carlos Prates',
-        at: [6146, 58, 7], arrive: [6146, 36], view: [[6120, 9, 40], [6150, 2.5, 66], 58],
+        at: [6146, 67, 7], arrive: [6146, 42], view: [[6177.5, 36, 98.8], [6145.5, 2, 53.8], 53],
         blurb: 'Plataforma sobre a água, na entrada do canal do porto, feita para quem pesca.',
         story: 'O deck foi inaugurado em 10 de maio de 2003, com projeto dos arquitetos Ricardo Cuttin e Carlos Prates, da Prodesan, e avança 35 metros sobre o mar. Uma ressaca em agosto de 2016 destruiu parte dele. Reabriu em 18 de setembro de 2020, com vigas novas, piso de concreto no lugar da madeira e meio metro mais alto.',
         fact: 'Antes da obra, o Museu de Pesca foi à Justiça porque os banheiros previstos tapariam sua fachada.',
-        sources: [['Prefeitura: deck é inaugurado', 'https://www.santos.sp.gov.br/?q=noticia/deck-do-pescador-e-inaugurado-com-grande-publico'], ['Prefeitura: deck é reinaugurado', 'https://www.santos.sp.gov.br/?q=noticia/deck-do-pescador-e-reinaugurado-em-santos-apos-reforma'], ['Novo Milênio: Deck do Pescador', 'https://www.novomilenio.inf.br/santos/h0269.htm']]
+        sources: [['Turismo Santos: Deck do Pescador', 'https://www.turismosantos.com.br/?q=pt-br/content/deck-do-pescador'], ['Prefeitura: deck é inaugurado', 'https://www.santos.sp.gov.br/?q=noticia/deck-do-pescador-e-inaugurado-com-grande-publico'], ['Prefeitura: deck é reinaugurado', 'https://www.santos.sp.gov.br/?q=noticia/deck-do-pescador-e-reinaugurado-em-santos-apos-reforma'], ['Novo Milênio: Deck do Pescador', 'https://www.novomilenio.inf.br/santos/h0269.htm']]
     },
     {
         id: 'museuPesca', cat: 'museu', name: 'Museu de Pesca',
@@ -540,7 +540,7 @@ const DATA = [
     {
         id: 'fortaleza', cat: 'historia', name: 'Fortaleza de Santo Amaro da Barra Grande',
         short: 'Fortaleza da Barra', year: '1584', author: 'Giovanni Battista Antonelli (atribuição)',
-        at: [6400, 521, 22], arrive: [6240, 40], view: [[6240, 12, 60], [6400, 14, 521], 15],
+        at: [6400, 521, 22], arrive: [6240, 25], view: [[6240, 12, 60], [6400, 14, 521], 15],
         blurb: 'Forte do século 16 que vigia a entrada do porto, na margem do Guarujá.',
         story: 'O forte começou a ser erguido por volta de 1584, depois que o inglês Edward Fenton atacou a região. A planta é atribuída ao italiano Giovanni Battista Antonelli. Mesmo assim, o corsário Thomas Cavendish conseguiu saquear Santos anos depois. A fortaleza foi desativada em 1911, tombada pelo Iphan em 1964 e reaberta após restauro em 1997.',
         fact: 'A antiga capela tem um grande mural do pintor Manabu Mabe, chamado Vento Vermelho.',
@@ -559,7 +559,7 @@ const DATA = [
     {
         id: 'balsa', cat: 'mar', name: 'Travessia de balsas Santos Guarujá',
         short: 'Balsa para o Guarujá', year: '1918', author: '',
-        at: [7464, 44, 10], arrive: [7440, 28], view: [[7424, 16, 10], [7490, 4, 70], 56],
+        at: [7464, 44, 10], arrive: [7440, 21.5], view: [[7424, 16, 10], [7490, 4, 70], 56],
         blurb: 'Balsas que cruzam o canal do porto com carros, em poucos minutos.',
         story: 'O primeiro barco para carros entre a Ponta da Praia e o Guarujá começou a operar em 19 de janeiro de 1918, segundo um estudo da Prefeitura. Era de madeira e levava de seis a oito automóveis. Outras fontes contam a história da travessia a partir de 1930. Hoje ela é uma das mais movimentadas do mundo no transporte de veículos. Desde 9 de novembro de 2026 é operada por uma concessionária, e quem atravessa a pé não paga.',
         fact: 'A ideia de um túnel no lugar das balsas aparece desde 1927. O leilão da obra só aconteceu em setembro de 2025.',

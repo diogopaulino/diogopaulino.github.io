@@ -61,6 +61,8 @@ dialog.street-map {
     font-weight: 800;
     line-height: 1;
 }
+.map-head h2 b { font-weight: inherit; }
+.map-head h2 b:last-child { display: none; }
 .map-head h2 span {
     display: inline-block;
     position: relative;
@@ -89,14 +91,16 @@ dialog.street-map {
     overflow-y: auto;
     overscroll-behavior: none;
 }
+.map-section { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.map-section [data-cmd=jobs] { font-size: .82rem; padding-inline: 10px; color: var(--aqua); }
 #mapTasks h3 {
-    margin: 0 8px 12px;
+    margin: 0 8px;
     letter-spacing: .13em;
     font-size: .78rem;
     text-transform: uppercase;
     color: #c6cdd1;
 }
-#mapTasks [data-count] { color: var(--aqua); float: right; }
+#mapTasks [data-count] { color: var(--aqua); margin-left: 5px; letter-spacing: 0; }
 #mapTasks [data-list] button {
     position: relative;
     width: 100%;
@@ -216,7 +220,12 @@ dialog.street-map {
 @media (max-width: 800px), (max-height: 520px) {
     .map-head, .map-foot { padding-block: 8px; gap: 6px; }
     .map-head [data-cmd=missions] { display: inline-flex; }
-    #mapTasks { position: absolute; inset: 0 auto 0 0; width: min(88%, 325px); z-index: 1; box-shadow: 10px 0 40px #0006; }
+    #mapTasks { width: 100%; border: none; }
+    /* A lista ocupa a tela. Não deixa ações nem foco do teclado no mapa por baixo. */
+    .show-tasks :is(.map-view, .map-foot, .map-head h2 b:first-of-type) { display: none; }
+    .show-tasks .map-head h2 b:last-child { display: inline; }
+    .show-tasks [data-cmd=missions] { color: var(--aqua); }
+    .show-tasks #mapTasks { padding-top: 4px; }
     .street-map:not(.show-tasks) #mapTasks { display: none; }
     .street-map button { font-size: .83rem; }
     .map-info b { font-size: .94rem; }

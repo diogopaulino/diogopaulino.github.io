@@ -29,7 +29,7 @@ import * as THREE from 'three';
 import { installLifebuoys } from '../../shared/gfx/lifebuoy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, paint, seeded } from '../../shared/gfx/core.js';
-import { surf, timber, steel, glass, lit, cloth } from './batch.js';
+import { surf, timber, steel, glass, lit, cloth, joint } from './batch.js';
 import { LAMPS, beachRowAt, floodAt } from './lights.js';
 import {
     WALK_EAST, WALK_WEST, ZONES, CANALS, BEACHES, LAND_Y, GARDEN_KEEPOUT, PLATFORMS, groundY, shoreline, X_WEST, X_EAST, SECTOR_SEED, S0, N0,
@@ -673,6 +673,10 @@ function templates(batch) {
     T.bench.push(timber(P.geo(plank(0.29, 0.05, 0.016).rotateX(Math.PI / 2 - 0.25).translate(0, 0.665, -0.2335), board)));
     for (const x of [-0.8, 0.8]) for (const [y, z] of [[0.585, -0.162], [0.665, -0.182], [0.745, -0.202]]) T.bench.push(P.cyl(0.011, 0.011, 0.006, x, y, z, 0x2a1712, 7, Math.PI / 2 - 0.25));
 
+    joint('pé-esq', T.bench[0]);
+    joint('pé-dir', T.bench[1]);
+    joint('encosto', ...T.bench.slice(3));
+
     const lid = new THREE.Shape(), mouth = new THREE.Path();
     const rounded = (p, a, r) => {
         p.moveTo(-a + r, -a); p.lineTo(a - r, -a); p.quadraticCurveTo(a, -a, a, -a + r); p.lineTo(a, a - r); p.quadraticCurveTo(a, a, a - r, a);
@@ -687,8 +691,22 @@ function templates(batch) {
         surf(P.geo(lip, CONCRETE), 0.9),
         ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => surf(P.box(0.07, 0.72, 0.07, a * 0.248, 0.36, b * 0.248, CONCRETE), 0.9)),
         surf(P.box(0.55, 0.12, 0.55, 0, 0.06, 0, CONCRETE), 0.9),
-        surf(P.box(0.4, 0.02, 0.4, 0, 0.6, 0, 0x14161a), 0.95), P.box(0.2, 0.07, 0.16, 0.05, 0.63, -0.04, 0xdfe3e2, 0.4), P.box(0.12, 0.05, 0.1, -0.09, 0.63, 0.08, 0xb98d55, 0.9)
+        surf(P.box(0.44, 0.02, 0.44, 0, 0.59, 0, 0x191b20), 0.95)
     ];
+    joint('aro', T.bin[0]);
+    // Dentro da abertura de 40 cm. O rótulo, a tampa e o copo caem juntos.
+    T.bin.push(
+        ...joint('copo', P.cyl(.046, .033, .13, -.09, .672, -.085, 0xe9e6dc, 8, 0, .38),
+            P.cyl(.047, .043, .068, -.09, .679, -.085, 0xad4834, 8, 0, .38),
+            P.cyl(.051, .051, .013, -.115, .733, -.085, 0xeaecec, 8, 0, .38)),
+        ...joint('lata', steel(P.cyl(.032, .032, .12, .075, .649, .09, 0xc69a33, 9, 1.44), .45),
+            steel(P.cyl(.03, .033, .014, .075, .657, .15, 0xc9c6bc, 9, 1.44), .38)),
+        ...joint('papel', P.sphere(.097, -.086, .646, .085, 0xccbfa6, 1, .62, .74, 5, 3)),
+        ...joint('garrafa', surf(P.cyl(.038, .042, .146, .086, .679, -.082, 0x87acb2, 7, .45), .2),
+            P.cyl(.039, .041, .065, .086, .663, -.09, 0xe0edef, 7, .45),
+            P.cyl(.015, .038, .043, .086, .759, -.043, 0x92afb5, 7, .45),
+            P.cyl(.016, .016, .026, .086, .79, -.029, 0x2354b4, 7, .45))
+    );
     for (let k = 0; k < 4; k++) {
         const face = batch.sign(256, 320, 0.43, 0.6, (g, w, h) => {
             g.fillStyle = '#2c6b49';
@@ -705,7 +723,9 @@ function templates(batch) {
             g.beginPath(); g.arc(118, 114, 6, 0, 7); g.fill();
         }, { key: 'lixeira', rough: 0.8 });
         face.translate(0, 0.42, 0.252).rotateY((k * Math.PI) / 2);
-        T.bin.push(face);
+        // A chapa fina tem verso visível quando se desprende.
+        const back = P.box(.426, .594, .008, 0, .42, .247, 0x204f39).rotateY(k * Math.PI / 2);
+        T.bin.push(...joint('painel' + k, face, back));
     }
 
     // ---------- quiosques ----------
@@ -1249,7 +1269,7 @@ export function createProps(quality, terrain, batch) {
         if (sandy(x, z) && roomFor(x, z, 1.6)) cart(FOOD[mod(Math.round(x0 / 58), 4)], x, z);
     }
     for (const c of carts) batch.add(c.sells === 'bebida' ? T.drink(c.name, c.hue) : T.food(c.sells), [c], { small: c.sells !== 'bebida', day: true, removable: true });
-    for (const kind of new Set(boards.map((b) => b.kind))) batch.add(T.board(kind), boards.filter((b) => b.kind === kind), { small: true, day: true, cast: false });
+    for (const kind of new Set(boards.map((b) => b.kind))) batch.add(T.board(kind), boards.filter((b) => b.kind === kind), { small: true, day: true, cast: false, removable: true });
 
     // ---------- bancas de jornal na calçada dos prédios ----------
     const stands = lattice(410, 150).filter(([x]) => !inCanal(x, 16)).map(([x]) => ({ x, y: LAND_Y, z: ZONES.cityWalk[0] + 1.75 }));
@@ -1507,7 +1527,7 @@ export function createProps(quality, terrain, batch) {
         tents,
         courts: nets,
         gyms,
-        carts,
+        carts, boards,
         stops,
         daySolids: [],
         poles: [...walk, ...avenue, ...towers],

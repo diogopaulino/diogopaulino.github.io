@@ -90,3 +90,55 @@ test('o carro fica onde o jogador desceu e pode ser retomado', () => {
     assert.equal(again.plateId, plateId);
     assert.ok(s.traffic.enterCar(again));
 });
+
+test('vidros do carro sobrevivem ao salvamento e o conserto apaga as marcas da vaga', () => {
+    const { traffic } = scene(40, warpZ(40, 80), true);
+    Object.assign(traffic.vehicle, { panes: 5, holes: 0xf395716e, holeOffsets: 0xc10a6231 });
+    const saved = JSON.parse(JSON.stringify(traffic.saveVehicle()));
+    traffic.leaveCar();
+    assert.equal(traffic.restoreVehicle({ ...saved, panes: 64 }), null);
+    assert.equal(traffic.restoreVehicle({ ...saved, holes: -1 }), null);
+    assert.equal(traffic.restoreVehicle({ ...saved, holes: 0x100000000 }), null);
+    assert.equal(traffic.restoreVehicle({ ...saved, holeOffsets: -1 }), null);
+    const car = traffic.restoreVehicle(saved);
+    assert.equal(car.panes, 5);
+    assert.equal(car.holes, 0xf395716e);
+    assert.equal(car.holeOffsets, 0xc10a6231);
+    Object.assign(car, { panes: 0, holes: 0, holeOffsets: 0 });
+    traffic.leaveCar();
+    let parked;
+    traffic.forEachParked(p => { if (p.plateId === car.plateId) parked = p; });
+    assert.ok(parked);
+    assert.equal(parked.panes, 0);
+});
+
+test('o raio alcança a janela dianteira do motorista do ônibus e passa acima do capô do sedã', async () => {
+    const { Ray, Vector3 } = await import('three');
+    const { traffic } = scene(40, warpZ(40, 80), false);
+    const ray = new Ray(new Vector3(5, 2.05, 5.05), new Vector3(-1, 0, 0));
+    const bus = { kind: 3 };
+    assert.equal(traffic.surface(bus, ray, 3), null);
+    const glass = traffic.surface(bus, ray, 8);
+    assert.equal(glass.pane, 4 << 7);
+    assert.ok(glass.distance > 3.7 && glass.distance < 3.9);
+    ray.origin.set(5, 1.25, 1.65);
+    assert.equal(traffic.surface({ kind: 1 }, ray, 8), null);
+    ray.origin.y = .65;
+    assert.equal(traffic.surface({ kind: 1 }, ray, 8).pane, 0);
+});
+
+test('durante um quadro longo a moto solta detecta o contato antes de passar pela pessoa', () => {
+    const { traffic, player } = scene(40, warpZ(40, 80), false);
+    const { x, z } = player;
+    const moto = traffic.adopt({ kind: 11, x, z, yaw: 0, tint: traffic.cars[0].tint });
+    moto.loose = { vx: 36, vz: 0, w: 0, age: 0 };
+    let hits = 0;
+    const actor = { h: { object: { position: { x: x + 1, z } } } };
+    traffic.setCrowd({
+        forEachTarget(visit) { visit(actor, 'person'); },
+        hit() { hits++; return true; }
+    });
+    traffic.update(5, .05, { player, focus: { x } });
+    assert.ok(moto.x > x + 1.7);
+    assert.equal(hits, 1);
+});

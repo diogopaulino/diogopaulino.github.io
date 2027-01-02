@@ -61,10 +61,9 @@ export class Controles {
         this.sprint(app, $('runButton'));
 
         const bike = $('pauseBike');
-        bike.hidden = false;
         bike.addEventListener('click', () => {
             app.setPaused(false);
-            if (!app.player.riding) app.toggleBike();
+            app.toggleBike();
         });
 
         const action = $('actionButton');

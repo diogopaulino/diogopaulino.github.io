@@ -9,7 +9,7 @@
  * Desenho em duas malhas instanciadas: asa fechada no chão e asa aberta, que o shader bate.
  */
 import * as THREE from 'three';
-import { SAFE, liteShadow, reach, split } from './lod.js';
+import { liteShadow, split } from './lod.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ZONES, gardenKind, worldGroundY, warpZ } from './config.js';
 
@@ -202,6 +202,8 @@ export function createPigeons(low) {
         return o;
     });
     const all = [...mesh, ...far];
+    const bounds = new THREE.Sphere(new THREE.Vector3(), 0.65);
+    const count = [0, 0, 0, 0];
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
     const HUES = [[1.55, 0xffffff], [1.9, 0xe4e6e6], [1.35, 0xd3b7a2], [3.4, 0xffffff], [0.8, 0xc9ced4]].map(([k, c]) => new THREE.Color(c).multiplyScalar(k));
 
@@ -248,7 +250,7 @@ export function createPigeons(low) {
     }
 
     /** `threats`: [{ x, z, r }] gente, carros e bikes perto; `noise(x, z)` 0–1 de tiro ou buzina. */
-    function update(dt, x, z, { threats, noise, kiosks, space, night, rain }) {
+    function update(dt, x, z, { threats, noise, kiosks, space, night, rain, frustum }) {
         const show = night < 0.7 && rain < 0.5;
         root.visible = show;
         let sound = null;
@@ -256,7 +258,7 @@ export function createPigeons(low) {
         const lo = Math.ceil((x - REACH) / CELL), hi = Math.floor((x + REACH) / CELL);
         for (const k of flocks.keys()) if (k < lo - 2 || k > hi + 2) flocks.delete(k);
         for (let k = lo; k <= hi; k++) if (!flocks.has(k)) flocks.set(k, hatch(k, kiosks, space));
-        const count = [0, 0, 0, 0], close = Math.min(SAFE - 1, reach(13));
+        count.fill(0);
         for (const f of flocks.values()) {
             if (!f) continue;
             f.wary -= dt;
@@ -307,9 +309,15 @@ export function createPigeons(low) {
                     const dip = b.pecks ? Math.max(0, Math.sin(b.turn * 9)) ** 2 : 0;
                     b.peck += (dip - b.peck) * Math.min(1, dt * 22);
                 }
-                const gap = Math.hypot(b.x - x, b.z - z);
-                if (gap > REACH) continue;
-                const slot = +fly + (gap > close ? 2 : 0), it = all[slot], n = count[slot];
+                const d2 = (b.x - x) ** 2 + (b.z - z) ** 2;
+                if (d2 > REACH ** 2) continue;
+                // O bando continua a reagir fora da tela, mas só envia matrizes de
+                // aves visíveis ou que projetam sombra. A esfera inclui as asas abertas.
+                const slot = +fly + (d2 > 13 ** 2 ? 2 : 0), it = all[slot], n = count[slot];
+                if (!it.castShadow && frustum) {
+                    bounds.center.set(b.x, b.y + 0.2, b.z);
+                    if (!frustum.intersectsSphere(bounds)) continue;
+                }
                 if (n >= max) continue;
                 const { aMove } = it.geometry.attributes;
                 if (fly) aMove.setXY(n, b.step, b.fly > 0.82 ? (b.fly - 0.82) / 0.18 : 0);

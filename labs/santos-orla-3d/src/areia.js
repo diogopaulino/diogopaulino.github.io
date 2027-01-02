@@ -18,7 +18,7 @@
  *   - Dono de cada cor, posição dos carrinhos sem nome no mapa e a arte da pintura.
  */
 import * as THREE from 'three';
-import { surf, steel, cloth } from './batch.js';
+import { surf, steel, cloth, joint } from './batch.js';
 
 /** Lonas na ordem da foto: [gomo, gomo, testeira]. */
 export const CANVAS = [
@@ -134,6 +134,29 @@ function spoked(P, x, y, z, r, tyre, spokes = 7) {
 }
 const pneu = (P, x, y, z, r = 0.27) => [P.cyl(r, r, 0.17, x, y, z, 0x1a1b1d, 16, Math.PI / 2), surf(P.cyl(r * 0.58, r * 0.58, 0.18, x, y, z, 0xd6d9da, 12, Math.PI / 2), 0.4)];
 
+// Três partes da mesma garrafa. O recorte irregular no ombro e as duas
+// metades do bojo só se separam no lado em que o balcão é atingido.
+const GLASS = [0x265e38, 0xc6e3e6, 0x6a3018, 0x392319, 0xa26220, 0x69999f];
+function bottle(quads, k) {
+    const glass = GLASS[k % GLASS.length], label = k % 3 ? 0xf4e5be : 0xd44628;
+    const cap = k % 2 ? 0xc7a958 : 0xa22b16;
+    const x = -.9 + k * .105, h = .26 + (k % 3) * .017;
+    const at = (i, r, y) => [x + r * Math.sin(i * Math.PI / 3), 1.123 + y, -.42 + r * Math.cos(i * Math.PI / 3)];
+    const rim = i => at(i, .039, .161 + [.01, -.012, .006, -.004, .012, -.016][i % 6]);
+    const pieces = [[], [], []];
+    for (let i = 0; i < 6; i++) {
+        const j = i + 1, base = pieces[i < 3 ? 0 : 1], top = pieces[2];
+        base.push([[at(i,.039,0), at(0,0,0), at(j,.039,0)], glass],
+            [[at(i,.039,0), at(j,.039,0), at(j,.039,.052), at(i,.039,.052)], glass],
+            [[at(i,.039,.052), at(j,.039,.052), at(j,.039,.12), at(i,.039,.12)], i === 1 ? glass : label],
+            [[at(i,.039,.12), at(j,.039,.12), rim(j), rim(i)], glass]);
+        top.push([[rim(i), rim(j), at(j,.016,h-.057), at(i,.016,h-.057)], glass],
+            [[at(i,.016,h-.057), at(j,.016,h-.057), at(j,.016,h), at(i,.016,h)], glass],
+            [[at(i,.016,h), at(j,.016,h), at(0,0,h)], cap]);
+    }
+    return pieces.map((faces, i) => joint('vidro' + k + '/' + i, surf(quads(faces), .12))[0]);
+}
+
 /** Carrinho de bebida: reboque de fibra, balcão dos dois lados e toldo inclinado com o nome. */
 export function drinkCart(P, batch, quads, twoSided, name, hue) {
     const c = hue.shade;
@@ -164,16 +187,22 @@ export function drinkCart(P, batch, quads, twoSided, name, hue) {
         surf(P.box(2.0, 0.72, 1.16, 0, 0.72, 0, c), 0.4), surf(P.box(2.04, 0.06, 1.2, 0, 0.34, 0, 0x2b2d30), 0.6),
         surf(P.box(2.1, 0.045, 1.3, 0, 1.1, 0, 0xe4e7e8), 0.25, 0.55),
         side.clone().translate(0, 0.72, 0.585), side.rotateY(Math.PI).translate(0, 0.72, -0.585),
-        ...pneu(P, -0.02, 0.27, 0.62), ...pneu(P, -0.02, 0.27, -0.62),
+        ...joint('roda1', ...pneu(P, -0.02, 0.27, 0.62)), ...joint('roda-1', ...pneu(P, -0.02, 0.27, -0.62)),
         steel(P.box(0.75, 0.05, 0.05, 1.35, 0.38, 0, 0x6f7578), 0.5), P.box(0.05, 0.36, 0.05, 1.55, 0.18, 0, 0x3b3f42)
     ];
-    // garrafas, frutas, liquidificador, isopor
-    const GLASS = [0x2c6a3a, 0xe9eef0, 0xc23a24, 0x3b2317, 0xe2a12c, 0x7fb8d6];
-    for (let k = 0; k < 11; k++) parts.push(surf(P.cyl(0.035, 0.042, 0.27, -0.9 + k * 0.105, 1.26, -0.42, GLASS[k % 6], 7), 0.12));
+    // Garrafas, frutas, liquidificador e isopor.
+    for (let k = 0; k < 11; k++) parts.push(...bottle(quads, k));
+    const cargo = parts.length;
     for (let k = 0; k < 12; k++) parts.push(P.sphere(0.052, 0.34 + (k % 4) * 0.1, 1.16 + (k > 7 ? 0.07 : 0), 0.34 + Math.floor((k % 8) / 4) * 0.1, k % 3 ? 0x76a532 : 0xf0b02a, 1, 1, 1, 7, 5));
     parts.push(surf(P.cyl(0.075, 0.06, 0.24, -0.2, 1.3, 0.38, 0xdfe9ec, 10), 0.1), P.box(0.16, 0.12, 0.16, -0.2, 1.17, 0.38, 0x24272a),
         P.box(0.62, 0.4, 0.42, 0.6, 1.32, -0.3, WHITE), P.box(0.65, 0.07, 0.45, 0.6, 1.55, -0.3, 0xe6e6e0));
     for (let k = 0; k < 3; k++) parts.push(surf(P.cyl(0.045, 0.036, 0.15 + k * 0.05, -0.6 + k * 0.12, 1.2 + k * 0.025, 0.42, 0xf4f4f0, 9), 0.3));
+    for (let i = cargo; i < parts.length; i++) {
+        const k = 11 + i - cargo;
+        // Copo do liquidificador e base compartilham a mesma junta.
+        joint((k < 23 ? 'fruta' : 'carga') + (k === 24 ? 23 : k), parts[i]);
+    }
+    const canopy = parts.length;
     // toldo: lona inclinada para a frente, presa em quatro tubos
     const Y0 = 2.18, Y1 = 2.62, X = 1.32, Z = 0.98;
     for (const x of [-0.98, 0.98]) for (const [z, y] of [[0.6, Y0 + 0.08], [-0.6, Y1 - 0.09]]) parts.push(steel(P.cyl(0.018, 0.018, y - 1.05, x, (y + 1.05) / 2, z, 0xd8dcde, 6), 0.35));
@@ -186,6 +215,7 @@ export function drinkCart(P, batch, quads, twoSided, name, hue) {
     parts.push(...twoSided(cloth(quads(roof)), 0.7));
     const tilt = Math.atan2(Y1 - Y0, 2 * Z);
     parts.push(top.rotateX(-Math.PI / 2 + tilt).translate(0, (Y0 + Y1) / 2 + 0.012, 0));
+    joint('toldo', ...parts.slice(canopy));
     return parts;
 }
 
@@ -250,9 +280,10 @@ export function foodCart(P, batch, quads, twoSided, kind) {
     ];
     const r = LOOK.wheel;
     for (const s of [-1, 1]) {
-        const wheel = spoked(P, 0, 0, 0, r, 0.032);
+        const wheel = joint('roda' + s, ...spoked(P, 0, 0, 0, r, 0.032));
         for (const g of wheel) parts.push(g.rotateY(Math.PI / 2).translate(-L / 2 + 0.36, r + 0.03, s * (D / 2 + 0.06)));
     }
+    const cargo = parts.length;
     const inox = (rad, h, x, z) => surf(P.cyl(rad, rad, h, x, H1 + 0.04 + h / 2, z, 0xcfd4d6, 14), 0.2, 0.8);
     if (kind === 'milho') {
         // fila de espigas com palha, em pé na borda, como na foto
@@ -309,6 +340,19 @@ export function foodCart(P, batch, quads, twoSided, kind) {
         parts.push(surf(P.box(0.1, 0.16, 0.1, 0.56, H1 + 0.12, 0.2, 0xd9402f), 0.35));
         for (let k = 0; k < 6; k++) parts.push(P.cyl(0.004, 0.004, 0.22, 0.53 + (k % 3) * 0.02, H1 + 0.26, 0.19 + (k % 2) * 0.02, [0xffffff, 0xe04a3a, 0x3f8fd0][k % 3], 4));
     }
+    for (let i = cargo; i < parts.length; i++) {
+        const k = i - cargo;
+        if (kind === 'coco' && k < 13) joint('fruta' + k, parts[i]);
+        if (kind === 'churros' && k >= 3) joint('carga' + k, parts[i]);
+        if (kind === 'milho' && k > 1 && k < 32) joint('carga' + (k >> 1), parts[i]);
+        if (kind === 'milho' && k >= 32 && k < 40) joint('carga' + k, parts[i]);
+        if (kind === 'sorvete' && k >= 5 && k < 9) joint('carga' + k, parts[i]);
+        if (kind === 'sorvete' && k >= 9) joint('cartaz', parts[i]);
+        if (kind === 'pastel' && k >= 8 && k < 22) joint('carga' + k, parts[i]);
+        if (kind === 'pastel' && (k === 22 || k === 23)) joint('botijão', parts[i]);
+        if (kind === 'pastel' && k >= 24) joint('carga' + k, parts[i]);
+    }
+    const canopy = parts.length;
     // guarda-sol de gomos sobre o carrinho
     const gore = { milho: [0xcf3a32, 0xe9e2cf], pastel: [0xd2261f, 0xf5f3ec], sorvete: [0xe88fb4, 0xf8f6ef], coco: [0x2f8a4d, 0xf2efe4], churros: [0xe9a23a, 0xf7f1e2] }[kind];
     const px = kind === 'milho' ? 0.05 : 0.0, pz = -0.18, top = 2.62, R = 1.2;
@@ -321,6 +365,7 @@ export function foodCart(P, batch, quads, twoSided, kind) {
             [[rim(k, R, top - 0.47), rim(k, R + 0.01, top - 0.64), rim(k + 1, R + 0.01, top - 0.64), rim(k + 1, R, top - 0.47)], c]);
     }
     parts.push(...twoSided(cloth(quads(list)), 0.72));
+    joint('toldo', ...parts.slice(canopy));
     return parts;
 }
 

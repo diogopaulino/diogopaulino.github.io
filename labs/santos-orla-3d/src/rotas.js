@@ -4,7 +4,7 @@
  * pela pista de José Menino, então basta ligar as duas bocas pela avenida.
  */
 import {
-    ZONES, BEACHES, CROSSINGS, WALK_EAST, WALK_WEST, CANALS,
+    ZONES, avenueAt, DECK_BAR, PLATFORMS, BEACHES, CROSSINGS, WALK_EAST, WALK_WEST, CANALS,
     BEACH_BRIDGES, FOOTBRIDGE_Z, canalEnd, warpZ, unwarpZ, shoreline, hasSand, onIsland, platformAt, beachBridgeAt
 } from './config.js';
 import { TRAVESSAS, streetAt, project, corner, streetPose } from './travessas.js';
@@ -19,6 +19,14 @@ const along = (x, cz) => ({ x, z: warpZ(x, cz) });
 const lane = dir => middle(dir === 1 ? ZONES.roadS : ZONES.roadN);
 export const metric = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
 export const district = (x, z) => onIsland(z) ? 'Ilha das Palmas' : BEACHES.find(b => x >= b.x0 && x <= b.x1)?.name || 'Santos';
+
+// Nas duas pistas e na calçada, o mapa usa o mesmo nome das placas da avenida.
+export function placeAt(x, z) {
+    const cz = unwarpZ(x, z);
+    if (platformAt(x, cz)?.id === 'deck') return 'Deck do Pescador';
+    if (cz >= ZONES.roadN[0] && cz <= ZONES.walk[1]) return avenueAt(x) + ' · ' + district(x, z);
+    return streetAt(x, z)?.name || district(x, z);
+}
 
 // Toque dentro da área livre preserva a coordenada exata. Fora dela, usa a
 // rua aberta mais próxima ou o limite da faixa costeira, e sinaliza o ajuste.
@@ -52,7 +60,7 @@ export function waypoint(px, pz, boat = false) {
             if (canal && cz < canalEnd(canal)) x = canal.x + Math.sign(x - canal.x || 1) * (canal.width / 2 + .7);
         }
     }
-    const name = boat ? 'Baía de Santos' : streetAt(x, z)?.name || district(x, z);
+    const name = boat ? 'Baía de Santos' : placeAt(x, z);
     return { id: 'destino-livre', name, x, z, water: boat, adjusted: Math.hypot(x - px, z - pz) > 1 };
 }
 
@@ -80,13 +88,38 @@ export function route(player, goal) {
     const hint = (kind, label, at = path.length) => {
         path.turn ??= { kind, label, at };
     };
+    // No píer em T, ligar os pontos em linha reta atravessaria o guarda-corpo.
+    // A ponta da barra se liga ao corredor pelo centro. Quem vem da avenida
+    // passa pelo vão entre os dois módulos da entrada.
+    const deck = PLATFORMS[1];
+    const cx = (deck.x0 + deck.x1) / 2;
+    const entry = along(cx, ZONES.walk[1]);
+    const elbow = { x: cx, z: (DECK_BAR.z0 + DECK_BAR.z1) / 2 };
+    const onDeck = p => p.z > entry.z && p.z <= DECK_BAR.z1 && (
+        Math.abs(p.x - cx) < 2.4 || platformAt(p.x, unwarpZ(p.x, p.z)) === deck
+    );
+    const onWing = p => p.x < deck.x0 || p.x > deck.x1;
+    const land = !player.vehicle?.boat && !goal.water && !onIsland(player.z) && !onIsland(goal.z);
+    const fromDeck = land && onDeck(player), toDeck = land && onDeck(goal);
     const finish = () => {
+        if (toDeck && !fromDeck) {
+            add(entry);
+            if (onWing(goal)) add(elbow);
+        }
         add({ x: goal.x, z: goal.z });
         hint('goal', goal.name || 'Destino');
         return path;
     };
     const car = player.vehicle;
-    if (car?.boat || goal.water || onIsland(player.z) || onIsland(goal.z)) return finish();
+    if (!land) return finish();
+    if (fromDeck && toDeck) {
+        if ((onWing(player) || onWing(goal)) && Math.min(player.z, goal.z) < DECK_BAR.z0) add(elbow);
+        return finish();
+    }
+    if (fromDeck) {
+        if (onWing(player)) add(elbow);
+        add(entry);
+    }
     const start = car ? car.street : streetAt(player.x, player.z);
     const end = streetAt(goal.x, goal.z);
     const a = start && project(player, start);
@@ -109,8 +142,8 @@ export function route(player, goal) {
         streetLeg(start, a, mouth);
         if (car) hint('right', 'Orla');
     }
-    let x = start ? start.points[0].x : player.x;
-    const dest = end ? end.points[0].x : goal.x;
+    let x = fromDeck ? cx : start ? start.points[0].x : player.x;
+    const dest = toDeck ? cx : end ? end.points[0].x : goal.x;
     const dx = dest - x;
     // Amostra a deformação da avenida a cada 16 metros para acompanhar curvas,
     // refúgios e praças. Cada curva da transversal já vem do levantamento.

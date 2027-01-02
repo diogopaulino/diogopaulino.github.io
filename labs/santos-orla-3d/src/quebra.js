@@ -1,9 +1,9 @@
 /**
- * Mobiliário que cede a um choque. Banco, lixeira e carrinho se desfazem num lote temporário
- * por setor. Placa e guarda-sol tombam inteiros, com a malha deles, girando na base para o lado
- * da batida:
+ * No choque, os móveis soltam suas próprias peças (avarias.js).
+ * Placas, cavaletes e guarda-sóis giram a partir da base:
  *   ω₀ = 0,35·v (até 6 rad/s), dω/dt = 1,5·g/L·sen θ (haste uniforme, L = 2,75 m)
- * Cadeira e cooler são leves: saem voando com 0,7·v, rolam no ar e param deitados.
+ * Móveis leves deslizam na areia com desaceleração de 5,6 m/s². Acima de `tip`
+ * tombam sobre a lateral da própria malha. `transfer` é a fração da velocidade recebida.
  * Peça mais forte (poste, abrigo, árvore) não entra aqui e barra o carro.
  * `force` é a menor velocidade (m/s) que quebra a peça e também o que ela tira do carro.
  */
@@ -11,22 +11,25 @@ import * as THREE from 'three';
 import { seeded } from '../../shared/gfx/core.js';
 import { warpZ, worldGroundY } from './config.js';
 import { litByLamps } from './lights.js';
+import { damageMesh } from './avarias.js';
 import { DUSK } from './batch.js';
 
 const LIMIT = 48;
-const BENCH = { prefix: 'b', hx: 0.9, hz: 0.33, force: 5.8 };
-const BIN = { prefix: 'l', hx: 0.28, hz: 0.28, force: 4.8 };
-const SIGN = { prefix: 'p', hx: 0.08, hz: 0.08, force: 3.6, whole: true };
-const SHADE = { prefix: 'g', hx: 0.1, hz: 0.1, force: 1.5, whole: true, day: true };
-const CHAIR = { prefix: 'c', hx: 0.24, hz: 0.26, force: 1.2, whole: true, toss: 0.34, day: true };
-const COOLER = { prefix: 'i', hx: 0.22, hz: 0.18, force: 1.2, whole: true, toss: 0.2, day: true };
-const CART = { prefix: 'k', hx: 0.68, hz: 0.4, force: 4.6, day: true };
-const PLASTIC = { prefix: 'm', hx: 0.24, hz: 0.24, force: 1.1, whole: true, toss: 0.24, day: true };
-const TABLE = { prefix: 't', hx: 0.34, hz: 0.34, force: 1.8, whole: true, toss: 0.36, day: true };
+const BENCH = { type: 'banco', prefix: 'b', hx: 0.9, hz: 0.33, force: 5.8 };
+const BIN = { type: 'lixeira', prefix: 'l', hx: 0.28, hz: 0.28, force: 4.8 };
+const BOARD = { prefix: 'a', hx: .29, hz: .23, force: 1.9, day: true };
+const SIGN = { prefix: 'p', hx: 0.08, hz: 0.08, force: 3.6 };
+const SHADE = { prefix: 'g', hx: 0.1, hz: 0.1, force: 1.5, day: true };
+const CHAIR = { prefix: 'c', hx: 0.24, hz: 0.26, force: 1.2, transfer: .39, tip: 2.6, day: true };
+const COOLER = { prefix: 'i', hx: 0.22, hz: 0.18, force: 1.2, transfer: .27, tip: 4.2, day: true };
+const CART = { type: 'carrinho', prefix: 'k', hx: 0.68, hz: 0.4, force: 4.6, day: true };
+const PLASTIC = { prefix: 'm', hx: 0.24, hz: 0.24, force: 1.1, transfer: .36, tip: 2.5, day: true };
+const TABLE = { prefix: 't', hx: 0.34, hz: 0.34, force: 1.8, transfer: .31, tip: 3.8, day: true };
 // carrinho de bebida pesa bem mais que o de sorvete
-const TRAILER = { prefix: 'k', hx: 1.02, hz: 0.62, force: 7.5, day: true };
+const TRAILER = { type: 'reboque', prefix: 'k', hx: 1.02, hz: 0.62, force: 7.5, day: true };
 const LYING = 22;           // peças inteiras no chão por setor
 const FLAT = 1.53;
+const DRAG = 5.6, SIDE = Math.PI / 2;
 const matrix = new THREE.Matrix4();
 const position = new THREE.Vector3();
 const quaternion = new THREE.Quaternion();
@@ -35,14 +38,112 @@ const scale = new THREE.Vector3();
 const color = new THREE.Color();
 const axis = new THREE.Vector3();
 
-export function furniture(group, props, space, broken = new Set()) {
-    const items = [];
+export function furniture(group, props, space, broken = new Set(), damage = new Map(), onHit) {
+    const items = new Map();
     let mesh;
     const pieces = [];
     const fallen = [];
+    const wrecks = [];
+    const fixed = (x, z, r = .12) => space.hard(x, z, r);
 
-    function scatter(b, z, kind, speed, dx, dz) {
-        const bench = kind !== BIN;
+    function release(piece) {
+        if (piece.solid) {
+            space.setBroken(piece.solid, true);
+            const index = space.furniture.indexOf(piece.solid);
+            if (index >= 0) space.furniture.splice(index, 1);
+            piece.solid = null;
+        }
+    }
+
+    // Só o corpo que ficou alto barra a passagem. Ao bater de novo,
+    // desliza a carcaça, sem relançar a carga nem duplicar o som da quebra.
+    function park(piece) {
+        const { mesh, shell, impact, kind } = piece;
+        piece.advance = null;
+        if (!shell || kind === BENCH) return;
+        const attr = mesh.geometry.attributes.position;
+        const box = new THREE.Box3();
+        for (const [lo, hi] of shell) {
+            for (let i = lo; i < hi; i++) box.expandByPoint(position.fromBufferAttribute(attr, i));
+        }
+        if (box.max.y - box.min.y < .38) return;
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3()).add(mesh.position);
+        // A grade já arredonda para fora em células de 25 cm.
+        const hx = Math.min(kind.hx, size.x * .4), hz = Math.min(kind.hz, size.z * .4);
+        const shift = (x, z) => {
+            const rise = worldGroundY(center.x + x, center.z + z) - worldGroundY(center.x, center.z);
+            center.x += x;
+            center.z += z;
+            for (const [lo, hi] of shell) for (let i = lo; i < hi; i++)
+                attr.setXYZ(i, attr.getX(i) + x, attr.getY(i) + rise, attr.getZ(i) + z);
+            attr.needsUpdate = true;
+            mesh.geometry.boundingSphere = null;
+        };
+        function stop() {
+            piece.solid = space.movable(center.x, center.z, hx, hz, kind.force * .55, (v, dx, dz) => {
+                release(piece);
+                onHit?.(kind.type, center.x, center.z, v);
+                const speed = Math.min(v * .46, 5);
+                let time = 0;
+                piece.advance = dt => {
+                    const t = Math.min(time + dt, speed / 6);
+                    const d = (t - time) * (speed - 3 * (t + time));
+                    const steps = Math.max(1, Math.ceil(d / .15));
+                    const x = d * dx / steps, z = d * dz / steps;
+                    for (let i = 0; i < steps; i++) {
+                        const sx = (impact.sx || 0) + x, sz = (impact.sz || 0) + z;
+                        if (Math.hypot(sx, sz) > 5 || fixed(center.x + x, center.z + z, Math.hypot(size.x, size.z) / 2)) {
+                            stop();
+                            return true;
+                        }
+                        shift(x, z);
+                        impact.sx = sx;
+                        impact.sz = sz;
+                    }
+                    time = t;
+                    if (time < speed / 6) return false;
+                    stop();
+                    return true;
+                };
+            }, kind.day);
+        }
+        stop();
+    }
+
+    function discardOldest() {
+        const piece = wrecks.shift();
+        release(piece);
+        piece.mesh.removeFromParent();
+        piece.mesh.geometry.dispose();
+    }
+
+    function damagePart(key, at, range, indices, kind, impact, restored, vehicle) {
+        let material;
+        group.traverse(o => { if (o.geometry === range.geometry) material = o.material; });
+        const piece = damageMesh(kind.type, at, range, indices, material, impact, restored ? null : fixed, vehicle);
+        piece.key = key;
+        piece.kind = kind;
+        piece.impact = impact;
+        piece.mesh.userData.ghost = true;
+        piece.mesh.userData.day = !!kind.day;
+        piece.mesh.visible = !kind.day || !space.dark;
+        group.add(piece.mesh);
+        if (restored) {
+            piece.advance(4);
+            park(piece);
+        }
+        wrecks.push(piece);
+        // Peças grandes permanecem ao revisitar o setor. Limite por setor
+        // independente da quantidade de cadeiras, placas ou cacos pequenos.
+        if (wrecks.length > 12) discardOldest();
+    }
+
+    // Lascas pequenas na face atingida, com baixo impulso. Só madeira e
+    // concreto soltam lascas. A caixa e o conteúdo vêm da malha original.
+    function chips(b, z, kind, { speed, dx, dz, cx, cz }) {
+        if (speed < 8 || (kind !== BENCH && kind !== BIN)) return;
+        const bench = kind === BENCH;
         if (!mesh) {
             const material = new THREE.MeshStandardMaterial({ roughness: 0.85 });
             litByLamps(material);
@@ -55,18 +156,16 @@ export function furniture(group, props, space, broken = new Set()) {
             group.add(mesh);
         }
         const rnd = seeded(Math.round(b.x * 37));
-        const count = bench ? 14 : 6;
+        const count = Math.min(12, 4 + Math.floor((speed - 8) * .55));
         for (let i = 0; i < count; i++) {
-            const support = bench && i < 2;
-            const side = i % 2 ? -1 : 1;
-            const impulse = (support ? 0.08 : 0.18 + rnd() * 0.28) * speed;
+            const impulse = rnd() * Math.min(1.8, speed * .12);
             if (pieces.length >= LIMIT) pieces.shift();
             pieces.push({
-                x: b.x + side * (bench ? 0.44 : 0.11), y: b.y + 0.25 + rnd() * 0.48, z: z + (rnd() - 0.5) * 0.43,
-                vx: impulse * dx - dz * (rnd() - 0.5) * 4, vy: support ? 0.4 : 1.4 + rnd() * 2.2, vz: impulse * dz + dx * (rnd() - 0.5) * 4,
-                w: support ? 0.5 : bench ? 0.48 + rnd() * 0.54 : 0.28, h: support ? 0.16 : bench ? 0.045 : 0.09, d: support ? 0.22 : bench ? 0.1 : 0.33,
-                tint: support ? 0x908a80 : kind === CART || kind === TRAILER ? [0xf2efe6, 0xe0b23a, 0xb8432f][i % 3] : bench ? (side > 0 ? 0x74412f : 0x563022) : i % 3 ? 0xaeaba1 : 0x2c6b49,
-                tilt: 0, yaw: 0, spin: (2.2 + rnd() * 6.5) * side, age: 0
+                x: b.x + cx + (rnd() - .5) * .16, y: b.y + .34 + rnd() * .19, z: z + cz + (rnd() - .5) * .16,
+                vx: impulse * dx - dz * (rnd() - .5) * 1.8, vy: rnd() * 1.1, vz: impulse * dz + dx * (rnd() - .5) * 1.8,
+                w: bench ? .055 + rnd() * .16 : .025 + rnd() * .04, h: .008 + .015 * rnd(), d: .012 + rnd() * .023,
+                tint: bench ? (i % 2 ? 0x82492d : 0xb48150) : i % 2 ? 0x9b9180 : 0xb6b2a8,
+                tilt: 0, yaw: rnd() * Math.PI, spin: (2.2 + rnd() * 4) * (i % 2 ? -1 : 1), age: 0
             });
         }
     }
@@ -94,41 +193,88 @@ export function furniture(group, props, space, broken = new Set()) {
         sign.position.set(b.x, b.y, z);
         sign.castShadow = sign.receiveShadow = true;
         group.add(sign);
+        // Tecido e armação da cadeira vêm de intervalos diferentes do lote.
+        // Compartilham o mesmo movimento e deixam a cena juntos.
         if (fallen.length >= LYING) {
-            const old = fallen.shift().mesh;
-            old.removeFromParent();
-            old.geometry.dispose();
+            const old = fallen[0];
+            do {
+                const removed = fallen.shift().mesh;
+                removed.removeFromParent();
+                removed.geometry.dispose();
+            } while (fallen[0]?.lead === old);
         }
-        fallen.push(kind.toss
-            ? { mesh: sign, dx, dz, angle: 0, spin: 3 + 0.5 * speed, v: 0.7 * speed, vy: 1.6 + 0.16 * speed, lift: kind.toss }
-            : { mesh: sign, dx, dz, angle: 0.05, spin: Math.min(6, 0.35 * speed), v: 0.22 * speed });
+        if (!kind.transfer) {
+            fallen.push({ mesh: sign, dx, dz, angle: 0.05, spin: Math.min(6, 0.35 * speed), v: 0.22 * speed });
+            return;
+        }
+        const previous = fallen.at(-1);
+        const lead = previous?.lead ?? previous;
+        if (lead?.owner === b) {
+            lead.support.push(g.attributes.position.array);
+            fallen.push({ mesh: sign, lead });
+            return;
+        }
+        // Deslizamento máximo de 2,42 m, mesmo em uma batida muito rápida.
+        const v = Math.min(5.2, kind.transfer * speed);
+        let stop = v * v / (2 * DRAG);
+        const steps = Math.ceil(stop / .15);
+        for (let i = 1; i <= steps; i++) {
+            const d = stop * i / steps;
+            if (fixed(b.x + d * dx, z + d * dz, Math.max(kind.hx, kind.hz))) {
+                stop *= (i - 1) / steps;
+                break;
+            }
+        }
+        const ry = b.ry || 0;
+        const side = ry + SIDE * Math.round((Math.atan2(dx, dz) - ry) / SIDE);
+        fallen.push({
+            mesh: sign, owner: b, support: [g.attributes.position.array], x: b.x, z, dx, dz, v, stop,
+            ax: Math.cos(side), az: -Math.sin(side), tip: speed >= kind.tip, age: 0,
+            duration: .72 - .06 * v, lift: Math.min(1.05, Math.max(0, v - 1.4) * .3)
+        });
     }
 
     function fall(p, dt) {
         const { mesh: sign } = p;
-        axis.set(p.dz, 0, -p.dx);
-        if (p.lift) {
-            p.vy -= 9.81 * dt;
-            sign.position.x += p.dx * p.v * dt;
-            sign.position.z += p.dz * p.v * dt;
-            sign.position.y += p.vy * dt;
-            p.angle += p.spin * dt;
-            const floor = worldGroundY(sign.position.x, sign.position.z) + p.lift * Math.abs(Math.sin(p.angle));
-            if (sign.position.y < floor) {
-                sign.position.y = floor;
-                p.vy = Math.abs(p.vy) * 0.3;
-                p.v *= 0.55;
-                p.spin *= 0.5;
-                if (p.vy < 0.5) {
-                    // Deitada de costas ou de lado, nunca em pé de novo.
-                    p.angle = (Math.round(p.angle / Math.PI - 0.5) + 0.5) * Math.PI;
-                    sign.position.y = worldGroundY(sign.position.x, sign.position.z) + p.lift;
-                    p.still = true;
-                }
-            }
-            sign.quaternion.setFromAxisAngle(axis, p.angle);
+        if (p.lead) {
+            sign.position.copy(p.lead.mesh.position);
+            sign.quaternion.copy(p.lead.mesh.quaternion);
+            p.still = p.lead.still;
             return;
         }
+        if (p.support) {
+            // Trajetória em função da idade, sem somar erros nos quadros mais longos.
+            const t = p.age = Math.min(1.8, p.age + dt);
+            const slide = Math.min(t, p.v / DRAG);
+            const d = Math.min(p.stop, slide * (p.v - .5 * DRAG * slide));
+            const x = p.x + p.dx * d, z = p.z + p.dz * d;
+            const u = Math.min(1, t / p.duration), after = Math.max(0, t - p.duration);
+            // Ao tocar a lateral, o giro perde energia. Um empurrão leve só balança o móvel.
+            const angle = p.tip
+                ? SIDE * u * (1.2 - .2 * u) - .1 * Math.sin(after * 21) * Math.exp(-after * 8)
+                : .19 * Math.sin(12 * t) * Math.exp(-5 * t);
+            sign.quaternion.setFromAxisAngle(axis.set(p.ax, 0, p.az), angle);
+            // Projetar os vértices no plano local da areia. O apoio inclui todas as partes
+            // e acompanha o declive sem testar o terreno para cada vértice.
+            const y = worldGroundY(x, z);
+            const sx = 2 * (worldGroundY(x + .5, z) - y);
+            const sz = 2 * (worldGroundY(x, z + .5) - y);
+            const e = matrix.makeRotationFromQuaternion(sign.quaternion).elements;
+            const a = e[1] - sx * e[0] - sz * e[2];
+            const b = e[5] - sx * e[4] - sz * e[6];
+            const c = e[9] - sx * e[8] - sz * e[10];
+            let low = Infinity;
+            for (const points of p.support) {
+                for (let i = 0; i < points.length; i += 3) {
+                    low = Math.min(low, a * points[i] + b * points[i + 1] + c * points[i + 2]);
+                }
+            }
+            const hop = Math.max(0, t * (p.lift - 4.905 * t));
+            sign.position.set(x, y - low + hop + .002, z);
+            p.still = t >= 1.8;
+            return;
+        }
+        axis.set(p.dz, 0, -p.dx);
         p.spin += 5.35 * Math.sin(p.angle) * dt;
         p.angle += p.spin * dt;
         if (p.angle > FLAT) {
@@ -150,11 +296,20 @@ export function furniture(group, props, space, broken = new Set()) {
             const z = warpZ(b.x, b.z);
             // Endereço estável da peça no calçadão, independente da qualidade gráfica.
             const key = kind.prefix + b.x + ',' + b.z;
-            const item = space.movable(b.x, z, kind.hx, kind.hz, kind.force, (speed, dx, dz) => {
+            const at = { x: b.x, y: b.y, z, ry: b.ry };
+            const item = space.movable(b.x, z, kind.hx, kind.hz, kind.force, (speed, dx, dz, x, hitZ, vehicle) => {
                 broken.add(key);
                 hide();
-                if (!kind.whole) scatter(b, z, kind, speed, dx, dz);
-                else ranges.forEach((r, i) => topple(b, z, r.geometry, saved[i], speed, dx, dz, kind));
+                if (kind.type) {
+                    const cx = THREE.MathUtils.clamp(x - b.x, -kind.hx, kind.hx);
+                    const cz = THREE.MathUtils.clamp(hitZ - z, -kind.hz, kind.hz);
+                    const hit = { speed, dx, dz, cx, cz };
+                    damage.set(key, hit);
+                    if (damage.size > 48) damage.delete(damage.keys().next().value);
+                    ranges.forEach((r, i) => damagePart(key, at, r, saved[i], kind, hit, false, vehicle));
+                    chips(b, z, kind, hit);
+                } else ranges.forEach((r, i) => topple(b, z, r.geometry, saved[i], speed, dx, dz, kind));
+                onHit?.(kind.type ?? (kind === SIGN ? 'placa' : 'leve'), b.x, z, speed);
             }, kind.day);
             let saved;
             function dirty(range) {
@@ -171,11 +326,16 @@ export function furniture(group, props, space, broken = new Set()) {
                 b.broken = true;
                 list.splice(list.indexOf(b), 1);
             }
-            items.push(() => {
+            items.set(key, () => {
                 const absent = broken.has(key);
-                if (absent === !!b.broken) return;
-                space.setBroken(item, absent);
-                if (absent) return hide();
+                if (absent !== !!b.broken) space.setBroken(item, absent);
+                if (absent) {
+                    if (!b.broken) hide();
+                    const hit = damage.get(key);
+                    if (kind.type && hit) ranges.forEach((r, i) => damagePart(key, at, r, saved[i], kind, hit, true));
+                    return;
+                }
+                if (!b.broken) return;
                 if (saved) {
                     ranges.forEach((range, i) => {
                         range.index.array.set(saved[i], range.start);
@@ -190,6 +350,7 @@ export function furniture(group, props, space, broken = new Set()) {
     }
     register(props.benches, BENCH);
     register(props.bins, BIN);
+    if (props.boards) register(props.boards, BOARD);
     if (props.signs) register(props.signs, SIGN);
     if (props.shades) register(props.shades, SHADE);
     if (props.chairs) register(props.chairs, CHAIR);
@@ -203,20 +364,34 @@ export function furniture(group, props, space, broken = new Set()) {
 
     function restore() {
         pieces.length = 0;
-        for (const { mesh: sign } of fallen.splice(0)) {
+        for (const piece of wrecks) release(piece);
+        for (const { mesh: sign } of [...fallen.splice(0), ...wrecks.splice(0)]) {
             sign.removeFromParent();
             sign.geometry.dispose();
         }
         if (mesh) mesh.visible = false;
-        for (const sync of items) sync();
+        for (const [key, sync] of items) if (!damage.has(key)) sync();
+        // Mesma ordem das colisões, inclusive se o setor excedeu o limite.
+        for (const key of damage.keys()) items.get(key)?.();
     }
     if (broken.size) restore();
     return {
         restore,
         setNight(k) {
+            space.dark = k > DUSK;
+            for (const { mesh: m } of wrecks) if (m.userData.day) m.visible = k <= DUSK;
             for (const { mesh: m } of fallen) if (m.userData.day) m.visible = k <= DUSK;
         },
         update(t, dt) {
+            if (!(dt > 0)) return;
+            // Uma colisão em outro setor pode ter descartado o registro
+            // mais antigo. A grade e a malha saem juntas no próximo passo.
+            while (wrecks.length && !damage.has(wrecks[0].key)) discardOldest();
+            for (const piece of wrecks) {
+                if (!piece.advance?.(dt)) continue;
+                if (piece.solid) piece.advance = null;
+                else park(piece);
+            }
             for (const p of fallen) if (!p.still) fall(p, dt);
             if (!pieces.length) return;
             let n = 0;

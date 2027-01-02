@@ -117,3 +117,72 @@ test('um botão só: a sequência mistura socos e chute, e quem caiu leva chute'
     assert.equal(pick(0, 0, { rush: true }), 'frontal');
     for (const combo of [0, 1, 2]) assert.ok(['chao', 'pisao'].includes(pick(combo, 1, { low: true, rush: true })));
 });
+
+const { Luta } = await import('../labs/santos-orla-3d/src/luta.js');
+
+test('o toque no ritmo é guardado antes e depois do contato, mas errar não dá bônus', () => {
+    function chain(late, hit, fresh = true) {
+        let next;
+        const jab = GOLPES.jab;
+        const app = {
+            player: {}, patrol: { punch() {} }, audio: {}, rig: { reducedMotion: true },
+            actionKit: { cast: { close: () => hit }, react() {} }
+        };
+        const fight = Object.assign(Object.create(Luta.prototype), {
+            app, blow: { kind: 'jab', t: jab.at * jab.dur + late, hit: late >= 0 && hit },
+            launch(perfect) { next = perfect; }
+        });
+        fight.attack(fresh);
+        for (let i = 0; i < 30 && fight.blow; i++) {
+            fight.attack(false);
+            fight.swingOn(1 / 60);
+        }
+        return next;
+    }
+    assert.equal(chain(-.04, true), true);
+    assert.equal(chain(.06, true), true);
+    assert.equal(chain(-.04, false), false);
+    assert.equal(chain(.06, true, false), false);
+    assert.equal(chain(.17, true), false);
+});
+
+test('só dois batem e uma queda cancela o golpe em curso', () => {
+    const fighter = x => ({ flee: { x, z: 0, foe: { role: 'briga' } } });
+    const p = fighter(1), q = fighter(2), r = fighter(3);
+    const foes = new Set([q, r, p]), turns = new Set();
+    const fight = Object.assign(Object.create(Luta.prototype), { app: { player: { x: 0, z: 0 } }, foes, turns });
+    fight.chooseTurns();
+    assert.deepEqual([...turns], [p, q]);
+    q.flee.foe.swing = { kind: 'jab' };
+    r.flee.x = .5;
+    fight.chooseTurns();
+    assert.deepEqual([...turns], [q, r], 'o terceiro não ganha um ataque extra ao se aproximar');
+    q.fall = {};
+    fight.chooseTurns();
+    assert.equal(q.flee.foe.swing, null);
+    assert.deepEqual([...turns], [r, p]);
+    p.gone = true;
+    fight.chooseTurns();
+    assert.deepEqual([...turns], [r]);
+    assert.equal(foes.has(p), false);
+    fight.reset();
+    assert.equal(turns.size, 0);
+});
+
+test('o jab acompanha a altura da guarda e não vira de costas ao recuar', () => {
+    for (const scale of [.92, 1.05]) {
+        const human = createHuman({ height: 1.75 }), mesh = human.object;
+        const player = { human, mesh, x: 0, y: 0, z: 0, yaw: 0, speed: 4.5 };
+        const mark = { scale, h: { object: { position: new Vector3(.95, -.03, 0) } }, flee: { foe: { role: 'briga' } } };
+        const blow = { kind: 'jab', t: GOLPES.jab.dur * GOLPES.jab.at - .01, mark };
+        const app = { player, actionKit: {}, patrol: { prison: {} }, time: 1 };
+        const fight = Object.assign(Object.create(Luta.prototype), { app, foes: new Set(), stance: 1, blow, facing: Math.PI / 2 });
+        mesh.rotation.y = -Math.PI / 2;
+        fight.swingOn(.005);
+        fight.body(1 / 60);
+        mesh.updateMatrixWorld(true);
+        const hand = human.bones.handL.getWorldPosition(new Vector3());
+        assert.ok(hand.x > .75 && Math.abs(hand.z) < .05, 'o braço aponta para o alvo');
+        assert.ok(Math.abs(hand.y - (1.52 * scale - .03)) < .05, 'o punho alcança a guarda');
+    }
+});

@@ -20,7 +20,7 @@
  *     com 31 m de altura, giro do mapa; o adro vai da fachada à calçada.
  *   - Fonte do Sapo: espelho d'água retangular de 28,1 × 17,1 m e ponto da fonte, do mapa.
  *   - Aquário Municipal: pegada de 45,4 × 65,5 m na praça entre as duas pistas.
- *   - Deck do Pescador: barra do "T" de 58,9 m (REAL.piers) e haste de 13 m; anda-se nos dois
+ *   - Deck do Pescador: barra do "T" de 58,9 m (REAL.piers) e avanço de 35 m; anda-se nos dois
  *     (`area` em config.js).
  *   - Museu de Pesca: bloco da frente de 61,3 × 16 m (REAL.buildings); ver museu-pesca.js.
  *   - Ponte Edgard Perdigão e os dois píeres do Terminal de Balsas que encostam na orla do
@@ -51,7 +51,7 @@
  *     verde com o letreiro, muro de três óculos, planos vermelho e cinza (tudo pelas fotos),
  *     as alturas, o lado da entrada (voltada para o mar) e o pátio interno — aberto na linha
  *     do canteiro, onde passam os postes e as palmeiras da avenida — são do modelo.
- *   - Deck: largura da barra (10 m; o mapa dá só o eixo), estacas, guarda-corpo de madeira e
+ *   - Deck: largura da barra (8 m), acesso (6 m), módulos de entrada, estacas, corrimão e
  *     postes de dois braços (pela foto); lugar dos pescadores (ANGLERS).
  *   - Museu de Pesca: laterais, fundos e jardim (ver museu-pesca.js).
  *   - Perdigão e terminal: espessura da laje, estacas, guarda-corpo, cabeços e postes. As
@@ -1026,22 +1026,55 @@ function whaleMural(g, w, h) {
 // =========================================================
 // Deck do Pescador (Ponta da Praia): píer em "T" sobre estacas
 // =========================================================
+// Referência: fotos do Turismo Santos (Deck do Pescador). Dimensões dos
+// módulos e cores aproximadas. O corredor central acompanha o eixo do píer.
+function deckEntrance(site, cx, z) {
+    const parts = [];
+    const brick = 0xa85b39, trim = 0xe3dfcd;
+    for (const side of [-1, 1]) {
+        const x = cx + side * 5.2;
+        site.blockers.push({ x0: x - 2.4, x1: x + 2.4, z0: z - 1.9, z1: z + 1.9, h: 3.6 });
+        parts.push(P.box(4.8, 3.55, 3.8, x, Y + 1.775, z, brick),
+            P.box(4.9, .12, 3.9, x, Y + 3.58, z, trim),
+            P.box(4.75, .08, 3.76, x, Y + 3.66, z, 0x463f38));
+        for (const face of [-1, 1]) {
+            const front = z + face * 1.92;
+            for (let i = 1; i <= 13; i++) parts.push(P.box(4.78, .012, .014, x, Y + i * .245, front, 0x80482f));
+            if (side < 0) {
+                for (const d of [-1.12, 1.12]) {
+                    parts.push(P.box(1.22, 2.26, .08, x + d, Y + 1.13, front, 0x393737));
+                    for (let i = 1; i < 9; i++) parts.push(P.box(.98, .028, .12, x + d, Y + i * .105, front, 0x5a5551));
+                }
+            } else {
+                parts.push(P.box(3.9, 1.35, .08, x, Y + 1.76, front, 0x21282a),
+                    P.box(4.16, .1, .58, x, Y + 1.06, front, trim));
+                for (let i = 0; i < 5; i++) parts.push(P.box(3.96, .048, .12, x, Y + 2.38 - i * .08, front, 0x59534b));
+            }
+        }
+    }
+    parts.push(P.box(16.1, .29, 5.6, cx, Y + 2.94, z, trim));
+    for (const side of [-1, 1]) {
+        const sign = site.batch.sign(384, 48, 6.2, .74, (g, w, h) => {
+            g.fillStyle = '#393f40';
+            g.fillRect(0, 0, w, h);
+            g.fillStyle = '#fff5d9';
+            g.font = 'bold 31px Arial, sans-serif';
+            g.fillText('DECK DO PESCADOR', w / 2, h / 2);
+        }, { key: 'deck:entrada', glow: .38 });
+        parts.push(sign.rotateY(side < 0 ? Math.PI : 0).translate(cx, Y + 3.05, z + side * 2.81));
+    }
+    site.batch.add(dressed(parts, .22), null, { real: true });
+}
+
 function deck(site) {
     const { ground, batch } = site;
-    const { x0, x1, z1 } = PLATFORMS[1];
+    const { x0, x1, area } = PLATFORMS[1];
     const { x0: bx0, x1: bx1, z0: bz0, z1: bz1 } = DECK_BAR;
     const zw = (x) => warpZ(x, ZONES.wall);
-    const bcx = (bx0 + bx1) / 2;
-    const bcz = (bz0 + bz1) / 2;
-    // piso de concreto desde a obra que terminou em 2020 (antes era tabuado)
-    const FLOOR = 0xd9d5cb;
-    ground.add(grid(cuts(x0, x1), rows(ZONES.wall, z1), Y, 3), S.concrete, FLOOR);
-    ground.add(real(boxGeo(bx1 - bx0, 0.1, 10, bcx, Y - 0.07, bcz, 3)), S.concrete, FLOOR);
-    // laje e vigas
-    ground.add([
-        real(boxGeo(bx1 - bx0 + 0.3, 0.45, 10.3, bcx, Y - 0.35, bcz, 2.4)),
-        boxGeo(x1 - x0 + 0.3, 0.45, z1 - ZONES.wall, (x0 + x1) / 2, Y - 0.35, (ZONES.wall + z1) / 2, 2.4)
-    ], S.concrete, 0xcfcbc1);
+    // Uma laje contínua de concreto com o mesmo contorno do radar e da colisão.
+    // Só a entrada deixa de recuar 2 m para não sobrepor o piso do calçadão.
+    const outline = area.map(([x, z], i) => [x, i < 2 ? zw(x) - 0.08 : z]);
+    ground.add(slab(outline, Y, 0.56), S.concrete, 0xd9d5cb, true);
 
     const piles = [];
     for (const x of [x0 + 1.7, x1 - 1.7]) for (let z = zw(x) + 3.2; z < bz0 - 1; z += 5) piles.push({ x, y: Y, z });
@@ -1050,24 +1083,54 @@ function deck(site) {
 
     const parts = [];
     const e = 0.12;
-    rail(parts, [x0 + e, zw(x0)], [x0 + e, bz0 + e]);
-    rail(parts, [x1 - e, zw(x1)], [x1 - e, bz0 + e]);
-    rail(parts, [bx0 + e, bz0 + e], [x0 + e, bz0 + e]);
-    rail(parts, [x1 - e, bz0 + e], [bx1 - e, bz0 + e]);
-    rail(parts, [bx0 + e, bz0 + e], [bx0 + e, bz1 - e]);
-    rail(parts, [bx1 - e, bz0 + e], [bx1 - e, bz1 - e]);
-    rail(parts, [bx0 + e, bz1 - e], [bx1 - e, bz1 - e]);
-    batch.add(dressed(parts, 0.35), null, { real: true });
+    rail(parts, [x0 + e, zw(x0)], [x0 + e, bz0 + e], 0xcad2d4);
+    rail(parts, [x1 - e, zw(x1)], [x1 - e, bz0 + e], 0xcad2d4);
+    rail(parts, [bx0 + e, bz0 + e], [x0 + e, bz0 + e], 0xcad2d4);
+    rail(parts, [x1 - e, bz0 + e], [bx1 - e, bz0 + e], 0xcad2d4);
+    rail(parts, [bx0 + e, bz0 + e], [bx0 + e, bz1 - e], 0xcad2d4);
+    rail(parts, [bx1 - e, bz0 + e], [bx1 - e, bz1 - e], 0xcad2d4);
+    rail(parts, [bx0 + e, bz1 - e], [bx1 - e, bz1 - e], 0xcad2d4);
+    // Guarda-corpo metálico e passagens entre os dois blocos da entrada.
+    batch.add(parts.map(g => steel(g, .38)), null, { real: true });
+    deckEntrance(site, (x0 + x1) / 2, Math.min(zw(x0), zw(x1)) - 4.6);
 
-    // vara apoiada no corrimão, linha até a água, balde e caixa de pesca de cada pescador
+    // Só o que ficou no chão vai ao lote estático. Varas, linhas e boias seguem as mãos em pesca.js.
     const gear = [];
-    for (const { x, z, out } of ANGLERS) {
-        const tip = [x + 0.5, Y + 2.7, z + out * 3.1];
-        gear.push(P.tube([[x + 0.34, Y + 0.55, z - out * 0.1], [x + 0.4, Y + 1.12, z + out * 0.5], [x + 0.46, Y + 1.95, z + out * 1.75], tip], 0.011, 0x1d2226, 5));
-        gear.push(P.cyl(0.035, 0.035, 0.07, x + 0.35, Y + 0.74, z + out * 0.02, 0x8b9196, 8).rotateX(0));
-        gear.push(P.tube([tip, [x + 0.52, Y + 0.6, z + out * 3.5], [x + 0.54, -0.2, z + out * 3.7]], 0.0035, 0xdfe6ea, 3));
-        gear.push(P.cyl(0.15, 0.115, 0.27, x - 0.5, Y + 0.135, z - out * 0.15, 0xf0f2f0, 12), P.cyl(0.135, 0.135, 0.01, x - 0.5, Y + 0.2, z - out * 0.15, 0x54707a, 12));
-        gear.push(P.box(0.42, 0.2, 0.24, x - 1.0, Y + 0.1, z - out * 0.1, 0x2f5d8a), P.box(0.43, 0.05, 0.25, x - 1.0, Y + 0.22, z - out * 0.1, 0xe9e4d6));
+    const boxes = [0x186268, 0x2d5279, 0x994435, 0x505f43];
+    for (const { x, z, out, id } of ANGLERS) {
+        const side = id % 3 === 2 ? 1 : -1, bx = x + side * 0.55, bz = z - out * (id % 2 ? 0.17 : 0.05);
+        const tint = boxes[id % boxes.length], pale = 0xeeeade;
+        // Balde aberto com alça, friso e água dentro.
+        gear.push(
+            P.cyl(0.151, 0.116, 0.245, bx, Y + 0.123, bz, pale, 14),
+            P.cyl(0.143, 0.143, 0.008, bx, Y + 0.245, bz, 0x45727b, 14),
+            P.cyl(0.144, 0.14, 0.042, bx, Y + 0.16, bz, tint, 14),
+            P.geo(new THREE.TorusGeometry(0.149, 0.01, 5, 14).rotateX(Math.PI / 2).translate(bx, Y + 0.25, bz), pale),
+            P.geo(new THREE.TorusGeometry(0.154, 0.006, 4, 10, Math.PI).rotateX(-out * 0.65).translate(bx, Y + 0.215, bz), 0x68727a)
+        );
+        site.solids.push({ x: bx, z: bz, r: 0.15 });
+        if (id % 3 !== 2) {
+            // Caixa térmica ou estojo de apetrechos, com pega e duas presilhas.
+            const cx = bx + side * 0.49, cz = z + out * 0.045, h = id % 2 ? 0.32 : 0.17;
+            gear.push(
+                P.box(0.46, h, 0.295, cx, Y + h / 2, cz, tint),
+                P.box(0.48, 0.055, 0.31, cx, Y + h + 0.022, cz, pale),
+                P.box(0.18, 0.02, 0.037, cx, Y + h + 0.094, cz, DARK)
+            );
+            for (const d of [-1, 1]) gear.push(
+                P.box(0.02, 0.045, 0.032, cx + d * 0.08, Y + h + 0.07, cz, DARK),
+                P.box(0.038, 0.077, 0.021, cx + d * 0.155, Y + h - 0.008, cz - out * 0.15, DARK)
+            );
+            site.solids.push({ x: cx, z: cz, r: 0.24 });
+        }
+        if (id % 2) {
+            const tx = x - side * 0.51, tz = z + out * 0.16;
+            gear.push(
+                steel(P.cyl(0.054, 0.058, 0.245, tx, Y + 0.123, tz, 0xa2adb3, 10)),
+                P.cyl(0.05, 0.055, 0.062, tx, Y + 0.275, tz, DARK, 10),
+                P.cyl(0.039, 0.029, 0.058, tx + 0.15, Y + 0.03, tz, tint, 8)
+            );
+        }
     }
     batch.add(dressed(gear, 0.2), null, { real: true, small: true, ghost: true });
 

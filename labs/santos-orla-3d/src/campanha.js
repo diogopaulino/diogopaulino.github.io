@@ -12,6 +12,9 @@
  */
 export const DEBT = 2500;
 export const RENT = { every: 180, value: 40 };
+/** Última balsa: tempo de jogo para as três paradas. */
+export const FERRY = 200;
+export const FERRY_TIME = Math.floor(FERRY / 60) + ' min ' + FERRY % 60 + ' s';
 
 export const ACTS = [
     { name: 'Cem contos', ids: ['chegada', 'resgate', 'cobranca'] },
@@ -35,7 +38,7 @@ export const BRIEF = {
     chegada: {
         why: 'Seu avô deixou R$ 100, a pistola dele e um quiosque penhorado. Brandão quer R$ 2.500 até o fim da temporada. Dani, da rádio, sabe quem pode ajudar.',
         todo: ['Encontre Dani no calçadão do Gonzaga', 'Corra atrás de quem levar o gravador', 'Ganhe a briga e devolva o gravador'],
-        tip: { keys: 'Shift dispara · J ataca · recuar defende', touch: 'Segure Correr para disparar. O punho ataca: socos e chutes saem em sequência. Recuar defende.' }, prize: 'R$ 80'
+        tip: { keys: 'Shift corre · J ataca · recuar defende', touch: 'Segure Correr para disparar. O punho ataca: socos e chutes saem em sequência. Recuar defende.' }, prize: 'R$ 80'
     },
     resgate: {
         why: 'O mar puxou dois banhistas em frente ao Posto 3 e o salva-vidas está longe. Quem salva gente fica conhecido na praia.',
@@ -45,7 +48,7 @@ export const BRIEF = {
     cobranca: {
         why: 'Os cobradores de Brandão tomam dinheiro de quem vende na praia. Hoje é a vez do Tonho do pastel, amigo do seu avô.',
         todo: ['Fale com Tonho no calçadão do Boqueirão', 'Derrube os três cobradores', 'Aguente o reforço e fale com Tonho'],
-        tip: { keys: 'Apertar J ou K no instante do impacto bate mais forte', touch: 'Tocar de novo no instante do impacto bate mais forte.' }, prize: 'R$ 150'
+        tip: { keys: 'Aperte J de novo no instante do impacto para bater mais forte', touch: 'Toque no punho de novo no instante do impacto para bater mais forte.' }, prize: 'R$ 150'
     },
     placa: {
         why: 'Dois táxis usam a mesma placa e o pai de Dani foi detido no lugar do outro. Uma foto prova onde ele estava.',
@@ -54,7 +57,7 @@ export const BRIEF = {
     },
     expresso: {
         why: 'A equipe de Dani grava na última balsa e o equipamento ficou pelo caminho. Brandão não quer essa reportagem no ar.',
-        todo: ['Pare no Museu de Pesca e pegue a câmera', 'Pegue as lentes na Ponte dos Práticos', 'Chegue à balsa antes de ela partir, com a polícia atrás'],
+        todo: ['Pare em frente ao Museu de Pesca e pegue a câmera', 'Pegue as lentes na Ponte dos Práticos', 'Pare no terminal de balsas antes da partida. Tempo total de ' + FERRY_TIME],
         tip: { keys: 'Cada batida custa 8 s · Espaço puxa o freio de mão', touch: 'Cada batida custa 8 s. Freie antes do círculo.' }, prize: 'R$ 180'
     },
     mare: {
@@ -114,7 +117,7 @@ export const BRIEF = {
     },
     marlimpo: {
         why: 'A maré trouxe garrafa, sacola e isopor para a Ponta da Praia. O pessoal da canoagem paga quem ajudar a tirar tudo de lá.',
-        todo: ['Reme em pé até cada lixo que a seta mostrar', 'Passe por cima para recolher', 'Junte os oito antes de 3 minutos'],
+        todo: ['Reme em pé até cada lixo que a seta mostrar', 'Passe por cima para recolher', 'Junte pelo menos quatro em 3 minutos. Os oito valem bônus'],
         tip: { keys: 'Shift rema forte · solte antes de virar', touch: 'Remar forte ganha tempo nas retas. Solte antes de virar.' }, prize: 'Até R$ 130'
     },
     remada: {

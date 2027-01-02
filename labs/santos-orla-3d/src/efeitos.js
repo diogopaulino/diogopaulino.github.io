@@ -2,7 +2,7 @@
  * Marcas e partículas do que o jogador provoca. Lotes reutilizáveis, posições no mundo.
  *   borracha   rastro dos pneus na derrapagem (e sulco claro na areia), some em 15 s
  *   fumaça     pneu, poeira de terra e areia, cano da arma, motor avariado (dano > 55%)
- *   cacos      vidro, cápsulas, reboco e lascas: caem a 9,81 m/s² e quicam uma vez
+ *   cacos      vidro, cápsulas, reboco e lascas: caem a 9,81 m/s² e quicam até duas vezes
  *   furos      marca de bala em parede e chão, as 40 mais recentes
  *   faíscas    metal contra metal
  *   sangue     gotas que mancham onde caem e poça que se abre em 25 s sob quem não levanta; as 70
@@ -10,8 +10,29 @@
  */
 import * as THREE from 'three';
 import { groundY, unwarpZ, worldGroundY } from './config.js';
+import { carSpecs } from './cars.js';
+import { BUS, twoWheels } from './frota.js';
+import { FRONT, REAR } from './tiros.js';
+import { velocity } from './livre.js';
 
-const REAR = [.68, .92, .76, 3.25]; // distância do eixo traseiro ao para-choque, em cars.js
+const GLASS = [0.62, 0.78, 0.76];
+const carry = {};
+
+// Grão temperado com arestas irregulares e faces inclinadas que piscam ao girar.
+// Compartilha o limite de 90 fragmentos com estojos, pó e lascas de concreto.
+function glassGrain() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([
+        -.5, 0, -.24, -.08, 0, -.55, .46, 0, -.32, .48, 0, .36, -.29, 0, .47,
+        .06, .08, -.12, -.08, -.08, .1
+    ], 3));
+    const index = [];
+    for (let i = 0; i < 5; i++) index.push(5, (i + 1) % 5, i, 6, i, (i + 1) % 5);
+    g.setIndex(index);
+    const shards = g.toNonIndexed();
+    shards.computeVertexNormals();
+    return shards;
+}
 const forward = new THREE.Vector3(0, 0, 1);
 
 // Texturas locais com transparência nas bordas. Os sulcos percorrem a roda,
@@ -75,6 +96,9 @@ export class Efeitos {
         this.smoke = batch(app.scene, 'fumaca', 72, new THREE.PlaneGeometry(), { map: texture(true) });
         this.sparks = batch(app.scene, 'faiscas', 18, new THREE.BoxGeometry(), { blending: THREE.AdditiveBlending });
         this.chips = batch(app.scene, 'cacos', 90, new THREE.BoxGeometry(), {}, THREE.MeshLambertMaterial);
+        this.grains = batch(app.scene, 'vidro', 90, glassGrain(), {
+            specular: 0xefffff, shininess: 65
+        }, THREE.MeshPhongMaterial);
         this.holes = batch(app.scene, 'furos', 40, new THREE.CircleGeometry(1, 10), {
             color: 0x14110f, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
         });
@@ -100,7 +124,7 @@ export class Efeitos {
         for (const p of this.shards) p.life = 0;
         this.shard = this.hole = 0;
         this.spots.length = 0;
-        for (const mesh of [this.rubber, this.smoke, this.sparks, this.chips, this.holes, this.stains]) {
+        for (const mesh of [this.rubber, this.smoke, this.sparks, this.chips, this.grains, this.holes, this.stains]) {
             mesh.count = 0;
             mesh.visible = false;
         }
@@ -114,16 +138,44 @@ export class Efeitos {
 
     chip(x, y, z, vx, vy, vz, size, tone, alpha = 1, life = 1.6, long = 1) {
         const p = this.shards[this.shard++ % this.shards.length];
-        Object.assign(p, { x, y, z, vx, vy, vz, size, tone, alpha, life, long, wet: false, spin: Math.random() * 6, floor: worldGroundY(x, z) + size * 0.5, hops: 0 });
+        Object.assign(p, { x, y, z, vx, vy, vz, size, tone, alpha, life, long, wet: false, spin: Math.random() * 6, hops: 0 });
     }
 
     /** Vidro lateral ou para-brisa estourado. */
-    glass(x, y, z, n = 26) {
-        for (let i = 0; i < n; i++) {
-            const a = Math.random() * 6.28, v = 0.5 + Math.random() * 1.9;
-            this.chip(x, y + (Math.random() - 0.5) * 0.35, z, Math.cos(a) * v, 0.4 + Math.random() * 1.4, Math.sin(a) * v,
-                0.014 + Math.random() * 0.022, [0.62, 0.78, 0.76], 0.85, 2.4 + Math.random());
+    glass(x, y, z, n = 26, dx = 0, dz = 0, car = null) {
+        if (car) {
+            // O vidro já viaja com a carroceria. Soma a rotação da janela em torno do centro.
+            velocity(car, carry);
+            dx += carry.x + carry.w * (z - car.z);
+            dz += carry.z - carry.w * (x - car.x);
         }
+        const laminated = n <= 9;
+        for (let i = 0; i < n; i++) {
+            const a = Math.random() * 6.28, v = 0.5 + Math.random() * (laminated ? .65 : 2.2);
+            this.chip(x, y + (Math.random() - 0.5) * (laminated ? .05 : .31), z, Math.cos(a) * v + dx, 0.12 + Math.random() * 1.5, Math.sin(a) * v + dz,
+                (laminated ? .008 : .015) + Math.random() * (laminated ? .009 : .024), GLASS, 0.72, 2.4 + Math.random(), 0.75 + Math.random());
+        }
+    }
+
+    /** O laminado segura quase todos os cacos. O temperado espalha para fora da janela. */
+    windowBurst(c) {
+        const pane = c.burst & -c.burst;
+        c.burst &= ~pane;
+        const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+        const body = carSpecs(c.kind), bus = c.kind === BUS;
+        const side = pane > REAR ? pane < (bus ? 1024 : 16) ? 1 : -1 : 0;
+        const end = side ? 0 : pane === FRONT ? 1 : -1;
+        const bay = bus && side ? (Math.log2(pane) - 2) % 8 : 0;
+        const u = bus ? side ? -5.07 + bay * 1.44 : end * c.len * .5 :
+            side ? (pane & 20 ? .3 : -.7) : end > 0 ? c.len * .16 : c.len * (body.cab?.[0] ?? (c.kind === 1 ? -.55 : -.9)) * .5;
+        const w = side * c.wid * .46 + (pane === FRONT ? (((c.holes >> 1) & 15) / 15 - .5) * c.wid : 0);
+        const x = c.x + u * sn + w * cs, z = c.z + u * cs - w * sn;
+        if ((x - this.app.camera.position.x) ** 2 + (z - this.app.camera.position.z) ** 2 > 3600) return;
+        const height = pane === FRONT ? body.belt + ((c.holes >>> 5) & 7) / 7 * (bus ? 1.3 : .6) :
+            bus ? (side ? 2.05 : 2.34) : body.belt + .23;
+        this.glass(x, c.y + height, z, pane === FRONT ? 7 : 34,
+            end * sn + side * cs, end * cs - side * sn, c);
+        this.app.audio?.glass?.(pane === FRONT ? 'trinca' : 'estoura', height);
     }
 
     /** Respingo na direção do golpe. `amount` de 0,3 (soco) a 1,3 (tiro). */
@@ -152,6 +204,7 @@ export class Efeitos {
             p.wash = (p.wash || 0) + rain * dt / 20;
             if (p.wash >= 1) continue;
             const s = p.from + (p.size - p.from) * (1 - (1 - Math.min(1, p.age / p.time)) ** 2);
+            this.spots[n] = p;
             this.bit.position.set(p.x, groundY(p.x, unwarpZ(p.x, p.z)) + 0.014 + (n % 8) * 0.0006, p.z);
             this.bit.rotation.set(0, p.turn, 0);
             this.bit.scale.set(s, 1, s * p.long);
@@ -160,7 +213,7 @@ export class Efeitos {
             const dry = Math.min(1, p.age / 40);
             mesh.geometry.attributes.color.setXYZW(n++, 0.12 - 0.07 * dry, 0.005 + 0.01 * dry, 0.006 + 0.005 * dry, 0.9 * (1 - p.wash));
         }
-        this.spots = this.spots.filter((p) => !(p.wash >= 1));
+        this.spots.length = n;
         mesh.count = n;
         mesh.visible = n > 0;
         if (n) mesh.geometry.attributes.color.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
@@ -207,14 +260,15 @@ export class Efeitos {
     // velocidade. Uma saída do asfalto, troca de carro ou teleporte quebra a linha.
     brake(c) {
         const s = Math.sin(c.yaw), k = Math.cos(c.yaw);
-        const rear = c.len / 2 - REAR[c.kind];
+        const body = carSpecs(c.kind), bike = twoWheels(c);
+        const rear = bike ? -body.back : c.len / 2 - body.rear;
         const x = c.x - rear * s, z = c.z - rear * k;
         const gap = Math.hypot(x - this.x, z - this.z);
         if (this.grip && gap < .55) return;
         if (this.grip && gap < 4) {
             const tracks = this.rubber;
             const width = c.wid * .41;
-            for (let side = -1; side <= 1; side += 2) {
+            for (let side = bike ? 0 : -1; side <= 1; side += 2) {
                 const x0 = this.x + this.k * width * side, z0 = this.z - this.s * width * side;
                 const x1 = x + k * width * side, z1 = z - s * width * side;
                 const bit = this.bit;
@@ -222,7 +276,7 @@ export class Efeitos {
                 const loose = c.surface && c.surface.mu < .8;
                 bit.position.set(mx, groundY(mx, unwarpZ(mx, mz)) + .012, mz);
                 bit.rotation.set(0, Math.atan2(x1 - x0, z1 - z0), 0);
-                bit.scale.set(c.kind === 3 ? .3 : .2, 1, Math.hypot(x1 - x0, z1 - z0) + .012);
+                bit.scale.set(bike ? body.tyre * 2 : c.kind === BUS ? .3 : .2, 1, Math.hypot(x1 - x0, z1 - z0) + .012);
                 bit.updateMatrix();
                 const i = this.mark++ % this.ages.length;
                 tracks.setMatrixAt(i, bit.matrix);
@@ -260,11 +314,7 @@ export class Efeitos {
             this.sparks.visible = true;
             this.lock = .46;
             this.puffAt(this.sx, this.sy, this.sz, { size: .3, grow: 1.6, alpha: .22 * this.power, vy: .5 });
-            if (c.impact > 8) {
-                this.glass(c.hitX, c.y + .75, c.hitZ, 10 + Math.floor(20 * this.power));
-                this.app.audio?.glass?.();
-                this.app.talk?.comment('batida', c.hitX, c.hitZ);
-            }
+            if (c.impact > 8) this.app.talk?.comment('batida', c.hitX, c.hitZ);
             return;
         }
         const side = c.scrapeT > .3 ? Math.sign(c.steer) * c.wid * .5 : 0;
@@ -289,13 +339,16 @@ export class Efeitos {
         if (same && !c.bounce && !c.victimImpact && (skid || locked)) this.brake(c);
         else this.grip = false;
         if (c) {
+            while (c.burst) this.windowBurst(c);
             // Só uma colisão registrada entre veículos gera faíscas. O indicador
             // genérico de impacto também cobre pedestres, ciclistas e mobiliário.
             const rear = same && c.rearDent > this.rearDent;
-            if (!this.lock && !c.victimImpact && c.impact > 2.5 && (c.faultImpact > 2.5 || rear)) this.strike(c, rear);
+            if (!this.lock && !c.victimImpact && c.impact > 2.5 && (c.surface ? c.hitX !== undefined || rear : c.faultImpact > 2.5 || rear)) this.strike(c, rear);
             this.speed = c.v;
             this.rearDent = c.rearDent;
         }
+        const wrecks = this.app.driver.traffic?.wrecks;
+        if (wrecks) for (const w of wrecks) if (w.active) while (w.burst) this.windowBurst(w);
         this.car = c;
         if (this.rubber.visible) {
             let alive = false;
@@ -340,38 +393,51 @@ export class Efeitos {
     }
 
     updateChips(dt) {
-        const mesh = this.chips;
-        let n = 0;
+        this.chips.count = this.grains.count = 0;
         for (const p of this.shards) {
             if (p.life <= 0) continue;
             p.life -= dt;
-            p.vy -= 9.81 * dt;
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-            p.z += p.vz * dt;
-            if (p.y < p.floor) {
-                p.y = p.floor;
-                if (p.wet) {
-                    this.stain(p.x, p.z, 0.05 + Math.random() * 0.09);
-                    p.life = 0;
-                    continue;
+            const thin = p.tone === GLASS;
+            if (p.hops < 3) {
+                if (thin) {
+                    // Resistência quadrática do ar sobre lascas leves: dv/dt = −0,05 |v|v.
+                    const drag = 1 / (1 + .05 * Math.hypot(p.vx, p.vz) * dt);
+                    p.vx *= drag;
+                    p.vz *= drag;
                 }
-                const go = p.hops++ < 2 ? .35 : 0;
-                p.vy = -p.vy * go;
-                p.vx *= go;
-                p.vz *= go;
-            } else p.spin += dt * 14;
+                p.x += p.vx * dt;
+                p.y += (p.vy - 4.905 * dt) * dt;
+                p.z += p.vz * dt;
+                p.vy -= 9.81 * dt;
+                const floor = worldGroundY(p.x, p.z) + (thin ? .006 : p.size * .5);
+                if (p.y < floor) {
+                    p.y = floor;
+                    if (p.wet) {
+                        this.stain(p.x, p.z, 0.05 + Math.random() * 0.09);
+                        p.life = 0;
+                        continue;
+                    }
+                    const go = p.hops++ < 2 ? .35 : 0;
+                    p.vy = -p.vy * go;
+                    p.vx *= go;
+                    p.vz *= go;
+                } else {
+                    p.spin += dt * (thin ? 10 + 360 * p.size : 14);
+                }
+            }
             this.bit.position.set(p.x, p.y, p.z);
-            this.bit.rotation.set(p.spin, p.spin * .7, 0);
+            this.bit.rotation.set(thin && p.hops >= 3 ? 0 : p.spin, p.spin * .7, 0);
             this.bit.scale.set(p.size, p.size, p.size * p.long);
             this.bit.updateMatrix();
-            mesh.setMatrixAt(n, this.bit.matrix);
-            mesh.geometry.attributes.color.setXYZW(n++, ...p.tone, p.alpha * Math.min(1, Math.max(0, p.life) * 3));
+            const mesh = thin ? this.grains : this.chips;
+            mesh.setMatrixAt(mesh.count, this.bit.matrix);
+            mesh.geometry.attributes.color.setXYZW(mesh.count++, ...p.tone, p.alpha * Math.min(1, Math.max(0, p.life) * 3));
         }
-        mesh.count = n;
-        mesh.visible = n > 0;
-        if (!n) { this.shard = 0; return; }
-        mesh.geometry.attributes.color.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
+        for (const mesh of [this.chips, this.grains]) {
+            mesh.visible = mesh.count > 0;
+            if (mesh.visible) mesh.geometry.attributes.color.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
+        }
+        if (!this.chips.count && !this.grains.count) this.shard = 0;
     }
 
     updateSmoke(dt) {

@@ -195,6 +195,8 @@ export class Driver {
         const car = this.traffic.drive(dt, input);
         player.drive(car, dt);
         if (car.impact > 1.5) audio.bump(car.impact);
+        if (car.impact > 4 && (car.hitX !== undefined || car.rearImpact > 4 || car.victimImpact))
+            this.app.world.parts.life?.impact?.(car.hitX ?? car.x, car.hitZ ?? car.z, car.impact);
         const { truce } = this.app.missions;
         if (truce) car.faultImpact = 0;
         if (car.impact > 9 && !truce) this.app.brawl.hurt((car.impact - 9) * 3.2, 0, 0);
@@ -270,11 +272,10 @@ export class Driver {
             detail = `${step} · ${instruction}`;
             title = fare.drop.name;
         } else if (this.app.missions.id === 'expresso') {
-            const goal = this.app.missions.target;
-            const d = goal.x - car.x;
-            title = goal.name;
-            detail = car.dir < 0 ? 'Dê meia-volta' : Math.abs(d) <= 12 ? 'Pare aqui' :
-                d < 0 ? `Dê ré por ${Math.round(-d)} m` : `Parada · ${Math.round(d)} m`;
+            const m = this.app.missions;
+            const zone = m.ferryZone(car);
+            title = m.target.name;
+            detail = zone === 'ahead' ? 'Parada · ' + Math.round(m.target.x - car.x) + ' m' : m.ferryInstruction(car, zone);
         } else if (this.app.missions.id === 'placa' && !this.app.missions.target) {
             detail = 'Placa fria';
             title = this.app.patrol.active ? 'Despiste a patrulha' : 'Saia da Concha';

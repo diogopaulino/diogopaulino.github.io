@@ -8,6 +8,21 @@ const { StaticBatch } = await import('../labs/santos-orla-3d/src/batch.js');
 
 const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+test('a placa da Ilha das Palmas aproveita uma faixa livre menor que 160 × 100', () => {
+    const batch = new StaticBatch();
+    // Simula a chegada à ilha com o contorno cheio e duas placas de setores já desmontados.
+    batch.skyline = [{ x: 0, y: batch.canvas.height, w: batch.canvas.width }];
+    batch.vacant.push({ x: 20, y: 2, w: 224, h: 96 }, { x: 20, y: 100, w: 128, h: 100 });
+    let draws = 0;
+    const board = () => batch.sign(640, 400, 1.9, 1.19, () => draws++, { key: 'palmas-placa' });
+    board();
+    board();
+    const slot = batch.signs.get('palmas-placa');
+    assert.equal(draws, 1);
+    assert.deepEqual([slot.x, slot.y, slot.w, slot.h], [20, 2, 153, 96]);
+    assert.ok(batch.vacant.every(r => !overlap(slot, r)));
+});
+
 test('o atlas devolve o espaço dos trechos desmontados e nunca apaga placa em uso', () => {
     const batch = new StaticBatch();
     const warn = console.warn;

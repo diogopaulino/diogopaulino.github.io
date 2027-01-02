@@ -16,9 +16,8 @@ import { LANDMARKS, S0, N0, onIsland } from './config.js';
 import { paintChart, chartAt } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
-const PIN = 27; // diâmetro e folga de um marcador (px)
+const PIN = 46; // diâmetro e folga de um marcador (px)
 const TAP = 34;
-const LANES = [-1, 1, -2, 2, -3, 3, -4, 4, -5, 5];
 const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const INDEX = new Map(SPOTS.map((s) => [s.id, plain([s.name, s.short, s.author, s.year, s.blurb, CATEGORIES[s.cat].label].join(' '))]));
 const metaOf = (spot) => [spot.year, spot.author].filter(Boolean).join(' · ');
@@ -121,8 +120,16 @@ export class CityGuide {
         const box = $('chartPins');
         const w = box.clientWidth;
         const h = box.clientHeight;
-        if (!w) return;
-        const used = [];
+        if (!w || !h) return;
+        // Reservar uma grade antes de distribuir os pontos evita que os
+        // últimos locais da Ponta da Praia fiquem sem espaço no celular.
+        const slots = [];
+        const cols = Math.floor(w / PIN), rows = Math.floor((h - 8) / PIN);
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                slots.push({ x: (c + .5) * w / cols, y: 8 + (r + .5) * (h - 8) / rows });
+            }
+        }
         SPOTS.forEach((spot, i) => {
             const pin = this.pins[i];
             pin.hidden = !this.list.includes(spot);
@@ -130,21 +137,17 @@ export class CityGuide {
             const [fx, fy] = chartAt(spot.lx, spot.lz);
             const px = fx * w;
             const py = fy * h;
-            let at = null;
-            for (const lane of LANES) {
-                for (const slide of [0, -0.5, 0.5, -1, 1]) {
-                    const x = Math.min(w - 14, Math.max(14, px + slide * PIN));
-                    const y = py + lane * PIN;
-                    if (y < 30 || y > h - 16) continue;
-                    if (used.some((u) => Math.abs(u.x - x) < PIN && Math.abs(u.y - y) < PIN - 1)) continue;
-                    const cost = Math.abs(lane) + Math.abs(slide) * 0.7;
-                    if (!at || cost < at.cost) at = { x, y, cost };
-                }
+            let index = 0, best = Infinity;
+            for (let k = 0; k < slots.length; k++) {
+                const dx = Math.abs(slots[k].x - px), dy = Math.abs(slots[k].y - py);
+                // Prefira hastes curtas e preserve a faixa da avenida para o jogador.
+                const cost = dx * 1.4 + dy + (dy < 28 ? 150 : 0);
+                if (cost < best) { index = k; best = cost; }
             }
-            at ||= { x: px, y: py };
-            used.push(at);
+            const [at] = slots.splice(index, 1);
             pin.at = at;
-            pin.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+            pin.style.left = at.x.toFixed(1) + 'px';
+            pin.style.top = at.y.toFixed(1) + 'px';
             pin.style.setProperty('--stem', `${Math.hypot(px - at.x, py - at.y).toFixed(1)}px`);
             pin.style.setProperty('--lean', `${(Math.atan2(at.x - px, py - at.y) * 180 / Math.PI).toFixed(1)}deg`);
             pin.classList.toggle('is-west', at.x < 90);
@@ -441,7 +444,7 @@ export class CityGuide {
         on('spotGrid', 'click', pick);
         on('spotNear', 'click', pick);
         on('chartPins', 'click', (e) => {
-            if (e.detail === 0) return pick(e); // teclado: o próprio botão em foco
+            if (e.target.closest('.pin')) return pick(e);
             const box = $('chartPins').getBoundingClientRect();
             const away = (pin) => Math.hypot(pin.at.x - (e.clientX - box.left), pin.at.y - (e.clientY - box.top));
             const best = this.pins.filter((pin) => !pin.hidden && pin.at).sort((a, b) => away(a) - away(b))[0];
@@ -500,7 +503,7 @@ export class CityGuide {
                 if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) sheet.close();
             });
         }
-        window.addEventListener('resize', () => { if (this.sheet.open) this._layoutPins(); });
+        new ResizeObserver(() => { if (this.sheet.open) this._layoutPins(); }).observe($('chartPins'));
         window.addEventListener('hashchange', () => this.openHash());
         window.addEventListener('pagehide', () => this.voice.stop());
     }

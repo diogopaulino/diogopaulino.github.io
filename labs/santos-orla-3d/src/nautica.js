@@ -230,13 +230,13 @@ export class Nautica {
         if (pay) transact(a, 'Onda no Quebra-Mar', pay);
         else if (best) a.saveSettings();
         if (score >= 5) a.audio.chime(false);
-        if (this.job === 'bateria') this.scores.push(score);
+        if (this.job === 'bateria') this.scoreWave(score);
     }
 
     wipe({ reason, wave }) {
         this.app.audio.water?.('wipe');
         this.app.audio.bump(4);
-        if (wave && this.job === 'bateria') this.scores.push(wave.score);
+        if (wave && this.job === 'bateria') this.scoreWave(wave.score);
         this.show('Caldo', wave && wave.score >= 0.5 ? `${reason} · nota ${real(wave.score)}` : reason, 2.4, 'bail');
     }
 
@@ -322,8 +322,8 @@ export class Nautica {
         if (id === 'bateria') this.sea.place(r.x, shoreline(r.x) + 86);
         this.left = { bateria: HEAT, marlimpo: SWEEP, remada: LAP }[id].time;
         this.count = 0;
-        this.scores = [];
-        this.side = null;
+        this.first = this.second = 0;
+        this.along = null;
         if (id === 'marlimpo') this.litter();
         if (id === 'remada') this.buoys();
     }
@@ -348,9 +348,14 @@ export class Nautica {
     }
 
     buoys() {
-        const geo = (this.cone ??= P.merge([P.cyl(0.24, 0.42, 1, 0, 0.35, 0, 0xffffff, 16), P.cyl(0.4, 0.43, 0.14, 0, -0.02, 0, 0xdddddd, 16), P.sphere(0.14, 0, 0.92, 0, 0xffffff)]));
-        this.props = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), GATES.length * 2);
-        this.props.frustumCulled = false;
+        // Ao repetir o percurso, recoloque as mesmas instâncias e seus buffers.
+        if (!this.gates) {
+            const geo = P.merge([P.cyl(0.24, 0.42, 1, 0, 0.35, 0, 0xffffff, 16), P.cyl(0.4, 0.43, 0.14, 0, -0.02, 0, 0xdddddd, 16), P.sphere(0.14, 0, 0.92, 0, 0xffffff)]);
+            this.gates = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), GATES.length * 2);
+            this.gates.frustumCulled = false;
+        }
+        this.colored = -1;
+        this.props = this.gates;
         this.app.scene.add(this.props);
     }
 
@@ -364,11 +369,15 @@ export class Nautica {
         return best;
     }
 
-    /** As duas melhores ondas. */
-    get total() {
-        const [a = 0, b = 0] = [...this.scores].sort((m, n) => n - m);
-        return Math.round((a + b) * 10) / 10;
+    /** O placar só muda ao fechar uma onda. Guarde as duas maiores inclusive em empate. */
+    scoreWave(score) {
+        if (score > this.first) {
+            this.second = this.first;
+            this.first = score;
+        } else if (score > this.second) this.second = score;
     }
+
+    get total() { return Math.round((this.first + this.second) * 10) / 10; }
 
     task(dt) {
         const m = this.app.missions;
@@ -412,30 +421,39 @@ export class Nautica {
     remada(m) {
         const p = this.app.player, t = this.app.time;
         const o = (this.dummy ??= new THREE.Object3D()), c = (this.tint ??= new THREE.Color());
+        const recolor = this.colored !== this.count;
         GATES.forEach((g, i) => {
-            for (const s of [0, 1]) {
+            for (let s = 0; s < 2; s++) {
                 const k = s ? LAP.half : -LAP.half;
                 const x = g.x + Math.cos(g.yaw) * k, z = g.z - Math.sin(g.yaw) * k;
                 o.position.set(x, this.sea.water.faceAt(x, z, t), z);
                 o.rotation.set(0.1 * Math.sin(t * 1.3 + i + s), 0, 0.1 * Math.cos(t * 1.1 + i));
                 o.updateMatrix();
                 this.props.setMatrixAt(i * 2 + s, o.matrix);
-                this.props.setColorAt(i * 2 + s, c.set(i < this.count ? 0x6f8a90 : i === this.count ? 0x35e0a1 : 0xff6a2b));
+                if (recolor) this.props.setColorAt(i * 2 + s, c.set(i < this.count ? 0x6f8a90 : i === this.count ? 0x35e0a1 : 0xff6a2b));
             }
         });
-        this.props.instanceMatrix.needsUpdate = this.props.instanceColor.needsUpdate = true;
+        this.props.instanceMatrix.needsUpdate = true;
+        if (recolor) {
+            this.props.instanceColor.needsUpdate = true;
+            this.colored = this.count;
+        }
         const g = GATES[this.count];
         const dx = p.x - g.x, dz = p.z - g.z;
         const along = dx * Math.sin(g.yaw) + dz * Math.cos(g.yaw), side = dx * Math.cos(g.yaw) - dz * Math.sin(g.yaw);
-        if (this.side !== null && this.side < 0 && along >= 0 && Math.abs(side) < LAP.half) {
+        // Interpole a posição lateral no instante em que cruza a linha. Testar o
+        // fim do quadro apenas erra nas diagonais que passam rente à boia.
+        const crossing = this.along < 0 && along >= 0;
+        if (crossing && Math.abs(this.side + (side - this.side) * (-this.along / (along - this.along))) < LAP.half) {
             this.count++;
-            this.side = null;
+            this.along = null;
             this.app.audio.chime(false);
             if (this.count === GATES.length) return this.win(m, LAP.time - this.left <= LAP.fast ? LAP.best : LAP.prize);
             this.show(`Portão ${this.count} de ${GATES.length}`, clock(LAP.time - this.left), 1.4);
             return;
         }
-        this.side = along;
+        this.along = along;
+        this.side = side;
         m.display(`Portão ${this.count + 1} de ${GATES.length}`, along > 1.5 && Math.hypot(dx, dz) < 20 ? 'Passou por fora: volte e cruze entre as boias' : 'Cruze entre as boias verdes', clock(this.left));
         m.alert(this.left < 25);
         if (this.left <= 0) m.failed({ id: 'remada', step: 0 }, `O tempo acabou no portão ${this.count + 1} de ${GATES.length}. Rema forte nas retas e solta antes de virar.`);
