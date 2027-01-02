@@ -27,8 +27,8 @@ const DATA = [
         id: 'porchat', cat: 'natureza', name: 'Ilha Porchat',
         short: 'Ilha Porchat', year: '', author: '',
         at: [-1450, 1150, 110], arrive: [60, 120], view: [[-420, 30, 500], [-1450, 50, 1150], 30],
-        blurb: 'Morro habitado em São Vicente que só vira ilha quando a maré sobe.',
-        story: 'O nome vem da família Porchat, dona do lugar no século 19. A ilha teve casas de veraneio, um cassino e, nos anos 1980 e 1990, discotecas. Hoje é um bairro de moradores. No alto, a 76 metros, fica o monumento de Oscar Niemeyer pelos 500 anos do Descobrimento, inaugurado em 2002, com vista para as praias de Santos e São Vicente.',
+        blurb: 'Morro habitado em São Vicente, ligado à praia por uma avenida.',
+        story: 'O nome vem da família Porchat, dona do lugar no século 19. A ilha teve casas de veraneio, um cassino e, nos anos 1980 e 1990, discotecas. Hoje é um bairro de moradores. Antes da avenida, o morro virava ilha quando a maré subia. No alto, a 76 metros, fica o monumento de Oscar Niemeyer pelos 500 anos do Descobrimento, inaugurado em 2002, com vista para as praias de Santos e São Vicente.',
         fact: 'Antes de se chamar Porchat, ela foi ilha do Mudo, das Cobras e das Cabras.',
         sources: [['Wikipédia: Ilha Porchat', 'https://pt.wikipedia.org/wiki/Ilha_Porchat']]
     },
@@ -65,7 +65,7 @@ const DATA = [
         at: [632, 232, 9], arrive: [623, 76], view: [[560, 46, 150], [620, 2, 300], 58],
         blurb: 'Parque sobre o mar, construído na plataforma do emissário de esgoto da cidade.',
         story: 'O emissário submarino foi inaugurado em 21 de julho de 1978, com a presença do presidente Ernesto Geisel, para levar o esgoto de Santos e São Vicente para longe da praia. A plataforma da obra passou cerca de 30 anos sem uso definido. Em 26 de janeiro de 2009 ela virou parque, com projeto de Ruy Ohtake e o nome de Roberto Mário Santini, que dirigiu o jornal A Tribuna.',
-        fact: 'A tubulação que leva o esgoto para o alto-mar tem 4,9 quilômetros.',
+        fact: 'A tubulação que leva o esgoto para o alto-mar tem cerca de 4,5 quilômetros.',
         sources: [['Novo Milênio: Geisel inaugura emissário', 'https://www.novomilenio.inf.br/santos/h0282.htm'], ['Novo Milênio: o parque municipal', 'https://www.novomilenio.inf.br/santos/h0282i.htm'], ['Turismo Santos: parque', 'https://www.turismosantos.com.br/pt-br/content/parque-municipal-roberto-m%C3%A1rio-santini']]
     },
     {
@@ -221,8 +221,9 @@ const DATA = [
         short: 'Concha Acústica', year: '1981', author: 'Carlos Prates',
         at: [2822, 49, 9], arrive: [2822, 28], view: [[2803, 6.4, 36], [2822, 4.6, 50], 50],
         blurb: 'Palco ao ar livre junto ao Canal 3, com lugar para 300 pessoas.',
-        story: 'A concha foi inaugurada em 21 de junho de 1981, com projeto do arquiteto Carlos Prates. O palco tem 9 metros por 4,5 metros e ficou voltado para a avenida. O som batia nos prédios e voltava, os moradores reclamaram e os shows diminuíram. Em 1997 o espaço passou por reforma.',
+        story: 'A concha foi inaugurada em junho de 1981, com projeto do arquiteto Carlos Prates. O palco tem 9 metros por 4,5 metros e ficou voltado para a avenida. O som batia nos prédios e voltava, os moradores reclamaram e os shows diminuíram. Em 1997 o espaço passou por reforma.',
         fact: '',
+        gap: 'As fontes divergem no dia da inauguração: 16 ou 21 de junho de 1981.',
         sources: [['Novo Milênio: concha acústica', 'https://www.novomilenio.inf.br/santos/h0241.htm'], ['Novo Milênio: concha acústica (2)', 'https://www.novomilenio.inf.br/santos/h0241b.htm']]
     },
     {
@@ -380,7 +381,7 @@ const DATA = [
         short: 'Escolástica Rosa', year: '1908', author: 'Escritório Ramos de Azevedo',
         at: [5040, -34, 14], arrive: [5040, 6], view: [[5010, 8, 16], [5040, 6, -36], 56],
         blurb: 'Escola criada com a herança de um filho de ex-escravizada, em homenagem à mãe.',
-        story: 'João Octávio dos Santos deixou em testamento, em 1899, o dinheiro para uma escola gratuita de ofícios para meninos pobres, com o nome da mãe, Escolástica Rosa, que havia sido escravizada. O prédio foi inaugurado em 1º de janeiro de 1908. Em 1933 passou ao Estado e abriu vagas para meninas. Com risco na estrutura, está vazio desde 2019.',
+        story: 'João Octávio dos Santos deixou em testamento, em 1899, o dinheiro para uma escola gratuita de ofícios para meninos pobres, com o nome da mãe, Escolástica Rosa, que havia sido escravizada. O prédio foi inaugurado em 1º de janeiro de 1908. Em 1933 passou ao Estado e abriu vagas para meninas. Com risco na estrutura, ficou vazio em 2019. O restauro começou em 2026, com prazo de cinco anos.',
         fact: 'Os restos mortais de João Octávio foram colocados em um monumento no pátio, feito pelo escultor Amadeo Zani.',
         sources: [['Juicy Santos: Escolástica Rosa', 'https://www.juicysantos.com.br/noticias-da-regiao/escolastica-rosa-o-elefante-branco-da-orla-de-santos/'], ['Novo Milênio: monumento 068', 'https://www.novomilenio.inf.br/santos/h0360m068.htm']]
     },
@@ -465,7 +466,7 @@ const DATA = [
         short: 'Aquário', year: '1945', author: '',
         at: [5661, 1, 13], arrive: [5661, 30], view: [[5628, 9, 40], [5661, 5, 2], 56],
         blurb: 'O aquário mais antigo do Brasil, aberto em 1945 na Ponta da Praia.',
-        story: 'O Aquário foi inaugurado em 2 de julho de 1945 pelo presidente Getúlio Vargas e é o mais antigo do país. Uma reforma no começo dos anos 2000 ampliou o prédio, e outra, mais recente, trouxe uma sala com projeções e novo cenário nos corredores. O tanque oceânico tem 385 mil litros de água.',
+        story: 'O Aquário foi inaugurado em 2 de julho de 1945 pelo presidente Getúlio Vargas e é o mais antigo do país. Uma reforma no começo dos anos 2000 ampliou o prédio. Fechado em junho de 2025 para outra, reabriu em 18 de dezembro de 2026 com uma sala imersiva no lugar do auditório. O tanque oceânico tem 385 mil litros de água.',
         fact: 'O leão-marinho Macaé viveu ali por 22 anos. Hoje está no acervo do Museu de Pesca.',
         sources: [['Turismo Santos: Aquário', 'https://www.turismosantos.com.br/pt-br/content/aquario'], ['Wikipédia: Aquário de Santos', 'https://pt.wikipedia.org/wiki/Aqu%C3%A1rio_Municipal_de_Santos'], ['Novo Milênio: Museu de Pesca e Macaé', 'https://www.novomilenio.inf.br/santos/h0262.htm']]
     },
@@ -484,7 +485,7 @@ const DATA = [
         short: 'Muretas', year: '1945', author: 'Carlos Lang',
         at: [5905, 48, 6], arrive: [5905, 40], view: [[5898, 4.2, 36], [5915, 3.2, 50], 54],
         blurb: 'A mureta vazada da Ponta da Praia que virou símbolo da cidade.',
-        story: 'O engenheiro Carlos Lang desenhou a mureta em 1941 para a nova avenida da Ponta da Praia, no estilo art déco. A obra foi entregue em 2 de julho de 1945, na gestão do prefeito Antônio Gomide Ribeiro dos Santos. O modelo foi copiado nas pontas dos canais e em outros lugares. Em agosto de 2026, o conselho municipal aprovou o tombamento.',
+        story: 'O engenheiro Carlos Lang desenhou a mureta em 1941 para a nova avenida da Ponta da Praia, hoje Avenida Rei Pelé, no estilo art déco. A obra foi entregue em 2 de julho de 1945, na gestão do prefeito Antônio Gomide Ribeiro dos Santos. O modelo foi copiado nas pontas dos canais e em outros lugares. Em agosto de 2026, o conselho municipal aprovou o tombamento.',
         fact: 'O desenho virou lembrança de viagem, estampa de camiseta e até tatuagem.',
         sources: [['Memória Santista: a origem das muretas', 'https://memoriasantista.com.br/muretas-dos-canais-a-origem-de-um-simbolo-santista/'], ['Juicy Santos: muretas são patrimônio', 'https://www.juicysantos.com.br/noticias-da-regiao/simbolo-da-paisagem-da-ponta-da-praia-muretas-agora-sao-patrimonio-cultural/'], ['Prefeitura: estudo de tombamento', 'https://www.santos.sp.gov.br/static/files_www/files/portal_files/SEMAM/patrimonio/estudo_de_tombamento_-_mureta_da_ponta_da_praia_novo.pdf']]
     },
@@ -513,7 +514,7 @@ const DATA = [
         short: 'Canhão', year: '', author: '',
         at: [6119, -43, 5], arrive: [6119, -11.5], view: [[6114, 4, -36], [6119, 3.4, -43], 46],
         blurb: 'Canhão que lembra o forte que protegia a entrada do porto.',
-        story: 'O Forte Augusto foi erguido em 1734, na Ponta da Praia, para cruzar tiros com a Fortaleza da Barra, na margem oposta, e barrar navios inimigos. Em 1893, na Revolta da Armada, trocou tiros com o cruzador República. Depois virou ruína, e os canhões ficaram anos abandonados na areia. Em 1908 o prédio do atual Museu de Pesca ocupou o terreno.',
+        story: 'O Forte Augusto começou a ser erguido em 1714 e já funcionava por volta de 1734, na Ponta da Praia, para cruzar tiros com a Fortaleza da Barra, na margem oposta, e barrar navios inimigos. Em 1893, na Revolta da Armada, trocou tiros com o cruzador República. Depois virou ruína, e os canhões ficaram anos abandonados na areia. Em 1908 o prédio do atual Museu de Pesca ocupou o terreno.',
         fact: 'O forte tinha vários nomes: Augusto, da Estacada, da Trincheira e do Castro.',
         gap: 'Não há registro de quando a peça foi colocada ali. O mapa a liga ao Forte Augusto; um texto da Prefeitura diz que o canhão do jardim do museu veio da Fortaleza da Barra.',
         sources: [['Novo Milênio: Forte Augusto', 'https://www.novomilenio.inf.br/santos/h0140.htm'], ['Novo Milênio: Aprendizes-Marinheiros', 'https://www.novomilenio.inf.br/santos/fotos107.htm'], ['Wikipédia: Forte Augusto', 'https://pt.wikipedia.org/wiki/Forte_Augusto']]
@@ -532,7 +533,7 @@ const DATA = [
         short: 'Museu de Pesca', year: '1908', author: '',
         at: [6163, -33, 16], arrive: [6163, -11.5], view: [[6143, 10.5, -9], [6166, 7.4, -36], 62],
         blurb: 'Casarão de 1908 que guarda o esqueleto de uma baleia de 23 metros.',
-        story: 'O prédio foi construído em 1908 no terreno do antigo Forte Augusto e aberto no ano seguinte como Escola de Aprendizes-Marinheiros. Em 1931 passou a abrigar uma escola de pesca vinda do Guarujá. O museu tomou forma em 1942, com a montagem do esqueleto de uma baleia encontrada em Peruíbe. O prédio está fechado para reforma.',
+        story: 'O prédio foi construído em 1908 no terreno do antigo Forte Augusto e aberto no ano seguinte como Escola de Aprendizes-Marinheiros. Em 1931 passou a abrigar uma escola de pesca vinda do Guarujá. O museu tomou forma em 1942, com a montagem do esqueleto de uma baleia encontrada em Peruíbe. O museu está fechado desde 2022, à espera do restauro.',
         fact: 'Era tempo de guerra, e os pescadores confundiram a baleia morta com um submarino alemão.',
         sources: [['Novo Milênio: Museu de Pesca (2)', 'https://www.novomilenio.inf.br/santos/h0262b.htm'], ['Turismo Santos: Museu de Pesca', 'https://www.turismosantos.com.br/pt-br/content/museu-de-pesca'], ['Novo Milênio: Aprendizes-Marinheiros', 'https://www.novomilenio.inf.br/santos/fotos107.htm']]
     },
@@ -560,8 +561,8 @@ const DATA = [
         short: 'Balsa para o Guarujá', year: '1918', author: '',
         at: [7464, 44, 10], arrive: [7440, 28], view: [[7424, 16, 10], [7490, 4, 70], 56],
         blurb: 'Balsas que cruzam o canal do porto com carros, em poucos minutos.',
-        story: 'O primeiro barco para carros entre a Ponta da Praia e o Guarujá começou a operar em 19 de janeiro de 1918, segundo um estudo da Prefeitura. Era de madeira e levava de seis a oito automóveis. Outras fontes contam a história da travessia a partir de 1930. Hoje ela é uma das mais movimentadas do mundo no transporte de veículos.',
-        fact: 'A ideia de um túnel no lugar das balsas aparece desde 1927. O leilão da obra só aconteceu em 2025.',
+        story: 'O primeiro barco para carros entre a Ponta da Praia e o Guarujá começou a operar em 19 de janeiro de 1918, segundo um estudo da Prefeitura. Era de madeira e levava de seis a oito automóveis. Outras fontes contam a história da travessia a partir de 1930. Hoje ela é uma das mais movimentadas do mundo no transporte de veículos. Desde 9 de novembro de 2026 é operada por uma concessionária, e quem atravessa a pé não paga.',
+        fact: 'A ideia de um túnel no lugar das balsas aparece desde 1927. O leilão da obra só aconteceu em setembro de 2025.',
         sources: [['Prefeitura: estudo de tombamento da mureta', 'https://www.santos.sp.gov.br/static/files_www/files/portal_files/SEMAM/patrimonio/estudo_de_tombamento_-_mureta_da_ponta_da_praia_novo.pdf'], ['Wikipédia: travessia Santos Guarujá', 'https://pt.wikipedia.org/wiki/Travessia_Santos-Guaruj%C3%A1']]
     }
 ];

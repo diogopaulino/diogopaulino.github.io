@@ -80,14 +80,14 @@ export class Placa {
         const back = [['Rever as fotos', () => this.act()]];
         this.say('Jô · molduraria do Boqueirão',
             'Eu tava fotografando o Núncio Malzoni, aquele prédio que endireitaram com macacos hidráulicos aqui do lado. Três táxis passaram na frente da lente. A Concha registrou SAN7O26 às 17h42. Qual foto mando pra Dani?',
-            [['17h42 · SAN7O62', () => this.say('Jô', 'O horário bate. Dá outra olhada nos dois últimos números.', back), 'azul'],
+            [['17h42 · SAN7O62', () => this.say('Jô', 'O horário bate. Dá outra olhada nos dois últimos números.', back), 'troca'],
                 ['17h42 · SAN7O26', () => this.reveal(), 'pai'],
-                ['18h12 · SAN7O26', () => this.say('Jô', 'O branco é o clone! Em meia hora dava tempo de vir da Concha. Preciso mostrar que o pai da Dani já estava aqui.', back), 'prata']]);
+                ['18h12 · SAN7O26', () => this.say('Jô', 'Opa, esse aí é o clone! Até a faixa verde o malandro copiou. Em meia hora dava tempo de vir da Concha. Preciso mostrar que o pai da Dani já estava aqui.', back), 'clone']]);
     }
 
     reveal() {
         this.say('Dani · ao vivo do Gonzaga',
-            'Duas câmeras, a mesma placa e quase oitocentos metros de distância no mesmo minuto. O amarelo do meu pai já estava no Boqueirão quando o branco passou na Concha. Meu pai já tá na praça de novo. A primeira corrida de hoje é por minha conta!',
+            'Duas câmeras, a mesma placa e quase oitocentos metros de distância no mesmo minuto. O táxi do meu pai já estava no Boqueirão quando o gêmeo passou na Concha. Meu pai já tá na praça de novo. A primeira corrida de hoje é por minha conta!',
             [['Enviar a prova · R$ 220', () => {
                 if (this.m.id === 'placa' && this.action && !this.app.patrol.active) this.m.finish(220);
             }]]);

@@ -128,7 +128,7 @@ export class Embarque {
     enter(car, alarm) {
         const { player } = this.app;
         // A moto da patrulha em perseguição fora da faixa também tem alguém em cima.
-        const driven = (!!car.movingTarget || twoWheels(car) && !!car.hunt && !car.deployed) && car.kind !== 3;
+        const driven = (!!car.movingTarget || twoWheels(car) && !!car.hunt && !car.deployed || !!(car.dead & 1)) && car.kind !== 3;
         const bus = car.kind === 3;
         const door = bus ? 4.95 : DOOR;
         const reach = car.wid / 2 + (twoWheels(car) ? 0.3 : 0.44);
@@ -189,6 +189,7 @@ export class Embarque {
         const { player, patrol, world, audio } = this.app;
         const source = s.car;
         const officer = source.police && s.driven;
+        s.body = !!(source.dead & 1);
         const car = this.traffic.enterCar(source);
         if (!car) {
             this.stage = null;
@@ -236,6 +237,14 @@ export class Embarque {
         const p = this.at(car, DOOR - 0.25, car.wid / 2 + 0.62);
         const out = { x: Math.cos(car.yaw), z: -Math.sin(car.yaw) };
         car.crewless = true;
+        if (s.body) {
+            // Sem vida: o corpo só escorrega para o asfalto.
+            const to = s.officer ? this.app.patrol.units : this.app.world.parts.life;
+            if (s.officer) to.eject(s.officer, p.x, p.z, out.x, out.z, 1, 'shot');
+            else to.eject(car.plateId, p.x, p.z, car.yaw, out.x, out.z, 1, 'shot');
+            this.app.audio.bump(3);
+            return;
+        }
         if (s.officer) this.app.patrol.units.eject(s.officer, p.x, p.z, out.x, out.z);
         else this.app.world.parts.life.eject(car.plateId, p.x, p.z, car.yaw, out.x - 0.5 * Math.sin(car.yaw), out.z - 0.5 * Math.cos(car.yaw));
         this.app.patrol.theft(s.alarm || 'driver');

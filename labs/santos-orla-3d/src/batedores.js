@@ -28,7 +28,7 @@ export class Batedores {
             h = this.pool[this.used] = uniform(this.used % 4, this.cast);
             // O boné da farda fica guardado enquanto o capacete está na cabeça.
             for (const hat of h.bones.head.children) hat.visible = false;
-            wearHelmet(h, true, 0xe8eaeb);
+            wearHelmet(h, true, 0xe8eaeb, true);
             this.root.add(h.object);
         }
         this.used++;

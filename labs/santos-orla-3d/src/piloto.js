@@ -68,8 +68,11 @@ export function pilot(h, kind, { steer = 0, lean = 0, foot = 0, gaze = 0, tuck =
 }
 
 /** Capacete fechado com viseira, no espaço do osso da cabeça. */
-export function helmet(shell = 0xffffff, dark = 0x101214) {
+export function helmet(shell = 0xffffff, dark = 0x101214, striped = false) {
+    // Faixas do capacete da patrulha: vermelha por cima, preta atrás dela, dos dois lados.
+    const band = (from, wide, low, tall, color) => [0, 1].map((s) => P.geo(new THREE.SphereGeometry(0.1428, 10, 8, s ? Math.PI - from - wide : from, wide, low, tall).scale(0.945, 1.045, 1.105).translate(0, 0.095, 0.02), color));
     return P.merge([
+        ...(striped ? [...band(-0.5, 0.42, 0.5, 0.95, 0xb4101c), ...band(-0.92, 0.34, 0.55, 1.05, 0x15171a)] : []),
         P.geo(new THREE.SphereGeometry(0.142, 22, 16, 0, Math.PI * 2, 0, 2.3).scale(0.94, 1.04, 1.1).translate(0, 0.095, 0.02), shell),
         P.geo(new THREE.TorusGeometry(0.103, 0.017, 8, 22).rotateX(Math.PI / 2).scale(0.95, 1, 1.12).translate(0, -0.005, 0.022), dark),
         P.geo(new THREE.SphereGeometry(0.144, 20, 8, Math.PI * 0.16, Math.PI * 0.68, 1.22, 0.55).scale(0.95, 1.02, 1.12).translate(0, 0.095, 0.022), dark)
@@ -78,10 +81,10 @@ export function helmet(shell = 0xffffff, dark = 0x101214) {
 const gloss = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.1 });
 
 /** Capacete preso à cabeça de quem pilota. */
-export function wearHelmet(human, on, shell = 0x1c2024) {
+export function wearHelmet(human, on, shell = 0x1c2024, striped = false) {
     let cap = human?.helmet;
     if (on && !cap) {
-        cap = human.helmet = new THREE.Mesh(helmet(shell, 0x0a0b0c), gloss());
+        cap = human.helmet = new THREE.Mesh(helmet(shell, 0x0a0b0c, striped), gloss());
         cap.castShadow = true;
         human.bones.head.add(cap);
     }

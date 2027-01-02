@@ -445,8 +445,8 @@ export function createLife(quality) {
         const d = player ? Math.hypot(p.flee.x - player.x, p.flee.z - player.z) : 999;
         return d > 150 || (d > near && sight(p.h.object.position) < 0);
     };
-    /** O motorista cai ao lado da porta, levanta e corre. */
-    function eject(id, x, z, yaw, dx, dz, speed = 3) {
+    /** O motorista cai ao lado da porta, levanta e corre. Com `speed` 0 ele já sai correndo. */
+    function eject(id, x, z, yaw, dx, dz, speed = 3, how) {
         const p = ousted.find((o) => !o.active) ?? ousted.reduce((a, b) => (a.flee.t > b.flee.t ? a : b));
         identify(p, 40000 + id * 17, ROSTER.street);
         p.gone = false;
@@ -456,7 +456,7 @@ export function createLife(quality) {
         p.h.object.rotation.y = yaw;
         flee(p, x - dx * 4, z - dz * 4, 0);
         reactions.frame === undefined || reactions.register(p);
-        reactions.hit(p, 'person', dx, dz, speed);
+        if (speed) reactions.hit(p, 'person', dx, dz, speed, how);
     }
     function runOusted(t, dt, player) {
         for (const p of ousted) {

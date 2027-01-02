@@ -190,6 +190,10 @@ vec3 dressBody(vec3 c) {
     if (dye.a > 0.5) {
         // tingido guarda os fios da textura; raspado vira pele com sombra de barba
         float scalp = step(0.5, vPart.y) * smoothstep(1.655, 1.675, y) * (1.0 - face) * (1.0 - smoothstep(0.3, 0.42, lum));
+        // costeleta: dos lados o rosto já acabou, mas a máscara de cima ainda o protege
+        scalp = max(scalp, step(0.5, vPart.y) * step(1.6, y) * smoothstep(0.05, 0.062, ax) * (1.0 - smoothstep(0.14, 0.26, lum)));
+        // no alto não há rosto: fio com brilho também é raspado
+        if (dye.a > 1.5) scalp = max(scalp, step(0.5, vPart.y) * smoothstep(1.752, 1.77, y));
         painted = dye.a < 1.5 ? mix(painted, dye.rgb * (0.55 + lum * 6.0), hair) : mix(painted, tone.rgb * mix(0.94, 0.8, smoothstep(1.77, 1.7, y)), scalp);
     }
     // camiseta e regata sem cor recebem a tinta sorteada

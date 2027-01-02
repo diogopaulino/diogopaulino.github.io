@@ -126,7 +126,7 @@ export class Tape {
             if (image) {
                 const thumb = document.createElement('img');
                 thumb.src = 'assets/placa/' + image + '.webp';
-                thumb.alt = 'Táxi ' + ({ pai: 'amarelo', azul: 'azul', prata: 'branco' })[image];
+                thumb.alt = 'Táxi prata de faixa verde, ' + ({ pai: 'visto de trás', troca: 'de lado, em frente à Pinacoteca', clone: 'visto de frente' })[image];
                 button.className = 'photo-choice';
                 button.prepend(thumb);
             }

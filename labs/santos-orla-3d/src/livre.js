@@ -245,10 +245,24 @@ export function slide(c, dt, space) {
     const l = c.loose;
     const speed = Math.hypot(l.vx, l.vz);
     const mu = surfaceAt(c.x, c.cz ?? unwarpZ(c.x, c.z)).mu;
-    const k = speed ? Math.max(0, speed - 6.8 * mu * dt) / speed : 0;
-    l.vx *= k;
-    l.vz *= k;
-    l.w = Math.sign(l.w) * Math.max(0, Math.abs(l.w) - 4.6 * mu * dt);
+    // Motorista sem reação: as rodas ainda giram, o carro segue o próprio rumo e perde pouco embalo.
+    if (l.coast) {
+        const along = l.vx * Math.sin(c.yaw) + l.vz * Math.cos(c.yaw);
+        l.coast = along > 0.9 * speed && speed > 0.3;
+        if (l.coast) {
+            const v = Math.max(0, along - 1.3 * dt);
+            l.w *= Math.exp(-0.5 * dt);
+            if (v < 4) l.w *= Math.exp(-3 * dt);
+            l.vx = Math.sin(c.yaw) * v;
+            l.vz = Math.cos(c.yaw) * v;
+        }
+    }
+    if (!l.coast) {
+        const k = speed ? Math.max(0, speed - 6.8 * mu * dt) / speed : 0;
+        l.vx *= k;
+        l.vz *= k;
+        l.w = Math.sign(l.w) * Math.max(0, Math.abs(l.w) - 4.6 * mu * dt);
+    }
     l.age += dt;
     const x = c.x + l.vx * dt, z = c.z + l.vz * dt, yaw = c.yaw + l.w * dt;
     const disc = touches(c, x, z, yaw, space);

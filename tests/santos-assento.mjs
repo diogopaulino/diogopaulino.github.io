@@ -38,3 +38,11 @@ test('praia estreita continua praia: guarda-sol e cadeira não somem do lote', (
     }
     assert.ok(narrow > 20);
 });
+
+test('o jogador passa do corpo em pé ao assento sem perder nenhum osso', async () => {
+    const { Player } = await import('../labs/santos-orla-3d/src/player.js');
+    const { createHuman } = await import('../labs/shared/gfx/human.js');
+    const p = Object.assign(Object.create(Player.prototype), { human: createHuman({}), idleT: 0 });
+    for (const k of [0, 0.5, 1]) p.settleIn({ kind: ASSENTO.banco, mode: 'sit' }, k);
+    for (const [name, b] of Object.entries(p.human.bones)) assert.ok(Number.isFinite(b.quaternion.x + b.quaternion.w), name);
+});

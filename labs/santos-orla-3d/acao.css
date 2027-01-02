@@ -99,6 +99,42 @@
 .grip b { font-size: 1.15rem; line-height: 1.1; }
 .grip small { font-size: .82rem; opacity: .86; }
 .grip i { position: absolute; inset: auto 0 0; height: 8px; background: #ffd36b; transform-origin: left; transform: scaleX(var(--effort, 0)); }
+/* Algema: a barra de cima é o relógio do agente; a de baixo, a sua força. */
+.grip.is-police { border-color: #ff6a55; animation: grip .5s ease-in-out infinite alternate; }
+.grip.is-police::before { content: ''; position: absolute; inset: 0 0 auto; height: 8px; background: #ff4a3a; transform-origin: left; transform: scaleX(var(--cuff, 0)); }
+@keyframes grip { to { box-shadow: 0 0 0 6px #ff4a3a3d; } }
+@media (prefers-reduced-motion: reduce) { .grip.is-police { animation: none; } }
 .grip:active { background: #ffd36b; color: #14202a; }
 @media (max-height: 520px) and (orientation: landscape) { .grip { bottom: 16%; min-height: 60px; } }
 .equip svg { fill: none; stroke: none; }
+
+/* Desfecho: detido ou apagado. O mundo segue em câmera lenta atrás do letreiro. */
+.letreiro {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: .35rem;
+    padding: 0 max(1rem, env(safe-area-inset-left));
+    text-align: center;
+    pointer-events: none;
+    background: linear-gradient(transparent 30%, #050b10b8 42% 58%, transparent 70%);
+    animation: letreiro .5s .15s cubic-bezier(.2, .9, .3, 1) both;
+}
+.letreiro[hidden] { display: none; }
+.letreiro strong {
+    font: 800 clamp(2.9rem, 13vw, 6.4rem)/.95 'Outfit', sans-serif;
+    letter-spacing: -.045em;
+    text-transform: uppercase;
+    color: #ff5240;
+    text-shadow: 0 3px 0 #1a0403, 0 0 34px #ff38245c;
+}
+.letreiro[data-tone="calm"] strong { color: #ffd36b; font-size: clamp(2.1rem, 9vw, 4.4rem); text-shadow: 0 3px 0 #241a04; }
+.letreiro[data-tone="out"] strong { color: #e9eef2; text-shadow: 0 3px 0 #10161b; }
+.letreiro span { max-width: 30ch; font-size: clamp(1rem, 3.6vw, 1.25rem); font-weight: 600; color: #fff; text-wrap: balance; text-shadow: 0 1px 5px #000; }
+@keyframes letreiro { from { opacity: 0; scale: 1.18; } }
+.game-shell.is-busted > canvas, .game-shell.is-busted .stage canvas { filter: saturate(.25) contrast(1.12) brightness(.86); }
+:is(.game-shell.is-busted, .game-shell.is-out) .hud { opacity: 0; pointer-events: none; transition: opacity .2s; }
+@media (prefers-reduced-motion: reduce) { .letreiro { animation: none; } }

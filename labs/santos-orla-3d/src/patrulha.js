@@ -1,10 +1,8 @@
-/** Liga a simulação do trânsito, a central de rádio e os reforços à sessão. */
+/** Liga a simulação do trânsito, a central de rádio, os reforços e a prisão (prisao.js) à sessão. */
 import { Reforcos } from './reforcos.js';
 import { transact } from './caderno.js';
 import { Ocorrencia } from './ocorrencia.js';
-import { BEACHES } from './config.js';
-import { beachAt } from './utils.js';
-import { SPAWN } from './world.js';
+import { Prisao } from './prisao.js';
 
 const $ = id => document.getElementById(id);
 
@@ -19,11 +17,7 @@ export class Patrulha {
         this.world = { night: 0, walkers: app.world.parts.life.walkers, cars: this.traffic.cars };
         app.radar.police = app.mapa.police = this.state;
         this.lastCount = 0;
-        this.dialog = $('incident');
-        this.dialog.addEventListener('keydown', e => { if (this.dialog.open) e.stopPropagation(); });
-        this.dialog.addEventListener('cancel', e => { e.preventDefault(); this.resume(false); });
-        $('incidentContinue').onclick = () => this.resume(false);
-        $('incidentRetry').onclick = () => this.resume(true);
+        this.prison = new Prisao(app, this);
     }
 
     get active() { return this.state.level > 0; }
@@ -48,7 +42,7 @@ export class Patrulha {
         const a = this.app;
         a.audio.shot();
         const police = hit?.type === 'officer' || hit?.type === 'police';
-        const victim = hit?.type === 'person' || hit?.type === 'bike';
+        const victim = hit?.type === 'person' || hit?.type === 'bike' || !!hit?.car?.hurt;
         const source = this.state.witness(a.player, this.world);
         this.state.report(a.player, police ? 'Disparo contra a patrulha' : victim ? 'Pessoa atingida' : 'Disparo na orla',
             police ? 3 : victim ? 2 : 1, police ? 'Patrulha' : source || 'Central');
@@ -59,6 +53,7 @@ export class Patrulha {
         const a = this.app;
         const police = hit.type === 'officer' || hit.type === 'police';
         if (hit.type !== 'person' && hit.type !== 'officer') a.audio.bump(5);
+        if (hit.type === 'officer') this.app.brawl.say('agente', hit.entity);
         // Briga entre civis rende denúncia só se alguém viu e ligou (luta.js).
         if (hit.type === 'object' || hit.type === 'person' || hit.entity?.stop?.wanted) return;
         this.state.report(a.player, police ? 'Agressão à patrulha' : hit.type === 'car' ? 'Dano ao veículo' : 'Agressão',
@@ -79,9 +74,10 @@ export class Patrulha {
         if (dt <= 0) return;
         const a = this.app;
         const s = this.state;
-        const result = s.update(dt, a.player, a.world.sky.night);
+        this.prison.update(dt);
+        const result = this.prison.active ? undefined : s.update(dt, a.player, a.world.sky.night);
         if (s.ticket) this.charge(s.ticket);
-        if (result === 'caught') this.settle(false);
+        if (result === 'caught') this.prison.catch();
         else if (result === 'escaped') {
             a.settings.escapes = (a.settings.escapes || 0) + 1;
             a.saveSettings();
@@ -110,49 +106,15 @@ export class Patrulha {
 
     clear() {
         this.state.clear();
+        this.prison.reset();
         this.lastCount = 0;
         this.traffic.setPursuit(this.state);
     }
 
-    // Quando a busca acaba, o histórico fica no navegador junto com o saldo.
-    // Dinheiro nunca fica negativo. A abordagem interrompe uma única atividade.
-    settle(voluntary) {
-        if (!this.active) return;
-        const a = this.app;
-        const s = this.state;
-        const fine = s.fine(a.driver.cash, voluntary);
-        this.retry = a.missions.checkpoint() || (a.driver.fare ? { id: 'taxi' } : null);
-        $('incidentTitle').textContent = voluntary ? 'Você se apresentou' : 'Abordagem concluída';
-        $('incidentStars').textContent = '★'.repeat(s.level);
-        $('incidentReason').textContent = s.reason;
-        $('incidentDistrict').textContent = beachAt(a.player.x, BEACHES).name;
-        $('incidentDuration').textContent = Math.floor(s.duration / 60) + ':' + String(Math.floor(s.duration) % 60).padStart(2, '0');
-        $('incidentFee').textContent = fine ? '− R$ ' + fine : 'Sem cobrança';
-        $('incidentRetry').hidden = !this.retry;
-        $('incidentNote').textContent = this.retry ? 'Atividade interrompida. Você pode tentar de novo ou voltar ao Gonzaga.' :
-            'O registro foi encerrado. Você pode continuar a pé no Gonzaga.';
-        a.settings.stops = (a.settings.stops || 0) + 1;
-        if (fine) transact(a, 'Multa · ' + s.reason, -fine);
-        else a.saveSettings();
-        $('incidentBalance').textContent = 'R$ ' + a.driver.cash;
-        a.cancelTask();
-        this.clear();
-        a.setPaused(true);
-        this.dialog.showModal();
-    }
-
-    resume(retry) {
-        const a = this.app;
-        this.dialog.close();
-        this.units.reset();
-        a.setPaused(false);
-        a.canvas.focus({ preventScroll: true });
-        if (retry && this.retry) a.missions.start(this.retry.id, null, this.retry.step);
-        else {
-            if (a.player.riding) a.player.toggleBike();
-            a.goTo(SPAWN.x, SPAWN.z, SPAWN.yaw);
-            a.syncBikeUi();
-        }
+    /** Apresentar-se pelo menu de pausa: metade da multa. */
+    surrender() {
+        this.app.setPaused(false);
+        this.prison.bust(true);
     }
 
     pauseOptions() {
