@@ -263,6 +263,11 @@ export function crowdAvatarMaterials(avatar, uniform) {
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', `#include <common>\n${CROWD_TINT}\n${BODY_FRAGMENT}`)
             .replace('#include <map_fragment>', `#include <map_fragment>
+                #ifdef USE_ALPHATEST
+                // cabeça lisa ou de peruca: somem os fios do modelo (canto do atlas com alfa), menos os cílios
+                if (vMapUv.x > 0.6235 && vMapUv.y < 0.439 && texelFetch(uCrowd, ivec2(${BODY_TEXEL + 5}, int(vRow + 0.5)), 0).a > 1.5
+                    && (vRest.z < 0.05 || abs(vRest.x) > 0.056 || abs(vRest.y - 1.632) > 0.03)) discard;
+                #endif
                 {
                     vec3 c = dressBody(diffuseColor.rgb);
                     float cool = smoothstep(0.08, 0.3, max(c.b - c.g, c.g - c.r) / (max(c.r, max(c.g, c.b)) + 0.02));
