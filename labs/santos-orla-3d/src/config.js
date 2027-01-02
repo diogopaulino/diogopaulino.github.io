@@ -36,6 +36,13 @@ export const STORAGE_KEY = 'santos-orla-3d-v2';
 export const S0 = 3760;
 export const N0 = 16;
 
+/** Nome da avenida da praia em cada trecho, pelos endereços do mapa. Da Rua Carlos de Campos em
+ * diante, a antiga Saldanha da Gama é Avenida Rei Pelé (Lei 4.550/2024). */
+export const avenueAt = (x) => {
+    const s = x + S0;
+    return s < 2425 ? 'Avenida Presidente Wilson' : s < 3385 ? 'Avenida Vicente de Carvalho' : s < 5954 ? 'Avenida Bartolomeu de Gusmão' : 'Avenida Rei Pelé';
+};
+
 /** Comprimento real do eixo da orla (m). */
 export const ORLA_LENGTH = REAL.length;
 export const ORLA_HALF = ORLA_LENGTH * 0.5;
@@ -348,7 +355,7 @@ float gfxSeaDepth(vec2 xz) {
  */
 export const PLATFORMS = [
     { id: 'emissario', x0: EMISSARIO.s0 - S0, x1: EMISSARIO.s1 - S0, z1: ZONES.waterline + 172 },
-    { id: 'deck', x0: 6139 - S0, x1: 6152 - S0, z1: ZONES.waterline + 20 },
+    { id: 'deck', x0: 6142.5 - S0, x1: 6148.5 - S0 },
     { id: 'perdigao', x0: 6553.7 - S0, x1: 6571 - S0, z1: ZONES.waterline + 20 }
 ];
 /** Pontos reais [x, z] de um píer do mapa (REAL.piers), pelo nome. */
@@ -356,14 +363,18 @@ export const pierOutline = (name) => {
     const { pts } = REAL.piers.find((p) => p.name === name && p.pts.length > 4);
     return Array.from({ length: pts.length / 2 }, (_, i) => [pts[i * 2] - S0, pts[i * 2 + 1] - N0]);
 };
-/** Barra do "T" do Deck: de s 6120,1 a 6179,0 no mapa, 10 m de fundo até a borda do mar. */
+/** Barra do "T" do Deck: de s 6120,1 a 6179,0 no mapa, 8 m de fundo estimados pela foto aérea. */
 export const DECK_BAR = { x0: 6120.1 - S0, x1: 6179 - S0 };
 {
     const [, deck, perdigao] = PLATFORMS;
     const wall = (x) => warpZ(x, ZONES.wall) - 2;
     const { x0, x1 } = deck;
-    DECK_BAR.z1 = Math.max(warpZ(x0, deck.z1), warpZ(x1, deck.z1)) + 0.1;
-    DECK_BAR.z0 = DECK_BAR.z1 - 10;
+    // Turismo Santos mede 35 m a partir da mureta. Somar no corte canônico
+    // encurtava o píer no trecho onde a faixa de areia desaparece.
+    const mid = (x0 + x1) / 2;
+    DECK_BAR.z1 = warpZ(mid, ZONES.wall) + 35;
+    DECK_BAR.z0 = DECK_BAR.z1 - 8;
+    deck.z1 = unwarpZ(mid, DECK_BAR.z1);
     const { x0: b0, x1: b1, z0, z1 } = DECK_BAR;
     deck.area = [[x0, wall(x0)], [x1, wall(x1)], [x1, z0], [b1, z0], [b1, z1], [b0, z1], [b0, z0], [x0, z0]];
     // os dois pontos do mapa sobre o passeio (z < 8 m) descem para dentro da mureta
@@ -693,7 +704,7 @@ export const LANDMARKS = [
         id: 'bandeiras', short: 'Bandeiras', face: 0,
         name: 'Praça das Bandeiras',
         blurb: 'Bonde 46 e Fonte 9 de Julho, no fim da Avenida Ana Costa.',
-        ...arrive(PLACES.bandeiras.x, 14), pitch: -0.04, y: 13, kind: 'district'
+        ...arrive(PLACES.bandeiras.x, 7), pitch: -0.04, y: 13, kind: 'district'
     },
     {
         id: 'pinacoteca', short: 'Pinacoteca', face: Math.PI,
@@ -711,7 +722,7 @@ export const LANDMARKS = [
         id: 'fonte-sapo', short: 'Fonte do Sapo', face: 0,
         name: 'Fonte do Sapo',
         blurb: 'Ponto clássico da Aparecida — encontro de famílias e patins.',
-        ...arrive(PLACES.fonteSapo.x, 16), y: 6, kind: 'fountain'
+        ...arrive(PLACES.fonteSapo.x, 11), y: 6, kind: 'fountain'
     },
     {
         id: 'aquario', short: 'Aquário', face: Math.PI,
@@ -723,7 +734,7 @@ export const LANDMARKS = [
         id: 'deck', short: 'Deck', face: 0,
         name: 'Deck do Pescador',
         blurb: 'Vista para o canal do porto, os navios e a Fortaleza da Barra.',
-        ...arrive(PLACES.deck.x, ZONES.wall + 6), y: 6, kind: 'deck'
+        x: (PLATFORMS[1].x0 + PLATFORMS[1].x1) / 2, z: DECK_BAR.z1 - 29, y: 6, kind: 'deck'
     }
 ];
 

@@ -129,7 +129,7 @@ function activity(a, d, image) {
     if (id === 'retreta') m.retreta.restore(t.stage, t.elapsed);
     if (id === 'resgate') {
         // Uma boia no ar conclui o lançamento no ponto salvo do banhista.
-        if (t.saved) { m.landed(); m.saved = 1; }
+        if (t.saved) m.placeSwimmer(1);
         m.stage = t.stage ? 2 : 0;
         m.breath = finite(t.breath) ? Math.max(20, t.breath) : m.breath;
         m.swimmer.x = t.swimmer.x;

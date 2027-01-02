@@ -2,11 +2,11 @@
  * Contatos do jogador fora do carro.
  *   Bike em gente: acima de 2,2 m/s derruba; acima de 6 m/s o ciclista também cai.
  *   Bike em parede, carro ou poste: acima de 6,5 m/s joga por cima do guidão.
- *   Correndo a mais de 6,8 m/s: tromba e empurra.
+ *   Correndo a mais de 5 m/s: tromba e empurra.
  *   Carro em movimento (a partir de 3 m/s) derruba o jogador e o arrasta com parte do embalo.
  * Crianças e personagens de missão não caem: a bike é que freia.
  */
-import { velocity } from './livre.js';
+import { approachSpeed, velocity } from './livre.js';
 import { covers } from './space.js';
 
 const v = {};
@@ -77,11 +77,13 @@ export class Esbarroes {
             const o = b.car;
             if (!o || o.off || !covers(b, player.x, player.z, 0.3)) continue;
             velocity(o, v);
-            const speed = Math.hypot(v.x, v.z);
-            // Só derruba quem está no rumo do carro, não quem encosta na lateral.
-            if (speed < 3 || (player.x - o.x) * v.x + (player.z - o.z) * v.z < 0) continue;
-            player.tumble(v.x * 0.75, v.z * 0.75);
-            this.app.brawl.hurt((speed - 3) * 6, v.x / speed, v.z / speed);
+            const dx = player.x - o.x, dz = player.z - o.z;
+            const vx = v.x + v.w * dz, vz = v.z - v.w * dx;
+            const speed = approachSpeed(o, dx * b.s + dz * b.c, dx * b.c - dz * b.s, .3, vx, vz, b.s, b.c);
+            if (speed < 3) continue;
+            const length = Math.hypot(vx, vz);
+            player.tumble(vx / length * speed * 0.75, vz / length * speed * 0.75);
+            this.app.brawl.hurt((speed - 3) * 6, vx / length, vz / length);
             audio.bump(speed);
             this.app.syncBikeUi();
             return;
@@ -94,6 +96,7 @@ export class Esbarroes {
         this.wait -= dt;
         if (dt <= 0 || player.vehicle || player.sea?.on || player.down || player.seat || player.climb) return;
         this.traffic();
+        if (player.down) return;
         const speed = player.riding ? player.bv : Math.hypot(player.vx, player.vz);
         this.last = speed;
         if (this.wait <= 0 && !player.air && speed > (player.riding ? 2.2 : 5)) this.people(speed);

@@ -3,8 +3,8 @@
  * redesenhado ao abrir, mudar a seleção, arrastar, ampliar ou redimensionar a tela.
  */
 import { paintMap, paintRoute, missionPin, policeUnits, searchArea, SYMBOL } from './radar.js';
-import { route, metric, district, waypoint } from './rotas.js';
-import { TRAVESSAS, streetAt, streetPoint } from './travessas.js';
+import { route, metric, placeAt, waypoint } from './rotas.js';
+import { TRAVESSAS, streetPoint } from './travessas.js';
 import { SPOTS, CATEGORIES } from './catalogo.js';
 import { ACTS, BRIEF, CHAPTERS, RANKS, rankOf } from './campanha.js';
 import { BEACHES, CANALS, WALK_WEST, WALK_EAST, warpZ, onIsland } from './config.js';
@@ -14,6 +14,23 @@ const LOCK = 'M6 11V8A6 6 0 0 1 18 8V11M4 11H20V21H4ZM12 15V17';
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const icon = (d) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
+
+// Primeiro tenta o ponto real, depois procura em anéis de 46 px. O botão
+// precisa caber inteiro sem cobrir a posição do jogador, o destino ou outro botão.
+export function pinPosition(x, y, w, h, occupied, tools) {
+    const cx = clamp(x, 22, w - 22), cy = clamp(y, 22, h - 22);
+    for (let ring = 0; ring <= 4; ring++) {
+        for (let i = 0; i < (ring * 8 || 1); i++) {
+            const theta = ring ? Math.PI * i / (ring * 4) : 0;
+            const u = cx + 46 * ring * Math.sin(theta);
+            const v = cy + 46 * ring * Math.cos(theta) * (y < h / 2 ? -1 : 1);
+            if (u < 22 || u > w - 22 || v < 22 || v > h - 22) continue;
+            if (tools.some(b => u > b.left - 22 && u < b.right + 22 && v > b.top - 22 && v < b.bottom + 22)) continue;
+            if (occupied.every(p => (u - p.x) ** 2 + (v - p.y) ** 2 >= 44 ** 2)) return { x: u, y: v };
+        }
+    }
+    return null;
+}
 
 function text(g, label, x, y, font, color = '#fafcff') {
     g.font = font;
@@ -28,14 +45,17 @@ function text(g, label, x, y, font, color = '#fafcff') {
 
 const layout = `
     <div class="map-head">
-        <h2><span>Santos</span>Mapa</h2>
+        <h2><span>Santos</span><b>Mapa</b><b>Missões</b></h2>
         <button type="button" data-cmd="missions" aria-controls="mapTasks" aria-expanded="false">Missões</button>
         <button type="button" data-cmd="guide">${icon('M3 5L9 3L15 5L21 3V19L15 21L9 19L3 21ZM9 3V19M15 5V21')} Guia</button>
         <button type="button" data-cmd="close" aria-label="Fechar mapa" title="Fechar mapa (N ou Esc)">${icon('M5 5L19 19M5 19L19 5')}</button>
     </div>
     <div class="map-body">
         <aside id="mapTasks">
-            <h3>História <span data-count></span></h3>
+            <div class="map-section">
+                <h3>História <span data-count></span></h3>
+                <button type="button" data-cmd="jobs">Ver bicos ↓</button>
+            </div>
             <p class="map-goal"><span></span><i></i></p>
             <div data-list></div>
             <div class="map-key"><span>Você</span><span>Destino</span><span>Guia</span></div>
@@ -109,6 +129,7 @@ export class Mapa {
             goal.lastChild.style.setProperty('--k', options.goal.k);
         }
         this.list.replaceChildren();
+        this.el.querySelector('[data-cmd=jobs]').hidden = !missions.some(m => !CHAPTERS.includes(m.id));
         let group = null;
         missions.forEach((m, index) => {
             const act = ACTS.findIndex(a => a.ids.includes(m.id));
@@ -116,6 +137,7 @@ export class Mapa {
                 group = act;
                 const head = document.createElement('h4');
                 head.textContent = act < 0 ? 'Bicos · dinheiro a qualquer hora' : 'Ato ' + (act + 1) + ' · ' + ACTS[act].name;
+                if (act < 0) head.dataset.jobs = '';
                 this.list.append(head);
             }
             const button = document.createElement('button');
@@ -132,6 +154,8 @@ export class Mapa {
         });
         this.el.showModal();
         this.list.parentElement.scrollTop = 0;
+        // Ao continuar uma partida, traz a próxima missão para a área visível.
+        this.list.querySelector('.is-next')?.scrollIntoView({ block: 'nearest' });
         this.resize.observe(this.canvas);
         this.home();
         this.select(null);
@@ -162,7 +186,7 @@ export class Mapa {
         const { player, target } = this.options;
         const mark = point || target;
         this.path = route(player, mark);
-        const name = mark?.name || (player.vehicle?.boat ? 'Baía de Santos' : streetAt(player.x, player.z)?.name || district(player.x, player.z));
+        const name = mark?.name || (player.vehicle?.boat ? 'Baía de Santos' : placeAt(player.x, player.z));
         const turn = this.path?.turn;
         const instruction = turn && ({
             right: 'À direita · ' + turn.label, left: 'À esquerda · ' + turn.label, return: 'Faça o retorno',
@@ -175,7 +199,8 @@ export class Mapa {
         this.el.querySelector('.map-info span').textContent = blocked ? 'Encerre a busca para iniciar esta missão.'
             : this.mission ? BRIEF[point.id]?.why ?? point.description ?? 'Missão da orla'
             : point?.adjusted ? 'Ajustado à área acessível' : turn ? instruction + (turn.kind !== 'goal' && turn.at > 4 ? ' em ' + metric(turn.at) : '')
-            : 'Toque para marcar. Segure para ignorar os ícones.';
+            : matchMedia('(pointer: coarse)').matches ? 'Toque para marcar. Segure para ignorar ícones.'
+            : 'Clique para marcar. Use Shift + clique para ignorar ícones.';
         const go = this.el.querySelector('[data-cmd=go]');
         go.hidden = !mark;
         go.disabled = !!blocked;
@@ -197,12 +222,21 @@ export class Mapa {
 
     tasks(show) {
         this.el.classList.toggle('show-tasks', show);
-        this.el.querySelector('[data-cmd=missions]').setAttribute('aria-expanded', String(show));
+        const toggle = this.el.querySelector('[data-cmd=missions]');
+        toggle.setAttribute('aria-expanded', String(show));
+        toggle.textContent = show ? 'Ver mapa' : 'Missões';
+        if (show) this.list.querySelector('.is-next')?.scrollIntoView({ block: 'nearest' });
     }
 
     action(cmd) {
         const { onMission, onWaypoint, onGuide } = this.options;
         switch (cmd) {
+            case 'jobs': {
+                const jobs = this.list.querySelector('[data-jobs]');
+                jobs?.scrollIntoView({ block: 'start' });
+                jobs?.nextElementSibling?.focus({ preventScroll: true });
+                return;
+            }
             case 'missions': return this.tasks(!this.el.classList.contains('show-tasks'));
             case 'close': return this.finish();
             case 'guide': return this.finish(onGuide);
@@ -308,7 +342,7 @@ export class Mapa {
         if (!this.isOpen || this.pending) return;
         this.pending = requestAnimationFrame(() => {
             this.pending = 0;
-            if (this.isOpen) this.draw();
+            if (this.isOpen && this.canvas.clientWidth && this.canvas.clientHeight) this.draw();
         });
     }
 
@@ -377,6 +411,10 @@ export class Mapa {
             const anchor = k < 0.35 ? Y(-520) - 18 : y;
             if (anchor < h - 42) text(g, b.name.toLocaleUpperCase('pt-BR'), x, anchor, k < 0.35 ? '800 12px system-ui' : '800 17px system-ui');
         }
+        if (k < .1 && Y(0) > 160) {
+            text(g, 'JOSÉ MENINO', X(WALK_WEST) + 48, Y(0) - 128, '700 11px system-ui', '#d3e0eb');
+            text(g, 'PONTA DA PRAIA', X(WALK_EAST) - 56, Y(0) - 128, '700 11px system-ui', '#d3e0eb');
+        }
         if (Y(300) > 0 && Y(300) < h - 70 && !onIsland(this.z)) {
             text(g, 'B A Í A   D E   S A N T O S', w / 2, (Y(300) + h - 50) / 2, '600 12px system-ui', '#8db6c4');
         }
@@ -394,16 +432,16 @@ export class Mapa {
             paintRoute(g, this.path, player, k);
             g.restore();
         }
+        const occupied = [{ x: px, y: py }];
+        if (mark) occupied.push({ x: X(mark.x), y: Y(mark.z) });
+        const tools = Array.from(this.canvas.parentElement.querySelectorAll('.map-tools, .map-north, [data-cmd=search]:not([hidden])'),
+            el => ({ left: el.offsetLeft, top: el.offsetTop, right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight }));
         for (const m of missions) {
-            if (m.locked) continue;
-            let x = X(m.x);
-            let y = Y(m.z);
-            if (x < -22 || x > w + 22 || y < -22 || y > h + 22) continue;
-            // Liga o ícone ao ponto se há outra missão ou o jogador no mesmo lugar.
-            const side = y < py ? -1 : 1;
-            if (Math.hypot(x - px, y - py) < 42 || m === mark) y += side * 45;
-            const shift = x < w / 2 ? 42 : -42;
-            while (this.hits.some(p => Math.hypot(x - p.x, y - p.y) < 41)) x += shift;
+            if (m.locked || X(m.x) < 0 || X(m.x) > w || Y(m.z) < 0 || Y(m.z) > h) continue;
+            const pin = pinPosition(X(m.x), Y(m.z), w, h, occupied, tools);
+            if (!pin) continue;
+            occupied.push(pin);
+            const { x, y } = pin;
             g.strokeStyle = '#0a1519';
             g.lineWidth = 2;
             g.beginPath();
@@ -420,7 +458,8 @@ export class Mapa {
             if (k < (s.step ? 0.17 : 0.54)) continue;
             const x = X(s.x);
             const y = Y(s.z);
-            if (x < 0 || y < 0 || x > w || y > h || this.hits.some(p => Math.hypot(x - p.x, y - p.y) < 30)) continue;
+            if (x < 0 || y < 0 || x > w || y > h || Math.hypot(x - px, y - py) < 30 ||
+                this.hits.some(p => Math.hypot(x - p.x, y - p.y) < p.r + 14)) continue;
             if (mark && Math.hypot(x - X(mark.x), y - Y(mark.z)) < 20) continue;
             this.hits.push({ point: s, x, y, r: 14 });
             g.fillStyle = CATEGORIES[s.cat].color;

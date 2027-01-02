@@ -44,12 +44,15 @@ import { postoSpots } from './props.js';
 import { transact } from './caderno.js';
 import { letreiro } from './letreiro.js';
 import { twoWheels } from './frota.js';
-import { GOLPES, caught, damage, fight, film, grab, height, outcome, pick, recoil, unclench } from './golpes.js';
+import { GOLPES, bodyAt, caught, contactHeight, damage, fight, film, grab, height, outcome, pick, recoil, unclench } from './golpes.js';
 
 const FIGHTERS = 5;
 const SLOW = 1.3;             // quem não é o jogador bate mais devagar: dá tempo de defender
 const LINK = 0.75;            // s para emendar o próximo golpe da sequência
-const TOUCH = 0.9;            // fração do alcance em que o golpe anda até o alvo
+// O punho e o pé alcançam cerca de 70% da extensão pedida à cinemática. A frente do corpo
+// do oponente e as extremidades completam o contato. A folga até o limite permite um passo curto.
+const TOUCH = 0.82;           // fração do alcance em que o golpe anda até o alvo
+const LIMIT = 0.93;           // limite de contato, igual para quem ataca e para quem revida
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const roll = (who, salt) => { const s = Math.sin((who % 9973) * 12.9898 + salt * 78.233) * 43758.5453; return s - Math.floor(s); };
 
@@ -61,6 +64,7 @@ export class Luta {
         this.life = app.world.parts.life;
         this.life.setBrawl(this);
         this.foes = new Set();
+        this.turns = new Set();
         this.hud = document.createElement('div');
         this.hud.className = 'vital';
         this.hud.setAttribute('role', 'meter');
@@ -109,8 +113,9 @@ export class Luta {
         for (const p of this.foes) if (p.flee) p.flee.foe = null;
         this.letGo(false);
         this.foes.clear();
-        this.combo = this.call = this.pain = this.busy = this.stars = 0;
-        this.blow = this.next = this.struck = this.out = null;
+        this.turns.clear();
+        this.combo = this.comboT = this.freeze = this.call = this.pain = this.busy = this.stars = this.stance = 0;
+        this.blow = this.next = this.struck = this.out = this.last = null;
     }
 
     show() {
@@ -200,7 +205,10 @@ export class Luta {
             const g = GOLPES[now.kind];
             if (now.t < g.dur * 0.25) return;
             const late = now.t - g.at * g.dur;
-            this.next = { perfect: fresh && now.hit && late > -0.05 && late < 0.16 };
+            // Segurar o botão repete o ataque a cada quadro. Não apaga um toque no ritmo,
+            // mesmo que ele tenha vindo até 50 ms antes de sabermos se houve contato.
+            this.next ??= { perfect: false };
+            if (fresh && late >= -0.05 && late <= 0.16) this.next.perfect = true;
             return;
         }
         this.launch(false);
@@ -236,16 +244,22 @@ export class Luta {
         if (!w) return;
         const { player, actionKit, patrol, audio } = this.app;
         const g = GOLPES[w.kind];
-        if (player.down || this.held) { this.blow = this.next = null; return; }
+        if (player.down || player.vehicle || player.riding || player.seat || this.held) {
+            this.blow = this.next = null;
+            this.freeze = this.comboT = 0;
+            return;
+        }
         // No contato o golpe trava por um instante: é o peso dele.
         if (this.freeze > 0) { this.freeze -= dt; return; }
         const last = w.t;
         w.t += dt;
         const hitAt = g.at * g.dur;
-        if (w.mark) {
+        // Depois do contato o braço recolhe do ponto atingido, sem perseguir quem recuou ou caiu.
+        if (w.mark && !w.done) {
             const q = bodyAt(w.mark), d = Math.hypot(q.x - player.x, q.z - player.z) || 1;
             this.facing = Math.atan2(q.x - player.x, q.z - player.z);
             w.reach = clamp(d - (w.mark.fall ? 0.05 : 0.12), 0.35, g.reach);
+            w.high = clamp(contactHeight(w.kind, w.mark) + q.y - player.y, 0.15, 1.9);
             if (w.t < hitAt) {
                 const v = clamp((d - g.reach * TOUCH) / Math.max(0.06, hitAt - w.t), -1.5, 4.5);
                 player.vx = Math.sin(this.facing) * v;
@@ -254,7 +268,7 @@ export class Luta {
         }
         if (last < hitAt && w.t >= hitAt && !w.done) {
             w.done = true;
-            const hit = actionKit.cast.close(this.life, g.reach + 0.25, w.mark);
+            const hit = actionKit.cast.close(this.life, g.reach * LIMIT, w.mark, w.kind);
             if (hit) {
                 w.hit = true;
                 this.freeze = w.perfect ? 0.085 : 0.05;
@@ -266,7 +280,7 @@ export class Luta {
         if (w.t > hitAt + 0.5 * (g.dur - hitAt) && this.next) {
             const { perfect } = this.next;
             this.blow = this.next = null;
-            this.launch(perfect);
+            this.launch(perfect && w.hit);
         } else if (w.t >= g.dur) this.blow = null;
     }
 
@@ -289,7 +303,7 @@ export class Luta {
         const dmg = damage(w.kind, p, { power: (player.power || 0) + 0.15 * Math.min(3, this.rank), counter, perfect: w.perfect, block });
         const was = p.fall?.out ? 'out' : p.fall?.dead ? 'dead' : '';
         const end = was === 'dead' ? 'dead' : outcome(p, w.kind, dmg, { block });
-        const pos = bodyAt(p), y = p.h.object.position.y + (p.fall ? 0.18 : height(w.kind)) * (p.scale || 1);
+        const pos = bodyAt(p), y = pos.y + contactHeight(w.kind, p);
         audio.blow?.(clamp(dmg / 34, 0.2, 1), !!g.foot, block);
         if (!block && (g.zone !== 'leg') && Math.random() < 0.25 + dmg / 40) effects.blood(pos.x - dx * 0.12, y, pos.z - dz * 0.12, dx, dz, clamp(dmg / 30, 0.3, 1.2));
         if (foe?.swing && !block) foe.swing = null;
@@ -374,6 +388,8 @@ export class Luta {
     enlist(p, role, delay) {
         const f = p.flee;
         if (!f) return;
+        // O elenco da missão espera com relógio negativo. Ao correr, já segue a altura do piso.
+        if (p.thug && f.t < 0) f.t = 0;
         f.foe ??= { orbit: roll(p.who, 63) < 0.5 ? -1 : 1, swing: null, wait: 0.4 + 0.7 * roll(p.who, 64), far: 0, t: -delay };
         f.foe.role = role;
         this.foes.add(p);
@@ -554,8 +570,11 @@ export class Luta {
         else if (a.role === 'segura' && (a.wait -= dt) < 0 && !player.down && !player.vehicle && !player.riding) {
             // Dá a volta para chegar por trás.
             const back = player.yaw + player.mesh.rotation.y;
-            const gx = player.x - Math.sin(back) * 0.45 - f.x, gz = player.z - Math.cos(back) * 0.45 - f.z, l = Math.hypot(gx, gz) || 1;
-            if (l < 0.5 && !player.air && this.app.time > (this.loose || 0)) return this.seize(p);
+            const gx = player.x - Math.sin(back) * 0.45 - f.x, gz = player.z - Math.cos(back) * 0.45 - f.z, l = Math.max(0.001, Math.hypot(gx, gz));
+            if (l < 0.5 && !player.air && this.app.time > (this.loose || 0)) {
+                if (this.app.actionKit.cast.meleeLine(f)) return this.seize(p);
+                a.wait = 0.4;
+            }
             const round = d < 1 && l > 0.6 ? a.orbit * 2.4 : 0;
             const v = Math.min(4.6, 1.2 + l * 2.5);
             return this.settle(f, a, gx / l * v + uz * round, gz / l * v - ux * round, dt, open);
@@ -571,16 +590,16 @@ export class Luta {
                 a.swing.t += dt / SLOW;
                 if (!a.swing.done && a.swing.t > blow.at * blow.dur) {
                     a.swing.done = true;
-                    if (d < blow.reach + 0.18 && !player.air && !this.out && (!player.down || blow.zone === 'body')) this.land(p, a.swing.kind, ux, uz);
+                    if (d < blow.reach * LIMIT && this.contact(f, a.swing.kind)) this.land(p, a.swing.kind, ux, uz);
                     else this.app.audio.whiff?.(!!blow.foot);
                 }
                 if (a.swing.t > blow.dur) {
                     // Às vezes emenda um segundo golpe.
-                    a.chain = !a.chain && Math.random() < 0.45;
+                    a.chain = !a.chain && !player.down && !player.vehicle && Math.random() < 0.45;
                     a.swing = a.chain ? { kind: a.swing.kind === 'jab' ? 'direto' : 'cruzado', t: 0, done: false } : null;
                     a.wait = 0.5 + 1.1 * Math.random();
                 }
-            } else if (turn && d < 1.25 && (a.wait -= dt) < 0) {
+            } else if (turn && !player.vehicle && d < 1.25 && (a.wait -= dt) < 0) {
                 const r = Math.random();
                 a.swing = { t: 0, done: false, kind: player.down ? (r < 0.6 ? 'chao' : 'pisao') : r < 0.38 ? 'jab' : r < 0.62 ? 'direto' : r < 0.78 ? 'cruzado' : r < 0.9 ? 'baixo' : 'frontal' };
             }
@@ -596,6 +615,13 @@ export class Luta {
             }
         }
         this.settle(f, a, ux * fwd + uz * strafe + px, uz * fwd - ux * strafe + pz, dt, open);
+    }
+
+    /** Vale o estado no contato: o jogador pode ter levantado, caído ou entrado num carro. */
+    contact(from, kind) {
+        const { player, actionKit } = this.app;
+        return !this.out && !player.air && !player.vehicle && !!player.down === (GOLPES[kind].zone === 'body')
+            && actionKit.cast.meleeLine(from, height(kind));
     }
 
     /** O golpe de alguém da roda chegou no jogador. */
@@ -667,16 +693,20 @@ export class Luta {
             if (d < best) { best = d; near = p; }
         }
         const w = this.blow;
-        const ready = (near || w) && !actionKit.armed && player.speed < 4.4 && !this.held;
+        const ready = (w || near && player.speed < 4.4) && !actionKit.armed && !this.held;
         this.stance = damp(this.stance || 0, ready ? 1 : 0, w ? 30 : 9, dt);
         // O corpo encara o adversário; a câmera continua livre.
         if (this.stance > 0.02) {
             if (!w && near) this.facing = this.angleTo(near);
-            player.mesh.rotation.y += wrap(this.facing - player.yaw - player.mesh.rotation.y) * this.stance * (1 - Math.exp(-(w ? 28 : 12) * dt));
             const g = w && GOLPES[w.kind];
+            // Ao recuar, a passada tenta virar o corpo de costas. Até o contato, o golpe
+            // assume o giro completo e aponta para a altura real do oponente, mesmo em desnível.
+            const turn = this.stance * (1 - Math.exp(-(w ? 28 : 12) * dt));
+            const aim = w ? smoothstep(0.3, 0.95, w.t / (g.at * g.dur)) : 0;
+            player.mesh.rotation.y += wrap(this.facing - player.yaw - player.mesh.rotation.y) * Math.max(turn, aim);
             fight(player.human, {
                 k: this.stance, t: time * 5, plant: w ? 1 : 1 - smoothstep(0.3, 1, player.speed), block: this.guarding ? 1 : 0,
-                blow: w?.kind, u: w ? Math.min(1, w.t / g.dur) : 0, reach: w?.reach, high: height(w?.kind)
+                blow: w?.kind, u: w ? Math.min(1, w.t / g.dur) : 0, reach: w?.reach, high: w?.high ?? height(w?.kind)
             });
         }
         if (this.held) {
@@ -689,6 +719,34 @@ export class Luta {
             const s = this.struck;
             recoil(player.human.bones, s && s.zone !== 'block' ? s.zone : 'head', 1 - this.pain / 0.42, s?.side ?? this.painSide, s ? s.zone === 'block' ? 0.2 : s.amp : 0.8);
         } else this.struck = null;
+    }
+
+    /** Só dois batem. Quem já armou um golpe mantém a vez até terminar, mesmo que outro
+     * se aproxime mais. Uma passagem, sem criar listas e ordenar a roda a cada quadro. */
+    chooseTurns() {
+        const { player } = this.app;
+        if (this.turns.size) this.turns.clear();
+        let first, second, d1 = Infinity, d2 = Infinity;
+        for (const p of this.foes) {
+            const a = p.flee?.foe;
+            if (p.gone || !a) { this.foes.delete(p); continue; }
+            if (p.fall || a.role !== 'briga') {
+                a.swing = null;
+                continue;
+            }
+            const d = a.swing ? -1 : dist2(p.flee, player);
+            if (d < d1) {
+                second = first;
+                d2 = d1;
+                first = p;
+                d1 = d;
+            } else if (d < d2) {
+                second = p;
+                d2 = d;
+            }
+        }
+        if (first) this.turns.add(first);
+        if (second) this.turns.add(second);
     }
 
     update(dt) {
@@ -729,11 +787,7 @@ export class Luta {
         if (this.calm > 6 && this.hp < this.max / 2) this.heal(Math.min(5 * dt, this.max / 2 - this.hp));
         // Recuar sem bater é defender: o golpe pega nos braços.
         this.guarding = this.stance > 0.5 && !this.blow && !this.held && player.vx * Math.sin(this.facing) + player.vz * Math.cos(this.facing) < -0.4;
-        // Os dois mais próximos batem; a vez passa quando alguém cai ou se afasta.
-        const line = [...this.foes].filter((p) => p.flee?.foe?.role === 'briga' && !p.fall && !p.gone)
-            .sort((a, b) => dist2(a.flee, player) - dist2(b.flee, player));
-        this.turns = new Set(line.slice(0, 2));
-        for (const p of this.foes) if (p.gone || !p.flee?.foe) this.foes.delete(p);
+        this.chooseTurns();
         if (this.call > 0 && (this.call -= dt) <= 0) {
             this.call = 0;
             if (!patrol.active) patrol.state.report(player, this.reason, this.stars || 1, 'Testemunha');
@@ -774,7 +828,7 @@ export class Luta {
         fight(o.h, { k: smoothstep(0, 0.1, w.t), t: this.app.time * 5, blow: w.kind, u: Math.min(1, w.t / g.dur), reach: clamp(d - 0.12, 0.35, g.reach), high: height(w.kind) });
         if (!w.done && w.t > g.at * g.dur) {
             w.done = true;
-            if (fits && d < g.reach + 0.2 && !player.air) this.land(o, w.kind, ux, uz);
+            if (fits && d < g.reach * LIMIT && this.contact(o.h.object.position, w.kind)) this.land(o, w.kind, ux, uz);
             else audio.whiff?.(!!g.foot);
         }
         if (w.t > g.dur) {
@@ -838,9 +892,3 @@ export class Luta {
 
 const UP = new THREE.Vector3(0, 1, 0);
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
-/** Onde bater: o centro do corpo. Caído, ele fica estendido para o lado do tombo. */
-function bodyAt(p) {
-    const { x, z } = p.h.object.position;
-    const f = p.fall;
-    return { x: x + (f ? f.dx * 0.3 : 0), z: z + (f ? f.dz * 0.3 : 0) };
-}

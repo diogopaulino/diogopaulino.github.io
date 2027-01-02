@@ -139,3 +139,56 @@ test('ver por cima da mureta não libera a linha de disparo a partir do corpo', 
     const direction = target.point.clone().sub(start).normalize();
     assert.equal(impact.trace(start, direction, 8).entity, wall);
 });
+
+test('o golpe armado não troca de alvo nem atinge outra altura se a pessoa caiu ou levantou', () => {
+    const { people, person, impact } = scene();
+    const life = impact.app.world.parts.life;
+    const mark = person(1.1), other = person(.75);
+    life.spared = o => o.child;
+    people.push(person(.6), mark);
+    people[0].child = true;
+    assert.equal(impact.close(life).entity, mark);
+    people.unshift(other);
+    assert.equal(impact.close(life, 1.4, mark, 'jab').entity, mark);
+    mark.h.object.position.x = 2;
+    assert.equal(impact.close(life, 1.4, mark, 'jab'), null);
+
+    people.pop();
+    mark.h.object.position.x = 1;
+    mark.fall = { dx: 1, dz: 0 };
+    life.forEachDown = fn => fn(mark, 'person');
+    assert.equal(impact.close(life, 1.4, mark, 'jab'), null);
+    assert.equal(impact.close(life, 1.2, mark, 'pisao'), null, 'o centro do tronco está a 1,30 m');
+    mark.fall.dx = -1;
+    assert.equal(impact.close(life, 1.2, mark, 'pisao').point.x, .7);
+    mark.fall = null;
+    people.push(mark);
+    life.forEachDown = () => {};
+    assert.equal(impact.close(life, 1.2, mark, 'pisao'), null);
+});
+
+test('o revide e o ataque conferem altura, barreiras móveis e postura no instante de contato', async () => {
+    const { Luta } = await import('../labs/santos-orla-3d/src/luta.js');
+    const { player, people, blockers, parked, person, impact } = scene();
+    const foe = person(1.1), from = foe.h.object.position;
+    people.push(foe);
+    const fight = Object.assign(Object.create(Luta.prototype), { app: { player, actionKit: { cast: impact } } });
+    const outgoing = kind => !!impact.close(null, 1.4, foe, kind);
+    blockers.push({ x: .6, z: player.z, r: .06, h: .75 });
+    assert.ok(outgoing('jab') && fight.contact(from, 'jab'));
+    assert.ok(!outgoing('baixo') && !fight.contact(from, 'baixo'));
+    blockers.length = 0;
+    player.space.solid = x => x > .45 && x < .75;
+    assert.ok(!outgoing('jab') && !fight.contact(from, 'jab'));
+    player.space.solid = () => false;
+    parked.push({ yaw: Math.PI / 4, wid: 2, len: 4, x: .5 + Math.SQRT1_2, z: player.z + 3 * Math.SQRT1_2 - .12, kind: 7 });
+    assert.ok(!outgoing('jab') && !fight.contact(from, 'jab'));
+    parked.length = 0;
+    player.vehicle = {};
+    assert.equal(fight.contact(from, 'jab'), false);
+    player.vehicle = null;
+    assert.equal(fight.contact(from, 'pisao'), false);
+    player.down = {};
+    assert.equal(fight.contact(from, 'pisao'), true);
+    assert.equal(fight.contact(from, 'jab'), false);
+});

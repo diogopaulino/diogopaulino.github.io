@@ -15,13 +15,15 @@
 import * as THREE from 'three';
 import { REAL } from './orla-real.js';
 import {
-    LAND_Y, S0, X_WEST, X_EAST, WORLD_WEST, WORLD_EAST, ZONES, CANALS, MOUTHS, CROSSINGS, mapX, warpZ, crossingAt, crossoverAt
+    avenueAt, LAND_Y, S0, X_WEST, X_EAST, WORLD_WEST, WORLD_EAST, ZONES, CANALS, MOUTHS, CROSSINGS, mapX, warpZ, crossingAt, crossoverAt
 } from './config.js';
 import { P, BUS_STOPS } from './props.js';
 import { surf, lit } from './batch.js';
 import { JUNCTIONS } from './signals.js';
 import { streetPoint, TRAVESSAS } from './travessas.js';
 import { crossesRoad } from './ruas.js';
+
+export { avenueAt };
 
 const CITY_Z = ZONES.cityWalk[1] - 0.45;
 const SEA_Z = ZONES.walk[0] + 0.55;
@@ -154,13 +156,6 @@ const SHORT = [[/^Avenida /, 'Av. '], [/^Rua /, 'R. '], [/^Praça /, 'Pça. '], 
     [/Almirante /, 'Alm. '], [/Coronel /, 'Cel. '], [/Capitão /, 'Cap. '], [/General /, 'Gal. '], [/Conselheiro /, 'Cons. '], [/Senador /, 'Sen. '],
     [/Vereador /, 'Ver. '], [/Ministro /, 'Min. '], [/Prefeito /, 'Pref. '], [/Doutor /, 'Dr. ']];
 const shorten = (name) => SHORT.reduce((s, [re, to]) => s.replace(re, to), name).replace('Dr. Dr.', 'Dr.');
-/** Nome da avenida da praia em cada trecho, pelos endereços do mapa. Da Rua Carlos de Campos em
- * diante, a antiga Saldanha da Gama é Avenida Rei Pelé (Lei 4.550/2024). */
-export const avenueAt = (x) => {
-    const s = x + S0;
-    return s < 2425 ? 'Avenida Presidente Wilson' : s < 3385 ? 'Avenida Vicente de Carvalho' : s < 5954 ? 'Avenida Bartolomeu de Gusmão' : 'Avenida Rei Pelé';
-};
-
 /** Disco recortado de uma placa do atlas (a placa pintada é quadrada). */
 function disc(plane, r, sides = 24, turn = 0) {
     const uv = plane.attributes.uv.array;

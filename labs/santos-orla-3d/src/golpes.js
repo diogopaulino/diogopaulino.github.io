@@ -34,6 +34,16 @@ export const GOLPES = {
 const HIGH = { head: 1.6, gut: 1.08, leg: 0.5, body: 0.28 };
 /** Altura do contato (m) num corpo de 1,75 m. */
 export const height = (kind) => GOLPES[kind]?.high ?? HIGH[GOLPES[kind]?.zone] ?? HIGH.head;
+/** Altura no alvo. Em guarda, joelhos e queixo baixam a cabeça cerca de 8 cm. */
+export function contactHeight(kind, target) {
+    const guard = target.flee?.foe?.role === 'briga' && GOLPES[kind].zone === 'head';
+    return (height(kind) - (guard ? 0.08 : 0)) * (target.scale || 1);
+}
+/** Centro do corpo para a pose e para o teste de contato. No chão o tronco se estende 30 cm no rumo da queda. */
+export function bodyAt(p) {
+    const pos = p.h.object.position, f = p.fall;
+    return f ? { x: pos.x + f.dx * 0.3, y: pos.y, z: pos.z + f.dz * 0.3 } : pos;
+}
 export const SOCOS = ['jab', 'direto', 'cruzado', 'gancho'];
 export const CHUTES = ['baixo', 'frontal', 'rodado'];
 /** Sequências do botão único: os socos abrem a guarda e o chute entra no meio ou fecha. */
@@ -185,7 +195,7 @@ export function fight(h, { k = 1, t = 0, plant = 1, blow = '', u = 0, reach = 0.
         const hand = b['hand' + side];
         hand.quaternion.identity();
         // Os avatares têm a mão aberta: encolher os dedos no osso da mão fecha o punho.
-        if (k > 0.5) hand.scale.set(1.15, 0.48, 1.3);
+        if (k > 0.5) hand.scale.set(1.35, 0.38, 1.08);
 
         // pé
         if (legs < 0.01) continue;

@@ -10,8 +10,11 @@
  */
 import * as THREE from 'three';
 import { groundY, unwarpZ, worldGroundY } from './config.js';
+import { carSpecs } from './cars.js';
+import { BUS, twoWheels } from './frota.js';
+import { FRONT, REAR } from './tiros.js';
 
-const REAR = [.68, .92, .76, 3.25]; // distância do eixo traseiro ao para-choque, em cars.js
+const GLASS = [0.62, 0.78, 0.76];
 const forward = new THREE.Vector3(0, 0, 1);
 
 // Texturas locais com transparência nas bordas. Os sulcos percorrem a roda,
@@ -114,16 +117,34 @@ export class Efeitos {
 
     chip(x, y, z, vx, vy, vz, size, tone, alpha = 1, life = 1.6, long = 1) {
         const p = this.shards[this.shard++ % this.shards.length];
-        Object.assign(p, { x, y, z, vx, vy, vz, size, tone, alpha, life, long, wet: false, spin: Math.random() * 6, floor: worldGroundY(x, z) + size * 0.5, hops: 0 });
+        Object.assign(p, { x, y, z, vx, vy, vz, size, tone, alpha, life, long, wet: false, spin: Math.random() * 6, hops: 0 });
     }
 
     /** Vidro lateral ou para-brisa estourado. */
-    glass(x, y, z, n = 26) {
+    glass(x, y, z, n = 26, dx = 0, dz = 0) {
         for (let i = 0; i < n; i++) {
             const a = Math.random() * 6.28, v = 0.5 + Math.random() * 1.9;
-            this.chip(x, y + (Math.random() - 0.5) * 0.35, z, Math.cos(a) * v, 0.4 + Math.random() * 1.4, Math.sin(a) * v,
-                0.014 + Math.random() * 0.022, [0.62, 0.78, 0.76], 0.85, 2.4 + Math.random());
+            this.chip(x, y + (Math.random() - 0.5) * 0.35, z, Math.cos(a) * v + dx, 0.4 + Math.random() * 1.4, Math.sin(a) * v + dz,
+                0.014 + Math.random() * 0.022, GLASS, 0.85, 2.4 + Math.random(), 0.8 + Math.random());
         }
+    }
+
+    /** O laminado segura quase todos os cacos. O temperado espalha para fora da janela. */
+    windowBurst(c) {
+        const pane = c.burst;
+        c.burst = 0;
+        const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+        const body = carSpecs(c.kind), bus = c.kind === BUS;
+        const side = pane > REAR ? pane < 16 ? 1 : -1 : 0;
+        const end = side ? 0 : pane === FRONT ? 1 : -1;
+        const u = side ? (pane & 20 ? .3 : -.7) : bus ? end * c.len * .5 :
+            end > 0 ? c.len * .16 : c.len * (body.cab?.[0] ?? (c.kind === 1 ? -.55 : -.9)) * .5;
+        const w = side * c.wid * .46 + (pane === FRONT ? (((c.holes >> 1) & 15) / 15 - .5) * c.wid : 0);
+        const x = c.x + u * sn + w * cs, z = c.z + u * cs - w * sn;
+        if ((x - this.app.camera.position.x) ** 2 + (z - this.app.camera.position.z) ** 2 > 3600) return;
+        this.glass(x, c.y + body.belt + (bus ? .64 : .23), z, pane === FRONT ? 7 : 34,
+            end * sn + side * cs, end * cs - side * sn);
+        this.app.audio?.glass?.();
     }
 
     /** Respingo na direção do golpe. `amount` de 0,3 (soco) a 1,3 (tiro). */
@@ -152,6 +173,7 @@ export class Efeitos {
             p.wash = (p.wash || 0) + rain * dt / 20;
             if (p.wash >= 1) continue;
             const s = p.from + (p.size - p.from) * (1 - (1 - Math.min(1, p.age / p.time)) ** 2);
+            this.spots[n] = p;
             this.bit.position.set(p.x, groundY(p.x, unwarpZ(p.x, p.z)) + 0.014 + (n % 8) * 0.0006, p.z);
             this.bit.rotation.set(0, p.turn, 0);
             this.bit.scale.set(s, 1, s * p.long);
@@ -160,7 +182,7 @@ export class Efeitos {
             const dry = Math.min(1, p.age / 40);
             mesh.geometry.attributes.color.setXYZW(n++, 0.12 - 0.07 * dry, 0.005 + 0.01 * dry, 0.006 + 0.005 * dry, 0.9 * (1 - p.wash));
         }
-        this.spots = this.spots.filter((p) => !(p.wash >= 1));
+        this.spots.length = n;
         mesh.count = n;
         mesh.visible = n > 0;
         if (n) mesh.geometry.attributes.color.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
@@ -207,14 +229,15 @@ export class Efeitos {
     // velocidade. Uma saída do asfalto, troca de carro ou teleporte quebra a linha.
     brake(c) {
         const s = Math.sin(c.yaw), k = Math.cos(c.yaw);
-        const rear = c.len / 2 - REAR[c.kind];
+        const body = carSpecs(c.kind), bike = twoWheels(c);
+        const rear = bike ? -body.back : c.len / 2 - body.rear;
         const x = c.x - rear * s, z = c.z - rear * k;
         const gap = Math.hypot(x - this.x, z - this.z);
         if (this.grip && gap < .55) return;
         if (this.grip && gap < 4) {
             const tracks = this.rubber;
             const width = c.wid * .41;
-            for (let side = -1; side <= 1; side += 2) {
+            for (let side = bike ? 0 : -1; side <= 1; side += 2) {
                 const x0 = this.x + this.k * width * side, z0 = this.z - this.s * width * side;
                 const x1 = x + k * width * side, z1 = z - s * width * side;
                 const bit = this.bit;
@@ -222,7 +245,7 @@ export class Efeitos {
                 const loose = c.surface && c.surface.mu < .8;
                 bit.position.set(mx, groundY(mx, unwarpZ(mx, mz)) + .012, mz);
                 bit.rotation.set(0, Math.atan2(x1 - x0, z1 - z0), 0);
-                bit.scale.set(c.kind === 3 ? .3 : .2, 1, Math.hypot(x1 - x0, z1 - z0) + .012);
+                bit.scale.set(bike ? body.tyre * 2 : c.kind === BUS ? .3 : .2, 1, Math.hypot(x1 - x0, z1 - z0) + .012);
                 bit.updateMatrix();
                 const i = this.mark++ % this.ages.length;
                 tracks.setMatrixAt(i, bit.matrix);
@@ -260,11 +283,7 @@ export class Efeitos {
             this.sparks.visible = true;
             this.lock = .46;
             this.puffAt(this.sx, this.sy, this.sz, { size: .3, grow: 1.6, alpha: .22 * this.power, vy: .5 });
-            if (c.impact > 8) {
-                this.glass(c.hitX, c.y + .75, c.hitZ, 10 + Math.floor(20 * this.power));
-                this.app.audio?.glass?.();
-                this.app.talk?.comment('batida', c.hitX, c.hitZ);
-            }
+            if (c.impact > 8) this.app.talk?.comment('batida', c.hitX, c.hitZ);
             return;
         }
         const side = c.scrapeT > .3 ? Math.sign(c.steer) * c.wid * .5 : 0;
@@ -289,13 +308,16 @@ export class Efeitos {
         if (same && !c.bounce && !c.victimImpact && (skid || locked)) this.brake(c);
         else this.grip = false;
         if (c) {
+            if (c.burst) this.windowBurst(c);
             // Só uma colisão registrada entre veículos gera faíscas. O indicador
             // genérico de impacto também cobre pedestres, ciclistas e mobiliário.
             const rear = same && c.rearDent > this.rearDent;
-            if (!this.lock && !c.victimImpact && c.impact > 2.5 && (c.faultImpact > 2.5 || rear)) this.strike(c, rear);
+            if (!this.lock && !c.victimImpact && c.impact > 2.5 && (c.surface ? c.hitX !== undefined || rear : c.faultImpact > 2.5 || rear)) this.strike(c, rear);
             this.speed = c.v;
             this.rearDent = c.rearDent;
         }
+        const wrecks = this.app.driver.traffic?.wrecks;
+        if (wrecks) for (const w of wrecks) if (w.active && w.burst) this.windowBurst(w);
         this.car = c;
         if (this.rubber.visible) {
             let alive = false;
@@ -345,25 +367,31 @@ export class Efeitos {
         for (const p of this.shards) {
             if (p.life <= 0) continue;
             p.life -= dt;
-            p.vy -= 9.81 * dt;
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-            p.z += p.vz * dt;
-            if (p.y < p.floor) {
-                p.y = p.floor;
-                if (p.wet) {
-                    this.stain(p.x, p.z, 0.05 + Math.random() * 0.09);
-                    p.life = 0;
-                    continue;
+            const thin = p.tone === GLASS;
+            if (p.hops < 3) {
+                p.x += p.vx * dt;
+                p.y += (p.vy - 4.905 * dt) * dt;
+                p.z += p.vz * dt;
+                p.vy -= 9.81 * dt;
+                const floor = worldGroundY(p.x, p.z) + (thin ? .006 : p.size * .5);
+                if (p.y < floor) {
+                    p.y = floor;
+                    if (p.wet) {
+                        this.stain(p.x, p.z, 0.05 + Math.random() * 0.09);
+                        p.life = 0;
+                        continue;
+                    }
+                    const go = p.hops++ < 2 ? .35 : 0;
+                    p.vy = -p.vy * go;
+                    p.vx *= go;
+                    p.vz *= go;
+                } else {
+                    p.spin += dt * 14;
                 }
-                const go = p.hops++ < 2 ? .35 : 0;
-                p.vy = -p.vy * go;
-                p.vx *= go;
-                p.vz *= go;
-            } else p.spin += dt * 14;
+            }
             this.bit.position.set(p.x, p.y, p.z);
-            this.bit.rotation.set(p.spin, p.spin * .7, 0);
-            this.bit.scale.set(p.size, p.size, p.size * p.long);
+            this.bit.rotation.set(thin && p.hops >= 3 ? 0 : p.spin, p.spin * .7, 0);
+            this.bit.scale.set(p.size, thin ? .004 : p.size, p.size * p.long);
             this.bit.updateMatrix();
             mesh.setMatrixAt(n, this.bit.matrix);
             mesh.geometry.attributes.color.setXYZW(n++, ...p.tone, p.alpha * Math.min(1, Math.max(0, p.life) * 3));

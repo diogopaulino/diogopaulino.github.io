@@ -165,7 +165,7 @@ html:not(.is-touch) #hudNotes > :is(.hud-top, .drive-nav) {
 }
 html:not(.is-touch) .hud .hud-label { justify-content: flex-end; }
 html:not(.is-touch) .hud .place-panel.is-spot { padding: 0 2.6rem 0 0; }
-html:not(.is-touch) .hud .place-info { pointer-events: auto; }
+html:not(.is-touch) .hud .place-info { pointer-events: auto; min-height: 44px; top: auto; height: 100%; }
 html:not(.is-touch) .hud .place-info span { right: 0; }
 html:not(.is-touch) #hudNotes > .radar-nav { position: fixed; left: var(--l); bottom: calc(var(--b) + var(--dial) + 22px); max-width: 230px; }
 html:not(.is-touch) .hud.driving:not([data-mode="map"], [data-mode="cinematic"]) .dashboard {
@@ -184,6 +184,16 @@ html:not(.is-touch) .hud.driving #gear { margin-right: 4px; }
 html:not(.is-touch) .hud.driving .dashboard > i { width: 150px; }
 html:not(.is-touch) .hud:not(:has(#taxiButton[aria-pressed=true])) #meterCash { display: none; }
 html:not(.is-touch) .hud.driving #hudNotes > .drive-nav { bottom: calc(var(--b) + 84px); }
+
+/* Janela estreita com mouse: deixe a primeira linha para os botões. */
+@media (max-width: 920px) {
+    html:not(.is-touch) :is(.hud-notes, .hud .photo-info) {
+        top: calc(var(--t) + 52px);
+        width: min(320px, 55vw);
+        max-width: none;
+    }
+    html:not(.is-touch) #hudNotes > :is(.hud-top, .drive-nav) { max-width: min(300px, 45vw); }
+}
 
 .is-touch .hud-notes { top: calc(var(--t) + var(--dial) + 16px); width: calc(100% - var(--l) - var(--r)); }
 .is-touch #hudNotes > * { max-width: min(100%, 330px); }

@@ -12,7 +12,7 @@ import { glyph } from './icones.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GOLPES, swing } from './golpes.js';
+import { GOLPES, bodyAt, contactHeight, swing } from './golpes.js';
 import { twoWheels } from './frota.js';
 import { CITY_NORTH, ZONES, onIsland, unwarpZ, worldGroundY } from './config.js';
 
@@ -220,42 +220,52 @@ export class Impact {
         return this.type ? { type: this.type, entity: this.target, point: this.point.clone() } : null;
     }
 
-    /**
-     * Alvo mais próximo no arco à frente, com alcance curto e sem paredes entre os dois. Quem está
-     * no chão só entra se ninguém em pé estiver ao alcance. Quem está na briga e `mark`, o alvo do
-     * golpe em curso, valem em qualquer direção.
-     */
-    close(life = null, reach = 1.9, mark = null) {
+    /** Mesma trajetória para atacar e revidar. Testa na altura do golpe, inclusive junto ao chão. */
+    meleeLine(pos, high = 1.1, seated = false) {
         const p = this.app.player;
-        let nearest = reach, entity = null, kind;
+        if (Math.abs(pos.y - p.y) > .9) return false;
+        this.ray.origin.set(p.x, p.y + high, p.z);
+        this.ray.direction.set(pos.x - p.x, pos.y - p.y, pos.z - p.z);
+        this.distance = this.ray.direction.length();
+        this.ray.direction.normalize();
+        this.type = this.target = null;
+        this.aimed = seated ? pos : null;
+        this.barriers();
+        this.aimed = null;
+        return !this.type;
+    }
+
+    /**
+     * Ao armar, escolhe o mais próximo no arco à frente e dá preferência a quem está de pé.
+     * No contato confere de novo a distância, a altura e as barreiras. Se o alvo escapou,
+     * o golpe passa no vazio, sem transferir o dano para outra pessoa que entrou na roda.
+     */
+    close(life = null, reach = 1.9, mark = null, blow = null) {
+        const p = this.app.player;
+        let nearest = reach * reach, entity = null, kind;
         const { foes, last } = this.app.brawl ?? {};
-        this.ray.origin.set(p.x, p.y + 1.1, p.z);
+        const sn = Math.sin(p.look), cs = Math.cos(p.look);
+        const low = blow && GOLPES[blow].zone === 'body';
         const check = (o, type) => {
-            const pos = o.h.object.position;
+            if ((mark && o !== mark) || o.gone) return;
+            const pos = bodyAt(o);
             const x = pos.x - p.x, z = pos.z - p.z;
-            const d = Math.hypot(x, z);
-            if (d >= nearest || Math.abs(pos.y - p.y) > .9 || (o !== mark && o !== last && !foes?.has(o) && x * Math.sin(p.look) + z * Math.cos(p.look) < (d < .9 ? .1 : .45) * d)) return;
-            if (mark && o !== mark && entity === mark) return;
-            this.ray.direction.set(x, pos.y - p.y, z);
-            this.distance = this.ray.direction.length();
-            this.ray.direction.normalize();
-            this.type = this.target = null;
-            this.aimed = pos;
-            this.barriers();
-            this.aimed = null;
-            if (this.type) return;
-            nearest = d;
+            const d2 = x * x + z * z;
+            if (d2 >= nearest || life?.spared?.(o)) return;
+            if (o !== mark && o !== last && !foes?.has(o) && x * sn + z * cs < (d2 < .81 ? .1 : .45) * Math.sqrt(d2)) return;
+            if (!this.meleeLine(pos, blow ? contactHeight(blow, o) : 1.1, o.seated && !o.flee)) return;
+            nearest = d2;
             entity = o;
             kind = type;
         };
-        this.people(check);
-        if (!entity && life) {
-            nearest = Math.min(reach, 1.75);
+        if (!low) this.people(check);
+        if (!entity && life && (!blow || low)) {
+            nearest = Math.min(reach, 1.75) ** 2;
             life.forEachDown?.(check);
             for (const o of this.app.patrol.state.officers) if (o.fall) check(o, 'officer');
         }
         if (!entity) return null;
-        this.point.copy(entity.h.object.position).y += entity.fall ? .2 : 1.1;
+        this.point.copy(bodyAt(entity)).y += blow ? contactHeight(blow, entity) : entity.fall ? .2 : 1.1;
         return { type: kind, entity, point: this.point.clone() };
     }
 }

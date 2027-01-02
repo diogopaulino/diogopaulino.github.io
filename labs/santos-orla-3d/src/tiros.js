@@ -11,13 +11,15 @@
  *
  * O estado vai para o shader em dois números (cars.js), somados ao amassado, que fica abaixo de 1.
  *   aCrew.y  vidros (6 bits) + 64 × passageiros (3 bits) + 512 × sem vida (4 bits)
- *   aCrew.z  até dois furos no para-brisa, 8 bits cada: 1 + 2·coluna (0 a 15) + 32·linha (0 a 7)
+ *   aCrew.z  até duas marcas no para-brisa, 8 bits cada: 2·coluna (0 a 15) + 32·linha (0 a 7)
+ *            + 1 se houver perfuração. Zero significa sem marca.
  */
-import { twoWheels } from './frota.js';
+import { BUS, FROTA, twoWheels } from './frota.js';
 
 export const FRONT = 1, REAR = 2;
 /** Lateral: 4 e 8 à esquerda (frente e trás), 16 e 32 à direita. */
 export const sidePane = (w, u) => (w > 0 ? 4 : 16) * (u > 0 ? 1 : 2);
+export const doorGlass = (c, side) => !twoWheels(c) && FROTA[c.kind]?.id !== 'conversivel' && !(c.panes & sidePane(side, 1));
 
 const TRUNK = 0.23, SKULL = 0.13, STEP = 0.04, DEEP = 2.4;
 const frac = (v) => v - Math.floor(v);
@@ -32,6 +34,7 @@ export function seats(c) {
 /** O que muda num carro baleado, para ele continuar igual ao trocar de lista. */
 export function scars(from, to) {
     for (const k of ['panes', 'holes', 'dead', 'left', 'wound']) to[k] = from[k] || 0;
+    to.burst = 0;
     return to;
 }
 
@@ -84,7 +87,7 @@ export function trace(c, body, top, point, dir, riders = seats(c)) {
     let pane = 0;
     if (glassy && !body.open) {
         if (side) pane = sidePane(p[0], p[2]);
-        else if (bus ? Math.abs(p[2]) > 5.8 : p[2] > 0.1 && p[2] < 0.56 * body.L / 2) pane = FRONT;
+        else if (bus ? p[2] > 5.8 : p[2] > 0.1 && p[2] < 0.56 * body.L / 2) pane = FRONT;
         else if (p[2] < -0.3 * body.L / 2) pane = REAR;
     } else if (glassy && p[2] > 0 && !side) pane = FRONT;
     if (pane === FRONT && d[2] > 0 || pane === REAR && d[2] < 0) pane = 0;
@@ -113,6 +116,27 @@ export function crack(c, hit, body) {
     const col = Math.max(0, Math.min(15, Math.round((hit.at[0] / (bus ? 2.52 : 1.82) + 0.5) * 15)));
     const row = Math.max(0, Math.min(7, Math.round((hit.at[1] - body.belt) / tall * 7)));
     const hole = 1 + 2 * col + 32 * row;
-    c.holes = c.holes ? (c.holes % 256) + 256 * hole : hole;
+    c.holes = ((c.holes & 255) << 8) | hole;
     return 'trinca';
+}
+
+/**
+ * Em choque forte a variação de velocidade normal (impulso/massa, m/s) de cada veículo
+ * decide o dano. A lateral temperada cede antes do para-brisa laminado. A trinca segue
+ * o lado da pancada, sem perfuração nem outro estouro ao bater no mesmo vão.
+ */
+export function crashGlass(c, dx, dz, delta) {
+    if (delta < 6 || twoWheels(c)) return;
+    const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+    const u = dx * sn + dz * cs, w = dx * cs - dz * sn;
+    const side = Math.abs(w) * c.len > Math.abs(u) * c.wid;
+    const pane = side ? sidePane(w, u) : u > 0 ? FRONT : REAR;
+    if (c.panes & pane || (!side && delta < 8)) return;
+    if (pane !== FRONT && FROTA[c.kind]?.id === 'conversivel') return;
+    if (pane === FRONT) {
+        const col = Math.max(3, Math.min(12, Math.round((w / (c.kind === BUS ? 2.52 : 1.82) + 0.5) * 15)));
+        c.holes = 2 * col + 32 * 3;
+    }
+    c.panes |= pane;
+    c.burst = pane;
 }

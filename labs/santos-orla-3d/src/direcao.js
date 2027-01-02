@@ -37,6 +37,8 @@ export function validVehicle(info) {
         && Number.isInteger(kind) && kind >= 0 && kind < FROTA.length && typeof police === 'boolean' && (!police || kind === PATROL_CAR || twoWheels({ kind }))
         && Number.isInteger(plateId) && plateId >= 0 && plateId <= 5000000
         && Number.isInteger(tint) && tint >= 0 && tint <= 0xffffff
+        && (info.panes === undefined || Number.isInteger(info.panes) && info.panes >= 0 && info.panes <= 63)
+        && (info.holes === undefined || Number.isInteger(info.holes) && info.holes >= 0 && info.holes <= 65535)
         && [frontDent, rearDent].every(d => Number.isFinite(d) && d >= 0 && d <= 1);
 }
 

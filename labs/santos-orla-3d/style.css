@@ -1514,21 +1514,21 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 .chart-pins { position: absolute; inset: 0; cursor: pointer; }
 .pin {
     position: absolute;
-    left: -11px;
-    top: -11px;
-    width: 22px;
-    height: 22px;
-    padding: 0;
+    margin: -22px 0 0 -22px;
+    width: 44px;
+    height: 44px;
+    padding: 10px;
     background: none;
     border: 0;
-    will-change: transform;
+    cursor: pointer;
 }
 .pin[hidden], .spot-card[hidden] { display: none; }
 .pin::before {
     content: '';
     position: absolute;
-    left: 10px;
-    top: 11px;
+    left: 21px;
+    top: 22px;
+    pointer-events: none;
     width: 2px;
     height: var(--stem, 0);
     background: #06222fb8;
@@ -1537,6 +1537,7 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 }
 .pin b {
     position: relative;
+    z-index: 1;
     display: grid;
     place-items: center;
     width: 100%;
@@ -1555,7 +1556,7 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
 .pin i {
     position: absolute;
     left: 50%;
-    bottom: calc(100% + 6px);
+    bottom: calc(100% - 5px);
     translate: -50% 0;
     padding: .3rem .6rem;
     border-radius: 8px;
@@ -2116,11 +2117,6 @@ button.guide { pointer-events: auto; text-align: left; min-height: 44px; }
     #pauseOverlay h2 { margin: 0 0 4px; }
     #pauseOverlay .card-actions { grid-template-columns: repeat(3, 1fr); gap: 6px; }
 }
-@media (max-height: 520px) and (max-width: 599px) and (orientation: landscape) {
-    .driving .task-panel { left: 42%; width: calc(58% - 162px - var(--safe-right)); padding: 6px; }
-    .driving .task-panel strong { display: none; }
-}
-
 #policeHistory { font-size: .8rem; color: #b9ccd6; }
 #pauseOverlay button:disabled { opacity: .48; cursor: default; }
 .game-shell:has(#wallet[open]) #pauseOverlay { display: none; }

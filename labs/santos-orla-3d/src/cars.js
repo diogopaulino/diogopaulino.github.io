@@ -87,6 +87,8 @@ const SPECS = {
     }
 };
 export const CAR_KINDS = FROTA.map((k) => k.id);
+/** Medidas dos eixos e da cabine, sem criar outra malha. */
+export const carSpecs = (kind) => SPECS[CAR_KINDS[kind]] ?? MOTOS[CAR_KINDS[kind]];
 /** Tipos com carroceria pintada no atlas. */
 const BODIES = Object.keys(SPECS);
 
@@ -798,13 +800,25 @@ vec3 cabin(vec3 o, vec3 d, bool bus) {
 // Para-brisa laminado: o furo, o miolo esfarelado, os raios e os anéis da trinca, em metros.
 const CRACKS = `
 vec2 web(vec2 p, float seed) {
-    float r = length(p), a = atan(p.y, p.x) * 1.7507 + 0.35 * sin(r * 19.0 + seed * 3.1) + seed;
-    float ray = (0.5 - abs(fract(a) - 0.5)) * r * 0.571;
-    float span = 0.2 + 0.26 * fract(sin(floor(a + 0.5) * 12.9 + seed * 7.0) * 437.5);
-    float ink = smoothstep(0.0052, 0.0012, ray) * (1.0 - smoothstep(span * 0.6, span, r));
-    float q = r * 15.0 + 0.28 * sin(a * 6.283) + seed;
-    ink = max(ink, smoothstep(0.0045, 0.001, (0.5 - abs(fract(q) - 0.5)) / 15.0) * (1.0 - smoothstep(0.07, 0.2, r)) * 0.75);
-    ink = max(ink, 1.0 - smoothstep(0.014, 0.05, r));
+    float r = length(p);
+    if (r > 0.48) return vec2(0.0);
+    // 13 raios irregulares, com quebras de direção, bifurcações e pontes entre raios.
+    float a = atan(p.y, p.x) * 2.069 + seed;
+    float k = mod(floor(a + 0.5), 13.0);
+    float h = fract(sin(k * 12.9 + seed * 7.0) * 437.5);
+    float offset = (fract(a + 0.5) - 0.5 + 0.38 * (h - 0.5)) * r * 0.483;
+    float kink = (abs(fract(r * 14.0 + h) - 0.5) - 0.25) * 0.018 +
+                 (abs(fract(r * 39.0 - k * 0.47) - 0.5) - 0.25) * 0.006;
+    float ray = abs(offset + kink);
+    float branch = r - (0.038 + 0.09 * h);
+    if (branch > 0.0) ray = min(ray, abs(offset + kink + branch * (h - 0.5) * 0.66) * 1.6);
+    float width = clamp(vPix * length(vBody - vEye) * 0.65, 0.002, 0.006);
+    float span = 0.18 + 0.3 * h;
+    float ink = (1.0 - smoothstep(0.00055, width, ray)) * (1.0 - smoothstep(span * 0.72, span, r));
+    float q = (r - abs(offset) * 0.46) * 23.0 + seed + 0.4 * h;
+    float ring = abs(fract(q) - 0.5) / 23.0;
+    ink = max(ink, (1.0 - smoothstep(0.0003, width, ring)) * (1.0 - smoothstep(0.05, 0.19, r)) * 0.7);
+    ink = max(ink, 1.0 - smoothstep(0.009, 0.03, r));
     return vec2(ink, 1.0 - smoothstep(0.009, 0.013, r));
 }
 vec2 cracks(float belt, bool bus) {
@@ -814,7 +828,11 @@ vec2 cracks(float belt, bool bus) {
         int hole = i == 0 ? code & 255 : code >> 8;
         if (hole == 0) break;
         vec2 at = vec2((float((hole >> 1) & 15) / 15.0 - 0.5) * (bus ? 2.52 : 1.82), belt + float(hole >> 5) / 7.0 * (bus ? 1.3 : 0.6));
-        sum = max(sum, web((vBody.xy - at) * vec2(1.0, bus ? 1.0 : 1.5), float(hole) * 0.37));
+        bool pierced = (hole & 1) != 0;
+        vec2 p = (vBody.xy - at) * vec2(1.0, bus ? 1.0 : 1.5);
+        vec2 mark = web(p * (pierced ? 1.0 : 0.62), float(hole) * 0.37);
+        if (!pierced) mark.y = 0.0;
+        sum = max(sum, mark);
     }
     return sum;
 }`;
@@ -1172,6 +1190,6 @@ export function carMaterial(drive = new THREE.Vector4(0, 0, 0, 0), lit = { value
 
 /** Altura da carroceria a `u` m do centro (+ = frente): para-choque, capô, para-brisa e teto. */
 export function carTop(kind, u) {
-    const s = SPECS[CAR_KINDS[kind]] ?? MOTOS[CAR_KINDS[kind]];
+    const s = carSpecs(kind);
     return curve(s.top, clamp(u / (s.L / 2), -1, 1));
 }

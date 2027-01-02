@@ -270,11 +270,10 @@ export class Driver {
             detail = `${step} · ${instruction}`;
             title = fare.drop.name;
         } else if (this.app.missions.id === 'expresso') {
-            const goal = this.app.missions.target;
-            const d = goal.x - car.x;
-            title = goal.name;
-            detail = car.dir < 0 ? 'Dê meia-volta' : Math.abs(d) <= 12 ? 'Pare aqui' :
-                d < 0 ? `Dê ré por ${Math.round(-d)} m` : `Parada · ${Math.round(d)} m`;
+            const m = this.app.missions;
+            const zone = m.ferryZone(car);
+            title = m.target.name;
+            detail = zone === 'ahead' ? 'Parada · ' + Math.round(m.target.x - car.x) + ' m' : m.ferryInstruction(car, zone);
         } else if (this.app.missions.id === 'placa' && !this.app.missions.target) {
             detail = 'Placa fria';
             title = this.app.patrol.active ? 'Despiste a patrulha' : 'Saia da Concha';

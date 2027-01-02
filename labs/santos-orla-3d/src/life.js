@@ -476,9 +476,15 @@ export function createLife(quality) {
     const gang = Array.from({ length: GANG }, () => ({ h: crowd.add(), active: false, kind: '', who: 0, ready: false, scale: 1, thug: true }));
     const THUGS = low ? ['h1', 'h3'] : ['h1', 'h2', 'h3', 'h4', 'h7'];
     function rally(who, x, z, yaw, hp = 100) {
-        const p = gang.find((o) => !o.active);
+        // Ao repetir logo, a turma anterior ainda pode estar saindo de cena.
+        // Recicle só quem já foi dispensado, nunca um adversário da leva atual.
+        const p = gang.find((o) => !o.active) ?? gang.find((o) => o.leaving);
         if (!p) return null;
         identify(p, 52000 + who * 29, THUGS);
+        p.leaving = false;
+        p.stall = 0;
+        p.wasX = x;
+        p.wasZ = z;
         p.hp = hp;
         p.active = true;
         p.h.object.position.set(x, groundY(x, unwarpZ(x, z)), z);
@@ -1984,7 +1990,7 @@ export function createLife(quality) {
         for (const c of cyclists) menace(c.h.object.position.x, c.h.object.position.z, 1.7);
         for (const c of world.parts.traffic?.cars || []) if (Math.abs(c.speed ?? 0) > 1) menace(c.x, c.z, 3.4);
         dangers.length = danger;
-        flutter = pigeons.update(dt, cam.x, cam.z, { threats: dangers, noise: (x, z) => heard(x, z, 0.5), kiosks: world.parts.kiosks || [], space, night, rain: ctx.rain }) || flutter;
+        flutter = pigeons.update(dt, cam.x, cam.z, { frustum: world.pool.frustum, threats: dangers, noise: (x, z) => heard(x, z, 0.5), kiosks: world.parts.kiosks || [], space, night, rain: ctx.rain }) || flutter;
         phones.count = phoneCount;
         phones.visible = phoneCount > 0;
         phones.instanceMatrix.needsUpdate = phoneCount > 0;

@@ -8,13 +8,14 @@
  *   seguir   andar atrás de alguém sem ser visto: de 10 a 30 m. Ele olha para trás a cada 6 a 9 s,
  *            com 0,9 s de aviso. Mexer-se a menos de 20 m nessa hora, ou chegar a 7 m, enche a
  *            suspeita; cheia, acabou. Mais de 34 m por 6 s, ele some.
- *   flagra   fotografar, de 7 a 24 m e de frente para a cena
+ *   flagra   fotografar de 7 a 24 m, com os dois no quadro e à vista
  *   caca     três batidas acima de 1,5 m/s no carro que foge. A mais de 170 m por 5 s, ele escapa
  */
 import { spotById } from './catalogo.js';
 import { DEBT } from './campanha.js';
 import { WALK_EAST, warpZ, worldGroundY } from './config.js';
 import { Fuga } from './fuga.js';
+import { openSight } from './ocorrencia.js';
 
 const at = (name, x, cz, who) => { const z = warpZ(x, cz); return { name, x, z, y: worldGroundY(x, z), who }; };
 const DANI = at('Dani · calçadão do Gonzaga', -1288, 41, 'Dani');
@@ -112,6 +113,7 @@ export class Enredo {
         const a = this.app, s = this.step = this.plot[i];
         if (!s) return this.end();
         this.m.stage = i;
+        this.m.alert(false);
         this.t = this.hits = this.wave = this.doubt = this.away = this.cool = 0;
         this.action = '';
         this.chase = null;
@@ -280,10 +282,14 @@ export class Enredo {
         this.engage();
         for (const o of left) this.unstick(o, dt);
         const near = left.reduce((m, o) => (dist(o.flee, p) < dist(m.flee, p) ? o : m));
-        this.target = { x: near.flee.x, z: near.flee.z, name: 'Capanga' };
+        this.target ??= { name: 'Capanga' };
+        this.target.x = near.flee.x;
+        this.target.z = near.flee.z;
         this.away = dist(p, this.home) > 90 ? this.away + dt : 0;
         if (this.away > 4) return this.m.failed(this.m.checkpoint(), 'Você deixou a briga para trás.');
-        this.show(this.away ? 'Volte para a briga!' : p.vehicle ? 'Desça do carro' : s.goal, (this.won + this.crew.length - left.length) + '/' + this.total);
+        this.m.alert(this.away > 0);
+        this.show(this.away ? 'Volte para a briga!' : p.vehicle ? 'Desça do carro' : p.riding ? 'Desça para lutar' : s.goal,
+            this.away ? Math.ceil(4 - this.away) + ' s' : (this.won + this.crew.length - left.length) + '/' + this.total);
     }
 
     // ---------- seguir ----------
@@ -313,24 +319,37 @@ export class Enredo {
         if (this.doubt >= 1) return this.m.failed(this.m.checkpoint(), 'Ele percebeu você. Pare quando ele olhar para trás.');
         if (this.away > 6) return this.m.failed(this.m.checkpoint(), 'Ele sumiu na multidão.');
         if (o.x * s.dir >= s.to * s.dir) return this.next();
-        this.show(staring ? 'Ele está olhando! Parado' : turning ? 'Vai olhar. Pare!' : d > 30 ? 'Chegue mais perto' : d < 10 ? 'Perto demais' : 'Siga sem ser visto',
-            this.doubt > 0.05 ? 'Suspeita ' + Math.round(this.doubt * 100) + '%' : Math.ceil(d) + ' m');
-        this.m.alert(staring || turning);
+        this.m.alert(staring || turning || risky || this.away > 0);
+        if (this.away) return this.show('Não o perca de vista!', Math.ceil(6 - this.away) + ' s');
+        const instruction = a.actionKit.armed ? 'Guarde a arma' : staring ? 'Ele está olhando! Parado' : turning ? 'Vai olhar. Pare!' :
+            d > 30 ? 'Chegue mais perto' : d < 10 ? 'Perto demais' : 'Siga sem ser visto';
+        this.show(instruction, this.doubt > 0.05 ? 'Suspeita ' + Math.round(this.doubt * 100) + '%' : Math.ceil(d) + ' m');
     }
 
     // ---------- fotografar ----------
     enter_flagra() {
         const o = this.crew[0];
         this.target = o ? { x: o.flee.x, z: o.flee.z, name: 'A entrega' } : at('A entrega', MEET + 5, 41);
-        this.m.alert(false);
     }
 
     tick_flagra(s) {
         const p = this.app.player, t = this.target, d = dist(p, t);
-        if (this.crew.some((o) => o.fall || o.flee?.foe)) return this.next();
-        const facing = (t.x - p.x) * Math.sin(p.look) + (t.z - p.z) * Math.cos(p.look) > 0.86 * d;
-        this.action = d >= 7 && d <= 24 && facing && this.foot ? 'Fotografar' : '';
-        this.show(this.action ? 'Agora! Tire a foto' : d > 24 ? 'Chegue a 24 m da entrega' : d < 7 ? 'Recue um pouco' : 'Enquadre os dois', Math.ceil(d) + ' m');
+        if (this.crew.length < s.crew.n || this.crew.some(o => !up(o) || o.fall || o.flee?.foe)) {
+            return this.m.failed(this.m.checkpoint(), 'A entrega foi interrompida antes da foto. Fique a pé e fotografe os dois antes de intervir.');
+        }
+        // Projete o rosto na câmera real: em retrato, o campo de visão horizontal
+        // é mais estreito. Em terceira pessoa, a câmera fica atrás do jogador.
+        const camera = this.app.camera, eye = camera.position;
+        const point = this.photoPoint ??= eye.clone();
+        let goal = !this.foot ? 'Fique a pé para fotografar' : d > 24 ? 'Chegue a 24 m da entrega' : d < 7 ? 'Recue um pouco' : '';
+        if (!goal) for (const { flee: q } of this.crew) {
+            point.set(q.x, worldGroundY(q.x, q.z) + 1.5, q.z).project(camera);
+            if (Math.abs(point.x) > .94 || Math.abs(point.y) > .94 || Math.abs(point.z) > 1) goal = 'Enquadre os dois';
+            else if (!openSight(eye, q, p.space, dist(eye, q))) goal = 'Procure uma vista livre';
+            if (goal) break;
+        }
+        this.action = goal ? '' : 'Fotografar';
+        this.show(goal || 'Agora! Tire a foto', Math.ceil(d) + ' m');
     }
 
     snap() {
@@ -360,9 +379,12 @@ export class Enredo {
         const a = this.app, c = a.driver.car, { runner } = this;
         if (!runner) return this.m.failed(this.m.checkpoint(), 'O carro preto já tinha passado.');
         const o = runner.body, p = a.player, d = dist(p, o);
-        this.target = { x: o.x, z: o.z, name: 'Carro preto' };
+        this.target ??= { name: 'Carro preto' };
+        this.target.x = o.x;
+        this.target.z = o.z;
         this.cool -= dt;
-        if (c && c.impact > 1.5 && d < 8.5 && this.cool <= 0) {
+        // Uma batida num poste ou em outro veículo ao lado do alvo não conta.
+        if (c?.hitVehicle === o && c.hitSpeed > 1.5 && this.cool <= 0 && this.hits < 3) {
             this.cool = 1.1;
             this.hits++;
             a.ui.toast(this.hits < 3 ? 'Pegou! ' + this.hits + ' de 3' : 'Ele perdeu o controle!', 1500);
@@ -377,7 +399,9 @@ export class Enredo {
         if (this.hits < 3) runner.pace(d > 110 ? 9.5 : d > 60 ? 12 : 14.5);
         this.away = d > 170 || o.x > WALK_EAST - 120 ? this.away + dt : 0;
         if (this.away > 5) return this.m.failed(this.m.checkpoint(), 'O carro preto escapou. H ou a buzina abre caminho.');
-        this.show(c ? s.goal : 'Pegue um carro', this.hits ? this.hits + '/3' : Math.ceil(d) + ' m');
+        this.m.alert(this.away > 0);
+        this.show(this.away ? 'Alcance o carro preto!' : this.hits === 3 ? 'Aguarde o carro parar' : c ? s.goal : 'Pegue um carro',
+            this.away ? Math.ceil(5 - this.away) + ' s' : this.hits ? this.hits + '/3' : Math.ceil(d) + ' m');
     }
 
     // ---------- fim ----------

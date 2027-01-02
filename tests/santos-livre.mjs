@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 
 const base = '../labs/santos-orla-3d/src/';
 const { driver } = await import(base + 'direcao.js');
-const { besideCar, driveFree, overlap, release, slide, surfaceAt } = await import(base + 'livre.js');
-const { ZONES, seaDepth, warpZ } = await import(base + 'config.js');
+const { besideCar, driveFree, overlap, release, slide, surfaceAt, terrainStops } = await import(base + 'livre.js');
+const { ZONES, DECK_BAR, seaDepth, warpZ } = await import(base + 'config.js');
 
 const car = (o = {}) => {
     const c = Object.assign(driver(0, 1, 4.5, 1.78), { kind: 1, yaw: Math.PI / 2, z: warpZ(0, -7) }, o);
@@ -110,4 +110,101 @@ test('desce em qualquer lugar pelo lado que tiver espaço', () => {
     assert.ok(free && free.side === 1);
     const tight = { solid: (x, z, r) => (x - c.x) * Math.cos(c.yaw) - (z - c.z) * Math.sin(c.yaw) > 1 - r };
     assert.equal(besideCar(c, tight).side, -1);
+});
+
+test('a batida de frente na lateral quebra só os vidros atingidos e identifica o alvo do quadro', () => {
+    const c = car({ v: 21 });
+    const o = car({ x: 3.18, yaw: 0, z: c.z - .38 });
+    const loose = { ...o, loose: { vx: 0, vz: 0, w: 0, age: 0 } };
+    o.onStrike = () => loose;
+    driveFree(c, 1 / 30, {}, [o]);
+    assert.equal(c.hitVehicle, loose);
+    assert.equal(c.panes, 1);
+    assert.ok(c.holes > 0 && !(c.holes & 1), 'trinca sem furo');
+    assert.equal(loose.panes, 16);
+    assert.ok(!loose.holes);
+    driveFree(c, 1 / 60, {}, []);
+    assert.equal(c.hitVehicle, null);
+    assert.equal(c.hitX, undefined);
+});
+
+test('o empurrão contra uma barreira não deixa os dois carros sobrepostos', () => {
+    const c = car({ v: 19 });
+    const o = car({ x: 4.52, loose: { vx: 0, vz: 0, w: 0, age: 0 } });
+    driveFree(c, 1 / 60, {}, [o], { solid: (x, z, r) => x + r > 6.78 });
+    assert.ok(!overlap(c, o) || overlap(c, o).depth < 1e-6);
+    assert.equal(o.x, 4.52);
+});
+
+test('no trecho livre os volumes fixos são consultados só uma vez por subpasso', () => {
+    const c = car({ v: 12 });
+    let checks = 0;
+    driveFree(c, 1 / 60, {}, [], { solid: () => { checks++; return false; } });
+    const r = .47 * c.wid;
+    assert.equal(checks, 1 + Math.ceil((c.len - 2 * r) / (r * 1.1)));
+});
+
+test('encostar na lateral em paralelo não derruba, inclusive em marcha a ré e na quina', async () => {
+    const { runOver } = await import(base + 'livre.js');
+    const c = car({ yaw: 0, v: 14 });
+    const speeds = [];
+    const person = (w, u) => ({ x: c.x + w, z: c.z + u, owner: { hit(a, t, x, z, v) { speeds.push(v); return true; } } });
+    runOver(c, [person(1.1, 1), person(1.14, 2.5), person(0, -2.3)]);
+    c.v = -7;
+    runOver(c, [person(1.1, -1), person(0, 2.4), person(0, -2.4)]);
+    c.v = 0;
+    c.loose = { vx: 4, vz: 15, w: 0 };
+    runOver(c, [person(1.1, 1)]);
+    assert.deepEqual(speeds, [7, 4]);
+});
+
+test('a pé, o raspão paralelo não machuca e o atropelamento interrompe a corrida', async () => {
+    const { Esbarroes } = await import(base + 'esbarroes.js');
+    const { outline } = await import(base + 'space.js');
+    const c = car({ yaw: 0, v: 12 });
+    const rect = {};
+    outline(rect, c);
+    const player = { x: c.x + 1, z: c.z + 1, vx: 0, vz: 0, tumble() { this.down = true; } };
+    let injury = 0;
+    const hits = new Esbarroes({ player, driver: { traffic: { footprints: [rect] } },
+        brawl: { hurt(n) { injury += n; } }, audio: { bump() {} }, syncBikeUi() {} });
+    hits.before(.016);
+    assert.equal(injury, 0);
+    Object.assign(player, { x: c.x, z: c.z + 2.4, vx: 6 });
+    hits.before(.016);
+    assert.equal(injury, 54);
+    assert.ok(player.down);
+});
+
+test('o contato frontal perto da quina não depende da frequência de atualização', () => {
+    for (const hz of [30, 60, 120, 240]) {
+        const c = car({ kind: 5, len: 4.42, wid: 1.88, v: 42 });
+        const speeds = [];
+        const person = { x: 2.55, z: c.z + .6, type: 'person', owner: {
+            hit(actor, type, x, z, speed) { speeds.push(speed); return true; }
+        } };
+        for (let i = 0; i < hz / 3; i++) driveFree(c, 1 / hz, {}, [person]);
+        assert.equal(speeds.length, 1, hz + ' Hz');
+        assert.ok(speeds[0] > 41);
+    }
+});
+
+test('a pé, um passo longo do tráfego não transforma contato frontal em raspão', async () => {
+    const { Esbarroes } = await import(base + 'esbarroes.js');
+    const { outline } = await import(base + 'space.js');
+    const c = car({ yaw: 0, v: 21 });
+    const rect = {};
+    outline(rect, c);
+    const player = { x: c.x + .7, z: c.z + 1.8, tumble() { this.down = true; } };
+    const hits = new Esbarroes({ player, driver: { traffic: { footprints: [rect] } },
+        brawl: { hurt() {} }, audio: { bump() {} }, syncBikeUi() {} });
+    hits.traffic();
+    assert.ok(player.down);
+});
+
+test('na ponta do Deck, o guarda-corpo bloqueia a borda e libera o piso', () => {
+    const x = DECK_BAR.x0 + 4;
+    assert.equal(terrainStops(x, DECK_BAR.z1 - 2, .4), false);
+    assert.equal(terrainStops(x, DECK_BAR.z1 - .2, .4), true);
+    assert.equal(terrainStops(x, DECK_BAR.z0 - 1, .4), true);
 });

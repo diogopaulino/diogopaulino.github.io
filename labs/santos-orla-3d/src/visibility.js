@@ -128,7 +128,7 @@ export function createVisibility(quality) {
     }
 
     return {
-        root,
+        root, frustum,
         /**
          * Recolhe os InstancedMesh de `group` no lote global da espécie e os tira do grupo.
          * `userData.fixed` deixa o lote sem seleção por instância (halos, luz no piso);

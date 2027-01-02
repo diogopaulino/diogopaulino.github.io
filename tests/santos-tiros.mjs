@@ -71,3 +71,36 @@ test('as marcas acompanham o carro e os lugares não mudam', () => {
     assert.equal(seats(c), seats({ ...c }));
     assert.equal(seats(car({ crew: 0 })), 0);
 });
+
+test('a lateral quebrada continua aberta no embarque, motos e conversível não têm janelas', async () => {
+    const { crashGlass, doorGlass } = await import('../labs/santos-orla-3d/src/tiros.js');
+    const c = car({ len: 4.5, wid: 1.78 });
+    crashGlass(c, .9, .3, 5);
+    assert.ok(doorGlass(c, 1));
+    crashGlass(c, .9, .3, 8);
+    assert.ok(!doorGlass(c, 1) && doorGlass(c, -1));
+    for (const kind of [6, 8]) {
+        const other = car({ kind, len: 4.5, wid: 1.78 });
+        crashGlass(other, -.9, .3, 14);
+        crashGlass(other, 0, -2, 14);
+        assert.ok(!other.panes && !doorGlass(other, -1));
+    }
+});
+
+test('o vidro traseiro de ônibus não é confundido com o para-brisa', () => {
+    const bus = { L: 12.1, W: 2.52, roof: 3.08, ground: .34, belt: 1.36 };
+    const hit = trace(car({ kind: 3 }), bus, u => carTop(3, u), ...aim([0, 2.3, -9], [0, 2.3, 0]));
+    assert.equal(hit.pane, REAR);
+});
+
+test('um terceiro disparo preserva os dois mais recentes', () => {
+    const c = car();
+    const fire = x => crack(c, { pane: FRONT, at: [x, 1.16, .7] }, body);
+    fire(-.52);
+    const first = c.holes;
+    fire(.05);
+    const second = c.holes & 255;
+    fire(.52);
+    assert.equal(c.holes >> 8, second);
+    assert.notEqual(c.holes & 255, first);
+});

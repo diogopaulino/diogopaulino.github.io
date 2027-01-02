@@ -431,6 +431,15 @@ export class StaticBatch {
                 }
                 if (spot) break;
             }
+            // Depois de muitas trocas de setor, ainda pode haver espaço em faixas
+            // um pouco menores que 1/4 da placa. Aproveite a maior escala possível
+            // sem tocar nos retângulos em uso nem aumentar a textura.
+            if (!spot) {
+                let scale = 0;
+                for (const r of this.vacant) scale = Math.max(scale, Math.min(r.w / w, r.h / h));
+                const W = Math.floor(w * scale), H = Math.floor(h * scale);
+                if (W > 2 && H > 2) spot = this.recycle(W, H);
+            }
             if (!spot) {
                 console.warn('Orla: atlas de placas cheio', key);
                 spot = { x: 2, y: 2, w: 12, h: 12, painted: true };
